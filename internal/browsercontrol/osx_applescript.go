@@ -124,51 +124,16 @@ func normalizeAppName(s string) string {
 	return strings.TrimSpace(s)
 }
 
-const appleScriptChromium = `
-using terms from application "Google Chrome"
-on run argv
-  set appName to item 1 of argv
-  set urlNeedle to item 2 of argv
-  set js to item 3 of argv
-  set matched to 0
-  set lastErr to ""
-  set lastURL to ""
-
-  tell application appName
-    repeat with w in windows
-      repeat with t in tabs of w
-        try
-          set u to URL of t
-          if u contains urlNeedle then
-            set matched to matched + 1
-            set lastURL to u
-            try
-              try
+const selectChromiumTab = `try
                 set active tab index of w to (index of t)
               end try
-              try
-                set index of w to 1
-              end try
-              return execute active tab of w javascript js
-            on error errMsg number errNum
-              set lastErr to errMsg & " (" & errNum & ")"
-            end try
-          end if
-        end try
-      end repeat
-    end repeat
-  end tell
-
-  if matched > 0 then
-    error "Found " & matched & " matching tab(s) but JavaScript execution failed (lastURL=" & lastURL & "): " & lastErr
-  end if
-
-  error "No tab found in " & appName & " with URL containing: " & urlNeedle
-end run
-end using terms from
-`
+              `
 
 var (
+	appleScriptChromium = nativeEvaluateScript("Google Chrome", selectChromiumTab+`try
+                set index of w to 1
+              end try
+              return execute t javascript js`)
 	appleScriptSafari = nativeEvaluateScript("Safari", "return do JavaScript js in t")
 	appleScriptDia    = nativeEvaluateScript("Dia", "return execute t javascript js")
 )
@@ -180,6 +145,7 @@ on run argv
   set appName to item 1 of argv
   set urlNeedle to item 2 of argv
   set js to item 3 of argv
+  set isClick to (count of argv) is 4
   set matched to 0
   set lastErr to ""
   set lastURL to ""
@@ -187,18 +153,20 @@ on run argv
   tell application appName
     repeat with w in windows
       repeat with t in tabs of w
+        set u to missing value
         try
           set u to URL of t
-          if u contains urlNeedle then
+        end try
+        if u is not missing value and u contains urlNeedle then
             set matched to matched + 1
             set lastURL to u
             try
               %s
             on error errMsg number errNum
+              if isClick then error errMsg number errNum
               set lastErr to errMsg & " (" & errNum & ")"
             end try
-          end if
-        end try
+        end if
       end repeat
     end repeat
   end tell
@@ -213,41 +181,13 @@ end using terms from
 `, application, executeJavaScript)
 }
 
-const appleScriptChromiumSetURL = `
-using terms from application "Google Chrome"
-on run argv
-  set appName to item 1 of argv
-  set urlNeedle to item 2 of argv
-  set newURL to item 3 of argv
-
-  tell application appName
-    repeat with w in windows
-      repeat with t in tabs of w
-        try
-          set u to URL of t
-          if u contains urlNeedle then
-            try
-              set active tab index of w to (index of t)
-            end try
-            set URL of t to newURL
-            return "ok"
-          end if
-        end try
-      end repeat
-    end repeat
-  end tell
-
-  error "No tab found in " & appName & " with URL containing: " & urlNeedle
-end run
-end using terms from
-`
-
 var (
-	appleScriptSafariSetURL = nativeSetURLScript("Safari")
-	appleScriptDiaSetURL    = nativeSetURLScript("Dia")
+	appleScriptChromiumSetURL = nativeSetURLScript("Google Chrome", selectChromiumTab)
+	appleScriptSafariSetURL   = nativeSetURLScript("Safari", "")
+	appleScriptDiaSetURL      = nativeSetURLScript("Dia", "")
 )
 
-func nativeSetURLScript(application string) string {
+func nativeSetURLScript(application, selectTab string) string {
 	return fmt.Sprintf(`
 using terms from application %q
 on run argv
@@ -258,13 +198,14 @@ on run argv
   tell application appName
     repeat with w in windows
       repeat with t in tabs of w
+        set u to missing value
         try
           set u to URL of t
-          if u contains urlNeedle then
-            set URL of t to newURL
-            return "ok"
-          end if
         end try
+        if u is not missing value and u contains urlNeedle then
+            %sset URL of t to newURL
+            return "ok"
+        end if
       end repeat
     end repeat
   end tell
@@ -272,7 +213,7 @@ on run argv
   error "No tab found in " & appName & " with URL containing: " & urlNeedle
 end run
 end using terms from
-`, application)
+`, application, selectTab)
 }
 
 var (

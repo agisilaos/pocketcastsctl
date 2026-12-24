@@ -553,3 +553,51 @@ esac
 		})
 	}
 }
+
+func TestPlayAfterNavigationRejectsStaleDocument(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("requires JavaScript for Automation")
+	}
+	dir := t.TempDir()
+	const script = `#!/bin/sh
+case "$5" in
+ *clickedLabel*) exec /usr/bin/osascript -l JavaScript -e "$PAGE" -e "$5";;
+ *) echo ok;;
+esac
+`
+	if err := os.WriteFile(filepath.Join(dir, "osascript"), []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+	c, err := New(Options{Browser: "chrome", URLContains: "player"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if err := c.SetTabURL(ctx, "https://player/episode/new"); err != nil {
+		t.Fatal(err)
+	}
+	for _, url := range []string{"https://player/episode/old", "https://player/episode/newer", "https://player/episode/new"} {
+		t.Setenv("PAGE", `var location={href:"`+url+`"};var document={querySelector:function(){return {click:function(){}}}};`)
+		result, err := c.Do(ctx, ActionPlay)
+		if url == "https://player/episode/new" {
+			if err != nil || result.Label != "Play" {
+				t.Fatalf("destination %v %v", result, err)
+			}
+		} else if err == nil || !strings.Contains(err.Error(), "no matching control") {
+			t.Fatalf("stale URL %s: %v %v", url, result, err)
+		}
+	}
+}
+
+func TestAppleScriptMutationsStopOnError(t *testing.T) {
+	for _, kind := range []browserKind{kindChromium, kindSafari, kindDia} {
+		scripts := browser{kind: kind}.scripts()
+		if !strings.Contains(scripts.evaluate, "if isClick then error errMsg number errNum") {
+			t.Errorf("browser %v can replay click after failure", kind)
+		}
+		if strings.Index(scripts.setURL, "set URL of t to newURL") < strings.LastIndex(scripts.setURL, "end try") {
+			t.Errorf("browser %v can replay navigation after failure", kind)
+		}
+	}
+}

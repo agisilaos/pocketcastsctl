@@ -201,7 +201,10 @@ Web Player flags:
 - `--browser-app <app>` selects an explicit browser application.
 - `--url-contains <substring>` (default: `pocketcasts.com`) selects the tab for playback actions and status; `web login` uses `--url` instead.
 
-macOS may prompt you to allow `osascript` to control your browser (Automation permission).
+On macOS, the CLI sends Apple Events directly to Google Chrome. Other browsers use `osascript`, which also handles Chrome when native tab discovery is unavailable. macOS may ask for Automation permission to control your browser.
+
+After navigating to an episode, `queue api play` and `queue api pick` wait up to ten seconds for Play on the requested page. A redirect to a different URL can prevent playback. If a click may already have happened, the CLI stops and reports the error. Check the player before retrying.
+
 Rich Web Player playback details also require the browser to allow JavaScript from Apple Events. Safari exposes this in Settings > Developer. Dia must be launched with `--enable-applescript-javascript`; `web login --browser dia` adds the flag automatically when Dia is not already running. If Dia is already running without it, quit Dia and rerun the login command. Dia supports rich status inspection, but some versions refuse scripted playback actions; the CLI verifies those actions and recommends Safari or Chrome instead of reporting false success. Other browser applications are best effort and may not expose a compatible AppleScript interface.
 
 ### Now-playing cockpit

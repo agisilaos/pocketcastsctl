@@ -40,19 +40,42 @@ func playEpisodeInWebPlayer(ctx context.Context, browser, browserApp, urlContain
 		return 1
 	}
 
-	deadline := time.Now().Add(10 * time.Second)
-	var lastErr error
-	for time.Now().Before(deadline) {
-		if _, err := controller.Do(ctx, browsercontrol.ActionPlay); err == nil {
-			fmt.Printf("playing: %s\n", strings.TrimSpace(ep.Title))
-			return 0
-		} else {
-			lastErr = err
-		}
-		time.Sleep(300 * time.Millisecond)
+	if err := startPlayback(ctx, controller); err != nil {
+		target.printFailure("web player playback", err)
+		return 1
 	}
-	target.printFailure("web player playback", lastErr)
-	return 1
+	fmt.Printf("playing: %s\n", strings.TrimSpace(ep.Title))
+	return 0
+}
+
+// Retry only when the page confirms it did not click anything. A timeout,
+// malformed reply or failed state verification can follow a successful click.
+func startPlayback(ctx context.Context, controller *browsercontrol.Controller) error {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	// Check frequently during initial rendering, then back off for slow pages.
+	start := time.Now()
+	var delay time.Duration
+	for {
+		_, err := controller.Do(ctx, browsercontrol.ActionPlay)
+		var pending interface{ ControlMissing() bool }
+		if !errors.As(err, &pending) || !pending.ControlMissing() {
+			return err
+		}
+		// The first round trip itself gives a new document time to render.
+		if delay == 0 {
+			delay = 10 * time.Millisecond
+			continue
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(delay):
+			if time.Since(start) >= 300*time.Millisecond {
+				delay = min(2*delay, 300*time.Millisecond)
+			}
+		}
+	}
 }
 
 func pickEpisodeInteractive(candidates []queueOccurrence) (queueOccurrence, error) {

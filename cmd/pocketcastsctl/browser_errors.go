@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"runtime"
 	"strings"
 
 	"pocketcastsctl/internal/browsercontrol"
@@ -39,6 +40,17 @@ func macOSApplicationAvailable(appName string) bool {
 	appName = strings.TrimSpace(appName)
 	if appName == "" {
 		return false
+	}
+	// Skip a Launch Services subprocess for known standard installations.
+	// Keep its search behavior for alternate locations and custom app names.
+	if runtime.GOOS == "darwin" {
+		switch appName {
+		case "Google Chrome", "Safari", "Dia", "Brave Browser", "Microsoft Edge", "Arc":
+			executable := "/Applications/" + appName + ".app/Contents/MacOS/" + appName
+			if info, err := os.Stat(executable); err == nil && info.Mode().IsRegular() && info.Mode()&0111 != 0 {
+				return true
+			}
+		}
 	}
 	return exec.Command("/usr/bin/open", "-Ra", appName).Run() == nil
 }

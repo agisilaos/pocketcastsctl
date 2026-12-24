@@ -1,13 +1,15 @@
 package browsercontrol
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os/exec"
 	"slices"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -30,6 +32,14 @@ type Options struct {
 type Controller struct {
 	browser     browser
 	urlContains string
+	// Bind Play retries to a successful navigation, even if the user
+	// switches windows. Copies share the guard until Play succeeds.
+	pending *atomic.Pointer[playDestination]
+}
+
+type playDestination struct {
+	url   string
+	tabID int
 }
 
 func New(opts Options) (*Controller, error) {
@@ -41,7 +51,7 @@ func New(opts Options) (*Controller, error) {
 	if urlContains == "" {
 		return nil, errors.New("url-contains cannot be empty")
 	}
-	return &Controller{browser: b, urlContains: urlContains}, nil
+	return &Controller{browser: b, urlContains: urlContains, pending: new(atomic.Pointer[playDestination])}, nil
 }
 
 // ActionResult identifies the requested action and the control used for it.
@@ -96,6 +106,17 @@ type QueueItem struct {
 	Href  string `json:"href"`
 }
 
+type missingControl struct {
+	action    Action
+	confirmed bool
+}
+
+func (e missingControl) Error() string {
+	return fmt.Sprintf("no matching control found in page (action=%s)", e.action)
+}
+
+func (e missingControl) ControlMissing() bool { return e.confirmed }
+
 func (c *Controller) Do(ctx context.Context, action Action) (ActionResult, error) {
 	labels := actionLabels(action)
 	if len(labels) == 0 {
@@ -110,21 +131,29 @@ func (c *Controller) Do(ctx context.Context, action Action) (ActionResult, error
 		}
 	}
 
-	js := jsClickByAriaLabels(labels)
-	out, err := c.runJS(ctx, js)
+	r := browserRequest{op: click, payload: jsClickByAriaLabels(labels)}
+	if action == ActionPlay && c.pending != nil {
+		r.destination = c.pending.Load()
+		if r.destination != nil {
+			r.payload = guardClick(r.payload, r.destination.url)
+		}
+	}
+	wire, out, err := readResult[actionWireResult](ctx, c, r)
 	if err != nil {
 		return ActionResult{}, err
-	}
-
-	var wire actionWireResult
-	if err := json.Unmarshal([]byte(out), &wire); err != nil {
-		return ActionResult{}, fmt.Errorf("unexpected JS result: %q", out)
 	}
 	if wire.Clicked == nil || (*wire.Clicked && !slices.Contains(labels, wire.ClickedLabel)) || (!*wire.Clicked && wire.ClickedLabel != "") {
 		return ActionResult{}, fmt.Errorf("unexpected JS result: %q", out)
 	}
 	if !*wire.Clicked {
-		return ActionResult{}, fmt.Errorf("no matching control found in page (action=%s)", action)
+		// Only the explicit miss emitted by our script authorizes replay.
+		// Unmarshal alone accepts duplicate keys, aliases and null labels.
+		var compact bytes.Buffer
+		confirmed := json.Compact(&compact, []byte(out)) == nil && compact.String() == controlMiss
+		return ActionResult{}, missingControl{action, confirmed}
+	}
+	if r.destination != nil {
+		c.pending.CompareAndSwap(r.destination, nil)
 	}
 	res := ActionResult{Action: action, Label: wire.ClickedLabel}
 	if verify {
@@ -187,13 +216,9 @@ func playbackStarted(state PlaybackState) bool {
 }
 
 func (c *Controller) Status(ctx context.Context) (PlaybackSnapshot, error) {
-	out, err := c.runJS(ctx, jsStatus())
+	st, _, err := readResult[PlaybackSnapshot](ctx, c, browserRequest{op: evaluate, payload: jsStatus()})
 	if err != nil {
 		return PlaybackSnapshot{}, err
-	}
-	var st PlaybackSnapshot
-	if err := json.Unmarshal([]byte(out), &st); err != nil {
-		return PlaybackSnapshot{}, fmt.Errorf("unexpected JS result: %q", out)
 	}
 	if !st.State.valid() {
 		st.State = PlaybackStateUnknown
@@ -216,23 +241,24 @@ func (s PlaybackState) valid() bool {
 }
 
 func (c *Controller) QueueList(ctx context.Context) ([]QueueItem, error) {
-	out, err := c.runJS(ctx, jsQueueList())
-	if err != nil {
-		return nil, err
-	}
-	var items []QueueItem
-	if err := json.Unmarshal([]byte(out), &items); err != nil {
-		return nil, fmt.Errorf("unexpected JS result: %q", out)
-	}
-	return items, nil
+	items, _, err := readResult[[]QueueItem](ctx, c, browserRequest{op: evaluate, payload: jsQueueList()})
+	return items, err
 }
 
-func (c *Controller) runJS(ctx context.Context, js string) (string, error) {
-	out, err := runAppleScript(ctx, c.browser.appleScript(), c.browser.appName, c.urlContains, js)
+func readResult[T any](ctx context.Context, c *Controller, r browserRequest) (T, string, error) {
+	var result T
+	out, err := c.request(ctx, r)
 	if err != nil {
-		return "", err
+		return result, "", err
 	}
-	return unwrapJavaScriptResult(out), nil
+	if r.op != listTabs && strings.HasPrefix(strings.TrimSpace(out), "\"") {
+		out = unwrapJavaScriptResult(out)
+	}
+	if json.Unmarshal([]byte(out), &result) != nil {
+		var zero T
+		return zero, "", fmt.Errorf("unexpected JS result: %q", out)
+	}
+	return result, out, nil
 }
 
 func unwrapJavaScriptResult(result string) string {
@@ -249,33 +275,15 @@ func (c *Controller) SetTabURL(ctx context.Context, newURL string) error {
 		return errors.New("new URL cannot be empty")
 	}
 
-	_, err := runAppleScript(ctx, c.browser.appleScriptSetURL(), c.browser.appName, c.urlContains, newURL)
+	id, err := c.request(ctx, browserRequest{op: navigate, payload: newURL})
+	if err == nil && c.pending != nil {
+		tabID, _ := strconv.Atoi(id)
+		c.pending.Store(&playDestination{newURL, tabID})
+	}
 	return err
 }
 
 func (c *Controller) TabURLs(ctx context.Context) ([]string, error) {
-	out, err := runAppleScript(ctx, c.browser.appleScriptListURLs(), c.browser.appName)
-	if err != nil {
-		return nil, err
-	}
-	var urls []string
-	if err := json.Unmarshal([]byte(out), &urls); err != nil {
-		return nil, fmt.Errorf("unexpected JS result: %q", out)
-	}
-	return urls, nil
-}
-
-func runAppleScript(ctx context.Context, script string, args ...string) (string, error) {
-	commandArgs := make([]string, 0, len(args)+2)
-	commandArgs = append(commandArgs, "-e", script)
-	commandArgs = append(commandArgs, args...)
-	output, err := exec.CommandContext(ctx, "osascript", commandArgs...).CombinedOutput()
-	result := strings.TrimSpace(string(output))
-	if err != nil {
-		if result == "" {
-			result = err.Error()
-		}
-		return "", errors.New(result)
-	}
-	return result, nil
+	urls, _, err := readResult[[]string](ctx, c, browserRequest{op: listTabs})
+	return urls, err
 }
