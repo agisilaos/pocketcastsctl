@@ -3,270 +3,204 @@ package pocketcasts
 import (
 	"encoding/json"
 	"errors"
-	"regexp"
 	"strings"
 )
-
-var uuidLike = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 // ErrUnknownUpNextShape means valid JSON did not supply a readable queue.
 // A malformed recognized queue cannot be replaced by unrelated episode metadata.
 var ErrUnknownUpNextShape = errors.New("unknown Up Next response shape")
 
 func parseUpNextSnapshot(raw []byte) UpNextSnapshot {
-	snapshot := UpNextSnapshot{Raw: raw}
-	var v any
-	if err := json.Unmarshal(raw, &v); err != nil {
-		snapshot.ParseError = err
-		return snapshot
+	if s, ok := readQueue(raw); ok {
+		return s
 	}
-	snapshot.Episodes, snapshot.ParseError = extractUpNextEpisodes(v)
-	snapshot.Progress = extractEpisodeProgress(v)
-	return snapshot
+	return decodeQueue(raw)
 }
 
-// extractUpNextEpisodes tolerates schema changes and only requires uuid+title.
-func extractUpNextEpisodes(v any) ([]UpNextEpisode, error) {
-	// A recognized queue owns membership and order, even when metadata elsewhere
-	// contains more episodes. Malformed queues must not fall back to metadata.
-	if entries, recognized := recognizedUpNextQueue(v); recognized {
-		return extractRecognizedQueue(entries)
+// decodeQueue handles alternate schemas, malformed input, and JSON features
+// outside the direct reader. Keep encoding/json errors and the original bytes.
+func decodeQueue(raw []byte) UpNextSnapshot {
+	s := UpNextSnapshot{Raw: raw}
+	var root any
+	if err := json.Unmarshal(raw, &root); err != nil {
+		s.ParseError = err
+		return s
 	}
-
-	if eps, ok := extractFromBestArray(v); ok {
-		return eps, nil
-	}
-
-	// Outside an ordered episode array, the same episode can appear in several
-	// metadata objects. Merge those objects rather than treating them as queue
-	// occurrences; only an array supplies occurrence order.
-	seen := map[string]UpNextEpisode{}
-	order := make([]string, 0, 32)
-
-	var walk func(any)
-	walk = func(x any) {
-		switch xx := x.(type) {
-		case []any:
-			for _, it := range xx {
-				walk(it)
+	s.Progress = make(map[string]int)
+	entries, recognized := queueEntries(root)
+	if recognized {
+		if rows, ok := entries.([]any); ok {
+			s.Episodes = make([]UpNextEpisode, 0, len(rows))
+			for _, row := range rows {
+				obj, _ := row.(map[string]any)
+				ep := episodeFromObject(obj)
+				if ep.UUID == "" || ep.Title == "" {
+					s.Episodes = nil
+					break
+				}
+				s.Episodes = append(s.Episodes, ep)
 			}
-		case map[string]any:
-			uuid := firstString(xx, "uuid", "episodeUuid", "episode_uuid")
-			title := firstString(xx, "title", "episodeTitle", "episode_title")
-			if isUUID(uuid) && strings.TrimSpace(title) != "" {
-				ep := seen[uuid]
-				if ep.UUID == "" {
-					ep.UUID = uuid
-					order = append(order, uuid)
+		}
+	}
+	// A recognized envelope always determines membership, including an
+	// empty or malformed queue. Other objects can still supply progress.
+	search := queueSearch{progress: s.Progress, discover: !recognized}
+	search.visit(root)
+	if !recognized {
+		s.Episodes = search.metadata
+		if search.score > 0 {
+			s.Episodes = make([]UpNextEpisode, 0, search.score)
+			for _, item := range search.best {
+				obj, _ := item.(map[string]any)
+				if ep := episodeFromObject(obj); ep.UUID != "" && ep.Title != "" {
+					s.Episodes = append(s.Episodes, ep)
 				}
-				if ep.Title == "" {
-					ep.Title = title
-				}
-				if ep.Podcast == "" {
-					ep.Podcast = firstString(xx, "podcast", "podcastUuid", "podcast_uuid")
-				}
-				if ep.Published == "" {
-					ep.Published = firstString(xx, "published", "publishedAt", "published_at")
-				}
-				if ep.URL == "" {
-					ep.URL = firstString(xx, "url", "audioUrl", "audio_url")
-				}
-				seen[uuid] = ep
 			}
-
-			for _, child := range xx {
-				walk(child)
-			}
-		default:
-			return
 		}
 	}
-
-	walk(v)
-
-	out := make([]UpNextEpisode, 0, len(order))
-	for _, id := range order {
-		out = append(out, seen[id])
+	if s.Episodes == nil {
+		s.ParseError = ErrUnknownUpNextShape
 	}
-	if len(out) == 0 {
-		return nil, ErrUnknownUpNextShape
-	}
-	return out, nil
+	return s
 }
 
-func recognizedUpNextQueue(root any) (any, bool) {
-	if entries, ok := root.([]any); ok {
-		return entries, true
-	}
-	object, ok := root.(map[string]any)
-	if !ok {
-		return nil, false
-	}
-	if value, exists := object["up_next"]; exists {
-		queue, ok := value.(map[string]any)
-		if !ok {
-			return nil, true
+func queueEntries(root any) (any, bool) {
+	switch v := root.(type) {
+	case []any:
+		return v, true
+	case map[string]any:
+		if nested, ok := v["up_next"]; ok {
+			obj, _ := nested.(map[string]any)
+			return obj["episodes"], true
 		}
-		return queue["episodes"], true
+		rows, ok := v["episodes"]
+		return rows, ok
 	}
-	entries, exists := object["episodes"]
-	return entries, exists
+	return nil, false
 }
 
-func extractRecognizedQueue(value any) ([]UpNextEpisode, error) {
-	entries, ok := value.([]any)
-	if !ok {
-		return nil, ErrUnknownUpNextShape
-	}
-	out := make([]UpNextEpisode, 0, len(entries))
-	for _, entry := range entries {
-		object, ok := entry.(map[string]any)
-		if !ok {
-			return nil, ErrUnknownUpNextShape
-		}
-		uuid := firstString(object, "uuid", "episodeUuid", "episode_uuid")
-		title := firstString(object, "title", "episodeTitle", "episode_title")
-		if !isUUID(uuid) || strings.TrimSpace(title) == "" {
-			return nil, ErrUnknownUpNextShape
-		}
-		out = append(out, UpNextEpisode{
-			UUID: uuid, Title: title,
-			Podcast:   firstString(object, "podcast", "podcastUuid", "podcast_uuid"),
-			Published: firstString(object, "published", "publishedAt", "published_at"),
-			URL:       firstString(object, "url", "audioUrl", "audio_url"),
-		})
-	}
-	return out, nil
+type queueSearch struct {
+	progress map[string]int
+	discover bool
+	best     []any
+	score    int
+	metadata []UpNextEpisode
+	index    map[string]int
 }
 
-func extractFromBestArray(root any) ([]UpNextEpisode, bool) {
-	bestScore := 0
-	var best []any
-
-	var walk func(any)
-	walk = func(x any) {
-		switch xx := x.(type) {
-		case []any:
+// For unknown envelopes, prefer the array with the most valid occurrences.
+// Only merge loose metadata when no array contains any episodes.
+func (q *queueSearch) visit(value any) {
+	switch v := value.(type) {
+	case []any:
+		// Keep a reference to the best array. Sparse metadata arrays should
+		// not reserve an episode struct for every unrelated element.
+		if q.discover && len(v) > q.score {
 			score := 0
-			for _, it := range xx {
-				m, ok := it.(map[string]any)
-				if !ok {
-					continue
-				}
-				uuid := firstString(m, "uuid", "episodeUuid", "episode_uuid")
-				title := firstString(m, "title", "episodeTitle", "episode_title")
-				if isUUID(uuid) && strings.TrimSpace(title) != "" {
+			for _, item := range v {
+				obj, ok := item.(map[string]any)
+				if ok && episodeID(obj) != "" && episodeField(obj, "title", "episodeTitle", "episode_title") != "" {
 					score++
 				}
 			}
-			if score > bestScore {
-				bestScore = score
-				best = xx
+			if score > q.score {
+				q.best, q.score = v, score
 			}
-			for _, it := range xx {
-				walk(it)
-			}
-		case map[string]any:
-			for _, child := range xx {
-				walk(child)
-			}
-		default:
-			return
 		}
-	}
-	walk(root)
-
-	if bestScore == 0 || len(best) == 0 {
-		return nil, false
-	}
-
-	out := make([]UpNextEpisode, 0, bestScore)
-	for _, it := range best {
-		m, ok := it.(map[string]any)
-		if !ok {
-			continue
+		for _, child := range v {
+			q.visit(child)
 		}
-		uuid := firstString(m, "uuid", "episodeUuid", "episode_uuid")
-		title := firstString(m, "title", "episodeTitle", "episode_title")
-		if !isUUID(uuid) || strings.TrimSpace(title) == "" {
-			continue
-		}
-		out = append(out, UpNextEpisode{
-			UUID:      uuid,
-			Title:     title,
-			Podcast:   firstString(m, "podcast", "podcastUuid", "podcast_uuid"),
-			Published: firstString(m, "published", "publishedAt", "published_at"),
-			URL:       firstString(m, "url", "audioUrl", "audio_url"),
-		})
-	}
-	if len(out) == 0 {
-		return nil, false
-	}
-	return out, true
-}
-
-func isUUID(s string) bool {
-	return uuidLike.MatchString(strings.TrimSpace(s))
-}
-
-func firstString(m map[string]any, keys ...string) string {
-	for _, k := range keys {
-		if v, ok := m[k]; ok {
-			if s, ok := v.(string); ok && strings.TrimSpace(s) != "" {
-				return s
-			}
-			// Some APIs nest podcast under an object; try uuid under it.
-			if mm, ok := v.(map[string]any); ok {
-				if s, ok := mm["uuid"].(string); ok && strings.TrimSpace(s) != "" {
-					return s
+	case map[string]any:
+		id := episodeID(v)
+		if id != "" {
+			for _, key := range [...]string{"playedUpTo", "played_up_to", "position", "playedTo"} {
+				if n, ok := v[key].(float64); ok {
+					if seconds := int(n); seconds > 0 {
+						q.progress[id] = seconds
+					}
+					break
 				}
 			}
+			if q.discover && q.score == 0 {
+				q.merge(episodeFromObject(v))
+			}
+		}
+		for _, child := range v {
+			q.visit(child)
+		}
+	}
+}
+
+func (q *queueSearch) merge(ep UpNextEpisode) {
+	if ep.Title == "" {
+		return
+	}
+	if q.index == nil {
+		q.index = make(map[string]int)
+	}
+	i, ok := q.index[ep.UUID]
+	if !ok {
+		q.index[ep.UUID] = len(q.metadata)
+		q.metadata = append(q.metadata, ep)
+		return
+	}
+	dst := &q.metadata[i]
+	if dst.Podcast == "" {
+		dst.Podcast = ep.Podcast
+	}
+	if dst.URL == "" {
+		dst.URL = ep.URL
+	}
+	if dst.Published == "" {
+		dst.Published = ep.Published
+	}
+}
+
+func episodeFromObject(obj map[string]any) UpNextEpisode {
+	return UpNextEpisode{
+		UUID:      episodeID(obj),
+		Title:     episodeField(obj, "title", "episodeTitle", "episode_title"),
+		Podcast:   episodeField(obj, "podcast", "podcastUuid", "podcast_uuid"),
+		Published: episodeField(obj, "published", "publishedAt", "published_at"),
+		URL:       episodeField(obj, "url", "audioUrl", "audio_url"),
+	}
+}
+
+func episodeField(obj map[string]any, keys ...string) string {
+	for _, key := range keys {
+		v := obj[key]
+		if nested, ok := v.(map[string]any); ok {
+			v = nested["uuid"]
+		}
+		if s, ok := v.(string); ok && strings.TrimSpace(s) != "" {
+			return s
 		}
 	}
 	return ""
 }
 
-// extractEpisodeProgress returns played seconds by episode UUID from
-// Up Next responses that include an episodeSync-like array.
-func extractEpisodeProgress(v any) map[string]int {
-	out := map[string]int{}
-	var walk func(any)
-	walk = func(x any) {
-		switch xx := x.(type) {
-		case []any:
-			for _, it := range xx {
-				walk(it)
-			}
-		case map[string]any:
-			uuid := firstString(xx, "uuid", "episodeUuid", "episode_uuid")
-			if isUUID(uuid) {
-				if p, ok := firstInt(xx, "playedUpTo", "played_up_to", "position", "playedTo"); ok && p > 0 {
-					out[uuid] = p
-				}
-			}
-			for _, child := range xx {
-				walk(child)
-			}
-		}
+func episodeID(obj map[string]any) string {
+	id := episodeField(obj, "uuid", "episodeUuid", "episode_uuid")
+	if !validEpisodeUUID(strings.TrimSpace(id)) {
+		return ""
 	}
-	walk(v)
-	return out
+	return id
 }
 
-func firstInt(m map[string]any, keys ...string) (int, bool) {
-	for _, k := range keys {
-		v, ok := m[k]
-		if !ok {
-			continue
-		}
-		switch n := v.(type) {
-		case float64:
-			return int(n), true
-		case int:
-			return n, true
-		case int64:
-			return int(n), true
-		}
+var hexDigit = func() [256]bool {
+	var table [256]bool
+	for _, c := range "0123456789abcdefABCDEF" {
+		table[c] = true
 	}
-	return 0, false
+	return table
+}()
+
+func hex4(s string) bool {
+	return hexDigit[s[0]] && hexDigit[s[1]] && hexDigit[s[2]] && hexDigit[s[3]]
+}
+
+func validEpisodeUUID(s string) bool {
+	return len(s) == 36 && s[8] == '-' && s[13] == '-' && s[18] == '-' && s[23] == '-' &&
+		hex4(s) && hex4(s[4:]) && hex4(s[9:]) && hex4(s[14:]) && hex4(s[19:]) &&
+		hex4(s[24:]) && hex4(s[28:]) && hex4(s[32:])
 }
