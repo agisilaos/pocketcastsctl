@@ -39,30 +39,24 @@ type ManagerOptions struct {
 // Manager resolves credentials in deterministic precedence order and owns
 // refresh-token rotation for one command process.
 type Manager struct {
+	// A command shares a single resolution and serializes rotations. Waiters
+	// can abandon a blocked Keychain prompt without interrupting its owner.
 	mu      sync.Mutex
+	busy    bool
+	wake    chan struct{}
 	cfg     config.Config
-	store   Store
-	api     *API
-	now     func() time.Time
-	loaded  bool
-	loadErr error
+	opts    ManagerOptions
 	session Session
 	source  Source
-	warning string
+	loadErr error
 }
 
 func NewManager(cfg config.Config, opts ManagerOptions) *Manager {
-	store := opts.Store
-	if store == nil {
-		store = NewKeyringStore()
+	opts.Store = credentialStore(opts.Store)
+	if opts.Now == nil {
+		opts.Now = time.Now
 	}
-	now := opts.Now
-	if now == nil {
-		now = time.Now
-	}
-	api := NewAPI(cfg.APIBaseURL, opts.HTTP)
-	api.Now = now
-	return &Manager{cfg: cfg, store: store, api: api, now: now}
+	return &Manager{cfg: cfg, opts: opts}
 }
 
 func NewPocketCastsClient(cfg config.Config, opts ManagerOptions) (*pocketcasts.Client, *Manager) {
@@ -75,33 +69,75 @@ func NewPocketCastsClient(cfg config.Config, opts ManagerOptions) (*pocketcasts.
 	}), manager
 }
 
-func (m *Manager) AccessToken(ctx context.Context) (string, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if err := m.loadLocked(ctx); err != nil {
-		return "", err
-	}
-	if m.source == SourceKeychain && m.shouldRefreshLocked() {
-		if err := m.refreshLocked(ctx); err != nil {
-			return "", err
+// Allocate a wakeup channel only on contention. Never hold mu over I/O.
+func (m *Manager) enter(ctx context.Context, metadataOnly bool) error {
+	for {
+		m.mu.Lock()
+		// A completed probe can still report cached metadata after its deadline.
+		if err := ctx.Err(); err != nil && !(metadataOnly && !m.busy && m.source != "") {
+			m.mu.Unlock()
+			return err
+		}
+		if !m.busy {
+			m.busy = true
+			m.mu.Unlock()
+			return nil
+		}
+		if m.wake == nil {
+			m.wake = make(chan struct{})
+		}
+		wake := m.wake
+		m.mu.Unlock()
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-wake:
 		}
 	}
-	if m.session.AccessToken == "" {
-		return "", ErrNotConfigured
+}
+
+func (m *Manager) leave() {
+	m.mu.Lock()
+	m.busy = false
+	if m.wake != nil {
+		close(m.wake)
+		m.wake = nil
 	}
-	return m.session.AccessToken, nil
+	m.mu.Unlock()
+}
+
+func (m *Manager) AccessToken(ctx context.Context) (string, error) {
+	return m.token(ctx, false)
 }
 
 func (m *Manager) ForceRefresh(ctx context.Context) (string, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if err := m.loadLocked(ctx); err != nil {
+	return m.token(ctx, true)
+}
+
+func (m *Manager) token(ctx context.Context, force bool) (string, error) {
+	if err := m.enter(ctx, false); err != nil {
+		return "", err
+	}
+	defer m.leave()
+	if err := m.resolve(ctx); err != nil {
 		return "", err
 	}
 	if m.source != SourceKeychain {
-		return "", fmt.Errorf("%w: %s credentials", pocketcasts.ErrTokenNotRefreshable, m.source)
+		if force {
+			return "", fmt.Errorf("%w: %s credentials", pocketcasts.ErrTokenNotRefreshable, m.source)
+		}
+	} else if force || m.session.refreshDue(m.opts.Now) {
+		api := NewAPI(m.cfg.APIBaseURL, m.opts.HTTP)
+		api.Now = m.opts.Now
+		if err := m.rotate(ctx, api); err != nil {
+			if errors.Is(err, ErrSessionChanged) {
+				// Never reuse a displaced token or switch accounts mid-command.
+				m.session, m.source, m.loadErr = Session{}, SourceNone, ErrSessionChanged
+			}
+			return "", err
+		}
 	}
-	if err := m.refreshLocked(ctx); err != nil {
+	if err := ctx.Err(); err != nil {
 		return "", err
 	}
 	return m.session.AccessToken, nil
@@ -117,145 +153,58 @@ type ResolvedSession struct {
 // refreshing an expired access token. Success means credentials are configured;
 // failures return SourceNone and no session metadata.
 func (m *Manager) Snapshot(ctx context.Context) (ResolvedSession, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if err := m.loadLocked(ctx); err != nil {
+	if err := m.enter(ctx, true); err != nil {
+		return ResolvedSession{Source: SourceNone}, err
+	}
+	defer m.leave()
+	if err := m.resolve(ctx); err != nil {
 		return ResolvedSession{Source: SourceNone}, err
 	}
 	return ResolvedSession{Source: m.source, SessionMetadata: m.session.Metadata()}, nil
 }
 
 func (m *Manager) Warning() string {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return m.warning
+	_ = m.enter(context.Background(), true)
+	defer m.leave()
+	if m.source == SourceLegacy {
+		return "legacy plaintext Authorization config is deprecated; run `pocketcastsctl auth login` or `pocketcastsctl auth import-browser`"
+	}
+	return ""
 }
 
-func (m *Manager) loadLocked(ctx context.Context) error {
-	if m.loaded {
+// Empty source means unresolved. Cache both success and definitive failure,
+// but a caller's cancellation must not poison the next caller.
+func (m *Manager) resolve(ctx context.Context) error {
+	if m.source != "" {
 		return m.loadErr
 	}
-	m.loaded = true
+	session, source, err := resolveSession(ctx, m.cfg, m.opts.Store)
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	m.session, m.source, m.loadErr = session, source, err
+	return err
+}
 
+func resolveSession(ctx context.Context, cfg config.Config, store Store) (Session, Source, error) {
 	if token := authutil.NormalizeToken(os.Getenv(config.EnvAccessToken)); token != "" {
-		m.session = Session{AccessToken: token, Method: "environment"}.normalized()
-		m.source = SourceEnvironment
-		return nil
+		return Session{AccessToken: token, Method: "environment"}.normalized(), SourceEnvironment, nil
 	}
-
-	if key := strings.TrimSpace(m.cfg.Auth.SessionKey); key != "" {
-		credentials, err := m.store.Load(ctx, key)
-		if err == nil {
-			session := sessionFromCredentials(credentials, m.cfg.Auth)
-			if session.AccessToken != "" {
-				m.session = session
-				m.source = SourceKeychain
-				return nil
-			}
-			err = errors.New("API session in Keychain has no access token")
+	if key := strings.TrimSpace(cfg.Auth.SessionKey); key != "" {
+		credentials, err := store.Load(ctx, key)
+		if err != nil {
+			return Session{}, SourceNone, fmt.Errorf("%w: %v", ErrCredentialUnavailable, err)
 		}
-		m.loadErr = fmt.Errorf("%w: %v", ErrCredentialUnavailable, err)
-		return m.loadErr
-	}
-
-	if token := legacyAuthorization(m.cfg.APIHeaders); token != "" {
-		m.session = Session{AccessToken: token, Method: "legacy-config"}.normalized()
-		m.source = SourceLegacy
-		m.warning = "legacy plaintext Authorization config is deprecated; run `pocketcastsctl auth login` or `pocketcastsctl auth import-browser`"
-		return nil
-	}
-
-	m.loadErr = ErrNotConfigured
-	return m.loadErr
-}
-
-func (m *Manager) shouldRefreshLocked() bool {
-	if m.session.RefreshToken == "" || m.session.ExpiresAt == 0 {
-		return false
-	}
-	return m.session.ExpiresAt <= m.now().Add(time.Minute).Unix()
-}
-
-func (m *Manager) refreshLocked(ctx context.Context) error {
-	if err := config.ValidateAuthUpdate(m.api.BaseURL); err != nil {
-		return err
-	}
-	refreshed, err := m.api.Refresh(ctx, m.session)
-	if err != nil {
-		return fmt.Errorf("refresh API session: %w", err)
-	}
-	key := strings.TrimSpace(m.cfg.Auth.SessionKey)
-	if key == "" {
-		return errors.New("active API session has no credential-store key")
-	}
-	unlock, err := acquirePersistenceLock(ctx)
-	if err != nil {
-		return err
-	}
-	defer unlock()
-	current, err := config.Load()
-	if err != nil {
-		return err
-	}
-	if strings.TrimSpace(current.Auth.SessionKey) != key {
-		return ErrSessionChanged
-	}
-	credentials, err := m.store.Load(ctx, key)
-	if errors.Is(err, ErrSessionNotFound) {
-		return ErrSessionChanged
-	}
-	if err != nil {
-		return err
-	}
-	if credentials.normalized() != m.session.credentials() {
-		return ErrSessionChanged
-	}
-	if err := config.ValidateAuthUpdate(m.api.BaseURL); err != nil {
-		return err
-	}
-	if err := m.store.Save(ctx, key, refreshed.credentials()); err != nil {
-		return err
-	}
-	m.session = refreshed
-	updated, err := config.UpdateAuth(m.api.BaseURL, metadataFor(key, refreshed))
-	if err != nil {
-		if errors.Is(err, config.ErrDurabilityUncertain) {
-			m.cfg = updated
+		session := sessionFromCredentials(credentials, cfg.Auth)
+		if session.AccessToken == "" {
+			return Session{}, SourceNone, fmt.Errorf("%w: API session in Keychain has no access token", ErrCredentialUnavailable)
 		}
-		return fmt.Errorf("refreshed tokens were saved, but session metadata could not be updated: %w", err)
+		return session, SourceKeychain, nil
 	}
-	m.cfg = updated
-	return nil
-}
-
-func sessionFromCredentials(credentials Credentials, metadata config.AuthConfig) Session {
-	// Derive token metadata before filling gaps from saved configuration, matching
-	// the production Keychain load contract and preserving JWT identity precedence.
-	session := Session{AccessToken: credentials.AccessToken, RefreshToken: credentials.RefreshToken}.normalized()
-	if session.AccountID == "" {
-		session.AccountID = metadata.AccountID
+	if token := legacyAuthorization(cfg.APIHeaders); token != "" {
+		return Session{AccessToken: token, Method: "legacy-config"}.normalized(), SourceLegacy, nil
 	}
-	if session.Email == "" {
-		session.Email = metadata.Email
-	}
-	session.Method = metadata.Method
-	session.Scope = metadata.Scope
-	if session.ExpiresAt == 0 {
-		session.ExpiresAt = metadata.ExpiresAt
-	}
-	return session.normalized()
-}
-
-func metadataFor(key string, session Session) config.AuthConfig {
-	session = session.normalized()
-	return config.AuthConfig{
-		SessionKey: key,
-		AccountID:  session.AccountID,
-		Email:      session.Email,
-		Method:     session.Method,
-		Scope:      session.Scope,
-		ExpiresAt:  session.ExpiresAt,
-	}
+	return Session{}, SourceNone, ErrNotConfigured
 }
 
 func legacyAuthorization(headers map[string]string) string {

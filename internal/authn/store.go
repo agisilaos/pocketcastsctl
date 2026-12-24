@@ -53,24 +53,15 @@ func (KeyringStore) Load(ctx context.Context, key string) (Credentials, error) {
 	if err := validateCredentialKey(key); err != nil {
 		return Credentials{}, err
 	}
-	accessToken, err := keychainRead(ctx, keychainAccessService, key)
-	if err != nil {
-		return Credentials{}, fmt.Errorf("read access token from Keychain: %w", err)
-	}
-	refreshToken, err := keychainRead(ctx, keychainRefreshService, key)
-	if err != nil && !errors.Is(err, ErrSessionNotFound) {
-		return Credentials{}, fmt.Errorf("read refresh token from Keychain: %w", err)
-	}
-	credentials := Credentials{AccessToken: accessToken, RefreshToken: refreshToken}.normalized()
-	if credentials.AccessToken == "" {
-		return Credentials{}, errors.New("API session in Keychain has no access token")
-	}
-	return credentials, nil
+	return readKeychainPair(ctx, key, exec.CommandContext(ctx, "/usr/bin/security", "-i"))
 }
 
 func (KeyringStore) Save(ctx context.Context, key string, credentials Credentials) error {
 	if err := validateCredentialKey(key); err != nil {
 		return err
+	}
+	if strings.ContainsAny(credentials.AccessToken, "\x00\r\n") || strings.ContainsAny(credentials.RefreshToken, "\x00\r\n") {
+		return errors.New("cannot store malformed credentials")
 	}
 	credentials = credentials.normalized()
 	if credentials.AccessToken == "" {
@@ -114,7 +105,6 @@ func (KeyringStore) Delete(ctx context.Context, key string) error {
 }
 
 func validateCredentialKey(key string) error {
-	key = strings.TrimSpace(key)
 	if len(key) != 64 {
 		return errors.New("credential-store key is invalid")
 	}
@@ -124,25 +114,6 @@ func validateCredentialKey(key string) error {
 		}
 	}
 	return nil
-}
-
-func keychainRead(ctx context.Context, service, key string) (string, error) {
-	output, err := exec.CommandContext(ctx, "/usr/bin/security", "find-generic-password", "-s", service, "-a", key, "-w").CombinedOutput()
-	if err != nil {
-		if keychainItemMissing(output) {
-			return "", ErrSessionNotFound
-		}
-		return "", keychainCommandError(ctx, err)
-	}
-	encoded := strings.TrimSpace(string(output))
-	if !strings.HasPrefix(encoded, keychainValuePrefix) {
-		return "", errors.New("Keychain item has an unsupported format")
-	}
-	raw, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(encoded, keychainValuePrefix))
-	if err != nil {
-		return "", errors.New("Keychain item is corrupted")
-	}
-	return string(raw), nil
 }
 
 func keychainWrite(ctx context.Context, service, key, value string) error {

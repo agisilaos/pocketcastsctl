@@ -38,7 +38,11 @@ func (a *API) Login(ctx context.Context, email, password string) (Session, error
 	if email == "" || password == "" {
 		return Session{}, errors.New("email and password are required")
 	}
-	body := map[string]any{"email": email, "password": password, "scope": ScopeWebPlayer}
+	body := struct {
+		Email    string `json:"email"`
+		Password string `json:"password"`
+		Scope    string `json:"scope"`
+	}{email, password, ScopeWebPlayer}
 	session, err := a.exchange(ctx, "/user/login_pocket_casts", body)
 	if err != nil {
 		return Session{}, err
@@ -46,11 +50,14 @@ func (a *API) Login(ctx context.Context, email, password string) (Session, error
 	session.Email = email
 	session.Method = "password"
 	session.Scope = ScopeWebPlayer
-	return session.normalized(), nil
+	return session, nil
 }
 
 func (a *API) Refresh(ctx context.Context, current Session) (Session, error) {
-	current = current.normalized()
+	return a.refresh(ctx, current.normalized())
+}
+
+func (a *API) refresh(ctx context.Context, current Session) (Session, error) {
 	if current.RefreshToken == "" {
 		return Session{}, errors.New("active API session has no refresh token")
 	}
@@ -58,14 +65,17 @@ func (a *API) Refresh(ctx context.Context, current Session) (Session, error) {
 	if scope == "" {
 		scope = ScopeWebPlayer
 	}
-	body := map[string]any{
-		"grant_type":    "refresh_token",
-		"refresh_token": current.RefreshToken,
-		"scope":         scope,
-	}
+	body := struct {
+		Grant string `json:"grant_type"`
+		Token string `json:"refresh_token"`
+		Scope string `json:"scope"`
+	}{"refresh_token", current.RefreshToken, scope}
 	refreshed, err := a.exchange(ctx, "/user/token", body)
 	if err != nil {
 		return Session{}, err
+	}
+	if current.AccountID != "" && refreshed.AccountID != "" && current.AccountID != refreshed.AccountID {
+		return Session{}, ErrSessionChanged
 	}
 	if refreshed.RefreshToken == "" {
 		refreshed.RefreshToken = current.RefreshToken
@@ -78,21 +88,32 @@ func (a *API) Refresh(ctx context.Context, current Session) (Session, error) {
 	}
 	refreshed.Method = current.Method
 	refreshed.Scope = scope
-	return refreshed.normalized(), nil
+	return refreshed, nil
 }
 
 // Verify exercises the read-only route shared by every current API workflow.
 func (a *API) Verify(ctx context.Context, session Session) error {
-	session = session.normalized()
+	return a.verify(ctx, session.normalized())
+}
+
+func (a *API) verify(ctx context.Context, session Session) error {
 	if session.AccessToken == "" {
 		return errors.New("API session has no access token")
+	}
+	httpClient, err := a.directClient()
+	if err != nil {
+		return err
 	}
 	client := pocketcasts.New(pocketcasts.Options{
 		BaseURL: a.BaseURL,
 		Headers: map[string]string{"Authorization": "Bearer " + session.AccessToken},
-		HTTP:    a.HTTP,
+		HTTP:    httpClient,
 	})
-	_, err := client.UpNextList(ctx, "0")
+	_, err = client.UpNextList(ctx, "0")
+	var failure *pocketcasts.HTTPError
+	if errors.As(err, &failure) {
+		return pocketcasts.NewHTTPError(failure.Status, "")
+	}
 	return err
 }
 
@@ -100,32 +121,76 @@ func (a *API) Verify(ctx context.Context, session Session) error {
 // access token is stale or rejected. The returned session contains any token
 // rotation and is the only value callers should persist.
 func (a *API) Validate(ctx context.Context, session Session) (Session, error) {
-	session = session.normalized()
-	refreshed := false
-	if session.RefreshToken != "" && session.ExpiresAt > 0 && session.ExpiresAt <= a.Now().Add(time.Minute).Unix() {
-		var err error
-		session, err = a.Refresh(ctx, session)
-		if err != nil {
+	return a.validate(ctx, session.normalized())
+}
+
+func (a *API) validate(ctx context.Context, s Session) (Session, error) {
+	// At most one rotation, either before verification or on rejection.
+	// Candidate validation only trusts positive timestamps for proactive refresh.
+	if s.ExpiresAt < 0 || !s.refreshDue(a.Now) {
+		err := a.verify(ctx, s)
+		if err == nil {
+			return s, nil
+		}
+		if s.RefreshToken == "" || !authutil.IsUnauthorizedError(err) {
 			return Session{}, err
 		}
-		refreshed = true
 	}
-	if err := a.Verify(ctx, session); err == nil {
-		return session, nil
-	} else if !authutil.IsUnauthorizedError(err) || session.RefreshToken == "" || refreshed {
+	rotated, err := a.refresh(ctx, s)
+	if err != nil {
 		return Session{}, err
 	}
-	rotated, refreshErr := a.Refresh(ctx, session)
-	if refreshErr != nil {
-		return Session{}, refreshErr
-	}
-	if err := a.Verify(ctx, rotated); err != nil {
+	if err := a.verify(ctx, rotated); err != nil {
 		return Session{}, err
 	}
 	return rotated, nil
 }
 
-func (a *API) exchange(ctx context.Context, path string, payload map[string]any) (Session, error) {
+// Never replay passwords, refresh tokens or verification headers at a
+// redirected destination. Leave the caller's HTTP client untouched.
+func (a *API) directClient() (*http.Client, error) {
+	// Guard before constructing the URL. Otherwise the appended endpoint
+	// becomes data on a different route and url.Error can echo the query.
+	if strings.ContainsAny(a.BaseURL, "?#") {
+		return nil, errors.New("authentication API base must not include a query or fragment")
+	}
+	client := http.Client{Timeout: 15 * time.Second}
+	if a.HTTP != nil {
+		client = *a.HTTP
+	}
+
+	transport := client.Transport
+	if transport == nil {
+		transport = http.DefaultTransport
+	}
+	client.Transport = authTransport{transport}
+	return &client, nil
+}
+
+type authTransport struct{ http.RoundTripper }
+
+func (t authTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	r, err := t.RoundTripper.RoundTrip(req)
+	if err != nil {
+		return nil, err
+	}
+	if r == nil {
+		return nil, errors.New("missing authentication response")
+	}
+	if r.StatusCode < 400 && (r.StatusCode < 200 || r.StatusCode >= 300 || r.StatusCode == http.StatusPartialContent || len(r.Header.Values("Content-Range")) != 0) {
+		if r.Body != nil {
+			r.Body.Close()
+		}
+		return nil, fmt.Errorf("unexpected authentication response (HTTP %d)", r.StatusCode)
+	}
+	return r, nil
+}
+
+func (a *API) exchange(ctx context.Context, path string, payload any) (Session, error) {
+	client, err := a.directClient()
+	if err != nil {
+		return Session{}, err
+	}
 	raw, err := json.Marshal(payload)
 	if err != nil {
 		return Session{}, err
@@ -136,41 +201,31 @@ func (a *API) exchange(ctx context.Context, path string, payload map[string]any)
 	}
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("Content-Type", "application/json")
-	resp, err := a.HTTP.Do(req)
+	req.GetBody = nil
+	resp, err := client.Do(req)
 	if err != nil {
 		return Session{}, err
 	}
 	defer resp.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if resp.StatusCode >= 400 {
+		// Never surface echoed credentials or server-supplied diagnostic text.
+		return Session{}, pocketcasts.NewHTTPError(resp.StatusCode, "")
+	}
+	const limit = 1 << 20
+	body, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
 	if err != nil {
 		return Session{}, err
 	}
-	if resp.StatusCode >= http.StatusBadRequest {
-		return Session{}, apiResponseError(resp.StatusCode, body)
+	if len(body) > limit {
+		return Session{}, errors.New("authentication response exceeds size limit")
 	}
-	session, err := decodeTokenResponse(body, a.Now())
-	if err != nil {
-		return Session{}, err
-	}
-	return session, nil
-}
-
-func apiResponseError(status int, body []byte) error {
-	message := ""
-	var object map[string]any
-	if json.Unmarshal(body, &object) == nil {
-		message = firstString(object, "error_description", "error", "message")
-	}
-	if message == "" {
-		message = http.StatusText(status)
-	}
-	return pocketcasts.NewHTTPError(status, message)
+	return decodeTokenResponse(body, a.Now())
 }
 
 func decodeTokenResponse(raw []byte, now time.Time) (Session, error) {
 	var object map[string]any
 	if err := json.Unmarshal(raw, &object); err != nil {
-		return Session{}, fmt.Errorf("decode token response: %w", err)
+		return Session{}, errors.New("invalid token response")
 	}
 	session := Session{
 		AccessToken:  firstString(object, "accessToken", "access_token"),
@@ -183,7 +238,16 @@ func decodeTokenResponse(raw []byte, now time.Time) (Session, error) {
 	if session.AccessToken == "" {
 		return Session{}, errors.New("token response did not contain an access token")
 	}
-	if expiresIn, ok := firstInt64(object, "expiresIn", "expires_in"); ok && expiresIn > 0 {
+	if session.AccountID != "" {
+		if id, _ := authutil.TokenIdentityFromToken(session.AccessToken); id != "" && id != session.AccountID {
+			return Session{}, ErrSessionChanged
+		}
+	}
+	expiresIn, err := tokenLifetime(object)
+	if err != nil {
+		return Session{}, err
+	}
+	if expiresIn > 0 {
 		session.ExpiresAt = now.Add(time.Duration(expiresIn) * time.Second).Unix()
 	}
 	return session.normalized(), nil
@@ -205,21 +269,24 @@ func firstString(object map[string]any, keys ...string) string {
 	return ""
 }
 
-func firstInt64(object map[string]any, keys ...string) (int64, bool) {
-	for _, key := range keys {
-		value, ok := object[key]
-		if !ok {
-			continue
-		}
-		switch value := value.(type) {
+func tokenLifetime(object map[string]any) (int64, error) {
+	const maxSeconds = int64((1<<63 - 1) / time.Second)
+	for _, key := range []string{"expiresIn", "expires_in"} {
+		switch value := object[key].(type) {
 		case float64:
-			return int64(value), true
+			if value > float64(maxSeconds) || value < -float64(maxSeconds) {
+				return 0, errors.New("invalid token lifetime")
+			}
+			return int64(value), nil
 		case string:
-			parsed, err := strconv.ParseInt(strings.TrimSpace(value), 10, 64)
+			seconds, err := strconv.ParseInt(strings.TrimSpace(value), 10, 64)
+			if errors.Is(err, strconv.ErrRange) || seconds > maxSeconds || seconds < -maxSeconds {
+				return 0, errors.New("invalid token lifetime")
+			}
 			if err == nil {
-				return parsed, true
+				return seconds, nil
 			}
 		}
 	}
-	return 0, false
+	return 0, nil
 }

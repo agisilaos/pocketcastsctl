@@ -58,6 +58,8 @@ Snapshot registry: `../scripts/help-snapshots.txt`. Generation and checks use
 - Shared-request, credential-rotation, deadline, and retry regressions: `../internal/app/now_probe_test.go`, `../internal/app/upnext_probe_test.go`, `../internal/app/upnext_probe_context_test.go`
 - Auth session rechecks and cross-process persistence regressions: `../internal/authn/session_concurrency_test.go`, `../internal/authn/session_persistence_process_test.go`
 - Auth credential/metadata failure behavior: `../internal/authn/authn_test.go`, `../internal/authn/credentials_test.go`
+- Controlled auth benchmarks with an in-memory store run with `go test ./internal/authn -run '^$' -bench '^BenchmarkSessionResolution$' -benchmem`.
+- On macOS, `POCKETCASTS_KEYCHAIN_LIVE=1 go test ./internal/authn -run '^TestLiveKeychainStoreRoundTrip$' -bench '^BenchmarkLiveKeychainLoad$' -benchtime=15x -count=1` writes, reads and deletes disposable Keychain items. It does not use a saved session.
 - Opt-in, non-persisting browser smoke test: `POCKETCASTS_LIVE_BROWSER=dia go test ./internal/authn -run TestLiveBrowserSession -count=1`
 - Script harness coverage command: `make test-scripts-cover`
 

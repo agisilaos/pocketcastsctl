@@ -162,9 +162,9 @@ func TestNowProbeUsesOneManagerThroughRefresh(t *testing.T) {
 				if proactive {
 					wantRequests = 1
 				}
-				// One initial load and one recheck before persisting the refresh.
+				// One initial load and rechecks before exchange and persistence.
 				// Both probes still share one manager and one token exchange.
-				if loads != 2 || saves != 1 || refreshes != 1 || requests != wantRequests || auth.Status != wantAuth || queue.Status != "empty" {
+				if loads != 3 || saves != 1 || refreshes != 1 || requests != wantRequests || auth.Status != wantAuth || queue.Status != "empty" {
 					t.Fatalf("loads=%d saves=%d refreshes=%d requests=%d auth=%+v queue=%+v", loads, saves, refreshes, requests, auth, queue)
 				}
 				if auth.Source != "keychain" || auth.Method != "password" || !auth.TokenExpiryKnown || auth.TokenExpiryUnix != now.Add(2*time.Hour).Unix() {
@@ -229,7 +229,7 @@ func TestNowProbeRefreshFailuresKeepStructuredClassification(t *testing.T) {
 			if status == 503 {
 				wantCalls = 2
 			}
-			if loads != 1 || refreshes != wantCalls || requests != wantCalls || auth.Status != wantAuth || queue.Status != wantQueue {
+			if loads != 1+wantCalls || refreshes != wantCalls || requests != wantCalls || auth.Status != wantAuth || queue.Status != wantQueue {
 				t.Fatalf("loads=%d refreshes=%d requests=%d auth=%+v queue=%+v", loads, refreshes, requests, auth, queue)
 			}
 			if !strings.HasPrefix(auth.Error, "auth verify: ") || (status != 401 && !strings.Contains(queue.Error, fmt.Sprintf("http %d", status))) {

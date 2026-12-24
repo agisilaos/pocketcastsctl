@@ -102,8 +102,11 @@ func TestRefreshDoesNotRestoreAChangedSession(t *testing.T) {
 				t.Fatal(err)
 			}
 			unblock()
-			if err := <-finished; err == nil {
+			if err := <-finished; !errors.Is(err, ErrSessionChanged) {
 				t.Fatal("stale refresh succeeded after the active session changed")
+			}
+			if token, err := manager.AccessToken(ctx); token != "" || !errors.Is(err, ErrSessionChanged) {
+				t.Error("stale manager reused the replaced session")
 			}
 			loaded, err := config.Load()
 			if err != nil {

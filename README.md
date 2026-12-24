@@ -314,6 +314,8 @@ op read 'op://Private/Pocket Casts/password' | \
 
 Terminal login and browser import resolve the active credential source before collecting or validating a replacement, then validate the candidate against the API before saving it. Access and refresh tokens are stored as separate, account/scope-aware macOS Keychain items; the JSON config contains only non-secret session metadata. The password and raw browser cookie are never stored or printed.
 
+Saved sessions use one short-lived `/usr/bin/security` process to read the access item and then the optional refresh item. No credential cache is shared between CLI processes. Login, token exchange and candidate verification require a direct API endpoint. Use a base URL without a query or fragment. Redirected and partial responses are rejected.
+
 ```bash
 ./bin/pocketcastsctl auth status   # local and fast; no API call
 ./bin/pocketcastsctl auth verify   # verifies against the API
@@ -324,8 +326,10 @@ Terminal login and browser import resolve the active credential source before co
 Access tokens refresh proactively near expiry and once after a `401`. A process-only `POCKETCASTS_ACCESS_TOKEN` overrides Keychain and legacy credentials; it is never stored or refreshed. While that override is present, terminal login and browser import refuse to save a replacement—even with `--force`—because the replacement could not become active; unset the variable first. The dormant saved session and legacy credential remain unchanged on refusal. If the configured Keychain session is unavailable, the command fails explicitly instead of silently falling back to a plaintext legacy token.
 
 Concurrent authentication commands serialize credential and session-metadata
-writes. A refresh that finishes after logout or session replacement refuses to
-save its stale result. See
+writes. Refresh checks both stored tokens before exchange and before saving.
+If it detects logout or replacement, the command discards its cached credentials
+and stops. A conflicting account ID also stops refresh. Cleanup of a cancelled
+installation can take up to three additional seconds. See
 [the auth persistence decision](docs/adr/0005-serialize-saved-api-session-writes.md)
 for lock ownership and partial-success behavior.
 

@@ -37,28 +37,45 @@ func NewSweetCookieReader() *SweetCookieReader {
 	return &SweetCookieReader{get: sweetcookie.Get}
 }
 
-func SupportedBrowser(browser string) bool {
-	switch strings.ToLower(strings.TrimSpace(browser)) {
-	case "chrome", "dia", "safari":
-		return true
+// Keep source selection, display names and profile discovery in sync.
+type browserSource struct {
+	name        string
+	cookie      sweetcookie.Browser
+	profileRoot string
+}
+
+func sourceFor(browser string) (browserSource, bool) {
+	switch browser {
+	case "chrome":
+		return browserSource{"Chrome", sweetcookie.BrowserChrome, "Google/Chrome"}, true
+	case "dia":
+		return browserSource{"Dia", sweetcookie.BrowserDia, "Dia/User Data"}, true
+	case "safari":
+		return browserSource{"Safari", sweetcookie.BrowserSafari, ""}, true
 	default:
-		return false
+		return browserSource{}, false
 	}
+}
+
+func SupportedBrowser(browser string) bool {
+	_, ok := sourceFor(strings.ToLower(strings.TrimSpace(browser)))
+	return ok
 }
 
 func (r *SweetCookieReader) Profiles(browser string) ([]string, error) {
 	browser = strings.ToLower(strings.TrimSpace(browser))
-	if !SupportedBrowser(browser) {
+	source, ok := sourceFor(browser)
+	if !ok {
 		return nil, fmt.Errorf("unsupported browser %q (choose chrome, dia, or safari)", browser)
 	}
-	if browser == "safari" {
+	if source.profileRoot == "" {
 		return []string{""}, nil
 	}
-	root, err := browserProfileRoot(browser)
+	home, err := os.UserHomeDir()
 	if err != nil {
 		return nil, err
 	}
-	raw, err := os.ReadFile(filepath.Join(root, "Local State"))
+	raw, err := os.ReadFile(filepath.Join(home, "Library", "Application Support", source.profileRoot, "Local State"))
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return []string{"Default"}, nil
@@ -89,11 +106,12 @@ func (r *SweetCookieReader) Profiles(browser string) ([]string, error) {
 
 func (r *SweetCookieReader) Read(ctx context.Context, browser, profile string) ([]string, []string, error) {
 	browser = strings.ToLower(strings.TrimSpace(browser))
-	source, err := sweetCookieBrowser(browser)
-	if err != nil {
-		return nil, nil, err
+	spec, ok := sourceFor(browser)
+	if !ok {
+		return nil, nil, fmt.Errorf("unsupported browser %q (choose chrome, dia, or safari)", browser)
 	}
-	if browser == "safari" && strings.TrimSpace(profile) != "" {
+	source := spec.cookie
+	if spec.profileRoot == "" && strings.TrimSpace(profile) != "" {
 		return nil, nil, errors.New("Safari does not support --profile")
 	}
 	opts := sweetcookie.Options{
@@ -124,6 +142,9 @@ func BrowserCandidates(ctx context.Context, reader BrowserReader, browser, profi
 	if !SupportedBrowser(browser) {
 		return nil, nil, fmt.Errorf("unsupported browser %q (choose chrome, dia, or safari)", browser)
 	}
+	if err := ctx.Err(); err != nil {
+		return nil, nil, err
+	}
 	profiles := []string{strings.TrimSpace(profile)}
 	if profiles[0] == "" {
 		var err error
@@ -136,7 +157,13 @@ func BrowserCandidates(ctx context.Context, reader BrowserReader, browser, profi
 	var candidates []BrowserCandidate
 	var warnings []string
 	for _, candidateProfile := range profiles {
+		if err := ctx.Err(); err != nil {
+			return nil, warnings, err
+		}
 		values, readWarnings, err := reader.Read(ctx, browser, candidateProfile)
+		if err := ctx.Err(); err != nil {
+			return nil, warnings, err
+		}
 		warnings = append(warnings, readWarnings...)
 		if err != nil {
 			warnings = append(warnings, fmt.Sprintf("%s profile %q: %v", browser, BrowserProfileName(candidateProfile), err))
@@ -152,6 +179,9 @@ func BrowserCandidates(ctx context.Context, reader BrowserReader, browser, profi
 			session.Scope = ScopeWebPlayer
 			candidates = append(candidates, BrowserCandidate{Browser: browser, Profile: candidateProfile, Session: session})
 		}
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, warnings, err
 	}
 	return candidates, warnings, nil
 }
@@ -178,7 +208,7 @@ func DecodeBrowserCookie(raw string, now time.Time) (Session, error) {
 	}
 	decoded, err := url.PathUnescape(raw)
 	if err != nil {
-		return Session{}, fmt.Errorf("URL-decode auth cookie: %w", err)
+		return Session{}, errors.New("invalid URL encoding in auth cookie")
 	}
 	return decodeTokenResponse([]byte(decoded), now)
 }
@@ -202,34 +232,6 @@ func BrowserRecoveryHint(browser string, warnings []string) string {
 	}
 }
 
-func browserProfileRoot(browser string) (string, error) {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return "", err
-	}
-	switch browser {
-	case "chrome":
-		return filepath.Join(home, "Library", "Application Support", "Google", "Chrome"), nil
-	case "dia":
-		return filepath.Join(home, "Library", "Application Support", "Dia", "User Data"), nil
-	default:
-		return "", fmt.Errorf("browser %q has no Chromium profile root", browser)
-	}
-}
-
-func sweetCookieBrowser(browser string) (sweetcookie.Browser, error) {
-	switch browser {
-	case "chrome":
-		return sweetcookie.BrowserChrome, nil
-	case "dia":
-		return sweetcookie.BrowserDia, nil
-	case "safari":
-		return sweetcookie.BrowserSafari, nil
-	default:
-		return "", fmt.Errorf("unsupported browser %q (choose chrome, dia, or safari)", browser)
-	}
-}
-
 func BrowserProfileName(profile string) string {
 	if strings.TrimSpace(profile) == "" {
 		return "Default"
@@ -238,14 +240,8 @@ func BrowserProfileName(profile string) string {
 }
 
 func BrowserName(browser string) string {
-	switch browser {
-	case "chrome":
-		return "Chrome"
-	case "dia":
-		return "Dia"
-	case "safari":
-		return "Safari"
-	default:
-		return browser
+	if source, ok := sourceFor(browser); ok {
+		return source.name
 	}
+	return browser
 }

@@ -27,7 +27,8 @@ func TestLiveKeychainStoreRoundTrip(t *testing.T) {
 
 	testCredentialsRoundTrip(t, ctx, store, key)
 
-	want := Credentials{AccessToken: "synthetic-access", RefreshToken: "synthetic-refresh"}
+	// Exercise long password lines on both reads, close to the write limit.
+	want := Credentials{AccessToken: strings.Repeat("a", 2700), RefreshToken: strings.Repeat("r", 2700)}
 	if err := store.Save(ctx, key, want); err != nil {
 		t.Fatal(err)
 	}
@@ -37,6 +38,14 @@ func TestLiveKeychainStoreRoundTrip(t *testing.T) {
 	}
 	if got.AccessToken != want.AccessToken || got.RefreshToken != want.RefreshToken {
 		t.Fatal("Keychain round trip changed synthetic token values")
+	}
+	for _, bad := range []Credentials{{"broken\naccess", "new"}, {"new", "broken\x00refresh"}} {
+		if err := store.Save(ctx, key, bad); err == nil {
+			t.Fatal("persisted an unreadable credential")
+		}
+		if got, err := store.Load(ctx, key); err != nil || got != want {
+			t.Fatal("malformed input changed credentials")
+		}
 	}
 	// Oversized values fail before invoking security. A refresh-write failure
 	// preserves both old items; an access-write failure retains the rotated

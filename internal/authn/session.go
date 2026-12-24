@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"strings"
+	"time"
 
 	"pocketcastsctl/internal/authutil"
 	"pocketcastsctl/internal/config"
@@ -58,6 +59,9 @@ func (s Session) normalized() Session {
 	s.AccountID = strings.TrimSpace(s.AccountID)
 	s.Email = strings.ToLower(strings.TrimSpace(s.Email))
 	s.Method = strings.TrimSpace(s.Method)
+	if !strings.Contains(s.AccessToken, ".") {
+		return s
+	}
 	metadata := authutil.TokenMetadataFromToken(s.AccessToken)
 	if s.AccountID == "" {
 		s.AccountID = metadata.AccountID
@@ -71,8 +75,28 @@ func (s Session) normalized() Session {
 	return s
 }
 
+func sessionFromCredentials(c Credentials, saved config.AuthConfig) Session {
+	// Token identity and expiry take precedence. Decode claims only once,
+	// including when a JWT explicitly sets exp to zero.
+	s := Session{AccessToken: c.AccessToken, RefreshToken: c.RefreshToken, Scope: saved.Scope, Method: saved.Method, ExpiresAt: saved.ExpiresAt}.normalized()
+	if s.AccountID == "" {
+		s.AccountID = strings.TrimSpace(saved.AccountID)
+	}
+	if s.Email == "" {
+		s.Email = strings.ToLower(strings.TrimSpace(saved.Email))
+	}
+	return s
+}
+
+func (s Session) refreshDue(now func() time.Time) bool {
+	return s.RefreshToken != "" && s.ExpiresAt != 0 && s.ExpiresAt <= now().Add(time.Minute).Unix()
+}
+
 func sessionKey(apiBaseURL string, session Session) string {
-	session = session.normalized()
+	return session.normalized().key(apiBaseURL)
+}
+
+func (session Session) key(apiBaseURL string) string {
 	identity := session.AccountID
 	if identity == "" {
 		identity = session.Email
