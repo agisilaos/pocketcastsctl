@@ -3,7 +3,6 @@ package har
 import (
 	"encoding/json"
 	"fmt"
-	"net/url"
 	"os"
 	"sort"
 	"strings"
@@ -97,54 +96,26 @@ func SummarizeFile(path string, opts SummarizeOptions) (Summary, error) {
 }
 
 func Summarize(f File, opts SummarizeOptions) Summary {
-	hostNeedle := strings.TrimSpace(opts.Host)
-
-	type key struct {
-		method string
-		host   string
-		path   string
+	type endpoint struct{ method, host, path string }
+	type counts struct {
+		count int
+		hints hintSet
 	}
-	counts := map[key]*EndpointCount{}
-
-	total := len(f.Log.Entries)
-	matched := 0
-
-	for _, e := range f.Log.Entries {
-		r, ok := analyzeRequest(e.Request, hostNeedle)
-		if !ok {
-			continue
+	groups := make(map[endpoint]*counts)
+	filter := strings.TrimSpace(opts.Host)
+	matched := scanRequests(f, filter, func(req *Request, target destination, body operation) {
+		k := endpoint{strings.ToUpper(strings.TrimSpace(req.Method)), target.host, target.path}
+		group := groups[k]
+		if group == nil {
+			group = &counts{}
+			groups[k] = group
 		}
-		matched++
-
-		k := key{method: r.method, host: r.host, path: r.path}
-		ec := counts[k]
-		if ec == nil {
-			ec = &EndpointCount{Method: k.method, Host: k.host, Path: k.path}
-			counts[k] = ec
-		}
-		ec.Count++
-
-		if hasHeader(e.Request.Headers, "authorization") {
-			ec.Hints = addHint(ec.Hints, "authz")
-		}
-		if hasHeader(e.Request.Headers, "cookie") || len(e.Request.Cookies) > 0 {
-			ec.Hints = addHint(ec.Hints, "cookie")
-		}
-		if hasHeader(e.Request.Headers, "x-csrf-token") || hasHeader(e.Request.Headers, "x-xsrf-token") {
-			ec.Hints = addHint(ec.Hints, "csrf")
-		}
-		if r.jsonBody {
-			ec.Hints = addHint(ec.Hints, "json")
-			if r.graphql != notGraphQL {
-				ec.Hints = addHint(ec.Hints, "graphql")
-			}
-		}
-	}
-
-	out := make([]EndpointCount, 0, len(counts))
-	for _, v := range counts {
-		sort.Strings(v.Hints)
-		out = append(out, *v)
+		group.count++
+		group.hints |= requestHints(req, body)
+	})
+	out := make([]EndpointCount, 0, len(groups))
+	for k, g := range groups {
+		out = append(out, EndpointCount{Method: k.method, Host: k.host, Path: k.path, Count: g.count, Hints: g.hints.names()})
 	}
 	sort.Slice(out, func(i, j int) bool {
 		if out[i].Host != out[j].Host {
@@ -157,8 +128,8 @@ func Summarize(f File, opts SummarizeOptions) Summary {
 	})
 
 	return Summary{
-		HostFilter: hostNeedle,
-		Total:      total,
+		HostFilter: filter,
+		Total:      len(f.Log.Entries),
 		Matched:    matched,
 		Endpoints:  out,
 	}
@@ -184,82 +155,4 @@ func FormatSummaryText(s Summary) string {
 		fmt.Fprintf(&b, "- %s %s %s%s (%d)\n", e.Host, e.Method, e.Path, hints, e.Count)
 	}
 	return b.String()
-}
-
-func hasHeader(hs []Header, nameLower string) bool {
-	for _, h := range hs {
-		if strings.ToLower(strings.TrimSpace(h.Name)) == nameLower {
-			return true
-		}
-	}
-	return false
-}
-
-func addHint(hints []string, h string) []string {
-	for _, existing := range hints {
-		if existing == h {
-			return hints
-		}
-	}
-	return append(hints, h)
-}
-
-// Request analysis is deliberately separate from redaction's fail-closed traversal.
-type graphqlKind uint8
-
-const (
-	notGraphQL graphqlKind = iota
-	unnamedGraphQL
-	namedGraphQL
-)
-
-type analyzedRequest struct {
-	method        string
-	host          string
-	path          string
-	jsonBody      bool
-	graphql       graphqlKind
-	operationName string
-	variableKeys  []string
-}
-
-func analyzeRequest(req Request, hostFilter string) (analyzedRequest, bool) {
-	raw := strings.TrimSpace(req.URL)
-	if raw == "" {
-		return analyzedRequest{}, false
-	}
-	u, err := url.Parse(raw)
-	if err != nil || u.Hostname() == "" {
-		return analyzedRequest{}, false
-	}
-	host := strings.ToLower(u.Hostname())
-	filter := strings.ToLower(strings.TrimSpace(hostFilter))
-	if filter != "" && host != filter && !strings.HasSuffix(host, "."+filter) {
-		return analyzedRequest{}, false
-	}
-	r := analyzedRequest{
-		method: strings.ToUpper(strings.TrimSpace(req.Method)),
-		host:   host,
-		path:   u.EscapedPath(),
-	}
-	if req.PostData == nil || !strings.Contains(strings.ToLower(req.PostData.MimeType), "json") {
-		return r, true
-	}
-	r.jsonBody = true
-	// Only single JSON objects are supported; batch arrays are not operations.
-	var body map[string]any
-	if err := json.Unmarshal([]byte(req.PostData.Text), &body); err != nil {
-		return r, true
-	}
-	opName, _ := body["operationName"].(string)
-	query, _ := body["query"].(string)
-	switch {
-	case strings.TrimSpace(opName) != "":
-		r.graphql = namedGraphQL
-		r.operationName = opName
-		r.variableKeys = extractTopLevelKeys(body["variables"])
-	case strings.TrimSpace(query) != "":
-		r.graphql = unnamedGraphQL
-	}
-	return r, true
 }

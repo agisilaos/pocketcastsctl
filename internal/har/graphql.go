@@ -39,47 +39,52 @@ func GraphQLOpsFile(path string, opts GraphQLOpsOptions) (GraphQLOpsSummary, err
 
 func GraphQLOps(f File, opts GraphQLOpsOptions) GraphQLOpsSummary {
 	hostFilter := strings.TrimSpace(opts.Host)
-	matched := 0
-
-	type key struct {
-		op   string
-		path string
+	type key struct{ op, path string }
+	type group struct {
+		count int
+		keys  map[string]struct{}
 	}
-	counts := map[key]*GraphQLOp{}
-	unknown := map[string]bool{}
-
-	for _, e := range f.Log.Entries {
-		r, ok := analyzeRequest(e.Request, hostFilter)
-		if !ok {
-			continue
-		}
-		matched++
-		switch r.graphql {
+	groups := make(map[key]*group)
+	unknown := make(map[string]bool)
+	matched := scanRequests(f, hostFilter, func(_ *Request, target destination, body operation) {
+		switch body.kind {
 		case notGraphQL:
-			continue
+			return
 		case unnamedGraphQL:
-			unknown[r.path] = true
-			continue
+			unknown[target.path] = true
+			return
 		}
-
-		k := key{op: r.operationName, path: r.path}
-		item := counts[k]
-		if item == nil {
-			item = &GraphQLOp{
-				OperationName: r.operationName,
-				Path:          k.path,
-				VariableKeys:  r.variableKeys,
+		k := key{body.name, target.path}
+		g := groups[k]
+		if g == nil {
+			g = &group{}
+			// Keep absent variables distinct from an explicitly empty first object.
+			if body.keys != nil {
+				g.keys = make(map[string]struct{}, len(body.keys))
 			}
-			counts[k] = item
+			groups[key{strings.Clone(body.name), target.path}] = g
 		}
-		item.Count++
-		item.VariableKeys = unionKeys(item.VariableKeys, r.variableKeys)
-	}
-
-	out := make([]GraphQLOp, 0, len(counts))
-	for _, v := range counts {
-		sort.Strings(v.VariableKeys)
-		out = append(out, *v)
+		g.count++
+		if len(body.keys) > 0 && g.keys == nil {
+			g.keys = make(map[string]struct{}, len(body.keys))
+		}
+		for name := range body.keys {
+			if _, exists := g.keys[name]; !exists {
+				g.keys[strings.Clone(name)] = struct{}{}
+			}
+		}
+	})
+	out := make([]GraphQLOp, 0, len(groups))
+	for k, g := range groups {
+		op := GraphQLOp{OperationName: k.op, Path: k.path, Count: g.count}
+		if g.keys != nil {
+			op.VariableKeys = make([]string, 0, len(g.keys))
+			for name := range g.keys {
+				op.VariableKeys = append(op.VariableKeys, name)
+			}
+			sort.Strings(op.VariableKeys)
+		}
+		out = append(out, op)
 	}
 	sort.Slice(out, func(i, j int) bool {
 		if out[i].Path != out[j].Path {
@@ -136,36 +141,4 @@ func FormatGraphQLOpsText(s GraphQLOpsSummary) string {
 		}
 	}
 	return b.String()
-}
-
-func extractTopLevelKeys(v any) []string {
-	m, ok := v.(map[string]any)
-	if !ok {
-		return nil
-	}
-	out := make([]string, 0, len(m))
-	for k := range m {
-		out = append(out, k)
-	}
-	sort.Strings(out)
-	return out
-}
-
-func unionKeys(a, b []string) []string {
-	if len(b) == 0 {
-		return a
-	}
-	seen := make(map[string]bool, len(a)+len(b))
-	for _, k := range a {
-		seen[k] = true
-	}
-	for _, k := range b {
-		seen[k] = true
-	}
-	out := make([]string, 0, len(seen))
-	for k := range seen {
-		out = append(out, k)
-	}
-	sort.Strings(out)
-	return out
 }
