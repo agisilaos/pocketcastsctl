@@ -1,19 +1,69 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
+	"net/http"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"pocketcastsctl/internal/authutil"
+	"pocketcastsctl/internal/config"
 	"pocketcastsctl/internal/pocketcasts"
 )
 
-func runQueueAPIBump(args []string, client *pocketcasts.Client, ctx context.Context) int {
+// Reject redirects before net/http can replay the list POST or include a
+// sensitive Location in an error. Preserve HTTP errors for auth refresh.
+type reorderTransport struct{}
+
+func (reorderTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	resp, err := http.DefaultTransport.RoundTrip(req)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode < 400 && (resp.StatusCode != http.StatusOK || len(resp.Header.Values("Content-Range")) != 0) {
+		resp.Body.Close()
+		return nil, fmt.Errorf("expected a complete response without redirects (HTTP %d)", resp.StatusCode)
+	}
+	return resp, nil
+}
+
+func queueReorderEpisodes(ctx context.Context, cfg config.Config) ([]pocketcasts.UpNextEpisode, error) {
+	// The API client appends paths to the base string. A query or fragment
+	// would swallow the list path and send the POST to a different route.
+	if strings.ContainsAny(cfg.APIBaseURL, "?#") {
+		return nil, errors.New("API base URL must not contain a query or fragment")
+	}
+	client, _ := newAuthenticatedClientWithHTTP(cfg, &http.Client{Timeout: queueAPIOperationTimeout, Transport: reorderTransport{}})
+	snapshot, err := fetchUpNextWithRetry(ctx, client, "0")
+	if err != nil {
+		return nil, fmt.Errorf("failed to fetch queue: %w", err)
+	}
+	if snapshot.ParseError != nil {
+		return nil, fmt.Errorf("failed to parse queue: %w", snapshot.ParseError)
+	}
+	// The general reader can discover episodes in unrelated metadata. Only
+	// explicit queue arrays can establish an order or a successful no-op.
+	raw := bytes.TrimSpace(snapshot.Raw)
+	if len(raw) == 0 || raw[0] != '[' {
+		var fields map[string]json.RawMessage
+		if json.Unmarshal(raw, &fields) != nil || (fields["episodes"] == nil && fields["up_next"] == nil) {
+			return nil, errors.New("failed to parse queue: missing queue array")
+		}
+	}
+	if len(snapshot.Episodes) == 0 {
+		return nil, errors.New("queue is empty")
+	}
+	return snapshot.Episodes, nil
+}
+
+func runQueueAPIBump(args []string, cfg config.Config, ctx context.Context) int {
 	fs := flag.NewFlagSet("queue api bump", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
 	dryRun := fs.Bool("dry-run", false, "print planned queue mutation and exit")
@@ -30,21 +80,12 @@ func runQueueAPIBump(args []string, client *pocketcasts.Client, ctx context.Cont
 		return 2
 	}
 
-	snapshot, err := fetchUpNextWithRetry(ctx, client, "0")
+	eps, err := queueReorderEpisodes(ctx, cfg)
 	if err != nil {
-		errf("queue api bump: failed to fetch queue: %v\n", err)
+		errf("queue api bump: %v\n", err)
 		if authutil.IsUnauthorizedError(err) {
 			printAuthRecoveryHint()
 		}
-		return 1
-	}
-	if err := snapshot.ParseError; err != nil {
-		errf("queue api bump: failed to parse queue: %v\n", err)
-		return 1
-	}
-	eps := snapshot.Episodes
-	if len(eps) == 0 {
-		errln("queue api bump: queue is empty")
 		return 1
 	}
 
@@ -54,38 +95,16 @@ func runQueueAPIBump(args []string, client *pocketcasts.Client, ctx context.Cont
 		return 2
 	}
 	reordered := moveEpisodeToPosition(eps, target.QueueIndex, 0)
-	changed := !sameQueueOrder(eps, reordered)
-
-	if *dryRun {
-		return printQueueReorderPlan("bump", eps, reordered, queueReorderSummary{
-			Selector: fs.Arg(0),
-			From:     target.QueueIndex + 1,
-			To:       1,
-			UUID:     strings.TrimSpace(target.Episode.UUID),
-			Title:    safeEpisodeTitle(target.Episode),
-			Changed:  changed,
-		}, *jsonOut)
-	}
-	if !changed {
-		return printQueueReorderNoop("bump", *jsonOut)
-	}
-
-	lastBody, err := applyQueueOrder(ctx, client, eps, reordered)
-	if err != nil {
-		errf("queue api bump failed: %v\n", err)
-		return 1
-	}
-	return printQueueReorderResult("bump", reordered, queueReorderSummary{
+	return finishQueueReorder("bump", eps, reordered, queueReorderSummary{
 		Selector: fs.Arg(0),
 		From:     target.QueueIndex + 1,
 		To:       1,
 		UUID:     strings.TrimSpace(target.Episode.UUID),
 		Title:    safeEpisodeTitle(target.Episode),
-		Changed:  true,
-	}, *jsonOut, *raw, lastBody)
+	}, *dryRun, *jsonOut)
 }
 
-func runQueueAPIMove(args []string, client *pocketcasts.Client, ctx context.Context) int {
+func runQueueAPIMove(args []string, cfg config.Config, ctx context.Context) int {
 	fs := flag.NewFlagSet("queue api move", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
 	dryRun := fs.Bool("dry-run", false, "print planned queue mutation and exit")
@@ -102,21 +121,12 @@ func runQueueAPIMove(args []string, client *pocketcasts.Client, ctx context.Cont
 		return 2
 	}
 
-	snapshot, err := fetchUpNextWithRetry(ctx, client, "0")
+	eps, err := queueReorderEpisodes(ctx, cfg)
 	if err != nil {
-		errf("queue api move: failed to fetch queue: %v\n", err)
+		errf("queue api move: %v\n", err)
 		if authutil.IsUnauthorizedError(err) {
 			printAuthRecoveryHint()
 		}
-		return 1
-	}
-	if err := snapshot.ParseError; err != nil {
-		errf("queue api move: failed to parse queue: %v\n", err)
-		return 1
-	}
-	eps := snapshot.Episodes
-	if len(eps) == 0 {
-		errln("queue api move: queue is empty")
 		return 1
 	}
 
@@ -131,38 +141,16 @@ func runQueueAPIMove(args []string, client *pocketcasts.Client, ctx context.Cont
 		return 2
 	}
 	reordered := moveEpisodeToPosition(eps, target.QueueIndex, toIndex-1)
-	changed := !sameQueueOrder(eps, reordered)
-
-	if *dryRun {
-		return printQueueReorderPlan("move", eps, reordered, queueReorderSummary{
-			Selector: fs.Arg(0),
-			From:     target.QueueIndex + 1,
-			To:       toIndex,
-			UUID:     strings.TrimSpace(target.Episode.UUID),
-			Title:    safeEpisodeTitle(target.Episode),
-			Changed:  changed,
-		}, *jsonOut)
-	}
-	if !changed {
-		return printQueueReorderNoop("move", *jsonOut)
-	}
-
-	lastBody, err := applyQueueOrder(ctx, client, eps, reordered)
-	if err != nil {
-		errf("queue api move failed: %v\n", err)
-		return 1
-	}
-	return printQueueReorderResult("move", reordered, queueReorderSummary{
+	return finishQueueReorder("move", eps, reordered, queueReorderSummary{
 		Selector: fs.Arg(0),
 		From:     target.QueueIndex + 1,
 		To:       toIndex,
 		UUID:     strings.TrimSpace(target.Episode.UUID),
 		Title:    safeEpisodeTitle(target.Episode),
-		Changed:  true,
-	}, *jsonOut, *raw, lastBody)
+	}, *dryRun, *jsonOut)
 }
 
-func runQueueAPIDedupe(args []string, client *pocketcasts.Client, ctx context.Context) int {
+func runQueueAPIDedupe(args []string, cfg config.Config, ctx context.Context) int {
 	fs := flag.NewFlagSet("queue api dedupe", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
 	dryRun := fs.Bool("dry-run", false, "print planned queue mutation and exit")
@@ -179,44 +167,19 @@ func runQueueAPIDedupe(args []string, client *pocketcasts.Client, ctx context.Co
 		return 2
 	}
 
-	snapshot, err := fetchUpNextWithRetry(ctx, client, "0")
+	eps, err := queueReorderEpisodes(ctx, cfg)
 	if err != nil {
-		errf("queue api dedupe: failed to fetch queue: %v\n", err)
+		errf("queue api dedupe: %v\n", err)
 		if authutil.IsUnauthorizedError(err) {
 			printAuthRecoveryHint()
 		}
 		return 1
 	}
-	if err := snapshot.ParseError; err != nil {
-		errf("queue api dedupe: failed to parse queue: %v\n", err)
-		return 1
-	}
-	eps := snapshot.Episodes
-	if len(eps) == 0 {
-		errln("queue api dedupe: queue is empty")
-		return 1
-	}
 
 	reordered, removed := dedupeEpisodes(eps)
-	changed := len(removed) > 0
-	summary := queueReorderSummary{
-		Changed: changed,
+	return finishQueueReorder("dedupe", eps, reordered, queueReorderSummary{
 		Removed: removed,
-	}
-
-	if *dryRun {
-		return printQueueReorderPlan("dedupe", eps, reordered, summary, *jsonOut)
-	}
-	if !changed {
-		return printQueueReorderNoop("dedupe", *jsonOut)
-	}
-
-	lastBody, err := applyQueueOrder(ctx, client, eps, reordered)
-	if err != nil {
-		errf("queue api dedupe failed: %v\n", err)
-		return 1
-	}
-	return printQueueReorderResult("dedupe", reordered, summary, *jsonOut, *raw, lastBody)
+	}, *dryRun, *jsonOut)
 }
 
 type queueReorderSummary struct {
@@ -286,63 +249,18 @@ func printQueueReorderNoop(action string, jsonOut bool) int {
 	return 0
 }
 
-func printQueueReorderResult(action string, target []pocketcasts.UpNextEpisode, summary queueReorderSummary, jsonOut, raw bool, lastBody []byte) int {
-	if raw {
-		outln(string(lastBody))
-		return 0
+func finishQueueReorder(action string, current, target []pocketcasts.UpNextEpisode, summary queueReorderSummary, dryRun, jsonOut bool) int {
+	summary.Changed = !slices.Equal(current, target)
+	if dryRun {
+		return printQueueReorderPlan(action, current, target, summary, jsonOut)
 	}
-	if jsonOut {
-		out := map[string]any{
-			"action":        action,
-			"dry_run":       false,
-			"changed":       summary.Changed,
-			"target_count":  len(target),
-			"selector":      summary.Selector,
-			"from_index":    summary.From,
-			"to_index":      summary.To,
-			"uuid":          summary.UUID,
-			"title":         summary.Title,
-			"removed_uuids": summary.Removed,
-			"status":        "ok",
-		}
-		if err := printJSON(out); err != nil {
-			errf("failed to render JSON: %v\n", err)
-			return 1
-		}
-		return 0
+	if !summary.Changed {
+		return printQueueReorderNoop(action, jsonOut)
 	}
-	switch action {
-	case "dedupe":
-		outprintf("queue api dedupe: removed %d repeated queue occurrence(s)\n", len(summary.Removed))
-	case "bump", "move":
-		outprintf("queue api %s: moved %q to position %d\n", action, summary.Title, summary.To)
-	default:
-		outprintf("queue api %s: updated queue order\n", action)
-	}
-	return 0
-}
-
-func applyQueueOrder(ctx context.Context, client *pocketcasts.Client, current, target []pocketcasts.UpNextEpisode) ([]byte, error) {
-	currentUUIDs := compactEpisodeUUIDs(current)
-	if len(currentUUIDs) == 0 {
-		return nil, fmt.Errorf("cannot rewrite queue: current queue contains no valid episode UUIDs")
-	}
-
-	serverModified := strconv.FormatInt(time.Now().UnixMilli(), 10)
-	if _, err := client.UpNextRemove(ctx, currentUUIDs, serverModified); err != nil {
-		return nil, fmt.Errorf("remove existing queue entries: %w", err)
-	}
-
-	var lastBody []byte
-	for i := len(target) - 1; i >= 0; i-- {
-		ep := target[i]
-		body, err := client.UpNextPlayNext(ctx, ep, strconv.FormatInt(time.Now().UnixMilli(), 10))
-		if err != nil {
-			return nil, fmt.Errorf("add episode %q (%s): %w", safeEpisodeTitle(ep), strings.TrimSpace(ep.UUID), err)
-		}
-		lastBody = body
-	}
-	return lastBody, nil
+	// Clearing first loses entries on interruption. Replacement and individual
+	// moves can overwrite concurrent additions even when readback matches.
+	errf("queue api %s failed: reordering can lose queue entries during sync. No changes sent. Use --dry-run to preview.\n", action)
+	return 1
 }
 
 func moveEpisodeToPosition(eps []pocketcasts.UpNextEpisode, from, to int) []pocketcasts.UpNextEpisode {
@@ -376,32 +294,6 @@ func parseOneBasedIndex(v string, max int) (int, error) {
 		return 0, fmt.Errorf("to-index out of range: %d (must be 1..%d)", n, max)
 	}
 	return n, nil
-}
-
-func sameQueueOrder(a, b []pocketcasts.UpNextEpisode) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if strings.TrimSpace(a[i].UUID) != strings.TrimSpace(b[i].UUID) {
-			return false
-		}
-	}
-	return true
-}
-
-func compactEpisodeUUIDs(eps []pocketcasts.UpNextEpisode) []string {
-	seen := map[string]bool{}
-	out := make([]string, 0, len(eps))
-	for _, ep := range eps {
-		id := strings.TrimSpace(ep.UUID)
-		if id == "" || seen[id] {
-			continue
-		}
-		seen[id] = true
-		out = append(out, id)
-	}
-	return out
 }
 
 func dedupeEpisodes(eps []pocketcasts.UpNextEpisode) ([]pocketcasts.UpNextEpisode, []string) {

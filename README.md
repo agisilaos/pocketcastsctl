@@ -342,12 +342,16 @@ This path calls Pocket Casts’ private API (`up_next/list`, `up_next/play_next`
 ./bin/pocketcastsctl queue api ls
 ./bin/pocketcastsctl queue api play 1
 ./bin/pocketcastsctl queue api pick --in-progress --recent
-./bin/pocketcastsctl queue api bump 5
-./bin/pocketcastsctl queue api move 5 2
+./bin/pocketcastsctl queue api bump 5 --dry-run
+./bin/pocketcastsctl queue api move 5 2 --dry-run
 ./bin/pocketcastsctl queue api dedupe --dry-run
 ```
 
-Numeric selectors address a specific queue occurrence. If the same episode UUID appears more than once, a UUID selector addresses its first occurrence; `queue api dedupe` explicitly keeps that first occurrence and removes later ones.
+**Queue reordering is preview-only.** Clearing and rebuilding Up Next can lose entries if a request fails. Other reorder methods can overwrite edits from another device. When `bump`, `move`, or `dedupe` would change the queue, the command exits with status 1 before sending any changes. Use `--dry-run` to preview the change. Requests that already match the queue still succeed.
+
+Previews and no-op checks require a complete, direct queue response. Custom API base URLs can include a path prefix. Queries and fragments are rejected for these three commands because they can route the list request to the wrong endpoint.
+
+Numeric selectors address a specific queue occurrence. A UUID selector addresses its first occurrence. The `dedupe` preview keeps that first occurrence and lists later occurrences for removal.
 
 For a recognized empty queue, `queue api ls --json` prints `[]`, the plain listing prints no items, and `now` reports the queue as empty. An unknown response shape is not treated as empty: playback and reorder commands report a parse failure, while the listing keeps its response fallback for inspection. Use `queue api ls --raw` to print the original response, even when its shape or JSON cannot be parsed.
 

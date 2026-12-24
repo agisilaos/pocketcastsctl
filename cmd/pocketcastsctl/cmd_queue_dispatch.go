@@ -113,10 +113,6 @@ func runQueueAPI(args []string, cfg config.Config) int {
 		return 0
 	}
 
-	client, _ := newAuthenticatedClient(cfg)
-
-	serverModified := strconv.FormatInt(time.Now().UnixMilli(), 10)
-
 	// Interactive commands bound each operation separately so human input does
 	// not consume the subsequent request or playback deadline.
 	ctx := context.Background()
@@ -126,6 +122,16 @@ func runQueueAPI(args []string, cfg config.Config) int {
 		defer cancel()
 	}
 
+	switch args[0] {
+	case "bump":
+		return runQueueAPIBump(args[1:], cfg, ctx)
+	case "move":
+		return runQueueAPIMove(args[1:], cfg, ctx)
+	case "dedupe":
+		return runQueueAPIDedupe(args[1:], cfg, ctx)
+	}
+	client, _ := newAuthenticatedClient(cfg)
+	serverModified := strconv.FormatInt(time.Now().UnixMilli(), 10)
 	switch args[0] {
 	case "ls":
 		return runQueueAPILS(args[1:], client, ctx, serverModified)
@@ -137,12 +143,6 @@ func runQueueAPI(args []string, cfg config.Config) int {
 		return runQueueAPIPlay(args[1:], cfg, client, ctx)
 	case "pick":
 		return runQueueAPIPick(args[1:], cfg, client, ctx)
-	case "bump":
-		return runQueueAPIBump(args[1:], client, ctx)
-	case "move":
-		return runQueueAPIMove(args[1:], client, ctx)
-	case "dedupe":
-		return runQueueAPIDedupe(args[1:], client, ctx)
 	default:
 		fmt.Fprintf(os.Stderr, "unknown queue api subcommand: %s\n", args[0])
 		return 2
