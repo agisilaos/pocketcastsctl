@@ -7,8 +7,7 @@
 - For scripting:
   - Prefer `--json` where available for structured output.
   - Prefer `--plain` for stable tab/line-oriented output.
-- `--json` and `--plain` are mutually exclusive for API-authentication commands;
-  the deprecated `auth tabs` alias follows `web tabs`.
+- `--json` and `--plain` are mutually exclusive for API-authentication commands.
 - Destructive safety checks (for example `queue api rm` without `--force` in non-interactive mode) fail with a non-zero exit code and error text on `stderr`.
 
 | Command | Human | `--plain` | `--json` |
@@ -76,16 +75,19 @@ Help and invalid arguments do not perform local playback actions.
 
 See [setup exit codes](troubleshooting.md#setup) and [queue safety](queue.md#queue-safety) for command-specific behavior.
 
-## Deprecated shortcuts
+## Removed aliases
 
-Deprecated short aliases (still work for now, but print warnings):
+On `main` after v0.2.0, replace these commands in scripts and shell aliases.
+The old names now return exit status 2.
 
-```bash
-pocketcastsctl ls
-pocketcastsctl pick
-pocketcastsctl rm <episode-uuid>
-```
-
-Use `queue api ls`, `queue api pick` and `queue api rm` respectively. See [authentication](authentication.md) for older session commands.
+| Removed | Replacement |
+|---|---|
+| `ls` | `queue api ls` |
+| `pick` | `queue api pick` |
+| `rm` | `queue api rm` |
+| `login` | `auth login` |
+| `auth sync` | `auth import-browser --browser <name>` |
+| `auth tabs` | `web tabs` |
+| `auth clear` | `auth logout` |
 
 [All guides](../README.md#docs) · [Quick start](../README.md#quick-start)

@@ -24,18 +24,8 @@ func runAuth(args []string, cfg config.Config) int {
 		return runAuthStatus(args[1:], cfg)
 	case "verify":
 		return runAuthVerify(args[1:], cfg)
-	case "sync":
-		return runAuthSync(args[1:], cfg)
-
 	case "logout":
 		return runAuthLogout(args[1:], cfg)
-	case "clear":
-		fmt.Fprintln(commandErrorWriter(), "warning: `auth clear` is deprecated; use `pocketcastsctl auth logout` (planned removal: v0.3.0)")
-		return runAuthLogout(args[1:], cfg)
-	case "tabs":
-		fmt.Fprintln(commandErrorWriter(), "warning: `auth tabs` moved to `pocketcastsctl web tabs` (planned removal: v0.3.0)")
-		return runWebTabs(args[1:], cfg)
-
 	default:
 		fmt.Fprintf(os.Stderr, "unknown auth subcommand: %s\n", args[0])
 		return 2

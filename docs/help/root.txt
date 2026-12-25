@@ -85,14 +85,5 @@ Command reference:
   pocketcastsctl completion [zsh|bash|fish]
   pocketcastsctl help [command ...]
 
-Deprecated shortcuts (use canonical commands above):
-  pocketcastsctl start
-  pocketcastsctl login
-  pocketcastsctl ls
-  pocketcastsctl pick
-  pocketcastsctl rm <episode-uuid...>
-
-Deprecated authentication compatibility commands:
-  pocketcastsctl auth sync
-  pocketcastsctl auth tabs
-  pocketcastsctl auth clear
+Deprecated shortcut:
+  pocketcastsctl start (use pocketcastsctl setup)

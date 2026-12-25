@@ -14,8 +14,8 @@ import (
 func TestHelpExactUsageTopics(t *testing.T) {
 	topics := []string{
 		"config init", "config path", "config show", "config set",
-		"auth login", "auth import-browser", "auth refresh", "auth sync", "auth tabs",
-		"auth status", "auth verify", "auth clear", "auth logout",
+		"auth login", "auth import-browser", "auth refresh",
+		"auth status", "auth verify", "auth logout",
 		"web login", "web tabs", "web play", "web pause", "web toggle", "web next", "web prev", "web status",
 		"queue ls", "queue api ls", "queue api add", "queue api rm", "queue api play",
 		"queue api pick",
@@ -94,7 +94,7 @@ Queue reordering (preview only)
 		tail  string
 	}{
 		{"config", []string{"config init", "config path", "config show", "config set"}, ""},
-		{"auth", []string{"auth login", "auth import-browser", "auth refresh", "auth status", "auth verify", "auth logout"}, "\nDeprecated: auth sync, auth tabs, auth clear\n"},
+		{"auth", []string{"auth login", "auth import-browser", "auth refresh", "auth status", "auth verify", "auth logout"}, ""},
 		{"web", []string{"web login", "web tabs", "web play", "web pause", "web toggle", "web next", "web prev", "web status"}, ""},
 		{"queue", []string{"queue", "queue ls", "queue api ls", "queue api add", "queue api rm", "queue api play", "queue api pick", "queue api bump", "queue api move", "queue api dedupe"}, previewNotice},
 		{"queue api", []string{"queue api ls", "queue api add", "queue api rm", "queue api play", "queue api pick", "queue api bump", "queue api move", "queue api dedupe"}, previewNotice},

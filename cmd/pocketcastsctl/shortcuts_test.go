@@ -25,9 +25,9 @@ func TestShortcutTargets(t *testing.T) {
 		{"pause --local", "local pause"}, {"status --local --json", "local status --json"},
 		{"resume", "local resume"}, {"stop", "local stop"},
 	} {
-		got, warn := rewriteAliases(strings.Fields(tc.short))
-		if !slices.Equal(got, strings.Fields(tc.full)) || warn != "" {
-			t.Errorf("%s => %q, warning=%q", tc.short, got, warn)
+		got := rewriteAliases(strings.Fields(tc.short))
+		if !slices.Equal(got, strings.Fields(tc.full)) {
+			t.Errorf("%s => %q", tc.short, got)
 		}
 	}
 }

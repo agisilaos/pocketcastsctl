@@ -16,11 +16,8 @@ var usageText = map[string]string{
 	"auth login":          "pocketcastsctl auth login [--email address] [--password-stdin] [--force] [--no-input] [--json|--plain]",
 	"auth import-browser": "pocketcastsctl auth import-browser --browser <chrome|dia|safari> [--profile name] [--force] [--no-input] [--json|--plain]",
 	"auth refresh":        "pocketcastsctl auth refresh [--json|--plain]",
-	"auth sync":           "pocketcastsctl auth sync --browser <chrome|dia|safari> [--profile name] [--force] [--no-input] [--json|--plain]",
-	"auth tabs":           "pocketcastsctl auth tabs [--browser <name>] [--browser-app <app>] [--json|--plain]",
 	"auth status":         "pocketcastsctl auth status [--json|--plain]",
 	"auth verify":         "pocketcastsctl auth verify [--json|--plain]",
-	"auth clear":          "pocketcastsctl auth clear [--json|--plain]",
 	"auth logout":         "pocketcastsctl auth logout [--json|--plain]",
 	"web login":           "pocketcastsctl web login [--browser <name>] [--browser-app <app>] [--url url]",
 	"web tabs":            "pocketcastsctl web tabs [--browser <name>] [--browser-app <app>] [--json|--plain]",
@@ -118,11 +115,8 @@ var helpTopics = map[string]func(){
 	"auth login":          usageHelp("auth login"),
 	"auth import-browser": usageHelp("auth import-browser"),
 	"auth refresh":        usageHelp("auth refresh"),
-	"auth sync":           usageHelp("auth sync"),
-	"auth tabs":           usageHelp("auth tabs"),
 	"auth status":         usageHelp("auth status"),
 	"auth verify":         usageHelp("auth verify"),
-	"auth clear":          usageHelp("auth clear"),
 	"auth logout":         usageHelp("auth logout"),
 	"web login":           usageHelp("web login"),
 	"web tabs":            usageHelp("web tabs"),
@@ -224,43 +218,26 @@ func isQueueListingFlag(arg string) bool {
 	return strings.HasPrefix(arg, "-") && arg != "-" && arg != "--" && !isHelpArg(arg)
 }
 
-func rewriteAliases(args []string) ([]string, string) {
+func rewriteAliases(args []string) []string {
 	if len(args) == 0 {
-		return args, ""
+		return args
 	}
 	if target, ok := playbackShortcuts[args[0]]; ok {
 		if hasLocalVariant(args[0]) && len(args) > 1 && args[1] == "--local" {
-			return append([]string{"local", args[0]}, args[2:]...), ""
+			return append([]string{"local", args[0]}, args[2:]...)
 		}
-		return append(strings.Fields(target), args[1:]...), ""
+		return append(strings.Fields(target), args[1:]...)
 	}
 	if args[0] == "queue" && (len(args) == 1 || isQueueListingFlag(args[1])) {
-		return append([]string{"queue", "api", "ls"}, args[1:]...), ""
-	}
-	if len(args) >= 2 && args[0] == "auth" && args[1] == "clear" {
-		return append([]string{"auth", "logout"}, args[2:]...), aliasWarning("auth clear", "auth logout")
+		return append([]string{"queue", "api", "ls"}, args[1:]...)
 	}
 	if len(args) >= 3 && args[0] == "queue" && args[1] == "api" && args[2] == "remove" {
-		return append([]string{"queue", "api", "rm"}, args[3:]...), ""
+		return append([]string{"queue", "api", "rm"}, args[3:]...)
 	}
-	switch args[0] {
-	case "getting-started":
-		return append([]string{"start"}, args[1:]...), ""
-	case "ls":
-		return append([]string{"queue", "api", "ls"}, args[1:]...), aliasWarning("ls", "queue api ls")
-	case "pick":
-		return append([]string{"queue", "api", "pick"}, args[1:]...), aliasWarning("pick", "queue api pick")
-	case "login":
-		return append([]string{"auth", "login"}, args[1:]...), aliasWarning("login", "auth login")
-	case "rm":
-		return append([]string{"queue", "api", "rm"}, args[1:]...), aliasWarning("rm", "queue api rm")
-	default:
-		return args, ""
+	if args[0] == "getting-started" {
+		return append([]string{"start"}, args[1:]...)
 	}
-}
-
-func aliasWarning(oldCmd, newCmd string) string {
-	return fmt.Sprintf("warning: `%s` shortcut is deprecated; use `pocketcastsctl %s` (planned removal: v0.3.0)", oldCmd, newCmd)
+	return args
 }
 
 func printRootHelp() {
@@ -352,17 +329,8 @@ Command reference:
   pocketcastsctl completion [zsh|bash|fish]
   pocketcastsctl help [command ...]
 
-Deprecated shortcuts (use canonical commands above):
-  pocketcastsctl start
-  pocketcastsctl login
-  pocketcastsctl ls
-  pocketcastsctl pick
-  pocketcastsctl rm <episode-uuid...>
-
-Deprecated authentication compatibility commands:
-  pocketcastsctl auth sync
-  pocketcastsctl auth tabs
-  pocketcastsctl auth clear
+Deprecated shortcut:
+  pocketcastsctl start (use pocketcastsctl setup)
 `) + "\n")
 }
 
@@ -405,7 +373,6 @@ func printConfigHelp() {
 
 func printAuthHelp() {
 	printUsageList("auth login", "auth import-browser", "auth refresh", "auth status", "auth verify", "auth logout")
-	fmt.Println("\nDeprecated: auth sync, auth tabs, auth clear")
 }
 
 func printWebHelp() {

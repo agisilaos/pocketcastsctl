@@ -244,24 +244,3 @@ func TestWebLeafHelpAvoidsRuntimeSetup(t *testing.T) {
 		})
 	}
 }
-
-func TestDeprecatedAuthTabsInheritsWebTabsValidation(t *testing.T) {
-	for _, args := range [][]string{
-		{"auth", "tabs", "extra"},
-		{"auth", "tabs", "--json", "--plain"},
-	} {
-		t.Run(strings.Join(args[2:], " "), func(t *testing.T) {
-			probe := installWebRuntimeProbe(t)
-			code, stdout, stderr := runForTest(t, args, "")
-			if code != 2 {
-				t.Fatalf("exit code = %d, want 2; stdout=%q stderr=%q", code, stdout, stderr)
-			}
-			if !strings.Contains(stderr, "auth tabs` moved") {
-				t.Fatalf("stderr missing deprecation warning: %q", stderr)
-			}
-			if len(probe.controllerOptions) != 0 || len(probe.applicationNames) != 0 {
-				t.Fatalf("deprecated path reached runtime setup: controller=%#v applications=%#v", probe.controllerOptions, probe.applicationNames)
-			}
-		})
-	}
-}

@@ -15,8 +15,8 @@ func TestRunWebLoginRejectsEmptyURL(t *testing.T) {
 	}
 }
 
-func TestRunAuthTabsInvalidBrowserOptions(t *testing.T) {
-	code, _, stderr := runForTest(t, []string{"auth", "tabs", "--browser", "chromium"}, "")
+func TestRunWebTabsInvalidBrowserOptions(t *testing.T) {
+	code, _, stderr := runForTest(t, []string{"web", "tabs", "--browser", "chromium"}, "")
 	if code != 2 {
 		t.Fatalf("exit code = %d, want 2", code)
 	}

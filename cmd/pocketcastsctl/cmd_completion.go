@@ -78,7 +78,6 @@ func completionTree() completionCommand {
 	}
 	browser := []completionOption{value("browser", browsers...), value("browser-app"), value("url-contains")}
 	importOptions := append([]completionOption{value("browser", imports...), value("profile")}, flags("force", "no-input", "json", "plain")...)
-	syncOptions := combine(importOptions, []completionOption{value("browser-app"), value("url-contains"), value("header"), value("prefix"), value("key-contains")}, flags("dry-run"))
 	tabs := []completionOption{value("browser", browsers...), value("browser-app"), {name: "json"}, {name: "plain"}}
 	reorder := flags("dry-run", "json", "raw")
 	picker := []completionOption{value("search"), value("limit"), {name: "recent"}, {name: "unplayed"}, {name: "in-progress"}}
@@ -106,7 +105,6 @@ func completionTree() completionCommand {
 		{name: "auth", children: []completionCommand{
 			leaf("login", append([]completionOption{value("email")}, flags("password-stdin", "force", "no-input", "json", "plain")...)...),
 			leaf("import-browser", importOptions...), leaf("refresh", output...), leaf("status", output...), leaf("verify", output...), leaf("logout", output...),
-			leaf("sync", syncOptions...), leaf("tabs", tabs...), leaf("clear", output...),
 		}},
 		{name: "web", children: []completionCommand{
 			leaf("login", value("browser", browsers...), value("browser-app"), value("url")), leaf("tabs", tabs...),

@@ -46,29 +46,17 @@ func runCommand(args []string, loadConfig configLoader, allowCachedListing bool)
 	}
 
 	shortcut := args[0]
-	args, aliasWarning := rewriteAliases(args)
+	args = rewriteAliases(args)
 
 	if !isKnownRootCommand(args[0]) {
 		fmt.Fprintf(os.Stderr, "unknown command: %s\n\n", args[0])
 		printRootHelp()
 		return 2
 	}
-	if !requiresConfig(args) {
-		if aliasWarning != "" {
-			fmt.Fprintln(os.Stderr, aliasWarning)
-		}
-		return dispatch(args, config.Default(), loadConfig, false)
-	}
-	if hasDirectGroupHelp(args) {
-		if aliasWarning != "" {
-			fmt.Fprintln(os.Stderr, aliasWarning)
-		}
+	if !requiresConfig(args) || hasDirectGroupHelp(args) {
 		return dispatch(args, config.Default(), loadConfig, false)
 	}
 	if help, ok := probeDirectFlagHelp(args); ok {
-		if aliasWarning != "" {
-			fmt.Fprintln(os.Stderr, aliasWarning)
-		}
 		fmt.Fprint(os.Stderr, help)
 		if hasLocalVariant(shortcut) && args[0] != "local" {
 			fmt.Fprintf(os.Stderr, "\nFor local playback use pocketcastsctl %s --local. See pocketcastsctl help %s.\n", shortcut, shortcut)
@@ -80,9 +68,6 @@ func runCommand(args []string, loadConfig configLoader, allowCachedListing bool)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "failed to load config: %v\n", err)
 		return 1
-	}
-	if aliasWarning != "" {
-		fmt.Fprintln(os.Stderr, aliasWarning)
 	}
 	return dispatch(args, cfg, loadConfig, allowCachedListing)
 }

@@ -113,7 +113,7 @@ func TestConfigDependentDispatchLoadsOnceBeforeRuntime(t *testing.T) {
 		{"queue", "api", "ls"},
 		{"local", "pick"},
 		{"local", "play", "1"},
-		{"ls"},
+		{"queue"},
 	}
 
 	for _, failure := range failures {
@@ -132,7 +132,7 @@ func TestConfigDependentDispatchLoadsOnceBeforeRuntime(t *testing.T) {
 					if code != 1 || stdout != "" || loadCalls != 1 || credentialStoreCalls != 0 {
 						t.Fatalf("code=%d loadCalls=%d credentialStoreCalls=%d stdout=%q stderr=%q", code, loadCalls, credentialStoreCalls, stdout, stderr)
 					}
-					if !strings.Contains(stderr, failure.err.Error()) || strings.Contains(stderr, "shortcut is deprecated") {
+					if !strings.Contains(stderr, failure.err.Error()) {
 						t.Fatalf("stderr=%q", stderr)
 					}
 				})

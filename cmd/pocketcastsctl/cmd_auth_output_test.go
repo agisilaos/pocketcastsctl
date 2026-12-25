@@ -32,7 +32,6 @@ func TestAuthOutputModeMatrix(t *testing.T) {
 		wantCode            int
 		wantHumanOutput     string
 		humanOutputToStdout bool
-		deprecationWarns    bool
 	}{
 		{
 			name:            "login",
@@ -72,21 +71,6 @@ func TestAuthOutputModeMatrix(t *testing.T) {
 			wantCode:            0,
 			wantHumanOutput:     "auth logout: OK",
 			humanOutputToStdout: true,
-		},
-		{
-			name:             "sync",
-			args:             []string{"auth", "sync", "--browser", "unsupported"},
-			wantCode:         2,
-			wantHumanOutput:  `unsupported browser "unsupported"`,
-			deprecationWarns: true,
-		},
-		{
-			name:                "clear",
-			args:                []string{"auth", "clear"},
-			wantCode:            0,
-			wantHumanOutput:     "auth logout: OK",
-			humanOutputToStdout: true,
-			deprecationWarns:    true,
 		},
 	}
 
@@ -135,7 +119,7 @@ func TestAuthOutputModeMatrix(t *testing.T) {
 							if !strings.Contains(stdout, command.wantHumanOutput) {
 								t.Fatalf("stdout missing %q: %q", command.wantHumanOutput, stdout)
 							}
-							if !command.deprecationWarns && strings.TrimSpace(stderr) != "" {
+							if strings.TrimSpace(stderr) != "" {
 								t.Fatalf("stderr = %q, want empty for human output", stderr)
 							}
 						} else {
@@ -159,11 +143,7 @@ func TestAuthOutputModeMatrix(t *testing.T) {
 					}
 				}
 
-				if command.deprecationWarns {
-					if !strings.Contains(stderr, "deprecated") {
-						t.Fatalf("stderr missing deprecation warning: %q", stderr)
-					}
-				} else if mode.mode != authOutputHuman && !mode.conflict && strings.TrimSpace(stderr) != "" {
+				if mode.mode != authOutputHuman && !mode.conflict && strings.TrimSpace(stderr) != "" {
 					t.Fatalf("stderr = %q, want empty for machine output", stderr)
 				}
 			})
@@ -183,9 +163,9 @@ func TestAuthOutputConflictTakesValidationPrecedence(t *testing.T) {
 			notContain: "usage: pocketcastsctl auth login",
 		},
 		{
-			name:       "sync removed dry run",
-			args:       []string{"auth", "sync", "--dry-run", "--json", "--plain"},
-			notContain: "--dry-run cannot import a session",
+			name:       "import-browser missing browser",
+			args:       []string{"auth", "import-browser", "--json", "--plain"},
+			notContain: "--browser is required",
 		},
 	}
 

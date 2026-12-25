@@ -41,11 +41,6 @@ func TestRewriteAliases(t *testing.T) {
 		want []string
 	}{
 		{
-			name: "ls alias",
-			in:   []string{"ls", "--json"},
-			want: []string{"queue", "api", "ls", "--json"},
-		},
-		{
 			name: "play alias",
 			in:   []string{"play", "3"},
 			want: []string{"queue", "api", "play", "3"},
@@ -64,7 +59,7 @@ func TestRewriteAliases(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, _ := rewriteAliases(tt.in)
+			got := rewriteAliases(tt.in)
 			if !reflect.DeepEqual(got, tt.want) {
 				t.Fatalf("rewriteAliases(%v) = %v, want %v", tt.in, got, tt.want)
 			}
@@ -125,16 +120,6 @@ func TestRunUnknownHelpTopic(t *testing.T) {
 	}
 	if !strings.Contains(stderr, "unknown help topic: queue api unknown") {
 		t.Fatalf("stderr missing unknown help message: %q", stderr)
-	}
-}
-
-func TestRunAliasDeprecationWarning(t *testing.T) {
-	code, _, stderr := runForTest(t, []string{"ls", "--help"}, "")
-	if code != 0 {
-		t.Fatalf("exit code = %d, want 0; stderr=%q", code, stderr)
-	}
-	if !strings.Contains(stderr, "shortcut is deprecated") {
-		t.Fatalf("stderr missing deprecation warning: %q", stderr)
 	}
 }
 
@@ -900,8 +885,8 @@ func TestNestedHelpBypassesMalformedConfig(t *testing.T) {
 		{"web", "login", "--help"},
 		{"auth", "login", "--no-input", "--help"},
 		{"auth", "login", "--no-input=TRUE", "--help"},
-		{"auth", "clear", "--help"},
-		{"auth", "sync", "--dry-run", "--help"},
+		{"auth", "logout", "--help"},
+		{"auth", "import-browser", "--help"},
 		{"doctor", "--quick", "--help"},
 		{"doctor", "explain", "CODE", "--help"},
 		{"getting-started", "--help"},
@@ -944,8 +929,8 @@ func TestAliasBootstrapFailureEmitsOneDiagnostic(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	code, stdout, stderr := runForTest(t, []string{"login", "--email", "person@example.com"}, "")
-	if code != 1 || stdout != "" || !strings.HasPrefix(stderr, "failed to load config:") || strings.Contains(stderr, "shortcut is deprecated") || strings.Count(stderr, "\n") != 1 {
+	code, stdout, stderr := runForTest(t, []string{"play", "1", "--dry-run"}, "")
+	if code != 1 || stdout != "" || !strings.HasPrefix(stderr, "failed to load config:") || strings.Count(stderr, "\n") != 1 {
 		t.Fatalf("code=%d stdout=%q stderr=%q", code, stdout, stderr)
 	}
 }
@@ -1045,5 +1030,18 @@ func writeSavedConfigForTest(t *testing.T, doc map[string]any) {
 	}
 	if err := os.WriteFile(config.Path(), b, 0o600); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestRemovedAliases(t *testing.T) {
+	for _, cmd := range []string{"ls", "pick", "login", "rm", "auth sync", "auth tabs", "auth clear"} {
+		t.Run(cmd, func(t *testing.T) {
+			for _, args := range [][]string{strings.Fields(cmd + " --help"), strings.Fields("help " + cmd)} {
+				code, _, stderr := runForTest(t, args, "")
+				if code != 2 || !strings.Contains(stderr, "unknown") {
+					t.Errorf("%v: got %d %q, want unknown command or topic", args, code, stderr)
+				}
+			}
+		})
 	}
 }
