@@ -62,19 +62,26 @@ type fileStateStore struct {
 	renameFile func(string, string) error
 }
 
-// encoding/json normally merges repeated fields, and null leaves an
-// existing integer unchanged. Neither is safe for a schema discriminator.
-type stateVersion struct {
-	value int
+// encoding/json merges repeated objects and accepts case aliases. Never
+// assemble a signal target or cleanup authorization from duplicate fields.
+type stateField[T any] struct {
+	value T
 	seen  bool
 }
 
-func (v *stateVersion) UnmarshalJSON(data []byte) error {
-	if v.seen {
-		return errors.New("duplicate playback state version")
+func (f *stateField[T]) UnmarshalJSON(data []byte) error {
+	if f.seen {
+		return errors.New("duplicate playback state field")
 	}
-	v.seen = true
-	return json.Unmarshal(data, &v.value)
+	f.seen = true
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+	return decoder.Decode(&f.value)
+}
+
+type savedIdentity struct {
+	PID   stateField[int]   `json:"pid"`
+	Birth stateField[int64] `json:"birth_unix_micros"`
 }
 
 func (store fileStateStore) Load() (loadResult, error) {
@@ -92,13 +99,19 @@ func (store fileStateStore) Load() (loadResult, error) {
 	// are never used as instructions to signal a process.
 	var decoded struct {
 		stateRecord
-		Version stateVersion `json:"version"`
+		Version   stateField[int]           `json:"version"`
+		Process   stateField[savedIdentity] `json:"process"`
+		Player    stateField[string]        `json:"player"`
+		CacheFile stateField[string]        `json:"cache_file"`
 	}
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
 	if decoder.Decode(&decoded) == nil && ensureJSONEOF(decoder) == nil && decoded.Version.seen {
 		record := decoded.stateRecord
 		record.Version = decoded.Version.value
+		record.Process = processIdentity{PID: decoded.Process.value.PID.value, BirthUnixMicros: decoded.Process.value.Birth.value}
+		record.Player = decoded.Player.value
+		record.CacheFile = decoded.CacheFile.value
 		if record.valid() {
 			return loadResult{kind: loadCurrent, record: record}, nil
 		}

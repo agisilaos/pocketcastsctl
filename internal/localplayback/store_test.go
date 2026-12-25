@@ -168,3 +168,23 @@ func TestAmbiguousVersionCannotAuthorizeSignals(t *testing.T) {
 		}
 	}
 }
+
+func TestAmbiguousNativeStateCannotAuthorizeSignals(t *testing.T) {
+	const process = `"process":{"pid":42,"birth_unix_micros":100}`
+	for _, fields := range []string{
+		process + `,"PROCESS":{"pid":43}`,
+		`"process":{"pid":42,"PID":43,"birth_unix_micros":100}`,
+		`"process":{"pid":42,"birth_unix_micros":100,"BIRTH_UNIX_MICROS":null}`,
+		process + `,"PLAYER":"mpv"`,
+		process + `,"cache_file":"unexpected","Cache_File":""`,
+	} {
+		store := fileStateStore{path: filepath.Join(t.TempDir(), "state")}
+		data := []byte(`{"version":2,` + fields + `,"player":"audioqueue","launched_at":"2025-01-01T00:00:00Z"}`)
+		if err := os.WriteFile(store.path, data, 0600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := store.Load(); !errors.Is(err, ErrIncompatibleState) {
+			t.Errorf("ambiguous %s: %v", fields, err)
+		}
+	}
+}

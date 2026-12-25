@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"strings"
@@ -267,4 +268,110 @@ func BenchmarkSnapshotDarwinActive(benchmark *testing.B) {
 			benchmark.Fatal(err)
 		}
 	}
+}
+
+// Exercise Darwin's stopped-process semantics without requiring an audio device.
+// Leave the child unreaped until after Stop so PID reuse cannot mask a failure.
+func TestStopSuspendedNativeWorker(t *testing.T) {
+	if os.Getenv("POCKETCASTSCTL_TEST_SUSPENDED_WORKER") == "1" {
+		// A Go signal handler cannot run while the worker is suspended.
+		term := make(chan os.Signal, 1)
+		signal.Notify(term, syscall.SIGTERM)
+		var state *os.File
+		for {
+			f, err := openStreamState(os.Getenv("PAUSED_TEST_STATE"))
+			if err == nil {
+				state = f
+				break
+			}
+			if !os.IsNotExist(err) {
+				os.Exit(3)
+			}
+			time.Sleep(time.Millisecond)
+		}
+		defer state.Close()
+		if err := setStreamLock(state, pausedByte, true); err != nil {
+			os.Exit(4)
+		}
+		if err := syscall.Kill(os.Getpid(), syscall.SIGSTOP); err != nil {
+			os.Exit(2)
+		}
+		<-term
+		os.Exit(0)
+	}
+	childCtx, stopChild := context.WithTimeout(context.Background(), 15*time.Second)
+	defer stopChild()
+	child := exec.CommandContext(childCtx, os.Args[0], "-test.run=^TestStopSuspendedNativeWorker$")
+	path := filepath.Join(t.TempDir(), "state.json")
+	child.Env = append(os.Environ(), "POCKETCASTSCTL_TEST_SUSPENDED_WORKER=1", "PAUSED_TEST_STATE="+path)
+	id := startTerminationChild(t, child)
+	record := testStateRecord(id)
+	record.Version, record.Player = streamStateVersion, "audioqueue"
+	if err := (fileStateStore{path: path}).Save(record); err != nil {
+		t.Fatal(err)
+	}
+	c, err := New(Options{StatePath: path, CacheDir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if obs, err := c.waitForPaused(context.Background(), id, true, 5*time.Second); err != nil || !obs.Paused {
+		t.Fatalf("pause: %+v %v", obs, err)
+	}
+	foreign := id
+	foreign.PID = os.Getpid()
+	if held, err := (darwinProcessBackend{}).streamPaused(path, foreign); err != nil || held {
+		t.Fatalf("accepted foreign lock: %v %v", held, err)
+	}
+	stale := id
+	stale.BirthUnixMicros++
+	if err := c.processes.Signal(stale, signalTerminateStream); !errors.Is(err, errIdentityMismatch) {
+		t.Fatalf("signal with stale birth time: %v", err)
+	}
+	if obs, err := c.processes.Inspect(id); err != nil || !obs.Paused {
+		t.Fatalf("stale signal affected child: %+v %v", obs, err)
+	}
+	// Require completion before the normal two-second grace period.
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	stopped, err := c.Stop(ctx)
+	if err != nil || stopped.Status != StatusStopped {
+		t.Fatalf("stop: %+v %v", stopped, err)
+	}
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("state after stop: %v", err)
+	}
+	if err := child.Wait(); err == nil || child.ProcessState.Sys().(syscall.WaitStatus).Signal() != syscall.SIGKILL {
+		t.Fatalf("exit: %v", err)
+	}
+}
+
+func TestRunningNativeWorkerGetsGracefulTermination(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	child := exec.CommandContext(ctx, "/bin/sleep", "30")
+	id := startTerminationChild(t, child)
+	if err := (darwinProcessBackend{}).Signal(id, signalTerminateStream); err != nil {
+		t.Fatal(err)
+	}
+	if err := child.Wait(); err == nil || child.ProcessState.Sys().(syscall.WaitStatus).Signal() != syscall.SIGTERM {
+		t.Fatalf("exit: %v", err)
+	}
+}
+
+func startTerminationChild(t *testing.T, child *exec.Cmd) processIdentity {
+	t.Helper()
+	if err := child.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if child.ProcessState == nil {
+			_ = child.Process.Kill()
+			_ = child.Wait()
+		}
+	})
+	id, err := inspectDarwinPID(child.Process.Pid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
 }

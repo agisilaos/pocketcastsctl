@@ -128,6 +128,11 @@ func (backend *fakeProcessBackend) Inspect(identity processIdentity) (processObs
 	return backend.observations[identity], nil
 }
 
+func (backend *fakeProcessBackend) streamPaused(_ string, id processIdentity) (bool, error) {
+	obs, err := backend.Inspect(id)
+	return obs.Paused, err
+}
+
 func (backend *fakeProcessBackend) Signal(identity processIdentity, signal processSignal) error {
 	backend.mu.Lock()
 	defer backend.mu.Unlock()
@@ -147,7 +152,7 @@ func (backend *fakeProcessBackend) Signal(identity processIdentity, signal proce
 		observation.Paused = true
 	case signalResume:
 		observation.Paused = false
-	case signalTerminate, signalKill:
+	case signalTerminate, signalTerminateStream, signalKill:
 		observation.Exists = false
 		observation.Matches = false
 	}
@@ -690,5 +695,116 @@ func TestResumeRequiresAudioConfirmation(t *testing.T) {
 		} else if err != nil || snap.Status != StatusPlaying || player.probes != ready {
 			t.Fatalf("resume: %v %v probes=%d", snap, err, player.probes)
 		}
+	}
+}
+
+func TestPausedStopRoutesByPlayer(t *testing.T) {
+	for _, player := range []string{"mpv", "afplay", "audioqueue"} {
+		t.Run(player, func(t *testing.T) {
+			id := processIdentity{PID: 42, BirthUnixMicros: 100}
+			r := testStateRecord(id)
+			r.Player = player
+			want := signalTerminate
+			if player == "audioqueue" {
+				r.Version = streamStateVersion
+				want = signalTerminateStream
+			}
+			store := &fakeStateStore{result: loadResult{kind: loadCurrent, record: r}}
+			processes := newFakeProcessBackend()
+			processes.observations[id] = processObservation{Exists: true, Matches: true, Paused: true}
+			c := newTestController(t, store, processes, &fakeLock{})
+			for range 2 {
+				if stopped, err := c.Stop(context.Background()); err != nil || stopped.Status != StatusStopped {
+					t.Fatalf("stop: %+v %v", stopped, err)
+				}
+			}
+			if len(processes.signals) != 1 || processes.signals[0] != want || store.clears != 1 {
+				t.Fatalf("signals %v clears %d", processes.signals, store.clears)
+			}
+		})
+	}
+}
+
+func TestPausedStreamReplacementRequiresConfirmedExit(t *testing.T) {
+	id := processIdentity{PID: 42, BirthUnixMicros: 100}
+	r := testStateRecord(id)
+	r.Version, r.Player = streamStateVersion, "audioqueue"
+	store := &fakeStateStore{result: loadResult{kind: loadCurrent, record: r}}
+	processes := newFakeProcessBackend()
+	paused := processObservation{Exists: true, Matches: true, Paused: true}
+	processes.observations[id] = paused
+	// Simulate signal delivery succeeding while the process remains live.
+	processes.signalHook = func(processSignal) { processes.observations[id] = paused }
+	c := newTestController(t, store, processes, &fakeLock{})
+	if _, err := c.Start(context.Background(), StartRequest{URL: "fixture"}); !errors.Is(err, ErrPostcondition) {
+		t.Fatalf("Start: %v", err)
+	}
+	if processes.launchCalls != 0 || store.clears != 0 || store.saves != 0 || store.result.record.Process != id {
+		t.Fatal("unconfirmed exit allowed replacement or state cleanup")
+	}
+	if got := processes.signals; len(got) != 2 || got[0] != signalTerminateStream || got[1] != signalKill {
+		t.Fatalf("signals: %v", got)
+	}
+}
+
+func TestFailedStopPreservesPausedSnapshot(t *testing.T) {
+	id := processIdentity{PID: 42, BirthUnixMicros: 100}
+	r := testStateRecord(id)
+	r.Version, r.Player = streamStateVersion, "audioqueue"
+	store := &fakeStateStore{result: loadResult{kind: loadCurrent, record: r}}
+	processes := newFakeProcessBackend()
+	processes.observations[id] = processObservation{Exists: true, Matches: true, Paused: true}
+	processes.signalErrs = map[processSignal]error{signalTerminateStream: os.ErrPermission, signalTerminate: os.ErrPermission}
+	c := newTestController(t, store, processes, &fakeLock{})
+	if snap, err := c.Stop(context.Background()); !errors.Is(err, os.ErrPermission) || snap.Status != StatusPaused || store.clears != 0 {
+		t.Fatalf("stop: %+v %v, clears=%d", snap, err, store.clears)
+	}
+}
+
+type pauseProbeBackend struct {
+	*fakeProcessBackend
+	probe func() (bool, error)
+}
+
+func (b pauseProbeBackend) streamPaused(string, processIdentity) (bool, error) { return b.probe() }
+
+func TestStopChecksPauseAcknowledgement(t *testing.T) {
+	for _, tc := range []struct {
+		name              string
+		probeErr, wantErr error
+		cancel            bool
+	}{
+		{"older worker", nil, nil, false},
+		{"inspection failed", os.ErrPermission, os.ErrPermission, false},
+		{"canceled after inspection", nil, context.Canceled, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			id := processIdentity{PID: 42, BirthUnixMicros: 100}
+			record := testStateRecord(id)
+			record.Version, record.Player = streamStateVersion, "audioqueue"
+			store := &fakeStateStore{result: loadResult{kind: loadCurrent, record: record}}
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			backend := pauseProbeBackend{newFakeProcessBackend(), func() (bool, error) {
+				if tc.cancel {
+					cancel()
+					return true, nil
+				}
+				return false, tc.probeErr
+			}}
+			backend.observations[id] = processObservation{Exists: true, Matches: true, Paused: true}
+			c := newTestController(t, store, backend, &fakeLock{})
+			snap, err := c.Stop(ctx)
+			if !errors.Is(err, tc.wantErr) {
+				t.Fatalf("stop: %v", err)
+			}
+			if tc.wantErr != nil {
+				if len(backend.signals) != 0 || store.clears != 0 || snap.Status != StatusPaused {
+					t.Fatalf("failed check: %+v signals=%v clears=%d", snap, backend.signals, store.clears)
+				}
+			} else if len(backend.signals) != 1 || backend.signals[0] != signalTerminate || snap.Status != StatusStopped {
+				t.Fatalf("legacy stop: %+v signals=%v", snap, backend.signals)
+			}
+		})
 	}
 }

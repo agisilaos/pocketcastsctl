@@ -362,3 +362,67 @@ func cleanupRecordedProcesses(identityPaths []string, statePath string) {
 		_ = backend.Signal(loaded.record.Process, signalKill)
 	}
 }
+
+func TestPausedTerminationSerializesControls(t *testing.T) {
+	for _, replace := range []bool{false, true} {
+		t.Run(fmt.Sprintf("replace=%t", replace), func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "state.lock")
+			id := processIdentity{PID: 42, BirthUnixMicros: 100}
+			record := testStateRecord(id)
+			record.Version, record.Player = streamStateVersion, "audioqueue"
+			store := &fakeStateStore{result: loadResult{kind: loadCurrent, record: record}}
+			processes := newFakeProcessBackend()
+			processes.observations[id] = processObservation{Exists: true, Matches: true, Paused: true}
+			other := newTestController(t, store, processes, defaultLifecycleLock(path))
+			entered, release := make(chan struct{}), make(chan struct{})
+			unblock := sync.OnceFunc(func() { close(release) })
+			defer unblock()
+			backend := pauseProbeBackend{processes, func() (bool, error) {
+				close(entered)
+				<-release
+				return true, nil
+			}}
+			c := newTestController(t, store, backend, defaultLifecycleLock(path))
+			done := make(chan error, 1)
+			go func() {
+				if replace {
+					_, err := c.Start(context.Background(), StartRequest{URL: "fixture"})
+					done <- err
+				} else {
+					_, err := c.Stop(context.Background())
+					done <- err
+				}
+			}()
+			select {
+			case <-entered:
+			case err := <-done:
+				t.Fatalf("skipped pause check: %v", err)
+			case <-time.After(5 * time.Second):
+				t.Fatal("pause check blocked")
+			}
+			for _, control := range []func(context.Context) (Snapshot, error){other.Pause, other.Resume} {
+				ctx, cancel := context.WithTimeout(context.Background(), 30*time.Millisecond)
+				_, err := control(ctx)
+				cancel()
+				if !errors.Is(err, ErrLockTimeout) {
+					t.Fatalf("control entered retirement window: %v", err)
+				}
+			}
+			unblock()
+			if err := <-done; err != nil {
+				t.Fatal(err)
+			}
+			snap, err := other.Resume(context.Background())
+			if replace {
+				if err != nil || snap.Status != StatusPlaying || store.result.record.Process == id {
+					t.Fatalf("replacement: %+v %v", snap, err)
+				}
+			} else if !errors.Is(err, ErrNoPlayback) {
+				t.Fatalf("resume after stop: %v", err)
+			}
+			if got := processes.signals; len(got) != 1 || got[0] != signalTerminateStream {
+				t.Fatalf("signals: %v", got)
+			}
+		})
+	}
+}

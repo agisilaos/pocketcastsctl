@@ -29,6 +29,7 @@ const (
 	signalTerminate
 	signalKill
 	signalPauseStream
+	signalTerminateStream
 )
 
 var (

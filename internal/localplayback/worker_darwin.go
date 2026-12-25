@@ -239,7 +239,7 @@ func runPlayer() error {
 	if err != nil || !running {
 		return errAudio
 	}
-	if err := markRunning(state, true); err != nil {
+	if err := setStreamLock(state, runningByte, true); err != nil {
 		return err
 	}
 	stopControls := q.controls(state)
@@ -372,23 +372,38 @@ func openStreamState(path string) (*os.File, error) {
 	return os.OpenFile(path, os.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)
 }
 
-func markRunning(state *os.File, playing bool) error {
-	lock := unix.Flock_t{Type: unix.F_RDLCK, Len: 1}
-	if !playing {
+// Byte zero is the original running acknowledgement. Byte one is
+// reserved for workers that explicitly paused their audio queue.
+const (
+	runningByte = 0
+	pausedByte  = 1
+)
+
+func setStreamLock(state *os.File, offset int64, held bool) error {
+	lock := unix.Flock_t{Type: unix.F_RDLCK, Start: offset, Len: 1}
+	if !held {
 		lock.Type = unix.F_UNLCK
 	}
 	return unix.FcntlFlock(state.Fd(), unix.F_SETLK, &lock)
 }
 
 func (darwinProcessBackend) streamRunning(path string, id processIdentity) (bool, error) {
+	return streamLockHeld(path, id, runningByte)
+}
+
+func (darwinProcessBackend) streamPaused(path string, id processIdentity) (bool, error) {
+	return streamLockHeld(path, id, pausedByte)
+}
+
+func streamLockHeld(path string, id processIdentity, offset int64) (bool, error) {
 	state, err := openStreamState(path)
 	if err != nil {
 		return false, err
 	}
 	defer state.Close()
-	lock := unix.Flock_t{Type: unix.F_WRLCK, Len: 1}
+	lock := unix.Flock_t{Type: unix.F_WRLCK, Start: offset, Len: 1}
 	if err := unix.FcntlFlock(state.Fd(), unix.F_GETLK, &lock); err != nil {
 		return false, err
 	}
-	return lock.Type == unix.F_RDLCK && int(lock.Pid) == id.PID, nil
+	return lock.Type == unix.F_RDLCK && int(lock.Pid) == id.PID && lock.Start == offset && lock.Len == 1, nil
 }

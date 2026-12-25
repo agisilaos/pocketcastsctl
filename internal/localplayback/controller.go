@@ -158,7 +158,7 @@ func (controller *Controller) replaceLocked(ctx context.Context, staged stagedPl
 	if err := ctx.Err(); err != nil {
 		return old.snapshot, err
 	}
-	stopped, cleared, err := controller.stopActiveLocked(ctx, *old.record)
+	stopped, cleared, err := controller.stopActiveLocked(ctx, old)
 	stopped.Warnings = append(old.snapshot.Warnings, stopped.Warnings...)
 	if err == nil && !cleared {
 		err = ErrPostcondition
@@ -288,7 +288,7 @@ func (controller *Controller) Stop(ctx context.Context) (Snapshot, error) {
 		if !current.active {
 			return current.snapshot, nil
 		}
-		stopped, _, err := controller.stopActiveLocked(ctx, *current.record)
+		stopped, _, err := controller.stopActiveLocked(ctx, current)
 		stopped.Warnings = append(current.snapshot.Warnings, stopped.Warnings...)
 		return stopped, err
 	})
@@ -345,9 +345,27 @@ func (controller *Controller) observeLocked() (observedPlayback, error) {
 	}, nil
 }
 
-func (controller *Controller) stopActiveLocked(ctx context.Context, record stateRecord) (Snapshot, bool, error) {
-	if err := controller.terminateIdentity(ctx, record.Process); err != nil {
-		return snapshotFromRecord(record, false, nil), false, err
+// A stopped process alone is not evidence that the worker paused its
+// audio. Older workers without a pause acknowledgement keep the grace period.
+type pausedStreamReporter interface {
+	streamPaused(string, processIdentity) (bool, error)
+}
+
+func (controller *Controller) stopActiveLocked(ctx context.Context, current observedPlayback) (Snapshot, bool, error) {
+	record := *current.record
+	signal := signalTerminate
+	reporter, supported := controller.processes.(pausedStreamReporter)
+	if record.Version == streamStateVersion && current.snapshot.Status == StatusPaused && supported {
+		paused, err := reporter.streamPaused(controller.runtime.statePath, record.Process)
+		if err != nil {
+			return current.snapshot, false, fmt.Errorf("check native pause: %w", err)
+		}
+		if paused {
+			signal = signalTerminateStream
+		}
+	}
+	if err := controller.terminateIdentity(ctx, record.Process, signal); err != nil {
+		return current.snapshot, false, err
 	}
 
 	warnings, cleared := controller.cleanupRecord(record)
@@ -359,7 +377,7 @@ func (controller *Controller) stopUnrecorded(identity processIdentity) error {
 	ctx, cancel := context.WithTimeout(context.Background(), rollbackDuration)
 	defer cancel()
 
-	stopErr := controller.terminateIdentity(ctx, identity)
+	stopErr := controller.terminateIdentity(ctx, identity, signalTerminate)
 
 	if stopErr != nil {
 		stopErr = fmt.Errorf("rollback launched local playback: %w", stopErr)
@@ -367,8 +385,11 @@ func (controller *Controller) stopUnrecorded(identity processIdentity) error {
 	return stopErr
 }
 
-func (controller *Controller) terminateIdentity(ctx context.Context, identity processIdentity) error {
-	if err := controller.processes.Signal(identity, signalTerminate); err != nil {
+func (controller *Controller) terminateIdentity(ctx context.Context, identity processIdentity, signal processSignal) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := controller.processes.Signal(identity, signal); err != nil {
 		if errors.Is(err, errProcessGone) || errors.Is(err, errIdentityMismatch) {
 			return nil
 		}

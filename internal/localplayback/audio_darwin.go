@@ -321,18 +321,24 @@ func (s *audioStream) control(state *os.File, sig os.Signal) error {
 			return nil
 		}
 		s.paused.Store(true)
-		if err := markRunning(state, false); err != nil {
+		if err := setStreamLock(state, runningByte, false); err != nil {
+			return err
+		}
+		if err := setStreamLock(state, pausedByte, true); err != nil {
 			return err
 		}
 		return syscall.Kill(os.Getpid(), syscall.SIGSTOP)
 	case syscall.SIGCONT:
 		if s.paused.Load() {
+			if err := setStreamLock(state, pausedByte, false); err != nil {
+				return err
+			}
 			if err := s.play(); err != nil {
 				return err
 			}
 			s.draining = false
 			s.paused.Store(false)
-			return markRunning(state, true)
+			return setStreamLock(state, runningByte, true)
 		}
 	}
 	return nil

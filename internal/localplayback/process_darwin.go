@@ -137,8 +137,13 @@ func (backend darwinProcessBackend) Signal(identity processIdentity, signal proc
 		unixSignal = syscall.SIGSTOP
 	case signalResume:
 		unixSignal = syscall.SIGCONT
-	case signalTerminate:
+	case signalTerminate, signalTerminateStream:
 		unixSignal = syscall.SIGTERM
+		// A suspended Go worker cannot handle SIGTERM. Never resume its
+		// audio to shut it down. Use the same observation that verified birth.
+		if signal == signalTerminateStream && observation.Paused {
+			unixSignal = syscall.SIGKILL
+		}
 	case signalKill:
 		unixSignal = syscall.SIGKILL
 	default:
