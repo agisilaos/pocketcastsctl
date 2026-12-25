@@ -58,6 +58,10 @@ func (c *Client) Queue(ctx context.Context) ([]QueueItem, error) {
 }
 
 func (c *Client) newRequest(ctx context.Context, method, path string, body io.Reader) (*http.Request, error) {
+	// Appending the endpoint inside a query or fragment can misroute a POST.
+	if strings.ContainsAny(c.baseURL, "?#") {
+		return nil, errors.New("API base URL must not contain a query or fragment")
+	}
 	if !strings.HasPrefix(path, "/") {
 		path = "/" + path
 	}
@@ -76,51 +80,80 @@ func (c *Client) newRequest(ctx context.Context, method, path string, body io.Re
 	return req, nil
 }
 
+// Reject redirects before net/http can replay a list POST at a mutation
+// endpoint or expose the Location in an error. Keep the caller's client intact.
+type directTransport struct{ http.RoundTripper }
+
+func (t directTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	resp, err := t.RoundTripper.RoundTrip(req)
+	if err == nil && resp != nil && (resp.StatusCode < 200 || resp.StatusCode >= 300 && resp.StatusCode < 400) {
+		if resp.Body != nil {
+			resp.Body.Close()
+		}
+		return nil, fmt.Errorf("unexpected queue response (HTTP %d)", resp.StatusCode)
+	}
+	return resp, err
+}
+
 func (c *Client) send(req *http.Request) (*http.Response, error) {
-	resp, err := c.http.Do(req)
+	client := *c.http
+	transport := client.Transport
+	if transport == nil {
+		transport = http.DefaultTransport
+	}
+	client.Transport = directTransport{transport}
+	resp, err := client.Do(req)
 	if err == nil && (resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden) {
 		upnextcache.Invalidate()
 	}
 	return resp, err
 }
 
-func (c *Client) do(req *http.Request) (*http.Response, error) {
-	resp, err := c.send(req)
-	if err != nil || resp.StatusCode != http.StatusUnauthorized || c.tokenSource == nil {
-		return resp, err
-	}
+// Preserve the underlying status and cause without letting the list retry
+// policy repeat a credential exchange or its single authenticated replay.
+type terminalError struct{ error }
 
+func (e terminalError) Unwrap() error       { return e.error }
+func (terminalError) StopUpNextRetry() bool { return true }
+
+// The boolean reports entry into the refresh path, even if refresh failed.
+func (c *Client) do(req *http.Request) (*http.Response, bool, error) {
+	// Keep the body factory private. Even with an Idempotency-Key header,
+	// the transport must not be able to rewind a possibly applied mutation.
+	body := req.GetBody
+	req.GetBody = nil
+	resp, err := c.send(req)
+	if err != nil || resp.StatusCode != http.StatusUnauthorized || c.tokenSource == nil || len(resp.Header.Values("Retry-After")) != 0 {
+		return resp, false, err
+	}
 	_, _ = io.Copy(io.Discard, resp.Body)
 	_ = resp.Body.Close()
-	token, refreshErr := c.tokenSource.ForceRefresh(req.Context())
-	if refreshErr != nil {
-		if errors.Is(refreshErr, ErrTokenNotRefreshable) {
-			return nil, NewHTTPError(http.StatusUnauthorized, "configured API credential was rejected and cannot be refreshed")
-		}
-		return nil, fmt.Errorf("refresh API session after 401: %w", refreshErr)
+	if err := req.Context().Err(); err != nil {
+		return nil, true, err
 	}
-	retry, cloneErr := cloneRequest(req)
-	if cloneErr != nil {
-		return nil, fmt.Errorf("replay request after token refresh: %w", cloneErr)
+	token, err := c.tokenSource.ForceRefresh(req.Context())
+	if err != nil {
+		if errors.Is(err, ErrTokenNotRefreshable) {
+			return nil, true, NewHTTPError(http.StatusUnauthorized, "configured API credential was rejected and cannot be refreshed")
+		}
+		return nil, true, fmt.Errorf("refresh API session after 401: %w", err)
+	}
+	if err := req.Context().Err(); err != nil {
+		return nil, true, err
+	}
+	retry := req.Clone(req.Context())
+	if req.Body != nil {
+		if body == nil {
+			return nil, true, errors.New("request body cannot be replayed")
+		}
+		retry.Body, err = body()
+		if err != nil {
+			return nil, true, fmt.Errorf("replay request after token refresh: %w", err)
+		}
 	}
 	retry.Header.Set("Authorization", "Bearer "+token)
-	return c.send(retry)
-}
-
-func cloneRequest(req *http.Request) (*http.Request, error) {
-	retry := req.Clone(req.Context())
-	if req.Body == nil {
-		return retry, nil
-	}
-	if req.GetBody == nil {
-		return nil, errors.New("request body cannot be replayed")
-	}
-	body, err := req.GetBody()
-	if err != nil {
-		return nil, err
-	}
-	retry.Body = body
-	return retry, nil
+	resp, err = c.send(retry)
+	return resp, true, err
 }
 
 func cloneHeaderMap(in map[string]string) map[string]string {

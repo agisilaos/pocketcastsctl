@@ -197,7 +197,7 @@ func TestNowProbeCredentialLoadFailureDoesNotFallBack(t *testing.T) {
 
 func TestNowProbeRefreshFailuresKeepStructuredClassification(t *testing.T) {
 	t.Setenv(config.EnvAccessToken, "")
-	for _, status := range []int{401, 403, 503} {
+	for _, status := range []int{401, 403, 429, 503} {
 		t.Run(fmt.Sprint(status), func(t *testing.T) {
 			t.Setenv(config.EnvConfigPath, filepath.Join(t.TempDir(), "config.json"))
 			cfg := config.Config{APIBaseURL: "https://api.example.test", Auth: config.AuthConfig{SessionKey: "active"}}
@@ -226,9 +226,7 @@ func TestNowProbeRefreshFailuresKeepStructuredClassification(t *testing.T) {
 			if status == 401 {
 				wantAuth, wantQueue = "unauthorized", "unauthorized"
 			}
-			if status == 503 {
-				wantCalls = 2
-			}
+			// Even a transient token endpoint error must not replay rotation.
 			if loads != 1+wantCalls || refreshes != wantCalls || requests != wantCalls || auth.Status != wantAuth || queue.Status != wantQueue {
 				t.Fatalf("loads=%d refreshes=%d requests=%d auth=%+v queue=%+v", loads, refreshes, requests, auth, queue)
 			}

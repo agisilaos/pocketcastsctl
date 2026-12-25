@@ -45,7 +45,7 @@ func (c *Client) UpNextPlayNext(ctx context.Context, episode UpNextEpisode, serv
 
 	upnextcache.Invalidate()
 	defer upnextcache.Invalidate()
-	resp, err := c.do(httpReq)
+	resp, _, err := c.do(httpReq)
 	if err != nil {
 		return nil, err
 	}
@@ -86,7 +86,7 @@ func (c *Client) UpNextRemove(ctx context.Context, uuids []string, serverModifie
 
 	upnextcache.Invalidate()
 	defer upnextcache.Invalidate()
-	resp, err := c.do(httpReq)
+	resp, _, err := c.do(httpReq)
 	if err != nil {
 		return nil, err
 	}

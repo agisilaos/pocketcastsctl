@@ -18,6 +18,7 @@ import (
 	"pocketcastsctl/internal/authn"
 	"pocketcastsctl/internal/config"
 	"pocketcastsctl/internal/pocketcasts"
+	"pocketcastsctl/internal/upnextretry"
 )
 
 type probeTransport func(*http.Request) (*http.Response, error)
@@ -113,7 +114,7 @@ func TestUpNextRetryUsesStructuredErrors(t *testing.T) {
 		{"text", errors.New("timeout temporarily unavailable EOF connection refused"), false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			if got := isRetryableUpNextError(test.err); got != test.want {
+			if got := upnextretry.Retryable(test.err); got != test.want {
 				t.Fatalf("retryable(%v)=%v, want %v", test.err, got, test.want)
 			}
 		})

@@ -2,19 +2,17 @@ package main
 
 import (
 	"context"
-	"pocketcastsctl/internal/pocketcasts"
+	"fmt"
 	"time"
+
+	"pocketcastsctl/internal/pocketcasts"
+	"pocketcastsctl/internal/upnextretry"
 )
 
 func fetchUpNextWithRetry(ctx context.Context, client *pocketcasts.Client, serverModified string) (pocketcasts.UpNextSnapshot, error) {
-	var snapshot pocketcasts.UpNextSnapshot
-	err := retryTransient(ctx, 3, 200*time.Millisecond, func() error {
-		var fetchErr error
-		snapshot, fetchErr = client.UpNextList(ctx, serverModified)
-		return fetchErr
-	})
+	snapshot, calls, err := upnextretry.Fetch(ctx, client, serverModified, 3, 200*time.Millisecond)
 	if err != nil {
-		return pocketcasts.UpNextSnapshot{}, err
+		return pocketcasts.UpNextSnapshot{}, fmt.Errorf("after %d attempt(s): %w", max(1, calls), err)
 	}
 	return snapshot, nil
 }

@@ -3,16 +3,14 @@ package app
 import (
 	"context"
 	"errors"
-	"io"
-	"net"
 	"net/http"
 	"strings"
-	"syscall"
 	"time"
 
 	"pocketcastsctl/internal/authn"
 	"pocketcastsctl/internal/config"
 	"pocketcastsctl/internal/pocketcasts"
+	"pocketcastsctl/internal/upnextretry"
 )
 
 type upNextRetryPolicy struct {
@@ -45,7 +43,7 @@ func probeUpNext(ctx context.Context, cfg config.Config, opts authn.ManagerOptio
 		return result
 	}
 
-	snapshot, err := fetchUpNextWithRetry(ctx, client, policy)
+	snapshot, _, err := upnextretry.Fetch(ctx, client, "0", policy.attempts, policy.baseDelay)
 	result.snapshot = snapshot
 	result.err = classifyUpNextError(err)
 	// AccessToken or a 401 replay may have rotated the session. Snapshot reads
@@ -59,7 +57,7 @@ func classifyUpNextError(err error) error {
 	if err == nil {
 		return nil
 	}
-	if errors.Is(err, authn.ErrNotConfigured) || upNextHTTPStatus(err) == http.StatusUnauthorized {
+	if errors.Is(err, authn.ErrNotConfigured) || upnextretry.Status(err) == http.StatusUnauthorized {
 		return Wrap(KindUnauthorized, "", err)
 	}
 	return Wrap(KindTransient, "", err)
@@ -137,49 +135,4 @@ func (result upNextProbeResult) queueStatus() NowQueueStatus {
 		NextTitle:       strings.TrimSpace(result.snapshot.Episodes[0].Title),
 		InProgressCount: inProgress,
 	}
-}
-
-func fetchUpNextWithRetry(ctx context.Context, client *pocketcasts.Client, policy upNextRetryPolicy) (pocketcasts.UpNextSnapshot, error) {
-	for attempt := 1; ; attempt++ {
-		if err := ctx.Err(); err != nil {
-			return pocketcasts.UpNextSnapshot{}, err
-		}
-		snapshot, err := client.UpNextList(ctx, "0")
-		if ctx.Err() != nil {
-			return pocketcasts.UpNextSnapshot{}, ctx.Err()
-		}
-		if err == nil || attempt >= policy.attempts || !isRetryableUpNextError(err) {
-			return snapshot, err
-		}
-		timer := time.NewTimer(policy.baseDelay * time.Duration(1<<(attempt-1)))
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			return pocketcasts.UpNextSnapshot{}, ctx.Err()
-		case <-timer.C:
-		}
-	}
-}
-
-func upNextHTTPStatus(err error) int {
-	var statusErr interface{ HTTPStatusCode() int }
-	if errors.As(err, &statusErr) {
-		return statusErr.HTTPStatusCode()
-	}
-	return 0
-}
-
-func isRetryableUpNextError(err error) bool {
-	if err == nil || errors.Is(err, context.Canceled) || errors.Is(err, authn.ErrNotConfigured) || errors.Is(err, authn.ErrCredentialUnavailable) {
-		return false
-	}
-	if status := upNextHTTPStatus(err); status != 0 {
-		return status == http.StatusRequestTimeout || status == http.StatusTooManyRequests || status >= 500 && status <= 599
-	}
-	var networkErr net.Error
-	if errors.As(err, &networkErr) && (networkErr.Timeout() || networkErr.Temporary()) {
-		return true
-	}
-	return errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) ||
-		errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.ECONNREFUSED) || errors.Is(err, syscall.EPIPE)
 }

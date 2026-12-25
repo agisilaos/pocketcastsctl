@@ -225,7 +225,7 @@ Use `now` as the main dashboard command:
 
 Use `--max-updates N` to stop watch mode after N snapshots; `0` (the default) is unlimited.
 
-The combined API check has a six-second budget, including credential lookup and retries. Ordinary `now` makes one attempt; `now --verify-auth` allows two attempts and `auth verify` allows three. Verification retries HTTP 408, 429, and 5xx responses and recognized transient network errors, stopping when its deadline expires or the caller cancels. The client's existing token refresh and request replay can add requests within an attempt.
+The combined API check has a six-second budget, including credential lookup and retries. Ordinary `now` makes one attempt; `now --verify-auth` allows two attempts and `auth verify` allows three. Verification retries HTTP 408, 429, and 5xx responses and recognized transient network errors, stopping when its deadline expires or the caller cancels. A 401 can trigger one token refresh and one authenticated replay. A failed refresh or replay ends the read, even for a transient error.
 
 Sample output:
 
@@ -356,6 +356,10 @@ This path calls Pocket Casts’ private API (`up_next/list`, `up_next/play_next`
 ./bin/pocketcastsctl queue api dedupe --dry-run
 ```
 
+#### Up Next read retries
+
+Up Next reads in `queue api` allow up to three attempts. A dropped connection gets one quick retry after 25 ms. If that fails, the final attempt retains the original recovery window. HTTP 408, 429, and 5xx responses use longer backoff. A valid `Retry-After` can extend the wait. If it is ambiguous or exceeds the remaining budget, the CLI returns the server error. A 401 with a `Retry-After` header stops without refreshing. Other permanent failures stop immediately, regardless of the diagnostic text. These retries never repeat a queue mutation or a playback action.
+
 #### Optional cache for repeated reads
 
 By default each command fetches a fresh queue. On macOS and Linux, set `POCKETCASTS_UP_NEXT_CACHE=1` to let repeated listings and one-shot dashboards reuse a queue for up to five seconds from the start of the request.
@@ -374,7 +378,7 @@ Each read resolves credentials normally. Snapshots are encrypted and bound to th
 
 **Queue reordering is preview-only.** Clearing and rebuilding Up Next can lose entries if a request fails. Other reorder methods can overwrite edits from another device. When `bump`, `move`, or `dedupe` would change the queue, the command exits with status 1 before sending any changes. Use `--dry-run` to preview the change. Requests that already match the queue still succeed.
 
-Previews and no-op checks require a complete, direct queue response. Custom API base URLs can include a path prefix. Queries and fragments are rejected for these three commands because they can route the list request to the wrong endpoint.
+Previews and no-op checks require a complete, direct queue response. Custom API base URLs can include a path prefix. Up Next requests reject redirects and base URLs with queries or fragments because they can route a POST to the wrong endpoint.
 
 Numeric selectors address a specific queue occurrence. A UUID selector addresses its first occurrence. The `dedupe` preview keeps that first occurrence and lists later occurrences for removal.
 

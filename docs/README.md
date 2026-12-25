@@ -33,8 +33,9 @@ Snapshot registry: `../scripts/help-snapshots.txt`. Generation and checks use
 - Auth persistence ownership and partial-success semantics: `adr/0005-serialize-saved-api-session-writes.md`
 - Queue handlers: `../cmd/pocketcastsctl/cmd_queue_dispatch.go`, `../cmd/pocketcastsctl/cmd_queue_api_ls.go`, `../cmd/pocketcastsctl/cmd_queue_api_mutations.go`, `../cmd/pocketcastsctl/cmd_queue_api_play_pick.go`, `../cmd/pocketcastsctl/cmd_queue_api_reorder.go`, `../cmd/pocketcastsctl/cmd_queue_helpers.go`, `../cmd/pocketcastsctl/cmd_queue_fetch.go`
 - Optional Up Next display cache: `../internal/upnextcache/`. Only the listing and one-shot dashboard grant cache access.
-- Shared retry/auth-recovery helpers: `../cmd/pocketcastsctl/cmd_retry.go`
-- App-owned Up Next probe, auth/queue classification, and private retry policy: `../internal/app/upnext_probe.go`
+- Browser retry and auth recovery helpers: `../cmd/pocketcastsctl/cmd_retry.go`
+- Up Next auth and queue probe: `../internal/app/upnext_probe.go`
+- Up Next read retry policy and server delays: `../internal/upnextretry/`, `../internal/retryafter/`
 - Shared flag parsing/usage helpers: `../cmd/pocketcastsctl/flag_helpers.go`
 - Managed local-playback lifecycle, process identity, persistence, and locking: `../internal/localplayback/`
 - Other command handlers: `../cmd/pocketcastsctl/cmd_local.go`, `../cmd/pocketcastsctl/cmd_doctor.go`, `../cmd/pocketcastsctl/help.go`

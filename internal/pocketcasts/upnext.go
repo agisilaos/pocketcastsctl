@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 
+	"pocketcastsctl/internal/retryafter"
 	"pocketcastsctl/internal/upnextcache"
 )
 
@@ -45,7 +46,7 @@ func (c *Client) UpNextList(ctx context.Context, serverModified string) (UpNextS
 
 	httpReq, err := c.newRequest(ctx, http.MethodPost, "/up_next/list", bytes.NewReader(b))
 	if err != nil {
-		return UpNextSnapshot{}, err
+		return UpNextSnapshot{}, terminalError{err}
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
 	httpReq.Header.Set("Accept", "application/json")
@@ -65,18 +66,29 @@ func (c *Client) UpNextList(ctx context.Context, serverModified string) (UpNextS
 	if fill != nil {
 		defer fill.Close()
 	}
-	resp, err := c.do(httpReq)
+	resp, refreshed, err := c.do(httpReq)
+	failure := func(err error) error {
+		if refreshed {
+			return terminalError{err}
+		}
+		return err
+	}
 	if err != nil {
-		return UpNextSnapshot{}, err
+		return UpNextSnapshot{}, failure(err)
 	}
 	defer resp.Body.Close()
 
 	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return UpNextSnapshot{}, err
-	}
 	if resp.StatusCode >= 400 {
-		return UpNextSnapshot{}, NewHTTPError(resp.StatusCode, string(body))
+		// A truncated diagnostic body must not turn a permanent rejection
+		// into a retryable transport error.
+		if err != nil {
+			body = nil
+		}
+		return UpNextSnapshot{}, failure(retryafter.Wrap(NewHTTPError(resp.StatusCode, string(body)), resp.Header))
+	}
+	if err != nil {
+		return UpNextSnapshot{}, failure(err)
 	}
 	snapshot, explicit := parseQueueResponse(body)
 	if fill != nil && explicit && snapshot.ParseError == nil {

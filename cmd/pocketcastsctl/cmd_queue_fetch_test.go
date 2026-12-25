@@ -1,0 +1,56 @@
+package main
+
+import (
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync/atomic"
+	"testing"
+
+	"pocketcastsctl/internal/config"
+)
+
+func TestQueueRetryUsesHTTPStatus(t *testing.T) {
+	t.Setenv(config.EnvAccessToken, "fixture")
+	for _, tc := range []struct {
+		status        int
+		message, hint string
+		wantCalls     int32
+	}{
+		{400, "temporary timeout EOF", "", 1},
+		{403, "connection reset", "", 1},
+		{429, "timeout", "120", 1},
+		{503, "unknown parse error", "", 2},
+	} {
+		t.Run(fmt.Sprint(tc.status), func(t *testing.T) {
+			var calls atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != "POST" || r.URL.Path != "/up_next/list" || r.Header.Get("Authorization") != "Bearer fixture" {
+					t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
+				}
+				if calls.Add(1) == 1 {
+					if tc.hint != "" {
+						w.Header().Set("Retry-After", tc.hint)
+					}
+					http.Error(w, tc.message, tc.status)
+					return
+				}
+				fmt.Fprint(w, `{"episodes":[]}`)
+			}))
+			defer srv.Close()
+			writeSmokeConfig(t, srv.URL)
+			code, out, stderr := runForTest(t, []string{"queue", "api", "ls", "--json"}, "")
+			if calls.Load() != tc.wantCalls {
+				t.Fatalf("calls=%d, want %d", calls.Load(), tc.wantCalls)
+			}
+			if tc.wantCalls == 1 {
+				if code != 1 || out != "" || !strings.Contains(stderr, fmt.Sprintf("after 1 attempt(s): http %d", tc.status)) {
+					t.Fatalf("code=%d out=%q stderr=%q", code, out, stderr)
+				}
+			} else if code != 0 || out != "[]\n" || stderr != "" {
+				t.Fatalf("code=%d out=%q stderr=%q", code, out, stderr)
+			}
+		})
+	}
+}
