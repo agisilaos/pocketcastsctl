@@ -3,6 +3,7 @@ package localplayback
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -11,6 +12,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"pocketcastsctl/internal/playerentry"
@@ -23,15 +25,26 @@ func TestMain(m *testing.M) {
 
 func TestStreamPreparationRejectsIncompleteMedia(t *testing.T) {
 	for _, tc := range []struct {
-		name   string
-		status int
-		size   string
+		name, kind string
+		status     int
+		size       string
 	}{
-		{"partial", 206, "5"}, {"truncated", 200, "2000"}, {"empty", 200, "0"}, {"denied", 403, "5"},
+		{"partial", "audio/mpeg", 206, "5"},
+		{"truncated", "audio/mpeg", 200, "2000"},
+		{"generic truncated", "application/octet-stream", 200, "2000"},
+		{"interrupted chunked fallback", "application/octet-stream", 200, ""},
+		{"empty", "audio/mpeg", 200, "0"},
+		{"denied", "audio/mpeg", 403, "5"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				w.Header().Set("Content-Type", "audio/mpeg")
+				w.Header().Set("Content-Type", tc.kind)
+				if tc.size == "" {
+					// Force fallback, then break the response before the final chunk.
+					w.Write([]byte(strings.Repeat("x", audioBlock+100)))
+					w.(http.Flusher).Flush()
+					panic(http.ErrAbortHandler)
+				}
 				w.Header().Set("Content-Length", tc.size)
 				w.WriteHeader(tc.status)
 				if tc.size != "0" {
@@ -79,17 +92,24 @@ func TestStreamPreparationCancellation(t *testing.T) {
 }
 
 func TestStreamPreparationFallsBackWithoutRefetch(t *testing.T) {
-	for _, contentType := range []string{"audio/x-m4a", "audio/mpeg"} {
-		t.Run(contentType, func(t *testing.T) {
+	invalid := strings.Repeat("not an mp3", 3000)
+	for _, tc := range []struct{ kind, body string }{
+		{"audio/x-m4a", invalid}, {"audio/mpeg", invalid},
+		{"application/octet-stream", invalid},
+		{"application/octet-stream", "\xff\xfb\x90\xc4" + invalid},
+		{"application/octet-stream", "ID3\x04\x00\x00\x00\x00\x00\x00" + "\xff\xf1\x50\x80" + invalid},
+		{"binary/octet-stream", "ID3\x04\x00\x00\x00\x00\x00\x00" + invalid},
+		{"audio/octet-stream", "ID3"},
+	} {
+		t.Run(tc.kind, func(t *testing.T) {
 			calls := 0
-			body := strings.Repeat("not an mp3", 3000)
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				calls++
 				if r.UserAgent() != "fixture" {
 					t.Error("missing user agent")
 				}
-				w.Header().Set("Content-Type", contentType)
-				w.Write([]byte(body))
+				w.Header().Set("Content-Type", tc.kind)
+				w.Write([]byte(tc.body))
 			}))
 			defer server.Close()
 			dir := t.TempDir()
@@ -106,14 +126,15 @@ func TestStreamPreparationFallsBackWithoutRefetch(t *testing.T) {
 				t.Fatal("unexpected fallback")
 			}
 			data, err := os.ReadFile(p.cacheFile)
-			if err != nil || string(data) != body {
+			if err != nil || string(data) != tc.body {
 				t.Fatal("lost fallback bytes")
 			}
 		})
 	}
 }
 
-func TestNativeQueuePauseAndNaturalEnd(t *testing.T) {
+func readAudioFixture(t *testing.T) []byte {
+	t.Helper()
 	path := os.Getenv("POCKETCASTS_LOCAL_AUDIO_FIXTURE")
 	if path == "" {
 		t.Skip("requires a generated four-second MP3 and an audio device")
@@ -122,6 +143,11 @@ func TestNativeQueuePauseAndNaturalEnd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return body
+}
+
+func TestNativeQueuePauseAndNaturalEnd(t *testing.T) {
+	body := readAudioFixture(t)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "audio/mpeg")
 		w.Write(body)
@@ -430,6 +456,156 @@ func TestCommitRejectsMissingWorkerAcknowledgement(t *testing.T) {
 		}
 		if cmd.ProcessState == nil {
 			t.Fatal("child was not reaped")
+		}
+	}
+}
+
+func TestGenericMP3StreamsBeforeEOF(t *testing.T) {
+	body := readAudioFixture(t)
+	for _, kind := range []string{"Application/Octet-Stream; charset=binary", ""} {
+		t.Run("type="+kind, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if kind == "" {
+					w.Header()["Content-Type"] = nil
+				} else {
+					w.Header().Set("Content-Type", kind)
+				}
+				w.Write(body)
+				w.(http.Flusher).Flush()
+				// Withhold EOF until the worker has primed or timed out.
+				select {
+				case <-r.Context().Done():
+				case <-ctx.Done():
+				}
+			}))
+			defer server.Close()
+			defer cancel()
+			dir := t.TempDir()
+			p, err := prepareStream(ctx, server.URL+"/opaque", runtimeOptions{cacheDir: dir}, "/usr/bin/afplay")
+			if p.staged != nil {
+				defer p.staged.abort()
+			}
+			if err != nil || p.staged == nil || p.player != "audioqueue" || p.cacheFile != "" {
+				t.Fatalf("expected native preparation before EOF, got %q, %v", p.player, err)
+			}
+		})
+	}
+}
+
+func TestPossibleMP3(t *testing.T) {
+	for _, header := range []string{
+		"ID3\x04\x00\x00\x00\x00\x00\x23",
+		"\xff\xfb\x90\xc4", // MPEG-1
+		"\xff\xf2\x80\x00", // MPEG-2 with CRC
+		"\xff\xe3\x80\x00", // MPEG-2.5
+	} {
+		if !possibleMP3([]byte(header)) {
+			t.Errorf("missed candidate %x", header)
+		}
+	}
+	for _, header := range []string{
+		"", "ID3", "ID3\x04\x00\x00\x00\x00\x80\x00", "ID3\xff\x00\x00\x00\x00\x00\x00",
+		"\x00\x00\x00\x1cftypM4A ", "OggS", "RIFF", "\xff\xf1\x50\x80", // ADTS
+		"\xff\xfb\x90", "\xff\xeb\x90\x00", "\xff\xfd\x90\x00", "\xff\xfb\xf0\x00", "\xff\xfb\x9c\x00",
+	} {
+		if possibleMP3([]byte(header)) {
+			t.Errorf("unexpected candidate %x", header)
+		}
+	}
+}
+
+func TestMediaProbeReadBound(t *testing.T) {
+	for _, tc := range []struct {
+		kind string
+		want int
+	}{
+		{"application/octet-stream", audioBlock}, {"", audioBlock},
+		{"audio/mp4", 0}, {"text/html", 0},
+	} {
+		body := strings.NewReader(strings.Repeat("x", 3*audioBlock))
+		resp := &http.Response{Header: make(http.Header), Body: io.NopCloser(body)}
+		resp.Header.Set("Content-Type", tc.kind)
+		var stream audioStream
+		prefix, ready, err := stream.prime(resp)
+		if err != nil || ready || stream.api != nil || len(prefix) != tc.want || body.Len() != 3*audioBlock-tc.want {
+			t.Errorf("%q: prefix %d remaining %d ready %t err %v", tc.kind, len(prefix), body.Len(), ready, err)
+		}
+	}
+}
+
+// A transport can return bytes and a terminal error together, then EOF.
+type failedMediaRead struct {
+	data string
+	err  error
+}
+
+func (r *failedMediaRead) Read(p []byte) (int, error) {
+	if len(r.data) == 0 {
+		return 0, io.EOF
+	}
+	n := copy(p, r.data)
+	r.data = r.data[n:]
+	if len(r.data) > 0 {
+		return n, nil
+	}
+	return n, r.err
+}
+
+func TestProbePreservesTransportErrors(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		size int
+		err  error
+	}{
+		{"truncated chunk", 11, io.ErrUnexpectedEOF},
+		{"truncated full block", audioBlock, io.ErrUnexpectedEOF},
+		{"bad checksum", audioBlock, errors.New("bad checksum")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reader := &failedMediaRead{strings.Repeat("x", tc.size), tc.err}
+			resp := &http.Response{ContentLength: -1, Body: io.NopCloser(reader)}
+			var stream audioStream
+			if prefix, ready, err := stream.prime(resp); !errors.Is(err, tc.err) || ready || len(prefix) != 0 {
+				t.Fatalf("prefix %d ready %t err %v", len(prefix), ready, err)
+			}
+		})
+	}
+}
+
+func TestProbeRejectsPrematureEOFWithDeclaredLength(t *testing.T) {
+	reader := &failedMediaRead{strings.Repeat("x", audioBlock), io.EOF}
+	resp := &http.Response{ContentLength: audioBlock + 1, Body: io.NopCloser(reader)}
+	var stream audioStream
+	if _, ready, err := stream.prime(resp); !errors.Is(err, io.ErrUnexpectedEOF) || ready {
+		t.Fatalf("ready %t err %v", ready, err)
+	}
+}
+
+func TestProbeReplaysFragmentedBody(t *testing.T) {
+	for _, size := range []int{1, audioBlock - 1, audioBlock, audioBlock + 1, 3*audioBlock + 7} {
+		data := strings.Repeat("x", size)
+		body := io.NopCloser(iotest.OneByteReader(strings.NewReader(data)))
+		resp := &http.Response{ContentLength: -1, Body: body}
+		var stream audioStream
+		prefix, ready, err := stream.prime(resp)
+		tail, readErr := io.ReadAll(body)
+		if ready || err != nil || readErr != nil || string(prefix)+string(tail) != data {
+			t.Fatalf("size %d prefix %d tail %d ready %t err %v readErr %v", size, len(prefix), len(tail), ready, err, readErr)
+		}
+	}
+}
+
+func TestStreamDoesNotDrainAfterTruncation(t *testing.T) {
+	for _, size := range []int{9, audioBlock} {
+		var parsed bool
+		stream := audioStream{api: &audioAPI{parse: func(uintptr, uint32, *byte, uint32) int32 {
+			parsed = true
+			return -1
+		}}}
+		err := stream.stream(&failedMediaRead{strings.Repeat("x", size), io.ErrUnexpectedEOF})
+		if !errors.Is(err, io.ErrUnexpectedEOF) || parsed {
+			t.Fatalf("size %d parsed %t err %v", size, parsed, err)
 		}
 	}
 }

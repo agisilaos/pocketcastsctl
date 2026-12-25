@@ -260,29 +260,70 @@ func handshake(input *bufio.Reader, reply, expected byte) error {
 	return nil
 }
 
+// A tag or Layer III header is only a reason to try AudioToolbox.
+// A tag can also precede non-MP3 audio. The decoder must still verify
+// the format and prime the queue before the worker can report readiness.
+func possibleMP3(b []byte) bool {
+	if len(b) >= 10 && string(b[:3]) == "ID3" {
+		return b[3] >= 2 && b[3] <= 4 && b[4] != 0xff &&
+			(b[6]|b[7]|b[8]|b[9]) < 0x80 // synchsafe tag size
+	}
+	// Frame sync, non-reserved MPEG version, Layer III, bitrate and sample rate.
+	return len(b) >= 4 && b[0] == 0xff && b[1]&0xe0 == 0xe0 &&
+		b[1]&0x18 != 0x08 && b[1]&0x06 == 0x02 &&
+		b[2]>>4 != 0x0f && b[2]&0x0c != 0x0c
+}
+
+// io.ReadFull conflates a clean final fragment with transport truncation
+// and drops errors returned alongside a full block. Keep those errors
+// fatal even when a later read would return EOF.
+func readAudioBlock(body io.Reader, block []byte) (int, error) {
+	n := 0
+	for n < len(block) {
+		count, err := body.Read(block[n:])
+		n += count
+		if err != nil {
+			return n, err
+		}
+	}
+	return n, nil
+}
+
 // Keep a bounded prefix until the native decoder proves it can prepare
 // frames. Unsupported formats replay that prefix into the same download.
 func (s *audioStream) prime(response *http.Response) ([]byte, bool, error) {
 	kind, _, _ := strings.Cut(response.Header.Get("Content-Type"), ";")
+	probe := false
 	switch strings.ToLower(strings.TrimSpace(kind)) {
 	case "audio/mpeg", "audio/mp3", "audio/x-mp3":
+		if s.open() != nil {
+			return nil, false, nil
+		}
+	case "", "application/octet-stream", "binary/octet-stream", "audio/octet-stream":
+		probe = true
 	default:
-		return nil, false, nil
-	}
-	if s.open() != nil {
 		return nil, false, nil
 	}
 	const maxPrefix = 2 << 20
 	var prefix []byte
 	block := make([]byte, audioBlock)
 	for len(prefix) < maxPrefix {
-		n, err := io.ReadFull(response.Body, block)
+		n, err := readAudioBlock(response.Body, block)
+		if err != nil && err != io.EOF {
+			return nil, false, err
+		}
 		prefix = append(prefix, block[:n]...)
-		if err != nil {
-			if err == io.EOF || err == io.ErrUnexpectedEOF && response.ContentLength <= int64(len(prefix)) {
+		if err == io.EOF && response.ContentLength > int64(len(prefix)) {
+			return nil, false, io.ErrUnexpectedEOF
+		}
+		if n < len(block) {
+			break
+		}
+		if probe {
+			if !possibleMP3(block) || s.open() != nil {
 				break
 			}
-			return nil, false, err
+			probe = false
 		}
 		if s.feed(block) != nil {
 			break
@@ -346,7 +387,10 @@ func (s *audioStream) stream(body io.Reader) error {
 	}()
 	block := make([]byte, audioBlock)
 	for {
-		n, err := io.ReadFull(body, block)
+		n, err := readAudioBlock(body, block)
+		if err != nil && err != io.EOF {
+			return err
+		}
 		if n > 0 {
 			if e := s.feed(block[:n]); e != nil {
 				return e
@@ -356,11 +400,8 @@ func (s *audioStream) stream(body io.Reader) error {
 			default:
 			}
 		}
-		if err == io.EOF || err == io.ErrUnexpectedEOF {
+		if err == io.EOF {
 			return s.drain()
-		}
-		if err != nil {
-			return err
 		}
 	}
 }

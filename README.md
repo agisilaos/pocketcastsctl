@@ -257,7 +257,7 @@ Deprecated short aliases (still work for now, but print warnings):
 
 ### Playback (Local, no browser)
 
-Local playback prefers `mpv` and uses Pocket Casts progress (`playedUpTo`) when available. With the system `afplay` and no `mpv`, the CLI can stream MP3 episodes through macOS Audio Queue Services. The player appears as `audioqueue` in local status. Streaming keeps only a bounded audio buffer and needs a working connection during playback. A broken connection can end playback early.
+Local playback prefers `mpv` and uses Pocket Casts progress (`playedUpTo`) when available. With the system `afplay` and no `mpv`, the CLI can stream MP3 episodes through macOS Audio Queue Services. If the server omits the media type or sends a generic binary type, the player checks the opening bytes and confirms the MP3 format with the native decoder before streaming. The player appears as `audioqueue` in local status. Streaming keeps only a bounded audio buffer and needs a working connection during playback. A broken connection can end playback early.
 
 Other media and MP3 files the native decoder cannot prepare use the downloaded-file `afplay` path. A custom `afplay` on PATH also keeps that behavior.
 
