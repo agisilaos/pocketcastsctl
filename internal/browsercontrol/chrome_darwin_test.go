@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestChromeScriptsCompile(t *testing.T) {
@@ -40,6 +41,8 @@ func TestChromeEvents(t *testing.T) {
 		{"single tab", evaluate, "other", false, 2, "ok"},
 		{"no match", evaluate, "absent", false, 1, "No tab found"},
 		{"no replay on timeout", evaluate, "other", true, 2, "-1712"},
+		{"click timeout", click, "other", true, 2, "-1712"},
+		{"navigation timeout", navigate, "other", true, 2, "-1712"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a := *loaded
@@ -54,7 +57,11 @@ func TestChromeEvents(t *testing.T) {
 						if tc.op == navigate {
 							key = "data"
 						}
-						if got, ok := a.text(event, key); !ok || got != payload {
+						want := payload
+						if tc.op == click {
+							want = guardClick(payload, "https://other")
+						}
+						if got, ok := a.text(event, key); !ok || got != want {
 							t.Fatalf("payload %q", got)
 						}
 						if tc.fail {
@@ -84,7 +91,7 @@ func TestChromeCancellationBeforeSend(t *testing.T) {
 	a.send = func(*descriptor, *descriptor, int32, int64) int32 { t.Fatal("sent after cancellation"); return 0 }
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, ok := a.tabs(ctx, true); ok {
+	if out := a.chrome(ctx, browserRequest{op: evaluate}); out.err != context.Canceled || !out.handled {
 		t.Fatal("unexpected success")
 	}
 }
@@ -177,5 +184,71 @@ func TestOnlySettledChromeMissesCanBeConfirmed(t *testing.T) {
 		if first.SameSettledTabs(lookup(row)) {
 			t.Errorf("accepted changed inventory %q", row)
 		}
+	}
+}
+
+func TestChromeInventoryFailurePolicy(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		status   int32
+		reply    string
+		terminal bool
+	}{
+		{"timeout", -1712, "", true},
+		{"user canceled", -128, "", true},
+		{"wait canceled", -1711, "", true},
+		{"permission", -1743, "", true},
+		{"consent", -1744, "", true},
+		{"reply timeout", 0, `'errn':-1712,'errs':TEXT("late")`, true},
+		{"reply permission", 0, `'errn':-1743`, true},
+		{"reply consent", 0, `'errn':-1744`, true},
+		{"reply canceled", 0, `'errn':-128`, true},
+		{"unrelated reply", 0, `'errn':-1708,'errs':TEXT("unsupported")`, false},
+		{"not running", -600, "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, op := range []operation{listTabs, evaluate, click, navigate} {
+				a := *loadEvents()
+				calls := 0
+				a.send = func(e, r *descriptor, _ int32, _ int64) int32 {
+					calls++
+					if tc.status != 0 {
+						return tc.status
+					}
+					return a.build(fourCC("aevt"), fourCC("ansr"), fourCC("bund"), "test", 4, -1, 0, r, 0, tc.reply)
+				}
+				out := a.chrome(context.Background(), browserRequest{op: op})
+				if calls != 1 || out.handled != tc.terminal || (out.err != nil) != tc.terminal {
+					t.Fatalf("op %d calls %d result %+v", op, calls, out)
+				}
+			}
+		})
+	}
+}
+
+func TestChromeInventoryCanceledDuringSend(t *testing.T) {
+	for _, op := range []operation{listTabs, click, navigate} {
+		ctx, cancel := context.WithCancel(context.Background())
+		a := *loadEvents()
+		a.send = func(e, r *descriptor, _ int32, _ int64) int32 { cancel(); return -600 }
+		out := a.chrome(ctx, browserRequest{op: op})
+		cancel()
+		if !out.handled || out.err != context.Canceled {
+			t.Fatalf("op %d result %+v", op, out)
+		}
+	}
+}
+
+// Simulate the deadline passing before the context timer runs.
+type expiredChromeDeadline struct{ context.Context }
+
+func (expiredChromeDeadline) Deadline() (time.Time, bool) { return time.Unix(1, 0), true }
+
+func TestChromeExpiredDeadlineDoesNotSend(t *testing.T) {
+	a := *loadEvents()
+	a.send = func(*descriptor, *descriptor, int32, int64) int32 { t.Fatal("expired request dispatched"); return 0 }
+	out := a.chrome(expiredChromeDeadline{context.Background()}, browserRequest{op: click})
+	if !out.handled || out.err != context.DeadlineExceeded {
+		t.Fatalf("result %+v", out)
 	}
 }

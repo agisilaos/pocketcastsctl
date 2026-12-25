@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/binary"
 	"fmt"
+	"strconv"
 	"sync"
 	"time"
 
@@ -114,17 +115,49 @@ func (a *eventAPI) exchange(ctx context.Context, class, id, target string, param
 	// AEMach.h uses a signed long for timeOutInTicks on Darwin.
 	ticks := int64(-1)
 	if deadline, ok := ctx.Deadline(); ok {
-		ticks = int64(max(1, time.Until(deadline)/(time.Second/60)))
+		remaining := time.Until(deadline)
+		if remaining <= 0 {
+			return context.DeadlineExceeded
+		}
+		ticks = int64(max(1, remaining/(time.Second/60)))
 	}
 	// kAEWaitReply | kAECanInteract, the system's normal permission checks.
-	if rc := a.send(&event, reply, 0x23, ticks); rc != 0 {
-		return fmt.Errorf("Chrome Apple event failed (%d)", rc)
+	rc := a.send(&event, reply, 0x23, ticks)
+	if err := ctx.Err(); err != nil {
+		return err
 	}
-	if msg, ok := a.text(reply, "errs"); ok && msg != "" {
+	if rc != 0 {
+		return eventFailure(strconv.Itoa(int(rc)), "")
+	}
+	code, _ := a.text(reply, "errn")
+	msg, _ := a.text(reply, "errs")
+	return eventFailure(code, msg)
+}
+
+// A timeout, cancellation or permission decision must also stop the
+// AppleScript fallback, even when it occurs during tab discovery.
+type terminalEventError string
+
+func (e terminalEventError) Error() string { return string(e) }
+
+// AESendMessage and the reply can both report a status. Check it before
+// localized text so the same failure has the same policy on either path.
+func eventFailure(code, msg string) error {
+	switch code {
+	case "-128", "-1711":
+		return terminalEventError("Chrome Apple event canceled (" + code + ")")
+	case "-1712":
+		return terminalEventError("Chrome Apple event timed out (-1712)")
+	case "-1743":
+		return terminalEventError("not authorized to send Apple events to Google Chrome (-1743)")
+	case "-1744":
+		return terminalEventError("Google Chrome automation requires user consent (-1744)")
+	}
+	if msg != "" {
 		return fmt.Errorf("Google Chrome: %s", msg)
 	}
-	if n, ok := a.text(reply, "errn"); ok && n != "0" {
-		return fmt.Errorf("Chrome Apple event failed (%s)", n)
+	if code != "" && code != "0" {
+		return fmt.Errorf("Chrome Apple event failed (%s)", code)
 	}
 	return nil
 }

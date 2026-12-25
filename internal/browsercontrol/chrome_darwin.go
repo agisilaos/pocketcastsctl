@@ -32,6 +32,9 @@ func runChrome(ctx context.Context, r browserRequest) (string, error, bool) {
 	case <-ctx.Done():
 		return "", ctx.Err(), true
 	case out := <-done:
+		if err := ctx.Err(); err != nil {
+			return "", err, true
+		}
 		return out.value, out.err, out.handled
 	}
 }
@@ -82,14 +85,19 @@ func settledChromeURL(url string) bool {
 	return strings.Contains(base, ":") && !strings.EqualFold(base, "about:blank")
 }
 
-func (a *eventAPI) tabs(ctx context.Context, checkLoading bool) (chromeInventory, bool) {
+var errInventoryUnavailable = errors.New("native Chrome tab inventory unavailable")
+
+func (a *eventAPI) tabs(ctx context.Context, checkLoading bool) (chromeInventory, error) {
 	var reply, windows descriptor
 	defer a.dispose(&reply)
-	if a.exchange(ctx, "core", "getd", chromeProperties, eventParam{}, &reply) != nil {
-		return chromeInventory{}, false
+	if err := a.exchange(ctx, "core", "getd", chromeProperties, eventParam{}, &reply); err != nil {
+		if _, terminal := err.(terminalEventError); terminal || err == context.Canceled || err == context.DeadlineExceeded {
+			return chromeInventory{}, err
+		}
+		return chromeInventory{}, errInventoryUnavailable
 	}
 	if a.get(&reply, fourCC("----"), fourCC("list"), &windows) != 0 {
-		return chromeInventory{}, false
+		return chromeInventory{}, errInventoryUnavailable
 	}
 	defer a.dispose(&windows)
 	var tabs []chromeTab
@@ -120,13 +128,19 @@ func (a *eventAPI) tabs(ctx context.Context, checkLoading bool) (chromeInventory
 		settled = settled && len(tabs) > start
 		return complete
 	})
-	return chromeInventory{tabs: tabs, settled: settled && len(tabs) > 0}, ok
+	if !ok {
+		return chromeInventory{}, errInventoryUnavailable
+	}
+	return chromeInventory{tabs: tabs, settled: settled && len(tabs) > 0}, nil
 }
 
 func (a *eventAPI) chrome(ctx context.Context, r browserRequest) chromeResponse {
-	inventory, ok := a.tabs(ctx, r.op == evaluate)
-	if !ok {
+	inventory, err := a.tabs(ctx, r.op == evaluate)
+	if err == errInventoryUnavailable {
 		return chromeResponse{}
+	}
+	if err != nil {
+		return chromeResponse{err: err, handled: true}
 	}
 	tabs := inventory.tabs
 	if r.op == listTabs {
