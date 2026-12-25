@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"pocketcastsctl/internal/config"
+	"pocketcastsctl/internal/upnextcache"
 )
 
 func credentialStore(store Store) Store {
@@ -36,6 +37,7 @@ func withSavedSession(ctx context.Context, fallback config.Config, write func(co
 	if err := ctx.Err(); err != nil {
 		return fallback, err
 	}
+	defer upnextcache.Invalidate()
 	return write(current)
 }
 

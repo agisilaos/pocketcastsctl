@@ -14,6 +14,7 @@ import (
 
 	"pocketcastsctl/internal/authutil"
 	"pocketcastsctl/internal/pocketcasts"
+	"pocketcastsctl/internal/upnextcache"
 )
 
 type API struct {
@@ -109,7 +110,7 @@ func (a *API) verify(ctx context.Context, session Session) error {
 		Headers: map[string]string{"Authorization": "Bearer " + session.AccessToken},
 		HTTP:    httpClient,
 	})
-	_, err = client.UpNextList(ctx, "0")
+	_, err = client.UpNextList(upnextcache.Live(ctx), "0")
 	var failure *pocketcasts.HTTPError
 	if errors.As(err, &failure) {
 		return pocketcasts.NewHTTPError(failure.Status, "")

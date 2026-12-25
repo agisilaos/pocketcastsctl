@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+
+	"pocketcastsctl/internal/upnextcache"
 )
 
 // UpNextEpisode matches the shape observed in the Web Player HAR for /up_next/play_next.
@@ -41,6 +43,8 @@ func (c *Client) UpNextPlayNext(ctx context.Context, episode UpNextEpisode, serv
 	httpReq.Header.Set("Content-Type", "application/json")
 	httpReq.Header.Set("Accept", "application/json")
 
+	upnextcache.Invalidate()
+	defer upnextcache.Invalidate()
 	resp, err := c.do(httpReq)
 	if err != nil {
 		return nil, err
@@ -80,6 +84,8 @@ func (c *Client) UpNextRemove(ctx context.Context, uuids []string, serverModifie
 	httpReq.Header.Set("Content-Type", "application/json")
 	httpReq.Header.Set("Accept", "application/json")
 
+	upnextcache.Invalidate()
+	defer upnextcache.Invalidate()
 	resp, err := c.do(httpReq)
 	if err != nil {
 		return nil, err

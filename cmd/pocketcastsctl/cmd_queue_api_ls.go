@@ -10,6 +10,7 @@ import (
 
 	"pocketcastsctl/internal/authutil"
 	"pocketcastsctl/internal/pocketcasts"
+	"pocketcastsctl/internal/upnextcache"
 )
 
 func runQueueAPILS(args []string, client *pocketcasts.Client, ctx context.Context, serverModified string) int {
@@ -38,6 +39,9 @@ func runQueueAPILS(args []string, client *pocketcasts.Client, ctx context.Contex
 		return 2
 	}
 
+	if *raw {
+		ctx = upnextcache.Live(ctx)
+	}
 	snapshot, err := fetchUpNextWithRetry(ctx, client, serverModified)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "queue api ls failed: %v\n", err)

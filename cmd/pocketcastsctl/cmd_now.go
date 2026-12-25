@@ -14,6 +14,7 @@ import (
 
 	"pocketcastsctl/internal/app"
 	"pocketcastsctl/internal/config"
+	"pocketcastsctl/internal/upnextcache"
 )
 
 func runNow(args []string, cfg config.Config) int {
@@ -67,6 +68,9 @@ func runNow(args []string, cfg config.Config) int {
 	updates := 0
 	for {
 		ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+		if !*watch && !*interactive && !*verifyAuth {
+			ctx = upnextcache.ReadOnly(ctx, cfg)
+		}
 		s := app.CollectNowSnapshot(ctx, cfg, app.NowOptions{VerifyAuth: *verifyAuth})
 		cancel()
 
@@ -113,7 +117,8 @@ func runNowInteractive(actions []string) int {
 		return 2
 	}
 	fmt.Fprintf(os.Stderr, "now: running `%s`\n", strings.Join(actionArgs, " "))
-	return run(actionArgs)
+	// A suggested listing must stay live, just like the interactive probe.
+	return runCommand(actionArgs, config.Load, false)
 }
 
 func printNowHuman(s app.NowSnapshot, cfg config.Config) {

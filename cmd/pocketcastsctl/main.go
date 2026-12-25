@@ -29,6 +29,10 @@ func run(args []string) int {
 }
 
 func runWithConfigLoader(args []string, loadConfig configLoader) int {
+	return runCommand(args, loadConfig, true)
+}
+
+func runCommand(args []string, loadConfig configLoader, allowCachedListing bool) int {
 	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" {
 		printRootHelp()
 		return 0
@@ -52,13 +56,13 @@ func runWithConfigLoader(args []string, loadConfig configLoader) int {
 		if aliasWarning != "" {
 			fmt.Fprintln(os.Stderr, aliasWarning)
 		}
-		return dispatch(args, config.Default(), loadConfig)
+		return dispatch(args, config.Default(), loadConfig, false)
 	}
 	if hasDirectGroupHelp(args) {
 		if aliasWarning != "" {
 			fmt.Fprintln(os.Stderr, aliasWarning)
 		}
-		return dispatch(args, config.Default(), loadConfig)
+		return dispatch(args, config.Default(), loadConfig, false)
 	}
 	if help, ok := probeDirectFlagHelp(args); ok {
 		if aliasWarning != "" {
@@ -76,10 +80,10 @@ func runWithConfigLoader(args []string, loadConfig configLoader) int {
 	if aliasWarning != "" {
 		fmt.Fprintln(os.Stderr, aliasWarning)
 	}
-	return dispatch(args, cfg, loadConfig)
+	return dispatch(args, cfg, loadConfig, allowCachedListing)
 }
 
-func dispatch(args []string, cfg config.Config, loadConfig configLoader) int {
+func dispatch(args []string, cfg config.Config, loadConfig configLoader, allowCachedListing bool) int {
 	switch args[0] {
 	case "config":
 		return runConfig(args[1:])
@@ -98,7 +102,7 @@ func dispatch(args []string, cfg config.Config, loadConfig configLoader) int {
 	case "web":
 		return runWeb(args[1:], cfg)
 	case "queue":
-		return runQueue(args[1:], cfg)
+		return runQueue(args[1:], cfg, allowCachedListing)
 	case "har":
 		return runHAR(args[1:])
 	case "completion":
@@ -203,7 +207,7 @@ func probeDirectFlagHelp(args []string) (string, bool) {
 	probe := &flagHelpProbeState{}
 	activeFlagHelpProbe = probe
 	defer func() { activeFlagHelpProbe = nil }()
-	dispatch(args, config.Default(), config.Load)
+	dispatch(args, config.Default(), config.Load, false)
 	return probe.output.String(), probe.requested
 }
 

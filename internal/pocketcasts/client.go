@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"pocketcastsctl/internal/upnextcache"
 )
 
 var ErrNotImplemented = errors.New("not implemented (capture Pocket Casts web endpoints first)")
@@ -74,8 +76,16 @@ func (c *Client) newRequest(ctx context.Context, method, path string, body io.Re
 	return req, nil
 }
 
-func (c *Client) do(req *http.Request) (*http.Response, error) {
+func (c *Client) send(req *http.Request) (*http.Response, error) {
 	resp, err := c.http.Do(req)
+	if err == nil && (resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden) {
+		upnextcache.Invalidate()
+	}
+	return resp, err
+}
+
+func (c *Client) do(req *http.Request) (*http.Response, error) {
+	resp, err := c.send(req)
 	if err != nil || resp.StatusCode != http.StatusUnauthorized || c.tokenSource == nil {
 		return resp, err
 	}
@@ -94,7 +104,7 @@ func (c *Client) do(req *http.Request) (*http.Response, error) {
 		return nil, fmt.Errorf("replay request after token refresh: %w", cloneErr)
 	}
 	retry.Header.Set("Authorization", "Bearer "+token)
-	return c.http.Do(retry)
+	return c.send(retry)
 }
 
 func cloneRequest(req *http.Request) (*http.Request, error) {

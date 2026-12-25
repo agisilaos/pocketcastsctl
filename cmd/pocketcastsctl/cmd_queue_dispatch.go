@@ -12,11 +12,12 @@ import (
 
 	"pocketcastsctl/internal/browsercontrol"
 	"pocketcastsctl/internal/config"
+	"pocketcastsctl/internal/upnextcache"
 )
 
 const queueAPIOperationTimeout = 15 * time.Second
 
-func runQueue(args []string, cfg config.Config) int {
+func runQueue(args []string, cfg config.Config, allowCachedListing bool) int {
 	if len(args) == 0 || isHelpArg(args[0]) {
 		printQueueHelp()
 		return 0
@@ -26,7 +27,7 @@ func runQueue(args []string, cfg config.Config) int {
 			printQueueAPIHelp()
 			return 0
 		}
-		return runQueueAPI(args[1:], cfg)
+		return runQueueAPI(args[1:], cfg, allowCachedListing)
 	}
 	if args[0] != "ls" {
 		fmt.Fprintf(os.Stderr, "unknown queue subcommand: %s\n", args[0])
@@ -107,7 +108,7 @@ func runQueue(args []string, cfg config.Config) int {
 	return 0
 }
 
-func runQueueAPI(args []string, cfg config.Config) int {
+func runQueueAPI(args []string, cfg config.Config, allowCachedListing bool) int {
 	if len(args) == 0 || isHelpArg(args[0]) {
 		printQueueAPIHelp()
 		return 0
@@ -134,6 +135,9 @@ func runQueueAPI(args []string, cfg config.Config) int {
 	serverModified := strconv.FormatInt(time.Now().UnixMilli(), 10)
 	switch args[0] {
 	case "ls":
+		if allowCachedListing {
+			ctx = upnextcache.ReadOnly(ctx, cfg)
+		}
 		return runQueueAPILS(args[1:], client, ctx, serverModified)
 	case "add":
 		return runQueueAPIAdd(args[1:], client, ctx, serverModified)

@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+
+	"pocketcastsctl/internal/upnextcache"
 )
 
 // UpNextSnapshot is one observation of Up Next. Episodes retains queue order
@@ -48,6 +50,21 @@ func (c *Client) UpNextList(ctx context.Context, serverModified string) (UpNextS
 	httpReq.Header.Set("Content-Type", "application/json")
 	httpReq.Header.Set("Accept", "application/json")
 
+	// A jar or custom transport may change account headers after lookup.
+	var cached []byte
+	var fill *upnextcache.Fill
+	if c.http.Jar == nil && c.http.Transport == nil {
+		cached, fill = upnextcache.Lookup(httpReq, serverModified)
+	}
+	if cached != nil {
+		if err := ctx.Err(); err != nil {
+			return UpNextSnapshot{}, err
+		}
+		return parseUpNextSnapshot(cached), nil
+	}
+	if fill != nil {
+		defer fill.Close()
+	}
 	resp, err := c.do(httpReq)
 	if err != nil {
 		return UpNextSnapshot{}, err
@@ -61,5 +78,9 @@ func (c *Client) UpNextList(ctx context.Context, serverModified string) (UpNextS
 	if resp.StatusCode >= 400 {
 		return UpNextSnapshot{}, NewHTTPError(resp.StatusCode, string(body))
 	}
-	return parseUpNextSnapshot(body), nil
+	snapshot, explicit := parseQueueResponse(body)
+	if fill != nil && explicit && snapshot.ParseError == nil {
+		fill.Save(resp, body)
+	}
+	return snapshot, nil
 }

@@ -354,6 +354,22 @@ This path calls Pocket Casts’ private API (`up_next/list`, `up_next/play_next`
 ./bin/pocketcastsctl queue api dedupe --dry-run
 ```
 
+#### Optional cache for repeated reads
+
+By default each command fetches a fresh queue. On macOS and Linux, set `POCKETCASTS_UP_NEXT_CACHE=1` to let repeated listings and one-shot dashboards reuse a queue for up to five seconds from the start of the request.
+
+```bash
+POCKETCASTS_UP_NEXT_CACHE=1 ./bin/pocketcastsctl queue api ls
+POCKETCASTS_UP_NEXT_CACHE=1 ./bin/pocketcastsctl queue api ls --search news
+POCKETCASTS_UP_NEXT_CACHE=1 ./bin/pocketcastsctl now
+```
+
+Listings and dashboards use separate snapshots. Edits on another device or a server-side session revocation can take up to five seconds to appear. Unset the variable for a live read. Raw output, watch and interactive modes, auth checks, pickers, playback, reorder previews and mutations always use live data. A displayed index may change before you play it.
+
+Each read resolves credentials normally. Snapshots are encrypted and bound to the active credential, API endpoint, request headers and config profile. Two private files under `pocketcastsctl-upnext-v1` in the user cache directory can remain on disk after expiry. Hits never extend the deadline. The CLI invalidates snapshots on queue writes, session changes and rejected credentials. Missing, unsafe, corrupt or expired entries fall back to the API. Only complete, recognized lists up to 2 MiB with compatible HTTP caching directives are eligible.
+
+#### Queue safety
+
 **Queue reordering is preview-only.** Clearing and rebuilding Up Next can lose entries if a request fails. Other reorder methods can overwrite edits from another device. When `bump`, `move`, or `dedupe` would change the queue, the command exits with status 1 before sending any changes. Use `--dry-run` to preview the change. Requests that already match the queue still succeed.
 
 Previews and no-op checks require a complete, direct queue response. Custom API base URLs can include a path prefix. Queries and fragments are rejected for these three commands because they can route the list request to the wrong endpoint.
@@ -502,6 +518,7 @@ Environment overrides:
 - `POCKETCASTS_BROWSER_APP`
 - `POCKETCASTS_URL_CONTAINS`
 - `POCKETCASTS_API_BASE_URL`
+- `POCKETCASTS_UP_NEXT_CACHE` (set to `1` to cache read-only queue displays for five seconds)
 - `POCKETCASTS_ACCESS_TOKEN` (process-only override; never persisted or refreshed)
 
 Browser, browser-application, URL-match, and API-base environment settings are

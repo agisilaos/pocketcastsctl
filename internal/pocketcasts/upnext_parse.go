@@ -11,20 +11,32 @@ import (
 var ErrUnknownUpNextShape = errors.New("unknown Up Next response shape")
 
 func parseUpNextSnapshot(raw []byte) UpNextSnapshot {
+	s, _ := parseQueueResponse(raw)
+	return s
+}
+
+// Only explicit lists may be reused. Compatibility discovery can recover
+// displayable episode metadata without establishing queue membership.
+func parseQueueResponse(raw []byte) (UpNextSnapshot, bool) {
 	if s, ok := readQueue(raw); ok {
-		return s
+		return s, true
 	}
-	return decodeQueue(raw)
+	return decodeQueueResponse(raw)
 }
 
 // decodeQueue handles alternate schemas, malformed input, and JSON features
 // outside the direct reader. Keep encoding/json errors and the original bytes.
 func decodeQueue(raw []byte) UpNextSnapshot {
+	s, _ := decodeQueueResponse(raw)
+	return s
+}
+
+func decodeQueueResponse(raw []byte) (UpNextSnapshot, bool) {
 	s := UpNextSnapshot{Raw: raw}
 	var root any
 	if err := json.Unmarshal(raw, &root); err != nil {
 		s.ParseError = err
-		return s
+		return s, false
 	}
 	s.Progress = make(map[string]int)
 	entries, recognized := queueEntries(root)
@@ -61,7 +73,7 @@ func decodeQueue(raw []byte) UpNextSnapshot {
 	if s.Episodes == nil {
 		s.ParseError = ErrUnknownUpNextShape
 	}
-	return s
+	return s, recognized
 }
 
 func queueEntries(root any) (any, bool) {
