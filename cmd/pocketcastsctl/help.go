@@ -30,7 +30,7 @@ var usageText = map[string]string{
 	"web next":            "pocketcastsctl web next [--browser <name>] [--browser-app <app>] [--url-contains needle]",
 	"web prev":            "pocketcastsctl web prev [--browser <name>] [--browser-app <app>] [--url-contains needle]",
 	"web status":          "pocketcastsctl web status [--details] [--json|--plain] [--browser <name>] [--browser-app <app>] [--url-contains needle]",
-	"queue ls":            "pocketcastsctl queue ls [--json] [--plain] [--search q] [--limit N] [--browser <name>] [--browser-app <app>] [--url-contains needle]",
+	"queue ls":            "pocketcastsctl queue ls [--json|--plain] [--search q] [--limit N] [--browser <name>] [--browser-app <app>] [--url-contains needle]",
 	"queue api ls":        "pocketcastsctl queue api ls [--limit N] [--search q] [--json|--plain|--raw]",
 	"queue api add":       "pocketcastsctl queue api add (--uuid id --podcast id --title t --published rfc3339 --url audioUrl) | (--episode-json json) [--raw]",
 	"queue api rm":        "pocketcastsctl queue api rm [--dry-run] [--force|--no-input] [--raw] <episode-uuid...>",
@@ -332,7 +332,7 @@ Command reference:
   pocketcastsctl play|pause|status [--local] [options]  (Web Player by default)
   pocketcastsctl next|prev|toggle         (Web Player)
   pocketcastsctl resume|stop              (local)
-  pocketcastsctl queue ls [--json] [--plain] [--search q] [--limit N] [--browser <name>] [--browser-app <app>] [--url-contains needle]
+  pocketcastsctl queue ls [--json|--plain] [--search q] [--limit N] [--browser <name>] [--browser-app <app>] [--url-contains needle]
   pocketcastsctl queue api ls [--limit N] [--search q] [--json|--plain|--raw]
   pocketcastsctl queue api add (--uuid id --podcast id --title t --published rfc3339 --url audioUrl) | (--episode-json json) [--raw]
   pocketcastsctl queue api rm [--dry-run] [--force|--no-input] [--raw] <episode-uuid...>

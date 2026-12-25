@@ -27,8 +27,11 @@ pocketcastsctl queue api play 1 --search "Design" --dry-run
 
 ```bash
 pocketcastsctl queue ls
+pocketcastsctl queue ls --search "Design" --limit 5
 pocketcastsctl queue ls --json
 ```
+
+On `main` after v0.2.0, use `--search` for a title and choose at most one output format, `--json` or `--plain`. Extra positional arguments and conflicting formats now exit 2 before any browser checks. The CLI writes the diagnostic to stderr and leaves stdout empty. Earlier versions ignored extra arguments and preferred JSON when both formats were enabled.
 
 ## Choose an episode interactively
 

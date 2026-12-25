@@ -36,8 +36,8 @@ func runQueue(args []string, cfg config.Config, allowCachedListing bool) int {
 
 	fs := flag.NewFlagSet("queue ls", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
-	jsonOut := fs.Bool("json", false, "output JSON")
-	plain := fs.Bool("plain", false, "plain tab-separated output (index, title, href)")
+	jsonOut := fs.Bool("json", false, "output JSON (cannot combine with --plain)")
+	plain := fs.Bool("plain", false, "tab-separated output (index, title, href), cannot combine with --json")
 	search := fs.String("search", "", "filter by substring in title")
 	limit := fs.Int("limit", 0, "limit output items (0 = no limit)")
 	browser := fs.String("browser", cfg.Browser, `browser name`)
@@ -47,7 +47,26 @@ func runQueue(args []string, cfg config.Config, allowCachedListing bool) int {
 		return code
 	}
 
-	controller, err := browsercontrol.New(browsercontrol.Options{
+	if fs.NArg() != 0 {
+		arg := fs.Arg(0)
+		errf("error: Unexpected argument %q.\n", arg)
+		if len(args) == 2 && strings.TrimSpace(arg) != "" {
+			errln("hint: To search episodes, use --search.")
+			// Only suggest a command when the quoted title is literal shell text.
+			if !strings.ContainsAny(arg, "$`!\\\"\r\n\t") {
+				errf("\n  pocketcastsctl queue ls --search %q\n", arg)
+			}
+		} else {
+			errln("hint: Run pocketcastsctl help queue ls for usage.")
+		}
+		return 2
+	}
+	if *jsonOut && *plain {
+		errln("error: Choose either --json or --plain.")
+		return 2
+	}
+
+	controller, err := webControllerFactory(browsercontrol.Options{
 		Browser:     *browser,
 		BrowserApp:  *browserApp,
 		URLContains: *urlContains,
