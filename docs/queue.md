@@ -79,7 +79,10 @@ reliable positions. If a response contains only episode metadata, the CLI
 cannot infer queue order.
 The CLI exits 1 in these cases before printing positions or starting playback.
 
-Local playback and picker filters ignore progress records with conflicting episode IDs. Automatic `continue` rejects those conflicts.
+Local playback and picker filters match episode IDs regardless of case. They
+ignore records with conflicting IDs and skip the resume point if positive
+offsets disagree for the same episode. Automatic `continue` rejects either
+conflict.
 
 ## Remove episodes
 

@@ -79,6 +79,15 @@ func queueEntries(root any) (any, bool) {
 	return nil, false
 }
 
+// Record positive offsets only. Keep zero as a conflict marker so later
+// duplicates cannot restore a disputed offset in either traversal order.
+func recordProgress(progress map[string]int, id string, seconds int) {
+	if prior, seen := progress[id]; seen && prior != seconds {
+		seconds = 0
+	}
+	progress[id] = seconds
+}
+
 type queueSearch struct {
 	progress map[string]int
 	discover bool
@@ -111,21 +120,18 @@ func (q *queueSearch) visit(value any) {
 			q.visit(child)
 		}
 	case map[string]any:
-		id := episodeID(v)
-		if id != "" {
+		if id := checkedEpisodeID(v); id != "" {
 			for _, key := range [...]string{"playedUpTo", "played_up_to", "position", "playedTo"} {
 				if n, ok := v[key].(float64); ok {
-					// Keep the original UUID spelling for lookups, but never
-					// assign progress when the ID fields disagree.
-					if seconds := int(n); seconds > 0 && checkedEpisodeID(v) != "" {
-						q.progress[id] = seconds
+					if seconds := int(n); seconds > 0 {
+						recordProgress(q.progress, id, seconds)
 					}
 					break
 				}
 			}
-			if q.discover && q.score == 0 {
-				q.merge(episodeFromObject(v))
-			}
+		}
+		if q.discover && q.score == 0 && episodeID(v) != "" {
+			q.merge(episodeFromObject(v))
 		}
 		for _, child := range v {
 			q.visit(child)

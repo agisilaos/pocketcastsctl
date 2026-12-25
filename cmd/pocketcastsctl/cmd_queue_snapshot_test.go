@@ -198,3 +198,57 @@ func TestQueueIgnoresAmbiguousProgress(t *testing.T) {
 		t.Errorf("continue: %d %q %q", code, out, stderr)
 	}
 }
+
+func TestQueueProgressUUIDSpelling(t *testing.T) {
+	upper := strings.ToUpper(continueA)
+	for _, tc := range []struct{ name, row, sync string }{
+		{"uppercase sync", continueA, `"uuid":"` + upper + `"`},
+		{"uppercase queue", upper, `"episode_uuid":" ` + continueA + ` "`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			continueFixture(t, `{"episodes":[{"uuid":"`+tc.row+`","title":"One"},{"uuid":"`+continueB+`","title":"Two"}],"episodeSync":[{`+tc.sync+`,"playedUpTo":75}]}`)
+			for _, check := range []struct{ cmd, want string }{
+				{"play --local 1 --dry-run", "dry-run: would play local audio: One (" + tc.row + ") [from 1:15]\n"},
+				{"queue api pick --in-progress --no-play", tc.row + "\n"},
+				{"queue api pick --unplayed --no-play", continueB + "\n"},
+			} {
+				if code, out, stderr := runForTest(t, strings.Fields(check.cmd), "1\n"); code != 0 || out != check.want {
+					t.Errorf("%s: %d %q %q, want %q", check.cmd, code, out, stderr, check.want)
+				}
+			}
+		})
+	}
+}
+
+func TestQueuePublishedUTF8(t *testing.T) {
+	continueFixture(t, `{"episodes":[{"uuid":"`+continueA+`","title":"One","published":"2026-12-2éx"}]}`)
+	for _, tc := range []struct{ cmd, want string }{
+		{"queue --plain", "1\tOne\taaaa1111\t2026-12-2é\n"},
+		{"queue", " 1. One  (aaaa1111)  2026-12-2é\n"},
+	} {
+		if code, out, stderr := runForTest(t, strings.Fields(tc.cmd), ""); code != 0 || out != tc.want {
+			t.Errorf("%s: %d %q %q, want %q", tc.cmd, code, out, stderr, tc.want)
+		}
+	}
+}
+
+func TestQueueConflictingOffsets(t *testing.T) {
+	for _, key := range []string{"uuid", "episode_uuid"} {
+		t.Run(key, func(t *testing.T) {
+			raw := `{"episodes":[{"uuid":"` + continueA + `","title":"One","playedUpTo":15},
+				{"uuid":"` + continueB + `","title":"Two","playedUpTo":30}],
+				"episodeSync":[{"` + key + `":"` + strings.ToUpper(continueA) + `","playedUpTo":75},
+				{"uuid":"` + continueA + `","playedUpTo":15}]}`
+			continueFixture(t, raw)
+			if code, out, stderr := runForTest(t, strings.Fields("play --local 1 --dry-run"), ""); code != 0 || out != "dry-run: would play local audio: One ("+continueA+")\n" {
+				t.Errorf("local play: %d %q %q", code, out, stderr)
+			}
+			if code, out, stderr := runForTest(t, strings.Fields("queue api pick --in-progress --no-play"), "1\n"); code != 0 || out != continueB+"\n" {
+				t.Errorf("pick: %d %q %q", code, out, stderr)
+			}
+			if code, out, stderr := runForTest(t, strings.Fields("continue --dry-run"), ""); code != 1 || out != "" || !strings.Contains(stderr, "conflicting saved progress") {
+				t.Errorf("continue: %d %q %q", code, out, stderr)
+			}
+		})
+	}
+}

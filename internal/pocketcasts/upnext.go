@@ -16,7 +16,7 @@ import (
 var ErrIncompleteQueue = errors.New("expected a complete response from Up Next")
 
 // UpNextSnapshot is one observation of Up Next. Episodes retains queue order
-// and repeated occurrences; Progress contains played seconds by episode UUID.
+// and repeated occurrences; Progress maps normalized episode UUIDs to played seconds.
 // ParseError distinguishes an unknown or invalid response from a recognized
 // empty queue. Raw remains available even when the response cannot be parsed.
 // Treat returned snapshots and their slices and maps as immutable, including
@@ -31,6 +31,9 @@ type UpNextSnapshot struct {
 	// This flag is never persisted or inherited by a later cache read.
 	validated bool
 }
+
+// EpisodeKey matches progress independently of the UUID spelling in output.
+func (ep UpNextEpisode) EpisodeKey() string { return uuidKey(ep.UUID) }
 
 type upNextListRequest struct {
 	Model          string `json:"model"`

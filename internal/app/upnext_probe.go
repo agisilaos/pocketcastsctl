@@ -124,10 +124,11 @@ func (result upNextProbeResult) queueStatus() NowQueueStatus {
 	inProgress := 0
 	seen := make(map[string]bool, len(result.snapshot.Episodes))
 	for _, episode := range result.snapshot.Episodes {
-		if !seen[episode.UUID] && result.snapshot.Progress[episode.UUID] > 0 {
+		id := episode.EpisodeKey()
+		if !seen[id] && result.snapshot.Progress[id] > 0 {
 			inProgress++
 		}
-		seen[episode.UUID] = true
+		seen[id] = true
 	}
 	return NowQueueStatus{
 		Status:          "ready",

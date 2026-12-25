@@ -138,10 +138,7 @@ func runQueueAPILS(args []string, client *pocketcasts.Client, ctx context.Contex
 		if title == "" {
 			title = "(untitled)"
 		}
-		published := strings.TrimSpace(ep.Published)
-		if published != "" && len(published) >= 10 {
-			published = published[:10]
-		}
+		published := queueDate(strings.TrimSpace(ep.Published))
 		if *plain {
 			fmt.Printf("%d\t%s\t%s\t%s\n", occurrence.QueueIndex+1,
 				plainQueueField(title), plainQueueField(short), plainQueueField(published))
@@ -157,4 +154,16 @@ func runQueueAPILS(args []string, client *pocketcasts.Client, ctx context.Contex
 		printTerminalQueue(rows, names, width)
 	}
 	return 0
+}
+
+// Keep at most ten characters even when the API returns a non-ISO date.
+func queueDate(value string) string {
+	remaining := 10
+	for i := range value {
+		if remaining == 0 {
+			return value[:i]
+		}
+		remaining--
+	}
+	return value
 }

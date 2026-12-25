@@ -148,7 +148,6 @@ func (r *queueReader) rows(queue bool) bool {
 	if queue {
 		r.episodes = make([]UpNextEpisode, 0, queueCapacity(r.rest))
 	}
-	previousProgress := len(r.progress) > 0
 	if r.take(']') {
 		return true
 	}
@@ -167,17 +166,10 @@ func (r *queueReader) rows(queue bool) bool {
 			r.episodes = append(r.episodes, ep)
 		}
 		if seconds > 0 {
-			if previousProgress {
-				// Sibling arrays with conflicting progress have no defined
-				// precedence. Preserve the general decoder's behavior.
-				if prior := r.progress[ep.UUID]; prior != 0 && prior != seconds {
-					return false
-				}
-			}
 			if r.progress == nil {
 				r.progress = make(map[string]int, cap(r.episodes))
 			}
-			r.progress[ep.UUID] = seconds
+			recordProgress(r.progress, ep.EpisodeKey(), seconds)
 		}
 		r.space()
 		if r.take(']') {

@@ -78,7 +78,7 @@ func applyQueueOccurrenceFilters(
 	if unplayed || inProgress {
 		filtered := make([]queueOccurrence, 0, len(occurrences))
 		for _, occurrence := range occurrences {
-			played := progress[strings.TrimSpace(occurrence.Episode.UUID)]
+			played := progress[occurrence.Episode.EpisodeKey()]
 			if unplayed && played > 0 {
 				continue
 			}

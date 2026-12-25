@@ -133,7 +133,7 @@ func continueCandidates(snapshot pocketcasts.UpNextSnapshot) ([]queueOccurrence,
 	var rows []queueOccurrence
 	seen := make(map[string]bool)
 	for i, ep := range snapshot.Episodes {
-		ep.UUID = strings.ToLower(strings.TrimSpace(ep.UUID))
+		ep.UUID = ep.EpisodeKey()
 		if seen[ep.UUID] || progress[ep.UUID] == 0 {
 			continue
 		}

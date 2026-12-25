@@ -17,10 +17,10 @@ func TestNowCountsOnlyUniqueQueuedEpisodesInProgress(t *testing.T) {
 		_, _ = w.Write([]byte(`{
 "episodes":[
  {"uuid":"a1111111-1111-1111-1111-111111111111","title":"Queued A"},
- {"uuid":"a1111111-1111-1111-1111-111111111111","title":"Repeated A"}
+ {"uuid":"A1111111-1111-1111-1111-111111111111","title":"Repeated A"}
 ],
 "episodeSync":[
- {"uuid":"a1111111-1111-1111-1111-111111111111","playedUpTo":12},
+ {"uuid":" A1111111-1111-1111-1111-111111111111 ","playedUpTo":12},
  {"uuid":"b2222222-2222-2222-2222-222222222222","playedUpTo":42},
  {"uuid":"c3333333-3333-3333-3333-333333333333","playedUpTo":50}
 ]}`))

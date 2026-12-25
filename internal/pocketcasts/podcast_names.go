@@ -93,7 +93,7 @@ func (c *Client) PodcastNames(ctx context.Context, episodes []UpNextEpisode) map
 	pairs := make(map[episodePair]bool)
 	var shows, ids []byte
 	for _, ep := range episodes {
-		p := episodePair{ep.PodcastKey(), uuidKey(ep.UUID)}
+		p := episodePair{ep.PodcastKey(), ep.EpisodeKey()}
 		if names[p.show] != "" || !validEpisodeUUID(p.show) || !validEpisodeUUID(p.episode) || pairs[p] {
 			continue
 		}

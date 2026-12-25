@@ -3,7 +3,6 @@ package pocketcasts
 import (
 	"errors"
 	"math"
-	"strings"
 )
 
 // ContinueProgress returns unfinished offsets by normalized episode UUID.
@@ -17,7 +16,7 @@ func (s UpNextSnapshot) ContinueProgress() (map[string]int, error) {
 	rows := queue.rows
 	byID := make(map[string]continueState, len(rows))
 	for _, ep := range s.Episodes {
-		byID[strings.ToLower(strings.TrimSpace(ep.UUID))] = continueState{}
+		byID[ep.EpisodeKey()] = continueState{}
 	}
 	groups := [][]any{rows}
 	for _, obj := range []map[string]any{queue.envelope, queue.nested} {

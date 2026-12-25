@@ -44,8 +44,7 @@ func printTerminalQueue(rows []terminalQueueRow, names map[string]string, width 
 		short := row.id
 		meta := short
 		if date := queueText(ep.Published, ""); date != "" {
-			runes := []rune(date)
-			meta += "  " + queueFit(string(runes[:min(10, len(runes))]), 10)
+			meta += "  " + queueFit(queueDate(date), 10)
 		}
 		if wide {
 			fmt.Println(prefix + queueColumn(show, showWidth) + "  " + queueColumn(title, room-showWidth-4-metaWidth) + "  " + meta)

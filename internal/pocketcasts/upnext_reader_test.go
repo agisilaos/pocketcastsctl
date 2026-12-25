@@ -14,7 +14,7 @@ func TestUpNextStringOwnership(t *testing.T) {
 	got := parseUpNextSnapshot(raw)
 	clear(got.Raw)
 	want := []UpNextEpisode{{UUID: id, Title: "Café \"live\" 🎧", Podcast: "show", URL: "https://example.org"}}
-	if got.ParseError != nil || !reflect.DeepEqual(got.Episodes, want) || got.Progress[id] != 45 {
+	if got.ParseError != nil || !reflect.DeepEqual(got.Episodes, want) || got.Progress[strings.ToLower(id)] != 45 {
 		t.Fatalf("episodes=%#v progress=%v err=%v", got.Episodes, got.Progress, got.ParseError)
 	}
 }
