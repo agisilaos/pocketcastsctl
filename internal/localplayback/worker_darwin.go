@@ -143,7 +143,7 @@ func (p *stagedStream) validate() error {
 }
 
 func (p *stagedStream) exchange(command, reply byte) error {
-	timer := time.AfterFunc(3*time.Second, func() { p.output.Close() })
+	timer := time.AfterFunc(nativeAckTimeout, func() { p.output.Close() })
 	defer timer.Stop()
 	if _, err := p.input.Write([]byte{command}); err != nil {
 		return err

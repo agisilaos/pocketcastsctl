@@ -236,7 +236,8 @@ func (s *audioStream) play() error {
 	if s.api.start(s.queue, 0) != 0 {
 		return errAudio
 	}
-	for range 400 {
+	deadline := time.Now().Add(nativeStartTimeout)
+	for time.Now().Before(deadline) {
 		running, err := s.running()
 		if err != nil {
 			return err

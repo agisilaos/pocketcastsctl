@@ -75,7 +75,15 @@ type runtimeOptions struct {
 	userAgent string
 }
 
+// Allow the worker to finish its running-property checks before the
+// controller times out, including time for scheduling and signalling.
+const (
+	nativeStartTimeout = 1200 * time.Millisecond
+	nativeAckTimeout   = 3 * time.Second
+)
+
 type controllerDurations struct {
+	nativeAck          time.Duration
 	lockWait           time.Duration
 	pollInterval       time.Duration
 	startStabilization time.Duration
@@ -86,6 +94,7 @@ type controllerDurations struct {
 
 func defaultDurations() controllerDurations {
 	return controllerDurations{
+		nativeAck:          nativeAckTimeout,
 		lockWait:           5 * time.Second,
 		pollInterval:       10 * time.Millisecond,
 		startStabilization: 100 * time.Millisecond,

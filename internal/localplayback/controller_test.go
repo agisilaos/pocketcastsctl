@@ -679,7 +679,9 @@ func TestResumeRequiresAudioConfirmation(t *testing.T) {
 		player := &resumeFixture{fakeProcessBackend: newFakeProcessBackend(), readyAt: ready}
 		player.observations[id] = processObservation{Exists: true, Matches: true, Paused: true}
 		c := newTestController(t, store, player, &fakeLock{})
-		c.durations.pauseResume = 100 * time.Millisecond
+		// Even a successful restart can exceed the process signal budget.
+		c.durations.nativeAck = 100 * time.Millisecond
+		c.durations.pauseResume = time.Nanosecond
 		snap, err := c.Resume(context.Background())
 		if ready == 0 {
 			if !errors.Is(err, ErrPostcondition) || snap.Status == StatusPlaying {

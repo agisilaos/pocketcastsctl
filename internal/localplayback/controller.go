@@ -61,6 +61,9 @@ func newController(options Options, dependencies controllerDependencies, cacheDi
 	if durations.pollInterval <= 0 {
 		durations = defaultDurations()
 	}
+	if durations.nativeAck <= 0 {
+		durations.nativeAck = nativeAckTimeout
+	}
 	if durations.lockWait <= 0 {
 		durations.lockWait = defaultDurations().lockWait
 	}
@@ -594,7 +597,7 @@ func (controller *Controller) waitForStream(ctx context.Context, id processIdent
 	if !ok {
 		return ErrPostcondition
 	}
-	_, done, err := controller.pollProcess(ctx, id, controller.durations.pauseResume, nil, func(obs processObservation) (bool, error) {
+	_, done, err := controller.pollProcess(ctx, id, controller.durations.nativeAck, nil, func(obs processObservation) (bool, error) {
 		if !obs.Exists || !obs.Matches || obs.Paused {
 			return false, ErrPostcondition
 		}
