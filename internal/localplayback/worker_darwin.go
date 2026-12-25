@@ -206,15 +206,26 @@ func runPlayer() error {
 		}
 		return err
 	}
-	defer response.Body.Close()
-	q := new(audioStream)
-	defer q.close()
-	prefix, ready, err := q.prime(response)
+	defer func() { response.Body.Close() }()
+	q, partial, err := primeMP3Range(ctx, response)
 	if err != nil {
 		return err
 	}
-	if !ready {
-		return sendFallback(response, prefix)
+	if partial != nil {
+		response.Body.Close()
+		response = partial
+	} else {
+		q = new(audioStream)
+	}
+	defer q.close()
+	if partial == nil {
+		prefix, ready, err := q.prime(response)
+		if err != nil {
+			return err
+		}
+		if !ready {
+			return sendFallback(response, prefix)
+		}
 	}
 	if !watchdog.Stop() {
 		return errAudio
@@ -308,6 +319,9 @@ func (s *audioStream) prime(response *http.Response) ([]byte, bool, error) {
 			return nil, false, io.ErrUnexpectedEOF
 		}
 		if n < len(block) {
+			break
+		}
+		if response.StatusCode == http.StatusPartialContent && len(prefix) == n && !mp3FramePair(block) {
 			break
 		}
 		if s.parser == 0 {
