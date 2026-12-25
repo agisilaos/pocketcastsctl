@@ -29,7 +29,16 @@
 
 ## Queue output
 
-Use `queue api ls --json` for episode objects. A recognized empty queue produces `[]`. The plain format uses position, title, shortened ID and publication date. Tabs or newlines in titles can split fields or rows. Use JSON for arbitrary titles.
+Use `queue api ls --json` for episode objects. A recognized empty queue produces `[]`. On v0.2.0, tabs or line breaks in titles can split plain output into extra fields or rows.
+
+**Plain listings on `main` after v0.2.0.** Each parsed episode occupies one line with tab-separated fields.
+
+| Command | Fields in order |
+|---|---|
+| `queue --plain` or `queue api ls --plain` | Position, title, episode ID, publication date |
+| `queue ls --plain` (Web Player) | Position, title, link |
+
+A missing date leaves the fourth field empty, including the tab before it. Within a field, each run of tabs, carriage returns and line feeds becomes one space. Ordinary internal spaces and Unicode text are preserved by the formatter. Use `--json` to retain embedded separators in episode titles.
 
 **Breaking change on `main` after v0.2.0.** Both `queue --json` and `queue api ls --json` write an episode array on success, including `[]` when no episodes match. If the CLI cannot parse the queue, it exits 1, leaves stdout empty and prints a diagnostic and recovery hint to stderr. Invalid arguments exit 2.
 

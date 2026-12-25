@@ -143,7 +143,8 @@ func runQueueAPILS(args []string, client *pocketcasts.Client, ctx context.Contex
 			published = published[:10]
 		}
 		if *plain {
-			fmt.Printf("%d\t%s\t%s\t%s\n", occurrence.QueueIndex+1, title, short, published)
+			fmt.Printf("%d\t%s\t%s\t%s\n", occurrence.QueueIndex+1,
+				plainQueueField(title), plainQueueField(short), plainQueueField(published))
 			continue
 		}
 		if published != "" {

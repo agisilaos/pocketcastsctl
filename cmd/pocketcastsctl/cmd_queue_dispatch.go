@@ -96,7 +96,8 @@ func runQueue(args []string, cfg config.Config, allowCachedListing bool) int {
 			title = "(untitled)"
 		}
 		if *plain {
-			fmt.Printf("%d\t%s\t%s\n", it.number, strings.TrimSpace(title), strings.TrimSpace(it.Href))
+			fmt.Printf("%d\t%s\t%s\n", it.number,
+				plainQueueField(strings.TrimSpace(title)), plainQueueField(strings.TrimSpace(it.Href)))
 			continue
 		}
 		if it.Href != "" {
