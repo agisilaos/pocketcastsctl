@@ -1,0 +1,69 @@
+# Automation
+
+## Output modes
+
+- Primary command output is written to `stdout`.
+- Diagnostics, warnings, prompts, and errors are written to `stderr`.
+- For scripting:
+  - Prefer `--json` where available for structured output.
+  - Prefer `--plain` for stable tab/line-oriented output.
+- `--json` and `--plain` are mutually exclusive for API-authentication commands;
+  the deprecated `auth tabs` alias follows `web tabs`.
+- Destructive safety checks (for example `queue api rm` without `--force` in non-interactive mode) fail with a non-zero exit code and error text on `stderr`.
+
+| Command | Human | `--plain` | `--json` |
+| --- | --- | --- | --- |
+| `queue api ls` | numbered episodes | tab-separated rows | episode array (see [fallbacks](#queue-output)) |
+| `now` | dashboard with Web Player playback details | key/value lines | full snapshot object |
+| `setup` | guided onboarding | key/value step report | structured step report |
+| `doctor` | checklist | tab-separated checks | structured checks + counts |
+| `web tabs` | URL list | URL list | JSON array of URLs |
+| `auth login` | guided terminal login | status fields | structured result/error |
+| `auth import-browser` | explicit session import | status fields | structured result/error |
+| `auth refresh` | refresh result | status fields | structured result/error |
+| `auth status` | checklist | key/value lines | status object |
+| `auth verify` | checklist | key/value lines | verification object |
+| `auth logout` | logout result/warning | status fields | structured result/warning |
+| `web status` | single state line; `--details` adds snapshot rows | single state line; `--details` adds key/value rows | playback snapshot object |
+| `local status` | human status line | key/value lines | `{ "status": ... }` |
+
+## Queue output
+
+Use `queue api ls --json` for episode objects. A recognized empty queue produces `[]`. The plain format uses position, title, shortened ID and publication date. Tabs or newlines in titles can split fields or rows. Use JSON for arbitrary titles.
+
+An unrecognized or malformed response can still exit 0 and print a fallback payload in either mode. Check both the command status and the JSON shape. Use `--raw` to inspect the original response.
+
+```bash
+set -o pipefail
+pocketcastsctl queue api ls --json |
+  jq -r 'if type == "array" then .[].title else error("Unexpected queue response") end'
+```
+
+## Arguments and exit codes
+
+`help` topics must match a complete command topic, such as `help auth login`
+or `help queue api rm`. Unknown topics and extra trailing words return exit
+status 2, with a diagnostic on stderr and root help on stdout.
+
+Command flags may appear before or after positional arguments, including safety
+flags such as `queue api rm <episode-uuid> --dry-run`. Use `--` to end flag
+parsing when an argument begins with a dash. On `main` after v0.2.0, the shortcut selector `--local`
+must immediately follow `play`, `pause` or `status` to choose the playback source.
+
+Help and invalid arguments do not perform local playback actions.
+
+See [setup exit codes](troubleshooting.md#setup) and [queue safety](queue.md#queue-safety) for command-specific behavior.
+
+## Deprecated shortcuts
+
+Deprecated short aliases (still work for now, but print warnings):
+
+```bash
+pocketcastsctl ls
+pocketcastsctl pick
+pocketcastsctl rm <episode-uuid>
+```
+
+Use `queue api ls`, `queue api pick` and `queue api rm` respectively. See [authentication](authentication.md) for older session commands.
+
+[All guides](../README.md#docs) · [Quick start](../README.md#quick-start)

@@ -1,0 +1,64 @@
+# Shell completion
+
+Generate a script with `pocketcastsctl completion bash`, `zsh`, or `fish`.
+Completions suggest flags for the current command, browser names where
+supported, and diagnostic codes for `doctor explain`.
+
+## Bash
+
+This also works in the macOS system Bash.
+
+```bash
+mkdir -p ~/.local/share/pocketcastsctl
+pocketcastsctl completion bash > ~/.local/share/pocketcastsctl/completion.bash
+source ~/.local/share/pocketcastsctl/completion.bash
+```
+
+Add the source line to `~/.bash_profile` for login shells or `~/.bashrc` for
+non-login interactive shells.
+
+## Zsh
+
+```zsh
+mkdir -p ~/.zsh/completions
+pocketcastsctl completion zsh > ~/.zsh/completions/_pocketcastsctl
+fpath=(~/.zsh/completions $fpath)
+autoload -Uz compinit && compinit
+```
+
+Add the `fpath` line to `~/.zshrc` before `compinit`. If your configuration
+already runs `compinit`, keep that invocation.
+
+## Fish
+
+The generated file loads automatically in new shells.
+
+```fish
+mkdir -p ~/.config/fish/completions
+pocketcastsctl completion fish > ~/.config/fish/completions/pocketcastsctl.fish
+```
+
+## Verify completion
+
+Try pressing Tab after `pocketcastsctl queue api rm <episode-uuid> --d` (replace
+`<episode-uuid>` with a UUID), `pocketcastsctl config show --sa`, or
+`pocketcastsctl web login --browser c`.
+
+## Optional pc alias
+
+> Available on `main` after v0.2.0. See [Coming next](../README.md#coming-next).
+
+Run the line for your shell after loading completions. Add the same line to
+your shell startup file to keep it across sessions.
+
+| Shell | Command |
+| --- | --- |
+| Zsh | `eval "$(pocketcastsctl alias zsh)"` |
+| Bash | `eval "$(pocketcastsctl alias bash)"` |
+| Fish | `pocketcastsctl alias fish \| source` |
+
+The generated shell function leaves an existing `pc` command alone. Check
+`type pc` before using it. It forwards arguments unchanged, so `pc play 3`
+uses the browser and `pc play --local 3` uses local audio.
+
+[All guides](../README.md#docs) · [Quick start](../README.md#quick-start)

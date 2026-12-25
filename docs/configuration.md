@@ -1,0 +1,62 @@
+# Configuration
+
+## Inspect and change settings
+
+Show the config path and non-secret settings. Legacy `api_headers.Authorization`
+is still read for migration compatibility when no environment override or saved
+Keychain session takes precedence, and is redacted by default. Migrate it with
+`auth login` or `auth import-browser`; no removal release is currently specified
+for this legacy config field:
+
+```bash
+pocketcastsctl config path
+pocketcastsctl config show
+pocketcastsctl config show --saved
+pocketcastsctl config show --json
+pocketcastsctl config set browser safari
+```
+
+Only use `config show --json --reveal-secrets` in a private terminal. Keep its output out of logs and bug reports.
+
+`config show` displays the effective runtime configuration after defaults and
+environment settings are resolved. `config show --saved` displays only known
+values actually present in the file. `config set browser` persists the Web
+Player browser and clears a stale application-name override. `config init`
+creates a missing config and refuses to replace an existing file.
+
+## Recover a damaged configuration
+
+Save a copy of the file first. Use `config init --force` only to reset it to defaults.
+
+Malformed or unreadable config stops commands that consume runtime settings
+before browser, credential-store, or API setup begins. Recovery and
+config-independent commands remain available: help and version output,
+completion generation, HAR diagnostics, `config path`, `config init`,
+`doctor explain`, and `local pause|resume|stop|status`. If `setup run` cannot
+reload config after its authentication step, it reports a failed `config` step
+in the selected output format and stops before API verification.
+
+## Environment overrides
+
+- `POCKETCASTS_CONFIG` (override config file path)
+- `POCKETCASTS_BROWSER`
+- `POCKETCASTS_BROWSER_APP`
+- `POCKETCASTS_URL_CONTAINS`
+- `POCKETCASTS_API_BASE_URL`
+- `POCKETCASTS_UP_NEXT_CACHE` (set to `1` to cache read-only queue displays for five seconds)
+- `POCKETCASTS_ACCESS_TOKEN` (process-only override; never persisted or refreshed)
+
+Browser, browser-application, URL-match, and API-base environment settings are
+runtime-only and are never copied into the config file by another update. An
+API session cannot be installed, imported, or refreshed while
+`POCKETCASTS_API_BASE_URL` differs from the saved or default API base; persist
+the intended endpoint in the config file before changing a saved session.
+Endpoint comparisons ignore scheme and hostname case but preserve path and query
+case.
+
+`web login` saves only browser flags supplied explicitly. With no browser flags,
+it launches using the effective runtime settings without changing the file.
+An explicit `--browser` clears an inherited browser-application override for
+both this launch and saved settings, unless `--browser-app` is also supplied.
+
+[All guides](../README.md#docs) · [Quick start](../README.md#quick-start)

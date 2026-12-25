@@ -2,7 +2,8 @@
 
 ## Core
 
-- Primary command usage and examples: `../README.md`
+- [Quick start](../README.md#quick-start) and [user guides](../README.md#docs)
+- [Development and contributing](development.md)
 - Roadmap: `../ROADMAP.md`
 - Release history: `../CHANGELOG.md`
 - Domain vocabulary: `../CONTEXT.md`
@@ -15,7 +16,7 @@
 - Setup help: `help/start.txt`
 
 Snapshot registry: `../scripts/help-snapshots.txt`. Generation and checks use
-`../scripts/update-help.sh`; see `../README.md#docs` for the check/update workflow.
+`../scripts/update-help.sh`; see [Help snapshots](development.md#help-snapshots) for the check/update workflow.
 
 ## CLI Command Layout
 
@@ -42,7 +43,7 @@ Snapshot registry: `../scripts/help-snapshots.txt`. Generation and checks use
 
 ## Release
 
-- Unified release workflow commands and scripts: `../README.md#release`
+- [Release workflow and scripts](../RELEASING.md)
 
 ## Testing Notes
 

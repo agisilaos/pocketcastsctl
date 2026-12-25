@@ -1,0 +1,165 @@
+# Up Next
+
+## Browse the queue
+
+This path calls Pocket Casts’ private API (`up_next/list`, `up_next/play_next`, and `up_next/remove`) with the active API session.
+
+```bash
+pocketcastsctl auth verify
+pocketcastsctl queue api ls
+pocketcastsctl queue api play 1
+pocketcastsctl queue api pick --in-progress --recent
+pocketcastsctl queue api bump 5 --dry-run
+pocketcastsctl queue api move 5 2 --dry-run
+pocketcastsctl queue api dedupe --dry-run
+```
+
+In v0.2.0, filtered results are numbered from 1. Use the same search with `queue api play` to select a result. Preview before playing if your queue may have changed.
+
+```bash
+pocketcastsctl queue api ls --search "Design"
+pocketcastsctl queue api play 1 --search "Design" --dry-run
+```
+
+## Read the Web Player tab
+
+`queue ls` reads visible episode links from the current Pocket Casts tab and prints them.
+
+```bash
+pocketcastsctl queue ls
+pocketcastsctl queue ls --json
+```
+
+## Choose an episode interactively
+
+The interactive picker uses `fzf` when available (nice arrow-key selector). If `fzf` is unavailable or fails, it falls back to a simple numbered prompt. Pressing Escape or Ctrl-C in `fzf` cancels the command without opening the fallback prompt.
+
+With `queue api pick --no-play`, stdout contains only the selected UUID; the
+fallback menu and prompt go to stderr.
+
+Time spent choosing an episode or confirming removal does not consume the
+following operation's 15-second budget.
+
+Picker filters:
+
+- `--recent`: sort episodes by publish time (newest first)
+- `--unplayed`: only episodes without saved progress
+- `--in-progress`: only episodes with saved progress
+
+These are available on both `queue api pick` and `local pick`.
+
+## Play by position
+
+```bash
+pocketcastsctl queue api ls
+pocketcastsctl queue api play 3
+```
+
+## Queue safety
+
+**Queue reordering is preview-only.** Clearing and rebuilding Up Next can lose entries if a request fails. Other reorder methods can overwrite edits from another device. When `bump`, `move`, or `dedupe` would change the queue, the command exits with status 1 before sending any changes. Use `--dry-run` to preview the change. Requests that already match the queue still succeed.
+
+Previews and no-op checks require a complete, direct queue response. Custom API base URLs can include a path prefix. Up Next requests reject redirects and base URLs with queries or fragments because they can route a POST to the wrong endpoint.
+
+Numeric selectors address a specific queue occurrence. A UUID selector addresses its first occurrence. The `dedupe` preview keeps that first occurrence and lists later occurrences for removal.
+
+For a recognized empty queue, `queue api ls --json` prints `[]`, the plain listing prints no items, and `now` reports the queue as empty. An unknown response shape is not treated as empty: playback and reorder commands report a parse failure, while the listing keeps its response fallback for inspection. Use `queue api ls --raw` to print the original response, even when its shape or JSON cannot be parsed.
+
+A recognized queue array determines membership and order. Episode metadata
+elsewhere in the response cannot replace that array; malformed queue entries
+produce a parse failure.
+
+## Remove episodes
+
+```bash
+pocketcastsctl queue api rm --dry-run EPISODE_UUID
+```
+
+By default, `queue api rm` prompts for confirmation on TTY. In non-interactive mode, you must pass `--force` (or use `--dry-run`).
+
+Replace `EPISODE_UUID` with a full UUID from `queue api ls --json`. Review the preview before removing `--dry-run`. Only use `--force` when you intend to skip confirmation.
+
+## Add an episode
+
+Add “Play Next” (requires episode fields observed in HAR; easiest is `--episode-json`):
+
+```bash
+pocketcastsctl queue api add --episode-json '{"uuid":"...","podcast":"...","published":"...","title":"...","url":"..."}'
+```
+
+## Up Next read retries
+
+Up Next reads in `queue api` allow up to three attempts. A dropped connection gets one quick retry after 25 ms. If that fails, the final attempt retains the original recovery window. HTTP 408, 429, and 5xx responses use longer backoff. A valid `Retry-After` can extend the wait. If it is ambiguous or exceeds the remaining budget, the CLI returns the server error. A 401 with a `Retry-After` header stops without refreshing. Other permanent failures stop immediately, regardless of the diagnostic text. These retries never repeat a queue mutation or a playback action.
+
+## Optional cache for repeated reads
+
+By default each command fetches a fresh queue. On macOS and Linux, set `POCKETCASTS_UP_NEXT_CACHE=1` to let repeated listings and one-shot dashboards reuse a queue for up to five seconds from the start of the request.
+
+```bash
+POCKETCASTS_UP_NEXT_CACHE=1 pocketcastsctl queue api ls
+POCKETCASTS_UP_NEXT_CACHE=1 pocketcastsctl queue api ls --search news
+POCKETCASTS_UP_NEXT_CACHE=1 pocketcastsctl now
+```
+
+Listings and dashboards use separate snapshots. Edits on another device or a server-side session revocation can take up to five seconds to appear. Unset the variable for a live read. Raw output, watch and interactive modes, auth checks, pickers, playback, reorder previews and mutations always use live data. A displayed index may change before you play it.
+
+Each read resolves credentials normally. Snapshots are encrypted and bound to the active credential, API endpoint, request headers and config profile. Two private files under `pocketcastsctl-upnext-v1` in the user cache directory can remain on disk after expiry. Hits never extend the deadline. The CLI invalidates snapshots on queue writes, session changes and rejected credentials. Missing, unsafe, corrupt or expired entries fall back to the API. Only complete, recognized lists up to 2 MiB with compatible HTTP caching directives are eligible.
+
+## Select an episode by title or ID
+
+> Available on `main` after v0.2.0. See [Coming next](../README.md#coming-next).
+
+```bash
+pocketcastsctl queue --search "Design"
+pocketcastsctl play "Design Engineering" --dry-run
+pocketcastsctl play --local "Design Engineering"
+pocketcastsctl play "title:1984"
+```
+
+Quote multiword titles. Both players prefer a case-insensitive exact title,
+then a substring. For multiple matches, choose a displayed queue position
+in the terminal or press Enter to cancel. Dry runs and redirected commands
+report ambiguous matches without prompting or starting playback.
+
+Filtered listings keep their original positions. If the first result is
+number 7, use `play 7` or `play --local 7`. For compatibility,
+`play 1 --search Design` still means the first matching Web Player result.
+Use `play index:7 --search Design` to require that position 7 matches.
+Queue positions can change between commands.
+
+Positions and IDs take priority over titles. A full UUID or unique prefix
+selects the first occurrence of that episode. Prefixes must be unique across
+the entire queue, even with `--search`. The listing expands conflicting IDs.
+Eight or more digits are treated as an ID and never fall back to a position. Use `id:1234` for a shorter numeric prefix, `index:3`
+for a position, or `title:1984` for a numeric or ID-like title. Queue edits
+do not accept titles.
+
+## Podcast names in the terminal
+
+> Available on `main` after v0.2.0. See [Coming next](../README.md#coming-next).
+
+`queue api ls` shows the podcast beside the episode at 90 columns or more.
+The podcast column grows with the longest visible show name, up to 40% of
+the space shared with episode titles. In narrower windows the podcast,
+short ID and date move to a second line, where show names can use the
+space left by the ID and date.
+Very narrow windows drop the date first, then the ID. Long names and titles
+end in an ellipsis. Filtered listings retain original queue positions. When a short ID
+could match another episode or a queue position, the listing uses the full ID
+if space permits.
+
+After search and limit, the CLI makes at most one extra request to
+`/user/episodes` for missing names. The lookup reuses the queue read’s credential
+and never triggers a token refresh. It has a three-second timeout.
+Unresolved shows display as `Unknown podcast`. Redirected output, `--plain`,
+`--json` and `--raw` skip this lookup and keep their existing formats.
+
+On macOS and Linux, the CLI caches podcast IDs and names for up to 24 hours
+per entry in an encrypted `podcast-names` file under `pocketcastsctl-upnext-v1`
+in the user cache directory. This is separate from the optional queue cache.
+If HTTP headers require revalidation or allow less than 24 hours of reuse,
+the CLI displays the returned names without saving them.
+Switching profiles, endpoints or credentials (including token refresh) can
+require a fresh lookup. Expired entries can remain on disk until replacement.
+
+[All guides](../README.md#docs) · [Quick start](../README.md#quick-start)
