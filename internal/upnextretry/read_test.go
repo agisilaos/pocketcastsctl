@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"pocketcastsctl/internal/pocketcasts"
+	"pocketcastsctl/internal/retryafter"
 )
 
 type transport func(*http.Request) (*http.Response, error)
@@ -137,5 +138,29 @@ func TestNoRetryOfMisroutedList(t *testing.T) {
 		if err == nil || calls != 1 {
 			t.Fatalf("calls=%d err=%v", calls, err)
 		}
+	}
+}
+
+type stalledBody struct{ ctx context.Context }
+
+func (b stalledBody) Read([]byte) (int, error) { <-b.ctx.Done(); return 0, b.ctx.Err() }
+
+func TestRetryAfterSurvivesFailedRead(t *testing.T) {
+	for _, code := range []int{307, 429, 503} {
+		synctest.Test(t, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
+			defer cancel()
+			rt := transport(func(r *http.Request) (*http.Response, error) {
+				res := response(code, "", "15")
+				res.Body = io.NopCloser(stalledBody{r.Context()})
+				return res, nil
+			})
+			client := pocketcasts.New(pocketcasts.Options{HTTP: &http.Client{Transport: rt}})
+			_, calls, err := Fetch(ctx, client, "0", 2, time.Millisecond)
+			delay, ok := retryafter.Delay(err, 0, time.Time{})
+			if calls != 1 || !ok || delay != 15*time.Second || (code != 307 && !errors.Is(err, context.DeadlineExceeded)) {
+				t.Fatalf("status=%d calls=%d err=%v delay=%v ok=%t", code, calls, err, delay, ok)
+			}
+		})
 	}
 }

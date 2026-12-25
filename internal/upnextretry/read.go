@@ -26,8 +26,8 @@ func Fetch(ctx context.Context, client *pocketcasts.Client, modified string, att
 		}
 		calls++
 		snapshot, err := client.UpNextList(ctx, modified)
-		if ctx.Err() != nil {
-			return pocketcasts.UpNextSnapshot{}, calls, ctx.Err()
+		if cause := ctx.Err(); cause != nil {
+			return pocketcasts.UpNextSnapshot{}, calls, retryafter.Preserve(err, cause)
 		}
 		if err == nil || calls >= attempts || !Retryable(err) {
 			return snapshot, calls, err

@@ -7,15 +7,21 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net/http/httptrace"
 	"os"
+	"os/signal"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"pocketcastsctl/internal/app"
 	"pocketcastsctl/internal/config"
+	"pocketcastsctl/internal/retryafter"
 	"pocketcastsctl/internal/upnextcache"
 )
+
+const nowSnapshotTimeout = 12 * time.Second
 
 func runNow(args []string, cfg config.Config) int {
 	warnLegacyCredential(cfg)
@@ -65,30 +71,98 @@ func runNow(args []string, cfg config.Config) int {
 		}
 	}
 
-	updates := 0
-	for {
-		ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
-		if !*watch && !*interactive && !*verifyAuth {
-			ctx = upnextcache.ReadOnly(ctx, cfg)
+	opts := app.NowOptions{VerifyAuth: *verifyAuth}
+	if *watch {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+		defer stop()
+		// Let a second interrupt terminate even if stdout is blocked.
+		unregister := context.AfterFunc(ctx, stop)
+		defer unregister()
+		err := watchNow(ctx, *interval, *maxUpdates, func(ctx context.Context) (app.NowSnapshot, error) {
+			return app.CollectLiveNowSnapshot(ctx, cfg, opts)
+		}, func(s app.NowSnapshot) {
+			if stdoutIsTTY() {
+				fmt.Print("\033[H\033[2J")
+			}
+			render(s)
+		})
+		if errors.Is(err, context.Canceled) {
+			return 130
 		}
-		s := app.CollectNowSnapshot(ctx, cfg, app.NowOptions{VerifyAuth: *verifyAuth})
-		cancel()
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "now:", err)
+			return 1
+		}
+		return 0
+	}
 
-		if *watch && stdoutIsTTY() {
-			fmt.Print("\033[H\033[2J")
+	ctx, cancel := context.WithTimeout(context.Background(), nowSnapshotTimeout)
+	if !*interactive && !*verifyAuth {
+		ctx = upnextcache.ReadOnly(ctx, cfg)
+	}
+	s := app.CollectNowSnapshot(ctx, cfg, opts)
+	cancel()
+	render(s)
+	if *interactive {
+		return runNowInteractive(s.Actions)
+	}
+	return 0
+}
+
+func watchNow(ctx context.Context, interval time.Duration, limit int, collect func(context.Context) (app.NowSnapshot, error), render func(app.NowSnapshot)) error {
+	for updates := 1; ; updates++ {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		start := time.Now()
+		probe, cancel := context.WithTimeout(ctx, nowSnapshotTimeout)
+		// A late credential lookup, retry or authenticated replay can put
+		// the last request just before the next scheduled refresh.
+		var lastWrite atomic.Int64
+		probe = httptrace.WithClientTrace(probe, &httptrace.ClientTrace{
+			WroteHeaders: func() { lastWrite.Store(int64(time.Since(start))) },
+		})
+		s, apiErr := collect(probe)
+		cancel()
+		if err := ctx.Err(); err != nil {
+			return err
 		}
 		render(s)
-		updates++
-		if !*watch {
-			if *interactive {
-				return runNowInteractive(s.Actions)
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if updates == limit {
+			return nil
+		}
+
+		// Skip elapsed slots, including time spent rendering. Rebase on
+		// each actual start so a late wakeup never causes a catch-up burst.
+		elapsed := time.Since(start)
+		wait := interval - elapsed%interval
+		// Keep at least half the interval idle even on near misses. This
+		// bounds the cadence increase over work + interval to 1.5x.
+		if wait < interval/2 {
+			wait = interval / 2
+		}
+		if remaining := interval - (elapsed - time.Duration(lastWrite.Load())); remaining > wait {
+			wait = remaining
+		}
+		if apiErr != nil || (s.Queue.Status != "ready" && s.Queue.Status != "empty") {
+			// Failed probes retain the full post-render pause.
+			delay, ok := retryafter.Delay(apiErr, 0, time.Time{})
+			if !ok {
+				return errors.New("stopping watch because Retry-After is invalid or exceeds the safe wait")
 			}
-			return 0
+			wait = interval
+			if delay > wait {
+				wait = delay
+			}
 		}
-		if *maxUpdates > 0 && updates >= *maxUpdates {
-			return 0
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(wait):
 		}
-		time.Sleep(*interval)
 	}
 }
 

@@ -66,7 +66,19 @@ type NowAuthStatus struct {
 }
 
 func CollectNowSnapshot(ctx context.Context, cfg config.Config, opts NowOptions) NowSnapshot {
-	return collectNowSnapshot(ctx, config.Path(), nowCollectorFuncs{
+	snapshot, _ := collectNow(ctx, cfg, opts)
+	return snapshot
+}
+
+// CollectLiveNowSnapshot keeps the typed API failure available to the watch
+// scheduler without putting transport details in the display snapshot.
+func CollectLiveNowSnapshot(ctx context.Context, cfg config.Config, opts NowOptions) (NowSnapshot, error) {
+	return collectNow(upnextcache.Live(ctx), cfg, opts)
+}
+
+func collectNow(ctx context.Context, cfg config.Config, opts NowOptions) (NowSnapshot, error) {
+	var apiErr error
+	snapshot := collectNowSnapshot(ctx, config.Path(), nowCollectorFuncs{
 		web: func(ctx context.Context) NowWebPlaybackSnapshot {
 			return collectWebPlaybackSnapshot(ctx, cfg)
 		},
@@ -74,9 +86,12 @@ func CollectNowSnapshot(ctx context.Context, cfg config.Config, opts NowOptions)
 			return collectLocalStatus(ctx)
 		},
 		api: func(ctx context.Context) (NowAuthStatus, NowQueueStatus) {
-			return collectNowAPIStatus(ctx, cfg, opts, authn.ManagerOptions{})
+			result := probeNowAPI(ctx, cfg, opts, authn.ManagerOptions{})
+			apiErr = result.err
+			return result.nowStatus(opts)
 		},
 	})
+	return snapshot, apiErr
 }
 
 func collectNowSnapshot(ctx context.Context, configPath string, collectors nowCollectorFuncs) NowSnapshot {
@@ -169,7 +184,11 @@ func localStatusFromSnapshot(snapshot localplayback.Snapshot) NowLocalStatus {
 	}
 }
 
-func collectNowAPIStatus(ctx context.Context, cfg config.Config, opts NowOptions, managerOpts authn.ManagerOptions) (NowAuthStatus, NowQueueStatus) {
+func (result upNextProbeResult) nowStatus(opts NowOptions) (NowAuthStatus, NowQueueStatus) {
+	return result.authStatus(opts.VerifyAuth), result.queueStatus()
+}
+
+func probeNowAPI(ctx context.Context, cfg config.Config, opts NowOptions, managerOpts authn.ManagerOptions) upNextProbeResult {
 	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
 	defer cancel()
 	policy := upNextRetryPolicy{attempts: 1}
@@ -177,8 +196,7 @@ func collectNowAPIStatus(ctx context.Context, cfg config.Config, opts NowOptions
 		ctx = upnextcache.Live(ctx)
 		policy = upNextRetryPolicy{attempts: 2, baseDelay: 150 * time.Millisecond}
 	}
-	result := probeUpNext(ctx, cfg, managerOpts, policy)
-	return result.authStatus(opts.VerifyAuth), result.queueStatus()
+	return probeUpNext(ctx, cfg, managerOpts, policy)
 }
 
 func suggestNowActions(s NowSnapshot) []string {

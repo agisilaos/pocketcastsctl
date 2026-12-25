@@ -1,0 +1,161 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"net/http/httptrace"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"pocketcastsctl/internal/app"
+	"pocketcastsctl/internal/config"
+	"pocketcastsctl/internal/retryafter"
+)
+
+func TestWatchNowCadence(t *testing.T) {
+	const ms = time.Millisecond
+	busy := errors.New("busy")
+	for _, tc := range []struct {
+		name, status string
+		err          error
+		work, gap    time.Duration
+	}{
+		{"fast", "ready", nil, 100 * ms, 250 * ms},
+		{"near miss", "ready", nil, 229 * ms, 374 * ms},
+		{"render reaches boundary", "empty", nil, 230 * ms, 500 * ms},
+		{"skip multiple slots", "ready", nil, 510 * ms, 750 * ms},
+		{"parse failure", "unavailable", nil, 100 * ms, 370 * ms},
+		{"unauthorized", "unauthorized", busy, 100 * ms, 370 * ms},
+		{"server backoff", "unavailable", retryafter.Wrap(busy, http.Header{"Retry-After": {"2"}}), 100 * ms, 2120 * ms},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				start := time.Now()
+				rendered := 0
+				err := watchNow(context.Background(), 250*ms, 3, func(ctx context.Context) (app.NowSnapshot, error) {
+					if got := time.Since(start); got != time.Duration(rendered)*tc.gap {
+						t.Fatalf("update %d at %v", rendered, got)
+					}
+					if deadline, ok := ctx.Deadline(); !ok || time.Until(deadline) != 12*time.Second {
+						t.Fatal("missing snapshot timeout")
+					}
+					time.Sleep(tc.work)
+					return app.NowSnapshot{Queue: app.NowQueueStatus{Status: tc.status}}, tc.err
+				}, func(app.NowSnapshot) { time.Sleep(20 * ms); rendered++ })
+				if err != nil || rendered != 3 || time.Since(start) != 2*tc.gap+tc.work+20*ms {
+					t.Fatalf("renders=%d elapsed=%v err=%v", rendered, time.Since(start), err)
+				}
+			})
+		})
+	}
+}
+
+func TestWatchNowRejectsUnsafeRetryAfterBeforeNextProbe(t *testing.T) {
+	for _, values := range [][]string{{"21"}, {"1", "2"}} {
+		synctest.Test(t, func(t *testing.T) {
+			failure := retryafter.Wrap(errors.New("busy"), http.Header{"Retry-After": values})
+			calls := 0
+			err := watchNow(context.Background(), time.Second, 2, func(context.Context) (app.NowSnapshot, error) {
+				calls++
+				return app.NowSnapshot{}, failure
+			}, func(app.NowSnapshot) {})
+			if err == nil || calls != 1 {
+				t.Fatalf("Retry-After %v: calls=%d err=%v", values, calls, err)
+			}
+		})
+	}
+}
+
+func TestWatchNowCancellation(t *testing.T) {
+	for _, at := range []time.Duration{0, 50 * time.Millisecond, 200 * time.Millisecond} {
+		synctest.Test(t, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			if at == 0 {
+				cancel()
+			} else {
+				time.AfterFunc(at, cancel)
+			}
+			start := time.Now()
+			calls, renders := 0, 0
+			err := watchNow(ctx, time.Hour, 0, func(ctx context.Context) (app.NowSnapshot, error) {
+				calls++
+				select {
+				case <-ctx.Done():
+				case <-time.After(100 * time.Millisecond):
+				}
+				return app.NowSnapshot{}, ctx.Err()
+			}, func(app.NowSnapshot) { renders++ })
+			if !errors.Is(err, context.Canceled) || time.Since(start) != at || (calls == 1) != (at > 0) || (renders == 1) != (at > 100*time.Millisecond) {
+				t.Fatalf("cancel at %v: calls=%d renders=%d elapsed=%v err=%v", at, calls, renders, time.Since(start), err)
+			}
+		})
+	}
+}
+
+func TestNowWatchLiveUpdatesAndInvalidBackoff(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("PATH", home)
+	t.Setenv(config.EnvConfigPath, filepath.Join(home, "config.json"))
+	t.Setenv(config.EnvAccessToken, "fixture")
+	t.Setenv("POCKETCASTS_UP_NEXT_CACHE", "1")
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n := calls.Add(1)
+		if n >= 3 {
+			w.Header().Set("Retry-After", "invalid")
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
+		fmt.Fprintf(w, `{"episodes":[{"uuid":"11111111-1111-4111-8111-111111111111","title":"Live%d"}]}`, n)
+	}))
+	defer srv.Close()
+	t.Setenv(config.EnvAPIBaseURL, srv.URL)
+	code, out, stderr := runForTest(t, strings.Fields("now --watch --interval 1ms --max-updates 4"), "")
+	if code != 1 || calls.Load() != 3 || !strings.Contains(out, "Live1") || !strings.Contains(out, "Live2") || !strings.Contains(stderr, "Retry-After") {
+		t.Fatalf("code=%d requests=%d output=%q error=%q", code, calls.Load(), out, stderr)
+	}
+}
+
+func TestWatchPacesFromLastRequest(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		start := time.Now()
+		calls := 0
+		err := watchNow(context.Background(), 250*time.Millisecond, 2, func(ctx context.Context) (app.NowSnapshot, error) {
+			calls++
+			trace := httptrace.ContextClientTrace(ctx)
+			if trace == nil || trace.WroteHeaders == nil {
+				t.Fatal("missing HTTP pacing hook")
+			}
+			trace.WroteHeaders()
+			if calls == 1 {
+				time.Sleep(248 * time.Millisecond)
+				trace.WroteHeaders() // successful verification retry
+				time.Sleep(time.Millisecond)
+			}
+			return app.NowSnapshot{Queue: app.NowQueueStatus{Status: "ready"}}, nil
+		}, func(app.NowSnapshot) {})
+		if err != nil || calls != 2 || time.Since(start) != 498*time.Millisecond {
+			t.Fatalf("calls=%d gap=%v err=%v", calls, time.Since(start), err)
+		}
+	})
+}
+
+func TestWatchCancellationDuringFinalRender(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	err := watchNow(ctx, time.Second, 1, func(context.Context) (app.NowSnapshot, error) {
+		return app.NowSnapshot{}, nil
+	}, func(app.NowSnapshot) { cancel() })
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("lost interrupt: %v", err)
+	}
+}

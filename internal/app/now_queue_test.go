@@ -10,6 +10,10 @@ import (
 	"pocketcastsctl/internal/config"
 )
 
+func collectNowAPIStatus(ctx context.Context, cfg config.Config, opts NowOptions, managerOpts authn.ManagerOptions) (NowAuthStatus, NowQueueStatus) {
+	return probeNowAPI(ctx, cfg, opts, managerOpts).nowStatus(opts)
+}
+
 func TestCollectQueueStatusMissingAuthHeader(t *testing.T) {
 	_, st := collectNowAPIStatus(context.Background(), config.Config{}, NowOptions{}, authn.ManagerOptions{})
 	if st.Status != "unauthorized" {

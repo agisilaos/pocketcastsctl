@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"pocketcastsctl/internal/retryafter"
 	"pocketcastsctl/internal/upnextcache"
 )
 
@@ -90,7 +91,7 @@ func (t directTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		if resp.Body != nil {
 			resp.Body.Close()
 		}
-		return nil, fmt.Errorf("unexpected queue response (HTTP %d)", resp.StatusCode)
+		return nil, retryafter.Wrap(fmt.Errorf("unexpected queue response (HTTP %d)", resp.StatusCode), resp.Header)
 	}
 	return resp, err
 }

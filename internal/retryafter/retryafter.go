@@ -41,6 +41,16 @@ func Wrap(err error, header http.Header) error {
 	return h
 }
 
+// Preserve carries the server delay across a change of error cause, e.g.
+// when a deadline expires while reading the response body.
+func Preserve(original, cause error) error {
+	var h *hint
+	if errors.As(original, &h) {
+		return &hint{cause, h.delay}
+	}
+	return cause
+}
+
 // Delay never shortens either backoff. Don't hold a CLI command open
 // beyond its deadline (or indefinitely with a background context).
 func Delay(err error, backoff time.Duration, deadline time.Time) (time.Duration, bool) {
