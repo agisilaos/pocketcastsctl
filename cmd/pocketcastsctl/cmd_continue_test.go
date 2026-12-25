@@ -1,0 +1,222 @@
+package main
+
+import (
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+
+	"pocketcastsctl/internal/config"
+	"pocketcastsctl/internal/pocketcasts"
+)
+
+const continueA = "aaaa1111-1111-1111-1111-111111111111"
+const continueB = "bbbb2222-2222-2222-2222-222222222222"
+const continueOne = `{"episodes":[{"uuid":"` + continueA + `","title":"One","url":"https://example.invalid/a"}],"episodeSync":[{"uuid":"` + continueA + `","playedUpTo":95,"duration":600}]}`
+const continueMany = `{"episodes":[
+ {"uuid":"cccc3333-3333-3333-3333-333333333333","title":"New"},
+ {"uuid":"` + continueA + `","title":"First","published":"2020-01-01"},
+ {"uuid":"` + continueA + `","title":"Duplicate"},
+ {"uuid":"` + continueB + `","title":"Second\nline","published":"2026-02-02"}],
+ "episodeSync":[{"uuid":"` + continueB + `","playedUpTo":4250},{"uuid":"AAAA1111-1111-1111-1111-111111111111","playedUpTo":95}]}`
+
+func continueFixture(t *testing.T, body string) *atomic.Int32 {
+	t.Helper()
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "POST" || r.URL.Path != "/up_next/list" {
+			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
+			w.WriteHeader(404)
+			return
+		}
+		calls.Add(1)
+		fmt.Fprint(w, body)
+	}))
+	t.Cleanup(srv.Close)
+	t.Setenv(config.EnvConfigPath, filepath.Join(t.TempDir(), "config.json"))
+	t.Setenv(config.EnvAccessToken, "fixture")
+	t.Setenv(config.EnvAPIBaseURL, srv.URL)
+	t.Setenv("PATH", t.TempDir())
+	previous := applicationAvailable
+	applicationAvailable = func(string) bool { return false }
+	t.Cleanup(func() { applicationAvailable = previous })
+	return &calls
+}
+
+func TestContinueMultipleNeedsChoice(t *testing.T) {
+	calls := continueFixture(t, continueMany)
+	for _, args := range [][]string{{"continue"}, {"continue", "--local"}} {
+		code, out, stderr := runForTest(t, args, "2\n")
+		if code != 2 || out != "" || !strings.Contains(stderr, "multiple unfinished") {
+			t.Fatalf("%v: %d %q %q", args, code, out, stderr)
+		}
+		code, out, stderr = runForTest(t, append(args, "--dry-run"), "")
+		if code != 0 || stderr != "" || !strings.HasSuffix(out, " 2. \"First\"  [saved 1:35]\n 4. \"Second\\nline\"  [saved 1:10:50]\n") {
+			t.Fatalf("%d %q %q", code, out, stderr)
+		}
+	}
+	if calls.Load() != 4 {
+		t.Fatalf("calls=%d", calls.Load())
+	}
+}
+
+func TestContinueRoutesAndCompatibility(t *testing.T) {
+	calls := continueFixture(t, continueOne)
+	for _, tc := range []struct{ args, want string }{
+		{"continue --dry-run", "Web Player"},
+		{"continue --browser safari --dry-run", "Web Player"},
+		{"continue --local --dry-run", "local audio (requires mpv)"},
+		{"play 1 --dry-run", "in web player: One"},
+		{"play --local 1 --dry-run", "[from 1:35]"},
+	} {
+		code, out, stderr := runForTest(t, strings.Fields(tc.args), "")
+		if code != 0 || stderr != "" || !strings.Contains(out, tc.want) || !strings.Contains(out, "One") {
+			t.Fatalf("%s: %d %q %q", tc.args, code, out, stderr)
+		}
+	}
+	if calls.Load() != 5 {
+		t.Fatal(calls.Load())
+	}
+	var seen string
+	applicationAvailable = func(app string) bool { seen = app; return false }
+	code, _, stderr := runForTest(t, []string{"continue", "--browser", "safari"}, "")
+	if code != 1 || !strings.Contains(stderr, "Safari") {
+		t.Fatalf("browser %q: %d %q", seen, code, stderr)
+	}
+	seen = ""
+	code, _, stderr = runForTest(t, []string{"continue", "--local"}, "")
+	if code != 1 || seen != "" || !strings.Contains(stderr, "mpv") {
+		t.Fatalf("local %q: %d %q", seen, code, stderr)
+	}
+	if _, err := os.Stat(config.StatePath()); !os.IsNotExist(err) {
+		t.Fatal("unexpected playback state", err)
+	}
+}
+
+func TestContinueValidatesBeforeFetching(t *testing.T) {
+	calls := continueFixture(t, continueOne)
+	for _, args := range []string{"continue 1", "continue --local --browser chrome", "continue --web-base=x --local", "continue --from-start"} {
+		if code, _, _ := runForTest(t, strings.Fields(args), ""); code != 2 {
+			t.Fatalf("%s: %d", args, code)
+		}
+	}
+	for _, args := range []string{"help continue", "continue --help", "continue --local --help"} {
+		code, out, stderr := runForTestWithRunner(t, strings.Fields(args), "", func(a []string) int {
+			return runWithConfigLoader(a, func() (config.Config, error) { t.Fatal("loaded config"); return config.Config{}, nil })
+		})
+		if code != 0 || !strings.Contains(out+stderr, "dry-run") {
+			t.Fatalf("%s: %d %q %q", args, code, out, stderr)
+		}
+	}
+	if calls.Load() != 0 {
+		t.Fatal(calls.Load())
+	}
+}
+
+func TestContinueRefreshByIdentity(t *testing.T) {
+	calls := continueFixture(t, continueOne)
+	client := pocketcasts.New(pocketcasts.Options{BaseURL: os.Getenv(config.EnvAPIBaseURL)})
+	row, progress, err := refreshContinueChoice(client, continueA)
+	if err != nil || row.QueueIndex != 0 || row.Episode.Title != "One" || progress[continueA] != 95 {
+		t.Fatal(row, progress, err)
+	}
+	if _, _, err := refreshContinueChoice(client, continueB); err == nil {
+		t.Fatal("removed episode selected")
+	}
+	if calls.Load() != 2 {
+		t.Fatal(calls.Load())
+	}
+}
+
+func TestContinueNoProgress(t *testing.T) {
+	continueFixture(t, strings.Replace(continueOne, "95", "600", 1))
+	code, out, stderr := runForTest(t, []string{"continue"}, "")
+	if code != 1 || out != "" || !strings.Contains(stderr, "no unfinished") {
+		t.Fatal(code, out, stderr)
+	}
+}
+
+func TestContinueRejectsPartialResponses(t *testing.T) {
+	continueFixture(t, continueOne)
+	for _, status := range []int{http.StatusOK, http.StatusPartialContent} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if status == http.StatusOK {
+				w.Header().Set("Content-Range", "bytes 0-249/500")
+			}
+			w.WriteHeader(status)
+			fmt.Fprint(w, continueOne)
+		}))
+		t.Cleanup(srv.Close)
+		t.Setenv(config.EnvAPIBaseURL, srv.URL)
+		for _, args := range [][]string{{"continue", "--dry-run"}, {"continue", "--local", "--dry-run"}} {
+			code, out, stderr := runForTest(t, args, "")
+			if code != 1 || out != "" || !strings.Contains(stderr, "complete response") {
+				t.Errorf("%v HTTP %d: %d %q %q", args, status, code, out, stderr)
+			}
+		}
+	}
+}
+
+func TestContinueRefreshChangedQueue(t *testing.T) {
+	for _, tc := range []struct {
+		name, body string
+		want       int
+	}{
+		{"moved and advanced", strings.Replace(continueOne, "95", "180", 1), 180},
+		{"rewound", strings.Replace(continueOne, "95", "12", 1), 12},
+		{"reset", strings.Replace(continueOne, "95", "0", 1), 0},
+		{"completed", strings.Replace(continueOne, "95", "600", 1), 0},
+		{"replaced", strings.ReplaceAll(continueOne, continueA, continueB), 0},
+		{"conflicting", strings.Replace(continueOne, `"title"`, `"playedUpTo":2,"title"`, 1), 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var calls atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if calls.Add(1) == 1 {
+					fmt.Fprint(w, continueMany)
+				} else {
+					fmt.Fprint(w, tc.body)
+				}
+			}))
+			defer srv.Close()
+			client := pocketcasts.New(pocketcasts.Options{BaseURL: srv.URL})
+			rows, _, err := loadContinueCandidates(client)
+			if err != nil || len(rows) != 2 || rows[0].QueueIndex != 1 {
+				t.Fatal(rows, err)
+			}
+			row, progress, err := refreshContinueChoice(client, rows[0].Episode.UUID)
+			if tc.want == 0 {
+				if err == nil || row.Episode.UUID != "" {
+					t.Fatal("stale choice accepted", row)
+				}
+			} else if err != nil || row.QueueIndex != 0 || row.Episode.UUID != continueA || row.Episode.URL != "https://example.invalid/a" || progress[continueA] != tc.want {
+				t.Fatal(row, progress, err)
+			}
+			if calls.Load() != 2 {
+				t.Fatal(calls.Load())
+			}
+		})
+	}
+}
+
+func TestContinueMissingURLKeepsLocalState(t *testing.T) {
+	continueFixture(t, strings.Replace(continueOne, `,"url":"https://example.invalid/a"`, "", 1))
+	if err := os.WriteFile(config.StatePath(), []byte("existing"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	code, out, stderr := runForTest(t, []string{"continue", "--local"}, "")
+	if code != 1 || out != "" || !strings.Contains(stderr, "missing audio URL") || strings.Contains(stderr, "--raw") {
+		t.Fatal(code, out, stderr)
+	}
+	if b, err := os.ReadFile(config.StatePath()); err != nil || string(b) != "existing" {
+		t.Fatal("state changed", err)
+	}
+	code, _, stderr = runForTest(t, []string{"continue", "--browser", "safari"}, "")
+	if code != 1 || !strings.Contains(stderr, "Safari") {
+		t.Fatal("web player unexpectedly required an audio URL", stderr)
+	}
+}

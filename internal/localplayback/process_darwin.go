@@ -32,6 +32,9 @@ func (darwinProcessBackend) Prepare(ctx context.Context, request StartRequest, r
 		return preparedPlayback{}, errors.New("missing audio URL")
 	}
 
+	if request.RequireStartOffset && request.StartAt <= 0 {
+		return preparedPlayback{}, errors.New("continuing requires positive saved progress")
+	}
 	if executable, _ := exec.LookPath("mpv"); executable != "" {
 		args := []string{"--no-video", "--force-window=no", "--quiet"}
 		if request.StartAt > 0 {
@@ -46,6 +49,9 @@ func (darwinProcessBackend) Prepare(ctx context.Context, request StartRequest, r
 		}, nil
 	}
 
+	if request.RequireStartOffset {
+		return preparedPlayback{}, errors.New("continuing from saved progress requires mpv (brew install mpv)")
+	}
 	executable, err := exec.LookPath("afplay")
 	if err != nil {
 		return preparedPlayback{}, errors.New("no supported player found (install mpv or ensure afplay exists)")

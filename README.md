@@ -71,6 +71,36 @@ Put `--local` immediately after the command to select local playback.
 Preview either route with `play 3 --dry-run` or `play --local 3 --dry-run`.
 Existing `local`, `web` and `queue api` commands keep their behavior.
 
+#### Continue listening
+
+```bash
+pocketcastsctl continue --dry-run
+pocketcastsctl continue
+pocketcastsctl continue --local
+```
+
+With the optional alias, use `pc continue`. This checks live Up Next for
+episodes with saved progress, excluding known completions. A single match
+starts immediately. With several, choose the original queue number in a
+terminal or press Enter to cancel. The CLI checks the chosen episode and
+offset again before playback. Repeated entries share one choice. If the
+episode has moved, the CLI follows its UUID. If it has left the queue,
+finished, or lost its saved position, playback stops before launch.
+Partial responses and conflicting progress records also prevent launch.
+
+`--dry-run` lists the route and saved positions without starting a player.
+Without a terminal, multiple matches print choices to stderr and exit 2.
+No matches exit 1. Up Next doesn't report when you last listened, so the
+picker keeps queue order. Publication dates and time elapsed don't establish
+listening order. [Listening History](https://support.pocketcasts.com/knowledge-base/view-and-manage-listening-history-features-limitations-and-faqs/)
+is separate and limited on the web.
+
+The Web Player handles its own synced position. For local listening,
+`continue --local` requires `mpv` (`brew install mpv`) to start at the saved
+offset. This uses Pocket Casts progress, which can differ from your last
+local position. To unpause the existing local player, use `resume`.
+Use `web play` to resume the current Web Player episode.
+
 #### Select an episode
 
 ```bash

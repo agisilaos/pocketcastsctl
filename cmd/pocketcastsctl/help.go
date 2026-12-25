@@ -55,6 +55,7 @@ var usageText = map[string]string{
 	"setup auth":          "pocketcastsctl setup auth [--json|--plain] [--no-input]",
 	"setup verify":        "pocketcastsctl setup verify [--json|--plain] [--no-input]",
 	"start":               "pocketcastsctl start [--json|--plain] [--no-input]",
+	"continue":            "pocketcastsctl continue [--local] [--dry-run] [--browser <name>] [--browser-app <app>] [--url-contains needle] [--web-base url]",
 	"now":                 "pocketcastsctl now [--watch] [--interactive] [--interval 5s] [--max-updates N] [--verify-auth] [--json|--plain]",
 	"completion":          "pocketcastsctl completion [zsh|bash|fish]",
 	"doctor":              "pocketcastsctl doctor [--json|--plain] [--quick|--full] [--fix [--apply]]",
@@ -108,6 +109,7 @@ var helpTopics = map[string]func(){
 	"setup":               printSetupHelp,
 	"start":               printSetupHelp,
 	"getting-started":     printSetupHelp,
+	"continue":            usageHelp("continue"),
 	"now":                 printNowHelp,
 	"config init":         usageHelp("config init"),
 	"config path":         usageHelp("config path"),
@@ -281,6 +283,8 @@ Common tasks:
 
   Everyday shortcuts:
   pocketcastsctl queue
+  pocketcastsctl continue                (choose unfinished episodes)
+  pocketcastsctl continue --local        (requires mpv)
   pocketcastsctl play 3                  (Web Player)
   pocketcastsctl pause                   (Web Player)
   pocketcastsctl web play                (resume Web Player)
@@ -320,6 +324,7 @@ Command reference:
   pocketcastsctl web status [--details] [--json|--plain] [--browser <name>] [--browser-app <app>] [--url-contains needle]
   pocketcastsctl alias <bash|zsh|fish>   (print optional pc shell function)
   pocketcastsctl queue [--limit N] [--search q] [--json|--plain|--raw]
+  pocketcastsctl continue [--local] [--dry-run] [--browser <name>] [--browser-app <app>] [--url-contains needle] [--web-base url]
   pocketcastsctl play|pause|status [--local] [options]  (Web Player by default)
   pocketcastsctl next|prev|toggle         (Web Player)
   pocketcastsctl resume|stop              (local)

@@ -92,6 +92,7 @@ func completionTree() completionCommand {
 		{name: "alias", values: []string{"bash", "zsh", "fish"}},
 		{name: "help"}, {name: "version"},
 		{name: "completion", values: []string{"bash", "zsh", "fish"}},
+		leaf("continue", combine(flags("local", "dry-run"), browser, []completionOption{value("web-base")})...),
 		leaf("now", append(flags("json", "plain", "watch", "interactive", "verify-auth"), value("interval"), value("max-updates"))...),
 		{name: "doctor", options: flags("json", "plain", "quick", "full", "fix", "apply"), children: []completionCommand{
 			{name: "explain", options: flags("json"), flagsAfterArguments: true, values: doctorCodes},

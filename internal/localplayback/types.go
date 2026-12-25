@@ -36,10 +36,11 @@ type Snapshot struct {
 
 // StartRequest describes the episode audio to prepare and launch.
 type StartRequest struct {
-	URL         string
-	EpisodeUUID string
-	Title       string
-	StartAt     int
+	URL                string
+	EpisodeUUID        string
+	Title              string
+	StartAt            int
+	RequireStartOffset bool // Reject non-seeking players before replacing playback.
 }
 
 // Options configures persistent state and cached media locations.

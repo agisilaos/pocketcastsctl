@@ -95,6 +95,8 @@ func dispatch(args []string, cfg config.Config, loadConfig configLoader, allowCa
 		return runSetup(args[1:], cfg, loadConfig)
 	case "start", "getting-started":
 		return runStart(args[1:], cfg, loadConfig)
+	case "continue":
+		return runContinue(args[1:], cfg)
 	case "now":
 		return runNow(args[1:], cfg)
 	case "doctor":

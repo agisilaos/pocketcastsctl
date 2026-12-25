@@ -143,7 +143,7 @@ func selectPlayback(queue, rows []queueOccurrence, selector string, dryRun bool)
 	case 1:
 		return matches[0], false, nil
 	}
-	if !dryRun && stdinIsTerminal() && term.IsTerminal(int(os.Stdout.Fd())) && term.IsTerminal(int(os.Stderr.Fd())) {
+	if !dryRun && playbackTerminal() {
 		chosen, err := promptTitle(matches, os.Stdin, os.Stderr)
 		return chosen, true, err
 	}
@@ -157,10 +157,18 @@ func selectPlayback(queue, rows []queueOccurrence, selector string, dryRun bool)
 	return queueOccurrence{}, false, fmt.Errorf("ambiguous title %q (queue positions %s): use a more specific title or full UUID", title, strings.Join(positions, ", "))
 }
 
+func playbackTerminal() bool {
+	return stdinIsTerminal() && term.IsTerminal(int(os.Stdout.Fd())) && term.IsTerminal(int(os.Stderr.Fd()))
+}
+
 func promptTitle(matches []queueOccurrence, in io.Reader, out io.Writer) (queueOccurrence, error) {
 	for _, row := range matches {
 		fmt.Fprintf(out, "%d. %q (%q)\n", row.QueueIndex+1, row.Episode.Title, row.Episode.UUID)
 	}
+	return readQueuePosition(matches, in, out)
+}
+
+func readQueuePosition(matches []queueOccurrence, in io.Reader, out io.Writer) (queueOccurrence, error) {
 	fmt.Fprint(out, "Queue position (blank to cancel): ")
 	line, err := bufio.NewReader(in).ReadString('\n')
 	if err == io.EOF || (err == nil && strings.TrimSpace(line) == "") {

@@ -169,6 +169,10 @@ func runLocalPlay(args []string, cfg config.Config) int {
 }
 
 func startLocalPlayback(ep pocketcasts.UpNextEpisode, startAt int) int {
+	return playLocalEpisode(ep, startAt, false)
+}
+
+func playLocalEpisode(ep pocketcasts.UpNextEpisode, startAt int, requireOffset bool) int {
 	audioURL := strings.TrimSpace(ep.URL)
 	if audioURL == "" {
 		fmt.Fprintln(os.Stderr, "local playback needs an audio URL but none was found in the Up Next response")
@@ -186,10 +190,11 @@ func startLocalPlayback(ep pocketcasts.UpNextEpisode, startAt int) int {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	snapshot, err := controller.Start(ctx, localplayback.StartRequest{
-		URL:         audioURL,
-		EpisodeUUID: ep.UUID,
-		Title:       ep.Title,
-		StartAt:     startAt,
+		URL:                audioURL,
+		EpisodeUUID:        ep.UUID,
+		Title:              ep.Title,
+		StartAt:            startAt,
+		RequireStartOffset: requireOffset,
 	})
 	printLocalPlaybackWarnings("local play", snapshot.Warnings)
 	if err != nil {

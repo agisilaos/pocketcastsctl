@@ -20,6 +20,8 @@ Common tasks:
 
   Everyday shortcuts:
   pocketcastsctl queue
+  pocketcastsctl continue                (choose unfinished episodes)
+  pocketcastsctl continue --local        (requires mpv)
   pocketcastsctl play 3                  (Web Player)
   pocketcastsctl pause                   (Web Player)
   pocketcastsctl web play                (resume Web Player)
@@ -59,6 +61,7 @@ Command reference:
   pocketcastsctl web status [--details] [--json|--plain] [--browser <name>] [--browser-app <app>] [--url-contains needle]
   pocketcastsctl alias <bash|zsh|fish>   (print optional pc shell function)
   pocketcastsctl queue [--limit N] [--search q] [--json|--plain|--raw]
+  pocketcastsctl continue [--local] [--dry-run] [--browser <name>] [--browser-app <app>] [--url-contains needle] [--web-base url]
   pocketcastsctl play|pause|status [--local] [options]  (Web Player by default)
   pocketcastsctl next|prev|toggle         (Web Player)
   pocketcastsctl resume|stop              (local)
