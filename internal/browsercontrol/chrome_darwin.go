@@ -50,15 +50,19 @@ type chromeInventory struct {
 	settled bool
 }
 
+type chromeTabMiss struct{ needle string }
+
+func (m chromeTabMiss) Error() string {
+	return "No tab found in Google Chrome with URL containing: " + m.needle
+}
+
+func (chromeTabMiss) TabMissing() bool { return true }
+
 // Only a complete, non-loading inventory can confirm a previous read
 // miss. Keep the tab IDs and order private to this operation.
 type settledTabMiss struct {
-	needle string
-	tabs   []chromeTab
-}
-
-func (m *settledTabMiss) Error() string {
-	return "No tab found in Google Chrome with URL containing: " + m.needle
+	chromeTabMiss
+	tabs []chromeTab
 }
 
 // Do not expose unrelated tab URLs in diagnostic formatting.
@@ -135,10 +139,11 @@ func (a *eventAPI) chrome(ctx context.Context, r browserRequest) chromeResponse 
 	}
 	tab, multiple, found := matchTab(tabs, r.needle, r.destination)
 	if !found {
+		miss := chromeTabMiss{needle: r.needle}
 		if inventory.settled && r.op == evaluate {
-			return chromeResponse{err: &settledTabMiss{needle: r.needle, tabs: tabs}, handled: true}
+			return chromeResponse{err: &settledTabMiss{chromeTabMiss: miss, tabs: tabs}, handled: true}
 		}
-		return chromeResponse{"", fmt.Errorf("No tab found in Google Chrome with URL containing: %s", r.needle), true}
+		return chromeResponse{"", miss, true}
 	}
 	win := windowSpecifier(tab.window)
 	// Preserve Chrome's tab selection and window ordering. A stable tab

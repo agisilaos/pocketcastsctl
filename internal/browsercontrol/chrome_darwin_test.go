@@ -166,6 +166,9 @@ func TestOnlySettledChromeMissesCanBeConfirmed(t *testing.T) {
 		strings.Replace(record, "https://other", "about:blank#initial", 1),
 	} {
 		err := lookup(row)
+		if miss, ok := err.(interface{ TabMissing() bool }); !ok || !miss.TabMissing() {
+			t.Fatalf("untyped tab miss: %v", err)
+		}
 		if _, stable := err.(*settledTabMiss); err == nil || stable {
 			t.Errorf("accepted uncertain inventory %q", row)
 		}

@@ -167,10 +167,7 @@ func isPlaybackStateAction(action Action) bool {
 }
 
 func (c *Controller) verifyPlaybackAction(ctx context.Context, action Action, wire actionWireResult) error {
-	before, label := wire.Before, wire.ClickedLabel
-	if !before.valid() {
-		before = PlaybackStateUnknown
-	}
+	before, label := wire.Before.normalized(), wire.ClickedLabel
 	// A synchronous state change can be rolled back by the browser after
 	// the click handler returns. Always confirm in a later task.
 	status := func(ctx context.Context) (PlaybackSnapshot, error) {
@@ -185,10 +182,7 @@ func (c *Controller) verifyPlaybackAction(ctx context.Context, action Action, wi
 		if st.DocumentID == "" || st.DocumentID != wire.DocumentID {
 			return PlaybackSnapshot{}, errors.New("could not identify the clicked document")
 		}
-		if !st.State.valid() {
-			st.State = PlaybackStateUnknown
-		}
-		return PlaybackSnapshot{State: st.State}, nil
+		return PlaybackSnapshot{State: st.State.normalized()}, nil
 	}
 	after, err := observePlayback(ctx, label, before, status)
 	if err != nil {
@@ -290,13 +284,11 @@ func (c *Controller) Status(ctx context.Context) (PlaybackSnapshot, error) {
 	if err != nil {
 		return PlaybackSnapshot{}, err
 	}
-	if !st.State.valid() {
-		st.State = PlaybackStateUnknown
-	}
+	st.State = st.State.normalized()
 	return st, nil
 }
 
-func (s PlaybackState) valid() bool {
+func (s PlaybackState) normalized() PlaybackState {
 	switch s {
 	case PlaybackStatePlaying,
 		PlaybackStatePaused,
@@ -304,9 +296,9 @@ func (s PlaybackState) valid() bool {
 		PlaybackStateTransition,
 		PlaybackStateNoEpisode,
 		PlaybackStateUnknown:
-		return true
+		return s
 	default:
-		return false
+		return PlaybackStateUnknown
 	}
 }
 

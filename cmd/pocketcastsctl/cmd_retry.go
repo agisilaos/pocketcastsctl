@@ -94,6 +94,12 @@ func isRetryableTransientError(err error) bool {
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return false
 	}
+	// A native miss includes the user-supplied filter, which may itself
+	// contain words like "parse" or "unknown".
+	var miss interface{ TabMissing() bool }
+	if errors.As(err, &miss) {
+		return miss.TabMissing()
+	}
 	s := strings.ToLower(err.Error())
 
 	nonRetry := []string{

@@ -10,6 +10,13 @@ import (
 	"time"
 )
 
+type loadingMiss string
+
+func (m loadingMiss) Error() string {
+	return "No tab found in Google Chrome with URL containing: " + string(m)
+}
+func (loadingMiss) TabMissing() bool { return true }
+
 type settledMiss int
 
 func (m settledMiss) Error() string                    { return "No tab found in Google Chrome" }
@@ -26,6 +33,8 @@ func TestBrowserReadConfirmation(t *testing.T) {
 		{"appears", []error{settledMiss(1), nil}, false, 15},
 		{"changed", []error{settledMiss(1), settledMiss(2), settledMiss(2), nil}, false, 465},
 		{"loading", []error{settledMiss(1), errors.New("No tab found"), errors.New("No tab found"), nil}, false, 465},
+		{"loading with parse in filter", []error{loadingMiss("sparse"), loadingMiss("sparse"), nil}, false, 450},
+		{"changed to loading with parse in filter", []error{settledMiss(1), loadingMiss("sparse"), loadingMiss("sparse"), nil}, false, 465},
 		{"script miss", []error{errors.New("No tab found"), errors.New("No tab found"), nil}, false, 450},
 		{"permission", []error{settledMiss(1), errors.New("not authorized to send Apple events")}, true, 15},
 	} {
