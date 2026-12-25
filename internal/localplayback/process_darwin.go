@@ -6,8 +6,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
-	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -16,6 +14,8 @@ import (
 	"time"
 
 	"golang.org/x/sys/unix"
+
+	"pocketcastsctl/internal/playerentry"
 )
 
 const (
@@ -37,7 +37,7 @@ func (darwinProcessBackend) Prepare(ctx context.Context, request StartRequest, r
 		if request.StartAt > 0 {
 			args = append(args, fmt.Sprintf("--start=%d", request.StartAt))
 		}
-		args = append(args, urlString)
+		args = append(args, "--", urlString)
 		return preparedPlayback{
 			executable:         executable,
 			args:               args,
@@ -49,6 +49,9 @@ func (darwinProcessBackend) Prepare(ctx context.Context, request StartRequest, r
 	executable, err := exec.LookPath("afplay")
 	if err != nil {
 		return preparedPlayback{}, errors.New("no supported player found (install mpv or ensure afplay exists)")
+	}
+	if playerentry.Enabled() && executable == "/usr/bin/afplay" {
+		return prepareStream(ctx, urlString, runtime, executable)
 	}
 	cacheFile, err := downloadAudio(ctx, urlString, runtime.cacheDir, runtime.userAgent)
 	if err != nil {
@@ -63,6 +66,9 @@ func (darwinProcessBackend) Prepare(ctx context.Context, request StartRequest, r
 }
 
 func (backend darwinProcessBackend) Launch(prepared preparedPlayback) (launchedPlayback, error) {
+	if prepared.staged != nil {
+		return prepared.staged.begin()
+	}
 	if strings.TrimSpace(prepared.executable) == "" {
 		return launchedPlayback{}, errors.New("missing player executable")
 	}
@@ -125,6 +131,8 @@ func (backend darwinProcessBackend) Signal(identity processIdentity, signal proc
 
 	var unixSignal syscall.Signal
 	switch signal {
+	case signalPauseStream:
+		unixSignal = syscall.SIGUSR1
 	case signalPause:
 		unixSignal = syscall.SIGSTOP
 	case signalResume:
@@ -168,64 +176,6 @@ func inspectDarwinProcess(pid int) (processIdentity, int8, error) {
 	return processIdentity{PID: pid, BirthUnixMicros: birth}, info.Proc.P_stat, nil
 }
 
-func downloadAudio(ctx context.Context, urlString, cacheDir, userAgent string) (string, error) {
-	if err := os.MkdirAll(cacheDir, 0o700); err != nil {
-		return "", err
-	}
-	cacheInfo, err := os.Lstat(cacheDir)
-	if err != nil {
-		return "", err
-	}
-	if !cacheInfo.IsDir() || cacheInfo.Mode()&os.ModeSymlink != 0 {
-		return "", errors.New("local playback cache directory is not a real directory")
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, urlString, nil)
-	if err != nil {
-		return "", err
-	}
-	if userAgent = strings.TrimSpace(userAgent); userAgent != "" {
-		req.Header.Set("User-Agent", userAgent)
-	}
-	client := &http.Client{Timeout: 60 * time.Second}
-	response, err := client.Do(req)
-	if err != nil {
-		return "", err
-	}
-	defer response.Body.Close()
-	if response.StatusCode >= http.StatusBadRequest {
-		body, _ := io.ReadAll(io.LimitReader(response.Body, 2048))
-		return "", fmt.Errorf("download failed: http %d: %s", response.StatusCode, string(body))
-	}
-
-	extension := ".mp3"
-	if strings.Contains(strings.ToLower(response.Header.Get("Content-Type")), "m4a") {
-		extension = ".m4a"
-	}
-	file, err := os.CreateTemp(cacheDir, "pocketcastsctl-*"+extension)
-	if err != nil {
-		return "", err
-	}
-	path := file.Name()
-	keep := false
-	defer func() {
-		if !keep {
-			_ = file.Close()
-			_ = os.Remove(path)
-		}
-	}()
-	if err := file.Chmod(0o600); err != nil {
-		return "", err
-	}
-	if _, err := io.Copy(file, response.Body); err != nil {
-		return "", err
-	}
-	if err := file.Close(); err != nil {
-		return "", err
-	}
-	keep = true
-	return path, nil
-}
-
 func defaultProcessBackend() processBackend {
 	return darwinProcessBackend{}
 }
@@ -240,4 +190,26 @@ func defaultCacheDir() (string, error) {
 		return "", err
 	}
 	return filepath.Join(dir, "pocketcastsctl"), nil
+}
+
+// An exit event only wakes the waiter. The caller still rechecks the
+// kernel identity and zombie status before clearing persisted playback.
+// Fall back to polling if the target has exited or registration is denied.
+func (backend darwinProcessBackend) watchExit(identity processIdentity) (func(time.Duration), func()) {
+	fd, err := unix.Kqueue()
+	if err != nil {
+		return nil, nil
+	}
+	unix.CloseOnExec(fd)
+	change := unix.Kevent_t{Ident: uint64(identity.PID), Filter: unix.EVFILT_PROC, Flags: unix.EV_ADD | unix.EV_ONESHOT, Fflags: unix.NOTE_EXIT}
+	if _, err = unix.Kevent(fd, []unix.Kevent_t{change}, nil, nil); err != nil {
+		unix.Close(fd)
+		return nil, nil
+	}
+	wait := func(interval time.Duration) {
+		var events [1]unix.Kevent_t
+		timeout := unix.NsecToTimespec(interval.Nanoseconds())
+		_, _ = unix.Kevent(fd, nil, events[:], &timeout)
+	}
+	return wait, func() { unix.Close(fd) }
 }

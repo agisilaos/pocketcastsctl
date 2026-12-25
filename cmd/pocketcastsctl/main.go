@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"pocketcastsctl/internal/config"
+	"pocketcastsctl/internal/playerentry"
 )
 
 var (
@@ -16,6 +17,7 @@ var (
 )
 
 func main() {
+	playerentry.Enable()
 	invokedCommand = os.Args[0]
 	os.Exit(run(os.Args[1:]))
 }

@@ -590,3 +590,103 @@ func newTestControllerForBenchmark(store stateStore, processes processBackend) *
 		durations: defaultDurations(),
 	}, os.TempDir())
 }
+
+type stagedFixture struct {
+	*fakeProcessBackend
+	commitErr       error
+	validateErr     error
+	commits, aborts int
+}
+
+func (s *stagedFixture) Prepare(context.Context, StartRequest, runtimeOptions) (preparedPlayback, error) {
+	return preparedPlayback{player: "audioqueue", staged: s}, nil
+}
+
+func (s *stagedFixture) begin() (launchedPlayback, error) {
+	return s.fakeProcessBackend.Launch(preparedPlayback{})
+}
+func (s *stagedFixture) Launch(p preparedPlayback) (launchedPlayback, error) { return p.staged.begin() }
+func (s *stagedFixture) commit() error                                       { s.commits++; return s.commitErr }
+func (s *stagedFixture) abort() error                                        { s.aborts++; return nil }
+
+func TestStagedPlayerLifetime(t *testing.T) {
+	for _, tc := range []struct {
+		name            string
+		commits, aborts int
+	}{
+		{"lock timeout", 0, 1}, {"save failure", 0, 1}, {"failed confirmation", 1, 1}, {"cancel after launch", 1, 0}, {"identity lost", 0, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := &fakeStateStore{result: loadResult{kind: loadMissing}}
+			player := &stagedFixture{fakeProcessBackend: newFakeProcessBackend()}
+			c := newTestController(t, store, player, &fakeLock{})
+			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+			defer cancel()
+			switch tc.name {
+			case "lock timeout":
+				c.lock = waitingLock{}
+				c.durations.lockWait = time.Millisecond
+			case "save failure":
+				store.saveErr = errors.New("disk full")
+			case "failed confirmation":
+				player.commitErr = errors.New("broken pipe")
+			case "cancel after launch":
+				player.launchHook = cancel
+			case "identity lost":
+				player.launchHook = func() { clear(player.observations) }
+			}
+			_, err := c.Start(ctx, StartRequest{URL: "fixture"})
+			if (err == nil) != (tc.aborts == 0) || player.commits != tc.commits || player.aborts != tc.aborts {
+				t.Fatalf("commit=%d abort=%d err=%v", player.commits, player.aborts, err)
+			}
+			if (store.result.kind == loadCurrent) != (tc.aborts == 0) {
+				t.Fatal("ownership disagrees with persisted state")
+			}
+		})
+	}
+}
+
+func (s *stagedFixture) validate() error { return s.validateErr }
+
+func TestLostStagedWorkerPreservesExistingPlayback(t *testing.T) {
+	id := processIdentity{PID: 42, BirthUnixMicros: 100}
+	store := &fakeStateStore{result: loadResult{kind: loadCurrent, record: testStateRecord(id)}}
+	player := &stagedFixture{fakeProcessBackend: newFakeProcessBackend(), validateErr: ErrPostcondition}
+	player.observations[id] = processObservation{Exists: true, Matches: true}
+	c := newTestController(t, store, player, &fakeLock{})
+	snap, err := c.Start(context.Background(), StartRequest{URL: "fixture"})
+	if !errors.Is(err, ErrPostcondition) || len(player.signals) != 0 || player.aborts != 1 || snap.Status != StatusPlaying || store.result.record.Process != id {
+		t.Fatalf("lost previous player: %+v %v signals=%v", snap, err, player.signals)
+	}
+}
+
+type resumeFixture struct {
+	*fakeProcessBackend
+	probes, readyAt int
+}
+
+func (f *resumeFixture) streamRunning(string, processIdentity) (bool, error) {
+	f.probes++
+	return f.probes == f.readyAt, nil
+}
+
+func TestResumeRequiresAudioConfirmation(t *testing.T) {
+	for _, ready := range []int{0, 3} {
+		id := processIdentity{PID: 42, BirthUnixMicros: 100}
+		r := testStateRecord(id)
+		r.Version, r.Player = streamStateVersion, "audioqueue"
+		store := &fakeStateStore{result: loadResult{kind: loadCurrent, record: r}}
+		player := &resumeFixture{fakeProcessBackend: newFakeProcessBackend(), readyAt: ready}
+		player.observations[id] = processObservation{Exists: true, Matches: true, Paused: true}
+		c := newTestController(t, store, player, &fakeLock{})
+		c.durations.pauseResume = 100 * time.Millisecond
+		snap, err := c.Resume(context.Background())
+		if ready == 0 {
+			if !errors.Is(err, ErrPostcondition) || snap.Status == StatusPlaying {
+				t.Fatal("unconfirmed resume succeeded")
+			}
+		} else if err != nil || snap.Status != StatusPlaying || player.probes != ready {
+			t.Fatalf("resume: %v %v probes=%d", snap, err, player.probes)
+		}
+	}
+}

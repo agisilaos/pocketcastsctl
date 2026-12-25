@@ -24,13 +24,24 @@ func (lock *darwinFileLock) Acquire(ctx context.Context) (func() error, error) {
 	if err := os.MkdirAll(filepath.Dir(lock.path), 0o755); err != nil {
 		return nil, err
 	}
-	file, err := os.OpenFile(lock.path, os.O_CREATE|os.O_RDWR, 0o600)
+	file, err := os.OpenFile(lock.path, os.O_CREATE|os.O_RDWR|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0o600)
 	if err != nil {
 		return nil, err
 	}
-	if err := file.Chmod(0o600); err != nil {
-		_ = file.Close()
+	var stat unix.Stat_t
+	if err := unix.Fstat(int(file.Fd()), &stat); err != nil {
+		file.Close()
 		return nil, err
+	}
+	if stat.Mode&unix.S_IFMT != unix.S_IFREG || stat.Nlink != 1 || stat.Uid != uint32(os.Geteuid()) {
+		file.Close()
+		return nil, errors.New("local playback lock must be a private regular file")
+	}
+	if stat.Mode&07777 != 0600 {
+		if err := file.Chmod(0600); err != nil {
+			file.Close()
+			return nil, err
+		}
 	}
 
 	interval := lock.pollInterval

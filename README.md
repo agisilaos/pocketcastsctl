@@ -255,14 +255,17 @@ Deprecated short aliases (still work for now, but print warnings):
 
 ### Playback (Local, no browser)
 
-This plays the episode audio directly on your machine (uses `mpv` if installed; otherwise downloads and uses macOS `afplay`).
-By default, `local play` starts from Pocket Casts progress (`playedUpTo`) when available.
+Local playback prefers `mpv` and uses Pocket Casts progress (`playedUpTo`) when available. With the system `afplay` and no `mpv`, the CLI can stream MP3 episodes through macOS Audio Queue Services. The player appears as `audioqueue` in local status. Streaming keeps only a bounded audio buffer and needs a working connection during playback. A broken connection can end playback early.
+
+Other media and MP3 files the native decoder cannot prepare use the downloaded-file `afplay` path. A custom `afplay` on PATH also keeps that behavior.
 
 The player runs independently of the command that starts it. Local lifecycle commands are serialized across concurrent CLI processes, verify that a PID still refers to the player originally launched by pocketcastsctl, and observe the live process rather than trusting a saved paused flag. `local stop` is idempotent and confirms termination before returning.
 
 Audio preparation may take up to two minutes when the `afplay` fallback must download media. Once preparation finishes, `local play` limits pre-launch lock acquisition and replacement work to five seconds; cancellation before launch prevents a new player from starting, while a player that has launched is either persisted or rolled back before the command returns.
 
-Older state files do not contain a verifiable process identity. The first local command after upgrading discards that state without signaling its PID and prints a warning; a player started by an older version may continue until it exits. Downloaded `afplay` media is removed after stop or when a later lifecycle command reconciles naturally completed playback.
+Existing version 1 records for `mpv` and `afplay` still work. Native streams use version 2 so older CLIs will refuse to manage them. Stop a native stream before downgrading.
+
+Legacy PID-only files do not contain a verifiable process identity. The first local command after upgrading discards that state without signaling its PID and prints a warning; a player started by an older version may continue until it exits. Downloaded `afplay` media is removed after stop or when a later lifecycle command reconciles naturally completed playback.
 
 ```bash
 ./bin/pocketcastsctl local pick
@@ -278,7 +281,7 @@ Older state files do not contain a verifiable process identity. The first local 
 Resume/start-offset behavior:
 
 - `mpv` supports starting at saved progress (`playedUpTo`).
-- `afplay` does not support seek-on-start; playback starts at the beginning.
+- Native streams and `afplay` start from the beginning. Pause and resume work during playback.
 - If you want reliable resume-from-progress, install `mpv`:
 
 ```bash

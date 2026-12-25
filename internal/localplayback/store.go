@@ -13,6 +13,10 @@ import (
 
 const stateSchemaVersion = 1
 
+// Older binaries must refuse a native stream rather than treating an
+// unfamiliar player as a corrupt record and abandoning a running process.
+const streamStateVersion = 2
+
 type stateRecord struct {
 	Version     int             `json:"version"`
 	Process     processIdentity `json:"process"`
@@ -24,10 +28,13 @@ type stateRecord struct {
 }
 
 func (record stateRecord) valid() bool {
-	if record.Version != stateSchemaVersion || !record.Process.valid() || record.LaunchedAt.IsZero() {
+	if !record.Process.valid() || record.LaunchedAt.IsZero() {
 		return false
 	}
-	return record.Player == "mpv" || record.Player == "afplay"
+	if record.Version == streamStateVersion {
+		return record.Player == "audioqueue" && record.CacheFile == ""
+	}
+	return record.Version == stateSchemaVersion && (record.Player == "mpv" || record.Player == "afplay")
 }
 
 type loadKind uint8
@@ -55,6 +62,21 @@ type fileStateStore struct {
 	renameFile func(string, string) error
 }
 
+// encoding/json normally merges repeated fields, and null leaves an
+// existing integer unchanged. Neither is safe for a schema discriminator.
+type stateVersion struct {
+	value int
+	seen  bool
+}
+
+func (v *stateVersion) UnmarshalJSON(data []byte) error {
+	if v.seen {
+		return errors.New("duplicate playback state version")
+	}
+	v.seen = true
+	return json.Unmarshal(data, &v.value)
+}
+
 func (store fileStateStore) Load() (loadResult, error) {
 	data, err := os.ReadFile(store.path)
 	if err != nil {
@@ -64,29 +86,37 @@ func (store fileStateStore) Load() (loadResult, error) {
 		return loadResult{}, err
 	}
 
+	// The common case needs only one strict decode. If that fails, read
+	// just the version. Preserve any unrecognized v2 or newer record,
+	// including an unfamiliar player. Legacy records
+	// are never used as instructions to signal a process.
+	var decoded struct {
+		stateRecord
+		Version stateVersion `json:"version"`
+	}
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+	if decoder.Decode(&decoded) == nil && ensureJSONEOF(decoder) == nil && decoded.Version.seen {
+		record := decoded.stateRecord
+		record.Version = decoded.Version.value
+		if record.valid() {
+			return loadResult{kind: loadCurrent, record: record}, nil
+		}
+	}
 	var header struct {
-		Version *int `json:"version"`
+		Version int `json:"version"`
 	}
 	if err := json.Unmarshal(data, &header); err != nil {
 		return loadResult{kind: loadMalformed}, nil
 	}
-	if header.Version == nil || *header.Version == 0 {
+	switch header.Version {
+	case 0:
 		return loadResult{kind: loadLegacy}, nil
-	}
-	if *header.Version != stateSchemaVersion {
-		return loadResult{}, fmt.Errorf("%w: schema version %d", ErrIncompatibleState, *header.Version)
-	}
-
-	var record stateRecord
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&record); err != nil {
+	case stateSchemaVersion:
 		return loadResult{kind: loadMalformed}, nil
+	default:
+		return loadResult{}, fmt.Errorf("%w: schema version %d", ErrIncompatibleState, header.Version)
 	}
-	if err := ensureJSONEOF(decoder); err != nil || !record.valid() {
-		return loadResult{kind: loadMalformed}, nil
-	}
-	return loadResult{kind: loadCurrent, record: record}, nil
 }
 
 func ensureJSONEOF(decoder *json.Decoder) error {

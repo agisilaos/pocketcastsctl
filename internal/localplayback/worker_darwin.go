@@ -1,0 +1,394 @@
+package localplayback
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"os/exec"
+	"strings"
+	"syscall"
+	"time"
+
+	"golang.org/x/sys/unix"
+
+	"pocketcastsctl/internal/playerentry"
+)
+
+// Re-exec the current binary as a single detached player. No shell, public
+// command, persistent service, URL in argv or credentials in state. Only the
+// parent holds the control pipe. A child waiting to start cannot play on EOF.
+// Parent sends a JSON request. Replies are ready (R), fallback bytes
+// (F/M) or HTTP failure (E). Only a ready worker accepts go (G), reports
+// running (S), then requires commit (C) after durable state publication.
+// The worker acknowledges ownership (A) before the parent detaches.
+const workerName = playerentry.Name
+
+type mediaRequest struct{ URL, UserAgent, StatePath string }
+
+func init() { playerentry.Register(runPlayer) }
+
+type stagedStream struct {
+	cmd      *exec.Cmd
+	input    io.WriteCloser
+	output   io.ReadCloser
+	identity processIdentity
+}
+
+func prepareStream(ctx context.Context, url string, opts runtimeOptions, afplay string) (preparedPlayback, error) {
+	if err := ensureCache(opts.cacheDir); err != nil {
+		return preparedPlayback{}, err
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return preparedPlayback{}, err
+	}
+	cmd := exec.Command(exe)
+	cmd.Args[0] = workerName
+	// The player only fetches the media URL. Do not retain Pocket Casts
+	// tokens or the parent process's other secrets in its environment.
+	cmd.Env = []string{}
+	for _, key := range []string{"HOME", "TMPDIR", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy", "SSL_CERT_FILE", "SSL_CERT_DIR"} {
+		if value, ok := os.LookupEnv(key); ok {
+			cmd.Env = append(cmd.Env, key+"="+value)
+		}
+	}
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	p := &stagedStream{cmd: cmd}
+	if p.input, err = cmd.StdinPipe(); err != nil {
+		return preparedPlayback{}, err
+	}
+	if p.output, err = cmd.StdoutPipe(); err != nil {
+		p.input.Close()
+		return preparedPlayback{}, err
+	}
+	if err = cmd.Start(); err != nil {
+		return preparedPlayback{}, err
+	}
+	prep, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	interrupt := context.AfterFunc(prep, func() { p.output.Close(); p.input.Close() })
+	result, err := p.prepare(url, opts, afplay)
+	if result.cacheFile != "" && err == nil {
+		p.input.Close()
+		// A clean pipe EOF alone does not establish a complete download.
+		stop := context.AfterFunc(prep, func() { _ = cmd.Process.Kill() })
+		waitErr := cmd.Wait()
+		stop()
+		interrupt()
+		if waitErr != nil || prep.Err() != nil {
+			return preparedPlayback{}, errors.Join(errors.New("incomplete audio download"), prep.Err(), removeOwnedCacheFile(opts.cacheDir, result.cacheFile))
+		}
+		return result, nil
+	}
+	interrupt()
+	if prep.Err() != nil {
+		err = prep.Err()
+	}
+	if err != nil {
+		return preparedPlayback{}, errors.Join(err, p.abort())
+	}
+	return result, nil
+}
+
+func (p *stagedStream) prepare(url string, opts runtimeOptions, afplay string) (preparedPlayback, error) {
+	id, err := inspectDarwinPID(p.cmd.Process.Pid)
+	if err != nil {
+		return preparedPlayback{}, err
+	}
+	p.identity = id
+	if err = json.NewEncoder(p.input).Encode(mediaRequest{url, opts.userAgent, opts.statePath}); err != nil {
+		return preparedPlayback{}, err
+	}
+	var status [1]byte
+	if _, err = io.ReadFull(p.output, status[:]); err != nil {
+		return preparedPlayback{}, errors.New("audio preparation failed")
+	}
+	switch status[0] {
+	case 'R':
+		return preparedPlayback{player: "audioqueue", staged: p}, nil
+	case 'F', 'M':
+		ext := ".mp3"
+		if status[0] == 'M' {
+			ext = ".m4a"
+		}
+		path, err := cacheAudio(opts.cacheDir, ext, p.output)
+		if err != nil {
+			return preparedPlayback{}, err
+		}
+		return preparedPlayback{executable: afplay, player: "afplay", args: []string{path}, cacheFile: path}, nil
+	case 'E':
+		var code int
+		if _, err := fmt.Fscan(io.LimitReader(p.output, 3), &code); err == nil {
+			return preparedPlayback{}, fmt.Errorf("download failed: http %d", code)
+		}
+	}
+	return preparedPlayback{}, errors.New("audio preparation failed")
+}
+
+func (p *stagedStream) validate() error {
+	obs, err := (darwinProcessBackend{}).Inspect(p.identity)
+	if err != nil {
+		return err
+	}
+	if !obs.Exists || !obs.Matches || obs.Paused {
+		return ErrPostcondition
+	}
+	return nil
+}
+
+func (p *stagedStream) exchange(command, reply byte) error {
+	timer := time.AfterFunc(3*time.Second, func() { p.output.Close() })
+	defer timer.Stop()
+	if _, err := p.input.Write([]byte{command}); err != nil {
+		return err
+	}
+	var status [1]byte
+	if _, err := io.ReadFull(p.output, status[:]); err != nil || status[0] != reply {
+		return ErrPostcondition
+	}
+	return nil
+}
+
+func (p *stagedStream) begin() (launchedPlayback, error) {
+	if err := p.exchange('G', 'S'); err != nil {
+		return launchedPlayback{}, fmt.Errorf("start native audio: %w", err)
+	}
+	return launchedPlayback{identity: p.identity}, nil
+}
+
+func (p *stagedStream) commit() error {
+	if err := p.exchange('C', 'A'); err != nil {
+		return err
+	}
+	p.input.Close()
+	p.output.Close()
+	go func() { _ = p.cmd.Wait() }()
+	return nil
+}
+
+func (p *stagedStream) abort() error {
+	p.input.Close()
+	p.output.Close()
+	// This is our own unreaped child. Its PID cannot yet be reused.
+	err := p.cmd.Process.Kill()
+	if err != nil && !errors.Is(err, os.ErrProcessDone) {
+		go func() { _ = p.cmd.Wait() }()
+		return fmt.Errorf("abort staged player: %w", err)
+	}
+	_ = p.cmd.Wait()
+	return nil
+}
+
+func runPlayer() error {
+	control := bufio.NewReader(os.Stdin)
+	line, err := control.ReadBytes('\n')
+	if err != nil {
+		return err
+	}
+	var req mediaRequest
+	if err = json.Unmarshal(line, &req); err != nil {
+		return err
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	watchdog := time.AfterFunc(time.Minute, cancel)
+	defer watchdog.Stop()
+	response, err := openAudio(ctx, req.URL, req.UserAgent)
+	if err != nil {
+		var status httpFailure
+		if errors.As(err, &status) {
+			fmt.Fprintf(os.Stdout, "E%d", status)
+		}
+		return err
+	}
+	defer response.Body.Close()
+	q := new(audioStream)
+	defer q.close()
+	prefix, ready, err := q.prime(response)
+	if err != nil {
+		return err
+	}
+	if !ready {
+		return sendFallback(response, prefix)
+	}
+	if !watchdog.Stop() {
+		return errAudio
+	}
+	if err := handshake(control, 'R', 'G'); err != nil {
+		return err
+	}
+	if err := q.play(); err != nil {
+		return err
+	}
+
+	if err := handshake(control, 'S', 'C'); err != nil {
+		return err
+	}
+	state, err := openStreamState(req.StatePath)
+	if err != nil {
+		return err
+	}
+	defer state.Close()
+	running, err := q.running()
+	if err != nil || !running {
+		return errAudio
+	}
+	if err := markRunning(state, true); err != nil {
+		return err
+	}
+	stopControls := q.controls(state)
+	defer stopControls()
+	if _, err := os.Stdout.Write([]byte{'A'}); err != nil {
+		return err
+	}
+	return q.stream(response.Body)
+}
+
+func handshake(input *bufio.Reader, reply, expected byte) error {
+	if _, err := os.Stdout.Write([]byte{reply}); err != nil {
+		return err
+	}
+	if b, err := input.ReadByte(); err != nil || b != expected {
+		return errAudio
+	}
+	return nil
+}
+
+// Keep a bounded prefix until the native decoder proves it can prepare
+// frames. Unsupported formats replay that prefix into the same download.
+func (s *audioStream) prime(response *http.Response) ([]byte, bool, error) {
+	kind, _, _ := strings.Cut(response.Header.Get("Content-Type"), ";")
+	switch strings.ToLower(strings.TrimSpace(kind)) {
+	case "audio/mpeg", "audio/mp3", "audio/x-mp3":
+	default:
+		return nil, false, nil
+	}
+	if s.open() != nil {
+		return nil, false, nil
+	}
+	const maxPrefix = 2 << 20
+	var prefix []byte
+	block := make([]byte, audioBlock)
+	for len(prefix) < maxPrefix {
+		n, err := io.ReadFull(response.Body, block)
+		prefix = append(prefix, block[:n]...)
+		if err != nil {
+			if err == io.EOF || err == io.ErrUnexpectedEOF && response.ContentLength <= int64(len(prefix)) {
+				break
+			}
+			return nil, false, err
+		}
+		if s.feed(block) != nil {
+			break
+		}
+		if s.queue == 0 || len(s.free) > queueDepth-2 {
+			continue
+		}
+		var frames uint32
+		if s.api.prime(s.queue, 0, &frames) != 0 || frames == 0 {
+			break
+		}
+		return nil, true, nil
+	}
+	return prefix, false, nil
+}
+
+func sendFallback(response *http.Response, prefix []byte) error {
+	code := byte('F')
+	if audioExtension(response) == ".m4a" {
+		code = 'M'
+	}
+	if _, err := os.Stdout.Write([]byte{code}); err != nil {
+		return err
+	}
+	_, err := io.Copy(os.Stdout, io.MultiReader(bytes.NewReader(prefix), response.Body))
+	return err
+}
+
+// SIGSTOP freezes the worker, including its network reader. Count delivered
+// ticks without progress, not wall time since the last packet. A pause can
+// span hours and must not expire a pending read or queue buffer wait.
+func (s *audioStream) watchProgress(ticks <-chan time.Time, progress, quit <-chan struct{}) bool {
+	idle := 0
+	for {
+		select {
+		case <-quit:
+			return true
+		case <-progress:
+			idle = 0
+		case <-ticks:
+			if !s.paused.Load() {
+				idle++
+			}
+			if idle >= 60 {
+				return false
+			}
+		}
+	}
+}
+
+func (s *audioStream) stream(body io.Reader) error {
+	progress := make(chan struct{}, 1)
+	quit := make(chan struct{})
+	defer close(quit)
+	go func() {
+		ticker := time.NewTicker(time.Second)
+		defer ticker.Stop()
+		if !s.watchProgress(ticker.C, progress, quit) {
+			os.Exit(1)
+		}
+	}()
+	block := make([]byte, audioBlock)
+	for {
+		n, err := io.ReadFull(body, block)
+		if n > 0 {
+			if e := s.feed(block[:n]); e != nil {
+				return e
+			}
+			select {
+			case progress <- struct{}{}:
+			default:
+			}
+		}
+		if err == io.EOF || err == io.ErrUnexpectedEOF {
+			return s.drain()
+		}
+		if err != nil {
+			return err
+		}
+	}
+}
+
+// A read lock on the published inode is a process-owned acknowledgement.
+// F_GETLK reports the holder's PID. The kernel drops it on worker exit.
+// This is separate from the controller's lifecycle lock.
+func openStreamState(path string) (*os.File, error) {
+	return os.OpenFile(path, os.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)
+}
+
+func markRunning(state *os.File, playing bool) error {
+	lock := unix.Flock_t{Type: unix.F_RDLCK, Len: 1}
+	if !playing {
+		lock.Type = unix.F_UNLCK
+	}
+	return unix.FcntlFlock(state.Fd(), unix.F_SETLK, &lock)
+}
+
+func (darwinProcessBackend) streamRunning(path string, id processIdentity) (bool, error) {
+	state, err := openStreamState(path)
+	if err != nil {
+		return false, err
+	}
+	defer state.Close()
+	lock := unix.Flock_t{Type: unix.F_WRLCK, Len: 1}
+	if err := unix.FcntlFlock(state.Fd(), unix.F_GETLK, &lock); err != nil {
+		return false, err
+	}
+	return lock.Type == unix.F_RDLCK && int(lock.Pid) == id.PID, nil
+}

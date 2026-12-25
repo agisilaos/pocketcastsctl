@@ -57,12 +57,14 @@ func TestFileStateStoreClassifiesMigrationAndCompatibility(t *testing.T) {
 		kind    loadKind
 		wantErr error
 	}{
+		{name: "duplicate version", data: strings.Replace(valid, `"version": 1`, `"version": 3,"Version":1`, 1), kind: loadMalformed},
 		{name: "missing", kind: loadMissing},
 		{name: "legacy PID only", data: `{"pid":12}`, kind: loadLegacy},
 		{name: "malformed JSON", data: `{oops`, kind: loadMalformed},
 		{name: "unknown field", data: strings.Replace(valid, `"player": "mpv",`, `"player": "mpv", "extra": true,`, 1), kind: loadMalformed},
 		{name: "invalid current record", data: strings.Replace(valid, `"pid": 12`, `"pid": 0`, 1), kind: loadMalformed},
-		{name: "future version", data: strings.Replace(valid, `"version": 1`, `"version": 2`, 1), wantErr: ErrIncompatibleState},
+		{name: "unknown stream player", data: strings.Replace(valid, `"version": 1`, `"version": 2`, 1), wantErr: ErrIncompatibleState},
+		{name: "future version", data: strings.Replace(valid, `"version": 1`, `"version": 3`, 1), wantErr: ErrIncompatibleState},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "state.json")
@@ -139,5 +141,30 @@ func TestFileStateStoreFailedRenamePreservesPreviousStateAndRemovesTemporaryFile
 	}
 	if len(temporaryFiles) != 0 {
 		t.Fatalf("temporary state files remain: %v", temporaryFiles)
+	}
+}
+
+func TestAmbiguousVersionCannotAuthorizeSignals(t *testing.T) {
+	store := fileStateStore{path: filepath.Join(t.TempDir(), "state")}
+	for _, player := range []string{"mpv", "audioqueue"} {
+		r := testStateRecord(processIdentity{PID: 123, BirthUnixMicros: 456})
+		r.Player = player
+		if player == "audioqueue" {
+			r.Version = streamStateVersion
+		}
+		if err := store.Save(r); err != nil {
+			t.Fatal(err)
+		}
+		data, err := os.ReadFile(store.path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		data = append(bytes.TrimSuffix(bytes.TrimSpace(data), []byte("}")), []byte(`,"VERSION":null}`)...)
+		if err := os.WriteFile(store.path, data, 0600); err != nil {
+			t.Fatal(err)
+		}
+		if loaded, err := store.Load(); err == nil && loaded.kind == loadCurrent {
+			t.Errorf("accepted ambiguous %s record", player)
+		}
 	}
 }

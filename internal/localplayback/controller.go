@@ -69,6 +69,7 @@ func newController(options Options, dependencies controllerDependencies, cacheDi
 		lock:      dependencies.lock,
 		processes: dependencies.processes,
 		runtime: runtimeOptions{
+			statePath: strings.TrimSpace(options.StatePath),
 			cacheDir:  cacheDir,
 			userAgent: strings.TrimSpace(options.UserAgent),
 		},
@@ -90,13 +91,19 @@ func (controller *Controller) Snapshot(ctx context.Context) (Snapshot, error) {
 // at five seconds after preparation. Once launched, the child is committed or
 // rolled back independently of caller cancellation.
 func (controller *Controller) Start(ctx context.Context, request StartRequest) (snapshot Snapshot, err error) {
+	if err := ctx.Err(); err != nil {
+		return Snapshot{Status: StatusStopped}, err
+	}
 	prepared, err := controller.processes.Prepare(ctx, request, controller.runtime)
 	if err != nil {
 		return Snapshot{Status: StatusStopped}, err
 	}
-	cacheTransferred := false
+	committed := false
 	defer func() {
-		if !cacheTransferred && prepared.cacheFile != "" {
+		if prepared.staged != nil {
+			err = errors.Join(err, prepared.staged.abort())
+		}
+		if !committed && prepared.cacheFile != "" {
 			if cleanupErr := controller.removeOwnedCacheFile(prepared.cacheFile); cleanupErr != nil {
 				err = errors.Join(err, fmt.Errorf("clean prepared local playback cache: %w", cleanupErr))
 			}
@@ -105,65 +112,106 @@ func (controller *Controller) Start(ctx context.Context, request StartRequest) (
 	if err := ctx.Err(); err != nil {
 		return Snapshot{Status: StatusStopped}, err
 	}
-
-	lifecycleCtx, cancelLifecycle := context.WithTimeout(ctx, controller.durations.lockWait)
-	defer cancelLifecycle()
-	snapshot, err = controller.withLock(lifecycleCtx, func() (Snapshot, error) {
-		current, err := controller.observeLocked()
+	lifecycle, cancel := context.WithTimeout(ctx, controller.durations.lockWait)
+	defer cancel()
+	return controller.withLock(lifecycle, func() (Snapshot, error) {
+		previous, err := controller.replaceLocked(lifecycle, prepared.staged)
 		if err != nil {
-			return current.snapshot, err
+			return previous, err
 		}
-		if current.reconciliationPending {
-			return current.snapshot, fmt.Errorf("prepare existing local playback: %w", ErrPostcondition)
+		if err := lifecycle.Err(); err != nil {
+			return previous, err
 		}
-		warnings := append([]string(nil), current.snapshot.Warnings...)
-		if current.active {
-			stopped, cleared, err := controller.stopActiveLocked(lifecycleCtx, *current.record)
-			warnings = append(warnings, stopped.Warnings...)
+		started, err := controller.launchLocked(request, prepared, previous.Warnings)
+		if prepared.staged != nil {
+			// Complete the handoff or reap the worker before releasing the
+			// writer lock, so the next start never races an unowned player.
 			if err != nil {
-				stopped.Warnings = warnings
-				return stopped, fmt.Errorf("replace existing local playback: %w", err)
+				err = errors.Join(err, prepared.staged.abort())
 			}
-			if !cleared {
-				stopped.Warnings = warnings
-				return stopped, fmt.Errorf("replace existing local playback: %w", ErrPostcondition)
-			}
+			prepared.staged = nil
 		}
-		if err := lifecycleCtx.Err(); err != nil {
-			return Snapshot{Status: StatusStopped, Warnings: warnings}, err
-		}
-
-		launched, err := controller.processes.Launch(prepared)
-		if err != nil {
-			return Snapshot{Status: StatusStopped, Warnings: warnings}, err
-		}
-		if err := controller.stabilize(launched.identity); err != nil {
-			rollbackErr := controller.stopUnrecorded(launched.identity, prepared.cacheFile)
-			return Snapshot{Status: StatusStopped, Warnings: warnings}, errors.Join(err, rollbackErr)
-		}
-
-		record := stateRecord{
-			Version:     stateSchemaVersion,
-			Process:     launched.identity,
-			Player:      prepared.player,
-			EpisodeUUID: strings.TrimSpace(request.EpisodeUUID),
-			Title:       strings.TrimSpace(request.Title),
-			LaunchedAt:  controller.now(),
-			CacheFile:   prepared.cacheFile,
-		}
-		if err := controller.store.Save(record); err != nil {
-			rollbackErr := controller.stopUnrecorded(launched.identity, prepared.cacheFile)
-			return Snapshot{Status: StatusStopped, Warnings: warnings}, errors.Join(
-				fmt.Errorf("save local playback state: %w", err),
-				rollbackErr,
-			)
-		}
-		cacheTransferred = true
-		snapshot := snapshotFromRecord(record, false, warnings)
-		snapshot.StartOffsetApplied = prepared.startOffsetApplied
-		return snapshot, nil
+		committed = err == nil
+		return started, err
 	})
-	return snapshot, err
+}
+
+func (controller *Controller) replaceLocked(ctx context.Context, staged stagedPlayer) (Snapshot, error) {
+	old, err := controller.observeLocked()
+	if err != nil {
+		return old.snapshot, err
+	}
+	if old.reconciliationPending {
+		return old.snapshot, fmt.Errorf("prepare existing local playback: %w", ErrPostcondition)
+	}
+	if staged != nil {
+		if err := staged.validate(); err != nil {
+			return old.snapshot, fmt.Errorf("validate staged player: %w", err)
+		}
+	}
+	if !old.active {
+		return old.snapshot, nil
+	}
+	if err := ctx.Err(); err != nil {
+		return old.snapshot, err
+	}
+	stopped, cleared, err := controller.stopActiveLocked(ctx, *old.record)
+	stopped.Warnings = append(old.snapshot.Warnings, stopped.Warnings...)
+	if err == nil && !cleared {
+		err = ErrPostcondition
+	}
+	if err != nil {
+		return stopped, fmt.Errorf("replace existing local playback: %w", err)
+	}
+	return stopped, nil
+}
+
+func (controller *Controller) launchLocked(req StartRequest, prepared preparedPlayback, warnings []string) (Snapshot, error) {
+	stopped := Snapshot{Status: StatusStopped, Warnings: warnings}
+	launched, err := controller.processes.Launch(prepared)
+	if err != nil {
+		return stopped, err
+	}
+	record := stateRecord{
+		Version:     stateSchemaVersion,
+		Process:     launched.identity,
+		Player:      prepared.player,
+		EpisodeUUID: strings.TrimSpace(req.EpisodeUUID),
+		Title:       strings.TrimSpace(req.Title),
+		LaunchedAt:  controller.now(),
+		CacheFile:   prepared.cacheFile,
+	}
+	if prepared.staged != nil {
+		// The native player has acknowledged a primed, running queue.
+		// Confirm process identity before publishing that acknowledgement.
+		record.Version = streamStateVersion
+		var obs processObservation
+		obs, err = controller.processes.Inspect(record.Process)
+		if err == nil && (!obs.Exists || !obs.Matches || obs.Paused) {
+			err = ErrPostcondition
+		}
+	} else {
+		err = controller.stabilize(record.Process)
+	}
+	if err == nil {
+		if saveErr := controller.store.Save(record); saveErr != nil {
+			err = fmt.Errorf("save local playback state: %w", saveErr)
+		}
+	}
+	if err != nil {
+		if prepared.staged == nil {
+			err = errors.Join(err, controller.stopUnrecorded(record.Process))
+		}
+		return stopped, err
+	}
+	if prepared.staged != nil {
+		if err := prepared.staged.commit(); err != nil {
+			return stopped, errors.Join(fmt.Errorf("confirm native playback: %w", err), controller.store.Clear())
+		}
+	}
+	snapshot := snapshotFromRecord(record, false, warnings)
+	snapshot.StartOffsetApplied = prepared.startOffsetApplied
+	return snapshot, nil
 }
 
 // Pause moves managed playback to the paused state.
@@ -191,8 +239,17 @@ func (controller *Controller) setPaused(ctx context.Context, paused bool) (Snaps
 		if !current.active {
 			return current.snapshot, ErrNoPlayback
 		}
+		// An earlier resume may have been interrupted after SIGCONT.
+		if current.record.Version == streamStateVersion && current.snapshot.Status == StatusPlaying {
+			if err := controller.waitForStream(ctx, current.record.Process); err != nil {
+				return current.snapshot, err
+			}
+		}
 		if (paused && current.snapshot.Status == StatusPaused) || (!paused && current.snapshot.Status == StatusPlaying) {
 			return current.snapshot, nil
+		}
+		if paused && current.record.Version == streamStateVersion {
+			signal = signalPauseStream
 		}
 		if err := controller.processes.Signal(current.record.Process, signal); err != nil {
 			if errors.Is(err, errProcessGone) || errors.Is(err, errIdentityMismatch) {
@@ -208,6 +265,11 @@ func (controller *Controller) setPaused(ctx context.Context, paused bool) (Snaps
 		if !observation.Exists || !observation.Matches {
 			reconciled, reconcileErr := controller.observeLocked()
 			return reconciled.snapshot, errors.Join(ErrPostcondition, reconcileErr)
+		}
+		if !paused && current.record.Version == streamStateVersion {
+			if err := controller.waitForStream(ctx, current.record.Process); err != nil {
+				return current.snapshot, fmt.Errorf("confirm native resume: %w", err)
+			}
 		}
 		return snapshotFromRecord(*current.record, observation.Paused, current.snapshot.Warnings), nil
 	})
@@ -289,20 +351,17 @@ func (controller *Controller) stopActiveLocked(ctx context.Context, record state
 	return Snapshot{Status: StatusStopped, Warnings: warnings}, cleared, nil
 }
 
-func (controller *Controller) stopUnrecorded(identity processIdentity, cacheFile string) error {
+func (controller *Controller) stopUnrecorded(identity processIdentity) error {
 	rollbackDuration := controller.durations.terminateGrace + controller.durations.killConfirmation + time.Second
 	ctx, cancel := context.WithTimeout(context.Background(), rollbackDuration)
 	defer cancel()
 
 	stopErr := controller.terminateIdentity(ctx, identity)
-	cleanupErr := controller.removeOwnedCacheFile(cacheFile)
+
 	if stopErr != nil {
 		stopErr = fmt.Errorf("rollback launched local playback: %w", stopErr)
 	}
-	if cleanupErr != nil {
-		cleanupErr = fmt.Errorf("rollback local playback cache: %w", cleanupErr)
-	}
-	return errors.Join(stopErr, cleanupErr)
+	return stopErr
 }
 
 func (controller *Controller) terminateIdentity(ctx context.Context, identity processIdentity) error {
@@ -340,7 +399,7 @@ func (controller *Controller) stabilize(identity processIdentity) error {
 	if duration <= 0 {
 		return nil
 	}
-	_, _, err := controller.pollProcess(context.Background(), identity, duration, func(observation processObservation) (bool, error) {
+	_, _, err := controller.pollProcess(context.Background(), identity, duration, nil, func(observation processObservation) (bool, error) {
 		if !observation.Exists || !observation.Matches {
 			return false, fmt.Errorf("launched local playback exited during stabilization: %w", ErrPostcondition)
 		}
@@ -356,7 +415,7 @@ func (controller *Controller) stabilize(identity processIdentity) error {
 }
 
 func (controller *Controller) waitForPaused(ctx context.Context, identity processIdentity, paused bool, duration time.Duration) (processObservation, error) {
-	observation, completed, err := controller.pollProcess(ctx, identity, duration, func(observation processObservation) (bool, error) {
+	observation, completed, err := controller.pollProcess(ctx, identity, duration, nil, func(observation processObservation) (bool, error) {
 		return !observation.Exists || !observation.Matches || observation.Paused == paused, nil
 	})
 	if err != nil {
@@ -368,38 +427,56 @@ func (controller *Controller) waitForPaused(ctx context.Context, identity proces
 	return observation, nil
 }
 
+// A kernel notification accelerates normal exits. It is never proof
+// that the original process has exited, so all paths share the same
+// identity check and bounded fallback.
+type exitWatcher interface {
+	watchExit(processIdentity) (func(time.Duration), func())
+}
+
 func (controller *Controller) waitUntilGone(ctx context.Context, identity processIdentity, duration time.Duration) (bool, error) {
-	_, completed, err := controller.pollProcess(ctx, identity, duration, func(observation processObservation) (bool, error) {
-		return !observation.Exists || !observation.Matches, nil
+	var wait func(time.Duration)
+	if watcher, ok := controller.processes.(exitWatcher); ok {
+		var closeWatcher func()
+		wait, closeWatcher = watcher.watchExit(identity)
+		if closeWatcher != nil {
+			defer closeWatcher()
+		}
+	}
+	_, gone, err := controller.pollProcess(ctx, identity, duration, wait, func(obs processObservation) (bool, error) {
+		return !obs.Exists || !obs.Matches, nil
 	})
-	return completed, err
+	return gone, err
 }
 
 type processPollPredicate func(processObservation) (bool, error)
 
-func (controller *Controller) pollProcess(ctx context.Context, identity processIdentity, duration time.Duration, predicate processPollPredicate) (processObservation, bool, error) {
-	deadline := time.NewTimer(duration)
-	defer deadline.Stop()
-	ticker := time.NewTicker(controller.durations.pollInterval)
-	defer ticker.Stop()
+func (controller *Controller) pollProcess(ctx context.Context, identity processIdentity, duration time.Duration, wait func(time.Duration), predicate processPollPredicate) (processObservation, bool, error) {
+	deadline := time.Now().Add(duration)
 	for {
 		observation, err := controller.processes.Inspect(identity)
 		if err != nil {
 			return processObservation{}, false, err
 		}
 		complete, err := predicate(observation)
-		if err != nil {
+		if err != nil || complete {
+			return observation, complete, err
+		}
+		if err := ctx.Err(); err != nil {
 			return observation, false, err
 		}
-		if complete {
-			return observation, true, nil
+		interval := min(time.Until(deadline), controller.durations.pollInterval)
+		if interval <= 0 {
+			return observation, false, nil
+		}
+		if wait != nil {
+			wait(interval)
+			continue
 		}
 		select {
 		case <-ctx.Done():
 			return observation, false, ctx.Err()
-		case <-deadline.C:
-			return observation, false, nil
-		case <-ticker.C:
+		case <-time.After(interval):
 		}
 	}
 }
@@ -418,11 +495,15 @@ func (controller *Controller) cleanupRecord(record stateRecord) ([]string, bool)
 }
 
 func (controller *Controller) removeOwnedCacheFile(path string) error {
+	return removeOwnedCacheFile(controller.runtime.cacheDir, path)
+}
+
+func removeOwnedCacheFile(cacheDir, path string) error {
 	path = strings.TrimSpace(path)
 	if path == "" {
 		return nil
 	}
-	root, err := filepath.Abs(controller.runtime.cacheDir)
+	root, err := filepath.Abs(cacheDir)
 	if err != nil {
 		return err
 	}
@@ -448,7 +529,20 @@ func (controller *Controller) removeOwnedCacheFile(path string) error {
 	if !rootInfo.IsDir() || rootInfo.Mode()&os.ModeSymlink != 0 {
 		return errors.New("local playback cache directory is not a real directory")
 	}
-	info, err := os.Lstat(candidate)
+	dir, err := os.OpenRoot(root)
+	if err != nil {
+		return err
+	}
+	defer dir.Close()
+	pinned, err := dir.Stat(".")
+	if err != nil {
+		return err
+	}
+	if !os.SameFile(rootInfo, pinned) {
+		return errors.New("local playback cache directory changed")
+	}
+	name := filepath.Base(candidate)
+	info, err := dir.Lstat(name)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return nil
@@ -458,7 +552,7 @@ func (controller *Controller) removeOwnedCacheFile(path string) error {
 	if !info.Mode().IsRegular() {
 		return errors.New("cache path is not a regular file")
 	}
-	return os.Remove(candidate)
+	return dir.Remove(name)
 }
 
 func snapshotFromRecord(record stateRecord, paused bool, warnings []string) Snapshot {
@@ -487,4 +581,30 @@ func (controller *Controller) withLock(ctx context.Context, operation func() (Sn
 		}
 	}()
 	return operation()
+}
+
+// SIGCONT proves only that the process is runnable. Require the same
+// worker to acknowledge a running audio queue before another transition.
+type streamReporter interface {
+	streamRunning(string, processIdentity) (bool, error)
+}
+
+func (controller *Controller) waitForStream(ctx context.Context, id processIdentity) error {
+	reporter, ok := controller.processes.(streamReporter)
+	if !ok {
+		return ErrPostcondition
+	}
+	_, done, err := controller.pollProcess(ctx, id, controller.durations.pauseResume, nil, func(obs processObservation) (bool, error) {
+		if !obs.Exists || !obs.Matches || obs.Paused {
+			return false, ErrPostcondition
+		}
+		return reporter.streamRunning(controller.runtime.statePath, id)
+	})
+	if err != nil {
+		return err
+	}
+	if !done {
+		return ErrPostcondition
+	}
+	return nil
 }

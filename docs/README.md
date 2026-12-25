@@ -49,6 +49,7 @@ Snapshot registry: `../scripts/help-snapshots.txt`. Generation and checks use
 - Local-playback race and performance checks:
   - `make test-race-local`
   - `make bench-local`
+  - The native audio test plays a quiet four-second MP3 over loopback and checks pause, resume, natural completion and cleanup. It requires a working output device. Generate your own fixture with `ffmpeg -f lavfi -i sine=frequency=440:duration=4 -af volume=0.005 -b:a 128k test.mp3` outside the checkout. Run `POCKETCASTS_LOCAL_AUDIO_FIXTURE=/absolute/path/to/test.mp3 go test -count=1 -run '^TestNativeQueuePauseAndNaturalEnd$' ./internal/localplayback` on macOS.
   - Snapshot benchmarks cover stopped and active lifecycle reads with allocation reporting; compare results on the same machine rather than treating one machine's timings as universal.
 - Command-contract coverage examples:
   - `go test ./cmd/pocketcastsctl -run 'TestRunQueueAPI(Add|Play|Pick)|TestRunAuth(Login|Tabs|Sync)'`

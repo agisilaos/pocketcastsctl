@@ -1,0 +1,338 @@
+package localplayback
+
+import (
+	"encoding/binary"
+	"errors"
+	"os"
+	"os/signal"
+	"sync"
+	"sync/atomic"
+	"syscall"
+	"time"
+	"unsafe"
+
+	"github.com/ebitengine/purego"
+)
+
+// AudioToolbox lives only in the detached player. No framework startup in
+// status/control commands, no cgo requirement in the distribution binary.
+// These mirror the 64-bit SDK's AudioStreamBasicDescription, packet
+// description and the leading fields of AudioQueueBuffer.
+type audioFormat struct {
+	rate                      float64
+	id, flags                 uint32
+	packetBytes, packetFrames uint32
+	frameBytes, channels      uint32
+	bits, reserved            uint32
+}
+type audioPacket struct {
+	offset       int64
+	frames, size uint32
+}
+type audioBuffer struct {
+	capacity uint32
+	data     *byte
+	size     uint32
+}
+
+type audioAPI struct {
+	open     func(uintptr, uintptr, uintptr, uint32, *uintptr) int32
+	parse    func(uintptr, uint32, *byte, uint32) int32
+	format   func(uintptr, uint32, *uint32, *audioFormat) int32
+	close    func(uintptr) int32
+	output   func(*audioFormat, uintptr, uintptr, uintptr, uintptr, uint32, *uintptr) int32
+	allocate func(uintptr, uint32, **audioBuffer) int32
+	enqueue  func(uintptr, *audioBuffer, uint32, *audioPacket) int32
+	prime    func(uintptr, uint32, *uint32) int32
+	start    func(uintptr, uintptr) int32
+	pause    func(uintptr) int32
+	stop     func(uintptr, uint8) int32
+	property func(uintptr, uint32, *uint32, *uint32) int32
+	dispose  func(uintptr, uint8) int32
+}
+
+func loadAudio() *audioAPI {
+	h, err := purego.Dlopen("/System/Library/Frameworks/AudioToolbox.framework/AudioToolbox", purego.RTLD_LAZY)
+	if err != nil {
+		return nil
+	}
+	a := new(audioAPI)
+	for name, target := range map[string]any{
+		"AudioFileStreamOpen": &a.open, "AudioFileStreamParseBytes": &a.parse,
+		"AudioFileStreamGetProperty": &a.format, "AudioFileStreamClose": &a.close,
+		"AudioQueueNewOutput": &a.output, "AudioQueueAllocateBuffer": &a.allocate,
+		"AudioQueueEnqueueBuffer": &a.enqueue, "AudioQueuePrime": &a.prime,
+		"AudioQueuePause": &a.pause, "AudioQueueStart": &a.start, "AudioQueueStop": &a.stop,
+		"AudioQueueGetProperty": &a.property, "AudioQueueDispose": &a.dispose,
+	} {
+		addr, err := purego.Dlsym(h, name)
+		if err != nil {
+			return nil
+		}
+		purego.RegisterFunc(target, addr)
+	}
+	return a
+}
+
+func audioCode(s string) uint32 { return binary.BigEndian.Uint32([]byte(s)) }
+
+const (
+	audioBlock     = 4096
+	queueDepth     = 8
+	maxPacketBytes = 2 * audioBlock
+)
+
+var errAudio = errors.New("native audio playback failed")
+
+// One parser and one queue per worker lifetime. The parser calls back
+// synchronously. Only the buffer return callback runs on another thread.
+type audioStream struct {
+	api                *audioAPI
+	parser, queue      uintptr
+	slots              [queueDepth]queueSlot
+	free               chan *queueSlot
+	failed             chan struct{}
+	transition         sync.Mutex
+	draining, finished bool
+	data               []byte
+	packets            []audioPacket
+	invalid            bool
+	paused             atomic.Bool
+}
+
+func (s *audioStream) open() error {
+	s.api = loadAudio()
+	if s.api == nil {
+		return errAudio
+	}
+	ignore := purego.NewCallback(func(_ uintptr, _ uintptr, _ uint32, _ uintptr) {})
+	if s.api.open(0, ignore, purego.NewCallback(s.collect), audioCode("MPG3"), &s.parser) != 0 {
+		return errAudio
+	}
+	return nil
+}
+
+func (s *audioStream) collect(_ uintptr, n, count uint32, data *byte, desc *audioPacket) {
+	if data == nil || desc == nil || n == 0 || n > maxPacketBytes || count == 0 || count > n || count > 512 || len(s.data)+int(n) > maxPacketBytes || len(s.packets)+int(count) > 512 {
+		s.invalid = true
+		return
+	}
+	var end int64
+	for _, p := range unsafe.Slice(desc, int(count)) {
+		if p.offset < end || p.offset > int64(n) || p.size == 0 || p.offset+int64(p.size) > int64(n) {
+			s.invalid = true
+			return
+		}
+		end = p.offset + int64(p.size)
+		p.offset += int64(len(s.data))
+		s.packets = append(s.packets, p)
+	}
+	s.data = append(s.data, unsafe.Slice(data, int(n))...)
+}
+
+func (s *audioStream) prepareQueue() error {
+	var format audioFormat
+	size := uint32(unsafe.Sizeof(format))
+	if s.api.format(s.parser, audioCode("dfmt"), &size, &format) != 0 || size != uint32(unsafe.Sizeof(format)) || format.id != audioCode(".mp3") {
+		return errAudio
+	}
+	s.free = make(chan *queueSlot, queueDepth)
+	s.failed = make(chan struct{}, 1)
+	recycle := purego.NewCallback(s.recycle)
+	if s.api.output(&format, recycle, 0, 0, 0, 0, &s.queue) != 0 {
+		return errAudio
+	}
+	for i := range s.slots {
+		var b *audioBuffer
+		if s.api.allocate(s.queue, maxPacketBytes, &b) != 0 || b == nil {
+			return errAudio
+		}
+		s.slots[i].buffer = b
+		s.free <- &s.slots[i]
+	}
+	return nil
+}
+
+type queueSlot struct {
+	buffer *audioBuffer
+	queued atomic.Bool
+}
+
+// The audio thread may only return a checked-out buffer once. Do not
+// dereference callback pointers or block the thread on a broken invariant.
+func (s *audioStream) recycle(_ uintptr, queue uintptr, b *audioBuffer) {
+	if queue == s.queue && b != nil {
+		for i := range s.slots {
+			slot := &s.slots[i]
+			if slot.buffer == b && slot.queued.CompareAndSwap(true, false) {
+				select {
+				case s.free <- slot:
+					return
+				default:
+				}
+				break
+			}
+		}
+	}
+	select {
+	case s.failed <- struct{}{}:
+	default:
+	}
+}
+
+// Copy only the current parser batch into a reusable native buffer.
+// Waiting for returned buffers applies backpressure all the way to HTTP.
+func (s *audioStream) feed(block []byte) error {
+	s.data = s.data[:0]
+	s.packets = s.packets[:0]
+	if s.api.parse(s.parser, uint32(len(block)), unsafe.SliceData(block), 0) != 0 || s.invalid {
+		return errAudio
+	}
+	if len(s.packets) == 0 {
+		return nil
+	}
+	if s.queue == 0 {
+		if err := s.prepareQueue(); err != nil {
+			return err
+		}
+	}
+	var slot *queueSlot
+	select {
+	case <-s.failed:
+		return errAudio
+	case slot = <-s.free:
+	}
+	if len(s.failed) != 0 {
+		return errAudio
+	}
+	b := slot.buffer
+	if b == nil || b.data == nil || int(b.capacity) < len(s.data) {
+		return errAudio
+	}
+	copy(unsafe.Slice(b.data, len(s.data)), s.data)
+	b.size = uint32(len(s.data))
+	if !slot.queued.CompareAndSwap(false, true) {
+		return errAudio
+	}
+	if s.api.enqueue(s.queue, b, uint32(len(s.packets)), &s.packets[0]) != 0 {
+		return errAudio
+	}
+	return nil
+}
+
+func (s *audioStream) running() (bool, error) {
+	if len(s.failed) != 0 {
+		return false, errAudio
+	}
+	var running uint32
+	size := uint32(4)
+	if s.api.property(s.queue, audioCode("aqrn"), &running, &size) != 0 || size != 4 {
+		return false, errAudio
+	}
+	return running != 0, nil
+}
+
+func (s *audioStream) play() error {
+	if s.api.start(s.queue, 0) != 0 {
+		return errAudio
+	}
+	for range 400 {
+		running, err := s.running()
+		if err != nil {
+			return err
+		}
+		if running {
+			return nil
+		}
+		time.Sleep(3 * time.Millisecond)
+	}
+	return errAudio
+}
+
+func (s *audioStream) drain() error {
+	if err := s.feed(nil); err != nil {
+		return err
+	}
+	for range 6000 {
+		done, err := s.drainStep()
+		if err != nil || done {
+			return err
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	return errAudio
+}
+
+// AudioQueueStop(false) drains asynchronously. A pause can interrupt
+// that drain, so re-arm it only after the queue is running again.
+func (s *audioStream) drainStep() (bool, error) {
+	s.transition.Lock()
+	defer s.transition.Unlock()
+	if s.paused.Load() {
+		return false, nil
+	}
+	if !s.draining {
+		if s.api.stop(s.queue, 0) != 0 {
+			return false, errAudio
+		}
+		s.draining = true
+	}
+	running, err := s.running()
+	s.finished = !running
+	return s.finished, err
+}
+
+func (s *audioStream) close() {
+	if s.queue != 0 {
+		s.api.dispose(s.queue, 1)
+	}
+	if s.parser != 0 {
+		s.api.close(s.parser)
+	}
+}
+
+// SIGSTOP alone would let the system audio server play out its buffers.
+// Pause the queue before exposing the stopped process to the controller.
+func (s *audioStream) controls(state *os.File) func() {
+	requests := make(chan os.Signal, 2)
+	signal.Notify(requests, syscall.SIGUSR1, syscall.SIGCONT)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for sig := range requests {
+			if s.control(state, sig) != nil {
+				os.Exit(1)
+			}
+		}
+	}()
+	return func() { signal.Stop(requests); close(requests); <-done }
+}
+
+func (s *audioStream) control(state *os.File, sig os.Signal) error {
+	s.transition.Lock()
+	defer s.transition.Unlock()
+	if s.finished {
+		return nil
+	}
+	switch sig {
+	case syscall.SIGUSR1:
+		if s.paused.Load() || s.api.pause(s.queue) != 0 {
+			return nil
+		}
+		s.paused.Store(true)
+		if err := markRunning(state, false); err != nil {
+			return err
+		}
+		return syscall.Kill(os.Getpid(), syscall.SIGSTOP)
+	case syscall.SIGCONT:
+		if s.paused.Load() {
+			if err := s.play(); err != nil {
+				return err
+			}
+			s.draining = false
+			s.paused.Store(false)
+			return markRunning(state, true)
+		}
+	}
+	return nil
+}

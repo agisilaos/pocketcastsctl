@@ -1,0 +1,435 @@
+package localplayback
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"pocketcastsctl/internal/playerentry"
+)
+
+func TestMain(m *testing.M) {
+	playerentry.Enable()
+	os.Exit(m.Run())
+}
+
+func TestStreamPreparationRejectsIncompleteMedia(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		status int
+		size   string
+	}{
+		{"partial", 206, "5"}, {"truncated", 200, "2000"}, {"empty", 200, "0"}, {"denied", 403, "5"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "audio/mpeg")
+				w.Header().Set("Content-Length", tc.size)
+				w.WriteHeader(tc.status)
+				if tc.size != "0" {
+					w.Write([]byte("audio"))
+				}
+			}))
+			defer server.Close()
+			dir := t.TempDir()
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			p, err := prepareStream(ctx, server.URL+"/secret", runtimeOptions{cacheDir: dir}, "/usr/bin/afplay")
+			if p.staged != nil {
+				p.staged.abort()
+			}
+			if err == nil || strings.Contains(err.Error(), "secret") {
+				t.Error("expected sanitized media failure")
+			}
+			if entries, err := os.ReadDir(dir); err != nil || len(entries) != 0 {
+				t.Error("incomplete media left a cache file")
+			}
+		})
+	}
+}
+
+func TestStreamPreparationCancellation(t *testing.T) {
+	started := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		close(started)
+		<-r.Context().Done()
+	}))
+	defer server.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	go func() {
+		select {
+		case <-started:
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
+	_, err := prepareStream(ctx, server.URL, runtimeOptions{cacheDir: t.TempDir()}, "/usr/bin/afplay")
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("prepare error %v", err)
+	}
+}
+
+func TestStreamPreparationFallsBackWithoutRefetch(t *testing.T) {
+	for _, contentType := range []string{"audio/x-m4a", "audio/mpeg"} {
+		t.Run(contentType, func(t *testing.T) {
+			calls := 0
+			body := strings.Repeat("not an mp3", 3000)
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				calls++
+				if r.UserAgent() != "fixture" {
+					t.Error("missing user agent")
+				}
+				w.Header().Set("Content-Type", contentType)
+				w.Write([]byte(body))
+			}))
+			defer server.Close()
+			dir := t.TempDir()
+			p, err := prepareStream(context.Background(), server.URL, runtimeOptions{cacheDir: dir, userAgent: "fixture"}, "/usr/bin/afplay")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if p.staged != nil {
+				p.staged.abort()
+				t.Fatal("invalid stream activated")
+			}
+			server.Close()
+			if calls != 1 || p.player != "afplay" || filepath.Dir(p.cacheFile) != dir {
+				t.Fatal("unexpected fallback")
+			}
+			data, err := os.ReadFile(p.cacheFile)
+			if err != nil || string(data) != body {
+				t.Fatal("lost fallback bytes")
+			}
+		})
+	}
+}
+
+func TestNativeQueuePauseAndNaturalEnd(t *testing.T) {
+	path := os.Getenv("POCKETCASTS_LOCAL_AUDIO_FIXTURE")
+	if path == "" {
+		t.Skip("requires a generated four-second MP3 and an audio device")
+	}
+	body, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "audio/mpeg")
+		w.Write(body)
+	}))
+	defer server.Close()
+	t.Setenv("PATH", "/usr/bin:/bin")
+	dir := t.TempDir()
+	c, err := New(Options{StatePath: filepath.Join(dir, "state.json"), CacheDir: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	defer c.Stop(context.Background())
+	start, err := c.Start(ctx, StartRequest{URL: server.URL + "/private"})
+	if err != nil || start.Player != "audioqueue" {
+		t.Fatalf("native player start: %v", err)
+	}
+	began := time.Now()
+	data, err := os.ReadFile(filepath.Join(dir, "state.json"))
+	if err != nil || strings.Contains(string(data), "private") || strings.Contains(string(data), "cache_file") {
+		t.Fatal("invalid streaming state")
+	}
+	time.Sleep(500 * time.Millisecond)
+	paused, err := c.Pause(ctx)
+	if err != nil || paused.Status != StatusPaused {
+		t.Fatalf("pause: %v", err)
+	}
+	time.Sleep(2 * time.Second)
+	resumed, err := c.Resume(ctx)
+	if err != nil || resumed.Status != StatusPlaying {
+		t.Fatalf("resume: %v", err)
+	}
+	for range 3 {
+		if _, err := c.Pause(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := c.Resume(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	time.Sleep(2400 * time.Millisecond)
+	if _, err := c.Pause(ctx); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(300 * time.Millisecond)
+	if _, err := c.Resume(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for {
+		snapshot, err := c.Snapshot(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if snapshot.Status == StatusStopped {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if elapsed := time.Since(began); elapsed < 5500*time.Millisecond || elapsed > 8*time.Second {
+		t.Fatalf("duration including pause: %s", elapsed)
+	}
+}
+
+func TestLockRefusesSymlink(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "other")
+	if err := os.WriteFile(target, []byte("keep"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(target, 0644); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "state.lock")
+	if err := os.Symlink(target, path); err != nil {
+		t.Fatal(err)
+	}
+	unlock, err := defaultLifecycleLock(path).Acquire(context.Background())
+	if err == nil {
+		unlock()
+		t.Fatal("followed a foreign lock symlink")
+	}
+	if info, err := os.Stat(target); err != nil || info.Mode().Perm() != 0644 {
+		t.Fatal("changed lock target")
+	}
+}
+
+func TestStreamStateIsolation(t *testing.T) {
+	store := fileStateStore{path: filepath.Join(t.TempDir(), "state")}
+	record := testStateRecord(processIdentity{PID: 123, BirthUnixMicros: 456})
+	record.Version = streamStateVersion
+	record.Player = "audioqueue"
+	if err := store.Save(record); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := store.Load()
+	if err != nil || loaded.kind != loadCurrent || loaded.record.Process != record.Process {
+		t.Fatal("stream state did not round trip")
+	}
+	record.CacheFile = "pocketcastsctl-foreign"
+	if err := store.Save(record); err == nil {
+		t.Error("stream accepted cache ownership")
+	}
+	record.CacheFile = ""
+	record.Version = stateSchemaVersion
+	if err := store.Save(record); err == nil {
+		t.Error("legacy schema accepted stream")
+	}
+}
+
+func TestMPVStillUsesProgress(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "mpv"), []byte("#!/bin/sh\nexit 1\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+	p, err := (darwinProcessBackend{}).Prepare(context.Background(), StartRequest{URL: "https://example.invalid", StartAt: 123}, runtimeOptions{})
+	if err != nil || p.player != "mpv" || p.staged != nil || !p.startOffsetApplied || !strings.Contains(strings.Join(p.args, " "), "--start=123 -- https://example.invalid") {
+		t.Fatal("mpv selection or offset changed")
+	}
+}
+
+func TestNativeRejectsInvalidPacketRanges(t *testing.T) {
+	for _, p := range []audioPacket{{offset: -1, size: 1}, {offset: 1 << 62, size: 1}, {offset: 1, size: 2}, {size: 0}} {
+		var q audioStream
+		b := [2]byte{}
+		q.collect(0, 2, 1, &b[0], &p)
+		if !q.invalid {
+			t.Errorf("accepted %+v", p)
+		}
+	}
+}
+
+func TestPausedStreamCannotExpireWhileSuspended(t *testing.T) {
+	var s audioStream
+	ticks := make(chan time.Time)
+	progress := make(chan struct{})
+	quit := make(chan struct{})
+	defer close(quit)
+	expired := make(chan bool, 1)
+	go func() { expired <- !s.watchProgress(ticks, progress, quit) }()
+	s.paused.Store(true)
+	send := func(n int) {
+		t.Helper()
+		for range n {
+			select {
+			case ticks <- time.Time{}:
+			case <-expired:
+				t.Fatal("premature timeout")
+			}
+		}
+	}
+	send(100)
+	progress <- struct{}{}
+	s.paused.Store(false)
+	send(59)
+	progress <- struct{}{}
+	send(60)
+	select {
+	case ok := <-expired:
+		if !ok {
+			t.Fatal("stalled stream did not expire")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("missing timeout")
+	}
+}
+
+func TestMislabeledM4AUsesPlayableExtension(t *testing.T) {
+	const file = "\x00\x00\x00\x1cftypM4A \x00\x00\x02\x00M4A isomiso2"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "audio/mpeg")
+		w.Write([]byte(file))
+	}))
+	defer server.Close()
+	p, err := prepareStream(context.Background(), server.URL, runtimeOptions{cacheDir: t.TempDir()}, "/usr/bin/afplay")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if filepath.Ext(p.cacheFile) != ".m4a" {
+		t.Fatal("M4A container would be opened as an MP3")
+	}
+	if data, err := os.ReadFile(p.cacheFile); err != nil || string(data) != file {
+		t.Fatal("changed the prefix")
+	}
+}
+
+func TestNativeRejectsOverlappingPackets(t *testing.T) {
+	for _, desc := range [][2]audioPacket{
+		{{size: 2}, {offset: 1, size: 1}}, {{offset: 1, size: 1}, {size: 1}},
+	} {
+		var q audioStream
+		data := [2]byte{}
+		q.collect(0, 2, 2, &data[0], &desc[0])
+		if !q.invalid {
+			t.Error("accepted overlapping or reversed packets")
+		}
+	}
+}
+
+func TestCacheRejectsSwappedDirectory(t *testing.T) {
+	dir := t.TempDir()
+	root := filepath.Join(dir, "cache")
+	target := t.TempDir()
+	if err := ensureCache(root); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(root); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, root); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cacheAudio(root, ".mp3", strings.NewReader("private")); err == nil {
+		t.Fatal("followed symlink during cache write")
+	}
+}
+
+func TestNativeBufferReturns(t *testing.T) {
+	owned, foreign := &audioBuffer{}, &audioBuffer{}
+	for _, tc := range []struct {
+		name  string
+		queue uintptr
+		buf   *audioBuffer
+	}{
+		{"nil", 1, nil}, {"foreign", 1, foreign}, {"wrong queue", 2, owned}, {"duplicate", 1, owned},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := audioStream{queue: 1, free: make(chan *queueSlot, queueDepth), failed: make(chan struct{}, 1)}
+			s.slots[0].buffer = owned
+			s.slots[0].queued.Store(true)
+			want := 0
+			if tc.name == "duplicate" {
+				s.recycle(0, 1, owned)
+				if len(s.failed) != 0 || len(s.free) != 1 {
+					t.Fatal("valid return failed")
+				}
+				want = 1
+			}
+			s.recycle(0, tc.queue, tc.buf)
+			if len(s.failed) != 1 || len(s.free) != want {
+				t.Fatal("invalid buffer recycled")
+			}
+		})
+	}
+}
+
+func TestNativeResumeDuringDrain(t *testing.T) {
+	for _, fail := range []bool{false, true} {
+		state, err := os.CreateTemp(t.TempDir(), "state")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer state.Close()
+		s := audioStream{draining: true, api: &audioAPI{}}
+		s.paused.Store(true)
+		s.api.start = func(uintptr, uintptr) int32 { return 0 }
+		probes := 0
+		s.api.property = func(_ uintptr, _ uint32, running, size *uint32) int32 {
+			probes++
+			if !s.paused.Load() {
+				t.Fatal("pause cleared before running")
+			}
+			if fail {
+				return -1
+			}
+			if probes == 3 {
+				*running = 1
+			}
+			return 0
+		}
+		if done, err := s.drainStep(); done || err != nil || probes != 0 {
+			t.Fatal("paused drain advanced")
+		}
+		err = s.control(state, syscall.SIGCONT)
+		if fail {
+			if err == nil || !s.paused.Load() {
+				t.Fatal("failed restart accepted")
+			}
+		} else if err != nil || s.paused.Load() || s.draining || probes != 3 {
+			t.Fatalf("restart: %v probes=%d", err, probes)
+		}
+	}
+}
+
+func TestCommitRejectsMissingWorkerAcknowledgement(t *testing.T) {
+	for _, reply := range []string{"", "S"} {
+		cmd := exec.Command("/bin/sh", "-c", "dd bs=1 count=1 of=/dev/null 2>/dev/null; printf %s "+reply)
+		in, err := cmd.StdinPipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, err := cmd.StdoutPipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		p := stagedStream{cmd: cmd, input: in, output: out}
+		if err := p.commit(); !errors.Is(err, ErrPostcondition) {
+			t.Fatalf("commit reply %q: %v", reply, err)
+		}
+		if err := p.abort(); err != nil {
+			t.Fatal(err)
+		}
+		if cmd.ProcessState == nil {
+			t.Fatal("child was not reaped")
+		}
+	}
+}

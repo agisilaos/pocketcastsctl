@@ -28,6 +28,7 @@ const (
 	signalResume
 	signalTerminate
 	signalKill
+	signalPauseStream
 )
 
 var (
@@ -35,7 +36,17 @@ var (
 	errIdentityMismatch = errors.New("managed process identity changed")
 )
 
+// A stream stages a silent child. It must either be transferred to
+// durable state or disposed before Start returns.
+type stagedPlayer interface {
+	validate() error
+	begin() (launchedPlayback, error)
+	commit() error
+	abort() error
+}
+
 type preparedPlayback struct {
+	staged             stagedPlayer
 	executable         string
 	args               []string
 	player             string
@@ -59,6 +70,7 @@ type lifecycleLock interface {
 }
 
 type runtimeOptions struct {
+	statePath string
 	cacheDir  string
 	userAgent string
 }
