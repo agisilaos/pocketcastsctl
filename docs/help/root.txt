@@ -18,6 +18,18 @@ Common tasks:
   pocketcastsctl auth import-browser --browser dia
   pocketcastsctl auth verify
 
+  Everyday shortcuts:
+  pocketcastsctl queue
+  pocketcastsctl play 3                  (Web Player)
+  pocketcastsctl pause                   (Web Player)
+  pocketcastsctl web play                (resume Web Player)
+  pocketcastsctl play --local 3
+  pocketcastsctl pause --local
+  pocketcastsctl resume                  (local)
+  pocketcastsctl status --local
+  pocketcastsctl stop                    (local)
+  pocketcastsctl help alias
+
   Control playback:
   pocketcastsctl web status
   pocketcastsctl web status --details
@@ -45,6 +57,11 @@ Command reference:
   pocketcastsctl web tabs [--browser <name>] [--browser-app <app>] [--json|--plain]
   pocketcastsctl web <play|pause|toggle|next|prev> [--browser <name>] [--browser-app <app>] [--url-contains needle]
   pocketcastsctl web status [--details] [--json|--plain] [--browser <name>] [--browser-app <app>] [--url-contains needle]
+  pocketcastsctl alias <bash|zsh|fish>   (print optional pc shell function)
+  pocketcastsctl queue [--limit N] [--search q] [--json|--plain|--raw]
+  pocketcastsctl play|pause|status [--local] [options]  (Web Player by default)
+  pocketcastsctl next|prev|toggle         (Web Player)
+  pocketcastsctl resume|stop              (local)
   pocketcastsctl queue ls [--json] [--plain] [--search q] [--limit N] [--browser <name>] [--browser-app <app>] [--url-contains needle]
   pocketcastsctl queue api ls [--limit N] [--search q] [--json|--plain|--raw]
   pocketcastsctl queue api add (--uuid id --podcast id --title t --published rfc3339 --url audioUrl) | (--episode-json json) [--raw]
@@ -63,16 +80,14 @@ Command reference:
   pocketcastsctl har redact <in.har> <out.har>
   pocketcastsctl config init|path|show|set
   pocketcastsctl completion [zsh|bash|fish]
-  pocketcastsctl help [now|setup|start|doctor|auth|web|queue|local|har|config|completion]
+  pocketcastsctl help [command ...]
 
 Deprecated shortcuts (use canonical commands above):
   pocketcastsctl start
   pocketcastsctl login
   pocketcastsctl ls
   pocketcastsctl pick
-  pocketcastsctl play <index|uuid>
   pocketcastsctl rm <episode-uuid...>
-  pocketcastsctl toggle|next|prev|pause|status
 
 Deprecated authentication compatibility commands:
   pocketcastsctl auth sync

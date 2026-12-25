@@ -47,7 +47,7 @@ func TestHelpParentOrdering(t *testing.T) {
 		{"config", []string{"config init", "config path", "config show", "config set"}, ""},
 		{"auth", []string{"auth login", "auth import-browser", "auth refresh", "auth status", "auth verify", "auth logout"}, "\nDeprecated: auth sync, auth tabs, auth clear\n"},
 		{"web", []string{"web login", "web tabs", "web play", "web pause", "web toggle", "web next", "web prev", "web status"}, ""},
-		{"queue", []string{"queue ls", "queue api ls", "queue api add", "queue api rm", "queue api play", "queue api pick", "queue api bump", "queue api move", "queue api dedupe"}, ""},
+		{"queue", []string{"queue", "queue ls", "queue api ls", "queue api add", "queue api rm", "queue api play", "queue api pick", "queue api bump", "queue api move", "queue api dedupe"}, ""},
 		{"queue api", []string{"queue api ls", "queue api add", "queue api rm", "queue api play", "queue api pick", "queue api bump", "queue api move", "queue api dedupe"}, ""},
 		{"local", []string{"local pick", "local play", "local pause", "local resume", "local stop", "local status"}, ""},
 		{"har", []string{"har summarize", "har graphql", "har redact"}, ""},

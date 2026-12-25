@@ -50,6 +50,42 @@ make release VERSION=vX.Y.Z
 
 Automatic PR and push validation runs `make release-check-ci` once, including all package and script tests, vet, docs/help, module metadata, formatting, changelog checks, and a version-stamped build. CI also runs the focused lifecycle race tests and snapshot benchmarks. The `release-check` workflow provides the same validation gate on manual dispatch. Use `make test-scripts` for focused script iteration; it is already included in the complete gate.
 
+### Everyday shortcuts
+
+Run `pocketcastsctl queue` to list Up Next. It accepts the same flags as
+`queue api ls`, including `--search`, `--limit`, `--json`, `--plain` and `--raw`.
+For group help use `queue --help` or `help queue`. The existing `queue ls`
+still reads the Web Player tab.
+
+| Task | Web Player | Local audio |
+| --- | --- | --- |
+| Play queue item 3 | `pocketcastsctl play 3` | `pocketcastsctl play --local 3` |
+| Pause | `pocketcastsctl pause` | `pocketcastsctl pause --local` |
+| Resume | `pocketcastsctl web play` | `pocketcastsctl resume` |
+| Check status | `pocketcastsctl status` | `pocketcastsctl status --local` |
+| Stop | — | `pocketcastsctl stop` |
+
+`play`, `pause` and `status` default to the Web Player even when local audio is active.
+Put `--local` immediately after the command to select local playback.
+`next`, `prev` and `toggle` always target the Web Player.
+Preview either route with `play 3 --dry-run` or `play --local 3 --dry-run`.
+Existing `local`, `web` and `queue api` commands keep their behavior.
+
+#### Optional pc alias
+
+Run the line for your shell after loading completions. Add the same line to
+your shell startup file to keep it across sessions.
+
+| Shell | Command |
+| --- | --- |
+| Zsh | `eval "$(pocketcastsctl alias zsh)"` |
+| Bash | `eval "$(pocketcastsctl alias bash)"` |
+| Fish | `pocketcastsctl alias fish \| source` |
+
+The generated shell function leaves an existing `pc` command alone. Check
+`type pc` before using it. It forwards arguments unchanged, so `pc play 3`
+uses the browser and `pc play --local 3` uses local audio.
+
 ### Shell completion
 
 Generate a script with `pocketcastsctl completion bash`, `zsh`, or `fish`.
@@ -109,7 +145,8 @@ status 2, with a diagnostic on stderr and root help on stdout.
 
 Command flags may appear before or after positional arguments, including safety
 flags such as `queue api rm <episode-uuid> --dry-run`. Use `--` to end flag
-parsing when an argument begins with a dash.
+parsing when an argument begins with a dash. The shortcut selector `--local`
+must immediately follow `play`, `pause` or `status` to choose the playback source.
 
 Help and invalid arguments do not perform local playback actions.
 
@@ -247,14 +284,6 @@ Recommended next actions:
   1. pocketcastsctl web toggle
   2. pocketcastsctl local pick --in-progress --recent
   3. pocketcastsctl queue api pick --recent
-```
-
-Deprecated short aliases (still work for now, but print warnings):
-
-```bash
-./bin/pocketcastsctl status
-./bin/pocketcastsctl toggle
-./bin/pocketcastsctl next
 ```
 
 ### Playback (Local, no browser)
@@ -412,7 +441,6 @@ Deprecated short aliases (still work for now, but print warnings):
 ```bash
 ./bin/pocketcastsctl ls
 ./bin/pocketcastsctl pick
-./bin/pocketcastsctl play 3
 ./bin/pocketcastsctl rm <episode-uuid>
 ```
 

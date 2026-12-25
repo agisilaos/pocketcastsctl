@@ -21,7 +21,12 @@ func TestCompletionTreeMatchesParsers(t *testing.T) {
 		if len(node.options) == 0 {
 			return
 		}
-		code, stdout, stderr := runForTest(t, append(strings.Fields(path), "--help"), "")
+		args := strings.Fields(path)
+		if path == "queue" {
+			// Bare --help lists the group. A listing flag selects the API parser.
+			args = append(args, "--limit", "1")
+		}
+		code, stdout, stderr := runForTest(t, append(args, "--help"), "")
 		if code != 0 {
 			t.Fatalf("%s help: exit %d: %s", path, code, stderr)
 		}
@@ -145,6 +150,12 @@ func TestCompletionValuesAndScope(t *testing.T) {
 		cur   string
 		want  []string
 	}{
+		{"queue shortcut", []string{"queue"}, "--r", []string{"--raw"}},
+		{"browser shortcut", []string{"play", "3", "--browser"}, "c", []string{"chrome"}},
+		{"local shortcut", []string{"play", "--local", "3"}, "--f", []string{"--from-start"}},
+		{"local rejects browser", []string{"play", "--local"}, "--b", nil},
+		{"local only first", []string{"play", "3"}, "--l", nil},
+		{"local as value", []string{"play", "--search", "--local"}, "--b", []string{"--browser", "--browser-app"}},
 		{"browser prefix", []string{"web", "login", "--browser"}, "c", []string{"chrome"}},
 		{"import sources", []string{"auth", "import-browser", "--browser"}, "", []string{"chrome", "dia", "safari"}},
 		{"inline browser", []string{"web", "login"}, "--browser=c", []string{"--browser=chrome"}},

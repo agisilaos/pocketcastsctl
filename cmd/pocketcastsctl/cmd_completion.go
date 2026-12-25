@@ -2,7 +2,9 @@ package main
 
 import (
 	"fmt"
+	"maps"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -85,7 +87,9 @@ func completionTree() completionCommand {
 		doctorCodes = append(doctorCodes, code)
 	}
 	sort.Strings(doctorCodes)
-	return completionCommand{children: []completionCommand{
+	listing := append(flags("json", "raw", "plain"), value("search"), value("limit"))
+	tree := completionCommand{children: []completionCommand{
+		{name: "alias", values: []string{"bash", "zsh", "fish"}},
 		{name: "help"}, {name: "version"},
 		{name: "completion", values: []string{"bash", "zsh", "fish"}},
 		leaf("now", append(flags("json", "plain", "watch", "interactive", "verify-auth"), value("interval"), value("max-updates"))...),
@@ -108,10 +112,10 @@ func completionTree() completionCommand {
 			leaf("play", browser...), leaf("pause", browser...), leaf("toggle", browser...), leaf("next", browser...), leaf("prev", browser...),
 			leaf("status", combine(browser, flags("details", "json", "plain"))...),
 		}},
-		{name: "queue", children: []completionCommand{
+		{name: "queue", options: listing, children: []completionCommand{
 			leaf("ls", combine(flags("json", "plain"), []completionOption{value("search"), value("limit")}, browser)...),
 			{name: "api", children: []completionCommand{
-				leaf("ls", append(flags("json", "raw", "plain"), value("search"), value("limit"))...),
+				leaf("ls", listing...),
 				leaf("add", value("episode-json"), value("uuid"), value("podcast"), value("title"), value("published"), value("url"), completionOption{name: "raw"}),
 				withOperands("rm", flags("dry-run", "force", "no-input", "raw")...), withOperands("remove", flags("dry-run", "force", "no-input", "raw")...),
 				withOperands("play", combine([]completionOption{value("search"), value("web-base")}, flags("dry-run"), browser)...),
@@ -125,6 +129,20 @@ func completionTree() completionCommand {
 		}},
 		{name: "har", children: []completionCommand{withOperands("summarize", value("host"), completionOption{name: "json"}), withOperands("graphql", value("host"), completionOption{name: "json"}), leaf("redact")}},
 	}}
+	// Reuse canonical flag scopes, including browser values and trailing flags.
+	paths := map[string]completionCommand{}
+	walkCompletion(tree, "", func(node completionCommand, path string) { paths[path] = node })
+	for _, name := range slices.Sorted(maps.Keys(playbackShortcuts)) {
+		node := paths[playbackShortcuts[name]]
+		node.name = name
+		if hasLocalVariant(name) {
+			local := paths["local "+name]
+			local.name = "--local"
+			node.children = []completionCommand{local}
+		}
+		tree.children = append(tree.children, node)
+	}
+	return tree
 }
 
 func walkCompletion(node completionCommand, path string, visit func(completionCommand, string)) {
@@ -222,6 +240,10 @@ _pocketcastsctl_candidates() {
       end_options=1
       continue
     fi
+    if [[ $flags_started -eq 0 && $positional -eq 0 ]] && _pocketcastsctl_has_word "$word" "${children[@]}"; then
+      command_path="${command_path:+$command_path }$word"
+      continue
+    fi
     if [[ "$word" == -?* ]]; then
       flags_started=1
       option="${word%%=*}"
@@ -230,10 +252,6 @@ _pocketcastsctl_candidates() {
       if [[ "$word" != *=* ]] && _pocketcastsctl_has_word "$option" "${value_options[@]}"; then
         pending="$option"
       fi
-      continue
-    fi
-    if [[ $flags_started -eq 0 && $positional -eq 0 ]] && _pocketcastsctl_has_word "$word" "${children[@]}"; then
-      command_path="${command_path:+$command_path }$word"
       continue
     fi
     if [[ $after_arguments -eq 0 ]]; then return 0; fi
@@ -328,6 +346,10 @@ func renderFishCompletion(tree completionCommand) string {
             set end_options 1
             continue
         end
+        if test $flags_started -eq 0; and test $positional -eq 0; and contains -- "$word" $children
+            set command_path (string trim -- "$command_path $word")
+            continue
+        end
         if string match -qr -- '^-.+' "$word"
             set flags_started 1
             set -l option (string split -m1 = -- "$word")[1]
@@ -338,10 +360,6 @@ func renderFishCompletion(tree completionCommand) string {
             if contains -- "$option" $value_options; and not string match -q '*=*' -- "$word"
                 set pending "$option"
             end
-            continue
-        end
-        if test $flags_started -eq 0; and test $positional -eq 0; and contains -- "$word" $children
-            set command_path (string trim -- "$command_path $word")
             continue
         end
         if test $after_arguments -eq 0

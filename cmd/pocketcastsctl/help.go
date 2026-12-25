@@ -7,6 +7,8 @@ import (
 )
 
 var usageText = map[string]string{
+	"alias": "pocketcastsctl alias <bash|zsh|fish>",
+
 	"config init":         "pocketcastsctl config init [--force]",
 	"config path":         "pocketcastsctl config path",
 	"config show":         "pocketcastsctl config show [--saved] [--json] [--reveal-secrets]",
@@ -59,7 +61,7 @@ var usageText = map[string]string{
 	"auth":                "pocketcastsctl auth <login|import-browser|refresh|status|verify|logout>",
 	"config":              "pocketcastsctl config <init|path|show|set>",
 	"web":                 "pocketcastsctl web <login|tabs|play|pause|toggle|next|prev|status> [--browser <name>] [--browser-app <app>]",
-	"queue":               "pocketcastsctl queue <ls|api>",
+	"queue":               "pocketcastsctl queue [--limit N] [--search q] [--json|--plain|--raw]",
 	"queue api":           "pocketcastsctl queue api <ls|add|rm|play|pick|bump|move|dedupe>",
 	"local":               "pocketcastsctl local <pick|play|pause|resume|stop|status>",
 	"har":                 "pocketcastsctl har <summarize|graphql|redact>",
@@ -93,6 +95,7 @@ func isHelpArg(s string) bool {
 // retain their own compatibility and parser rules.
 var helpTopics = map[string]func(){
 	"":                    printRootHelp,
+	"alias":               printAliasHelp,
 	"config":              printConfigHelp,
 	"auth":                printAuthHelp,
 	"web":                 printWebHelp,
@@ -162,6 +165,12 @@ func runHelp(args []string) int {
 			return unknownHelpTopic(args)
 		}
 	}
+	if len(args) == 1 {
+		if target, ok := playbackShortcuts[args[0]]; ok {
+			printPlaybackShortcut(args[0], target)
+			return 0
+		}
+	}
 	render, ok := helpTopics[strings.Join(args, " ")]
 	if !ok {
 		return unknownHelpTopic(args)
@@ -176,9 +185,51 @@ func unknownHelpTopic(args []string) int {
 	return 2
 }
 
+// Keep browser shortcuts deterministic even when a local player is active.
+// Only a leading --local selects a different parser. Later tokens may be
+// browser flag values or literal operands after --.
+var playbackShortcuts = map[string]string{
+	"play":   "queue api play",
+	"pause":  "web pause",
+	"status": "web status",
+	"next":   "web next",
+	"prev":   "web prev",
+	"toggle": "web toggle",
+	"resume": "local resume",
+	"stop":   "local stop",
+}
+
+func hasLocalVariant(name string) bool {
+	return name == "play" || name == "pause" || name == "status"
+}
+
+func printPlaybackShortcut(name, target string) {
+	fmt.Println("Usage:")
+	fmt.Println("  " + strings.Replace(usageText[target], "pocketcastsctl "+target, "pocketcastsctl "+name, 1))
+	if hasLocalVariant(name) {
+		fmt.Println("  " + strings.Replace(usageText["local "+name], "pocketcastsctl local "+name, "pocketcastsctl "+name+" --local", 1))
+		fmt.Println("Uses the Web Player by default. Put --local immediately after the command for local playback.")
+	} else {
+		fmt.Println("Runs pocketcastsctl " + target + ".")
+	}
+}
+
+func isQueueListingFlag(arg string) bool {
+	return strings.HasPrefix(arg, "-") && arg != "-" && arg != "--" && !isHelpArg(arg)
+}
+
 func rewriteAliases(args []string) ([]string, string) {
 	if len(args) == 0 {
 		return args, ""
+	}
+	if target, ok := playbackShortcuts[args[0]]; ok {
+		if hasLocalVariant(args[0]) && len(args) > 1 && args[1] == "--local" {
+			return append([]string{"local", args[0]}, args[2:]...), ""
+		}
+		return append(strings.Fields(target), args[1:]...), ""
+	}
+	if args[0] == "queue" && (len(args) == 1 || isQueueListingFlag(args[1])) {
+		return append([]string{"queue", "api", "ls"}, args[1:]...), ""
 	}
 	if len(args) >= 2 && args[0] == "auth" && args[1] == "clear" {
 		return append([]string{"auth", "logout"}, args[2:]...), aliasWarning("auth clear", "auth logout")
@@ -191,24 +242,12 @@ func rewriteAliases(args []string) ([]string, string) {
 		return append([]string{"start"}, args[1:]...), ""
 	case "ls":
 		return append([]string{"queue", "api", "ls"}, args[1:]...), aliasWarning("ls", "queue api ls")
-	case "play":
-		return append([]string{"queue", "api", "play"}, args[1:]...), aliasWarning("play", "queue api play")
 	case "pick":
 		return append([]string{"queue", "api", "pick"}, args[1:]...), aliasWarning("pick", "queue api pick")
 	case "login":
 		return append([]string{"auth", "login"}, args[1:]...), aliasWarning("login", "auth login")
 	case "rm":
 		return append([]string{"queue", "api", "rm"}, args[1:]...), aliasWarning("rm", "queue api rm")
-	case "toggle":
-		return append([]string{"web", "toggle"}, args[1:]...), aliasWarning("toggle", "web toggle")
-	case "next":
-		return append([]string{"web", "next"}, args[1:]...), aliasWarning("next", "web next")
-	case "prev":
-		return append([]string{"web", "prev"}, args[1:]...), aliasWarning("prev", "web prev")
-	case "pause":
-		return append([]string{"web", "pause"}, args[1:]...), aliasWarning("pause", "web pause")
-	case "status":
-		return append([]string{"web", "status"}, args[1:]...), aliasWarning("status", "web status")
 	default:
 		return args, ""
 	}
@@ -240,6 +279,18 @@ Common tasks:
   pocketcastsctl auth import-browser --browser dia
   pocketcastsctl auth verify
 
+  Everyday shortcuts:
+  pocketcastsctl queue
+  pocketcastsctl play 3                  (Web Player)
+  pocketcastsctl pause                   (Web Player)
+  pocketcastsctl web play                (resume Web Player)
+  pocketcastsctl play --local 3
+  pocketcastsctl pause --local
+  pocketcastsctl resume                  (local)
+  pocketcastsctl status --local
+  pocketcastsctl stop                    (local)
+  pocketcastsctl help alias
+
   Control playback:
   pocketcastsctl web status
   pocketcastsctl web status --details
@@ -267,6 +318,11 @@ Command reference:
   pocketcastsctl web tabs [--browser <name>] [--browser-app <app>] [--json|--plain]
   pocketcastsctl web <play|pause|toggle|next|prev> [--browser <name>] [--browser-app <app>] [--url-contains needle]
   pocketcastsctl web status [--details] [--json|--plain] [--browser <name>] [--browser-app <app>] [--url-contains needle]
+  pocketcastsctl alias <bash|zsh|fish>   (print optional pc shell function)
+  pocketcastsctl queue [--limit N] [--search q] [--json|--plain|--raw]
+  pocketcastsctl play|pause|status [--local] [options]  (Web Player by default)
+  pocketcastsctl next|prev|toggle         (Web Player)
+  pocketcastsctl resume|stop              (local)
   pocketcastsctl queue ls [--json] [--plain] [--search q] [--limit N] [--browser <name>] [--browser-app <app>] [--url-contains needle]
   pocketcastsctl queue api ls [--limit N] [--search q] [--json|--plain|--raw]
   pocketcastsctl queue api add (--uuid id --podcast id --title t --published rfc3339 --url audioUrl) | (--episode-json json) [--raw]
@@ -285,16 +341,14 @@ Command reference:
   pocketcastsctl har redact <in.har> <out.har>
   pocketcastsctl config init|path|show|set
   pocketcastsctl completion [zsh|bash|fish]
-  pocketcastsctl help [now|setup|start|doctor|auth|web|queue|local|har|config|completion]
+  pocketcastsctl help [command ...]
 
 Deprecated shortcuts (use canonical commands above):
   pocketcastsctl start
   pocketcastsctl login
   pocketcastsctl ls
   pocketcastsctl pick
-  pocketcastsctl play <index|uuid>
   pocketcastsctl rm <episode-uuid...>
-  pocketcastsctl toggle|next|prev|pause|status
 
 Deprecated authentication compatibility commands:
   pocketcastsctl auth sync
@@ -350,7 +404,7 @@ func printWebHelp() {
 }
 
 func printQueueHelp() {
-	printUsageList("queue ls", "queue api ls", "queue api add", "queue api rm", "queue api play", "queue api pick", "queue api bump", "queue api move", "queue api dedupe")
+	printUsageList("queue", "queue ls", "queue api ls", "queue api add", "queue api rm", "queue api play", "queue api pick", "queue api bump", "queue api move", "queue api dedupe")
 }
 
 func printQueueAPIHelp() {

@@ -45,6 +45,7 @@ func runCommand(args []string, loadConfig configLoader, allowCachedListing bool)
 		return 0
 	}
 
+	shortcut := args[0]
 	args, aliasWarning := rewriteAliases(args)
 
 	if !isKnownRootCommand(args[0]) {
@@ -69,6 +70,9 @@ func runCommand(args []string, loadConfig configLoader, allowCachedListing bool)
 			fmt.Fprintln(os.Stderr, aliasWarning)
 		}
 		fmt.Fprint(os.Stderr, help)
+		if hasLocalVariant(shortcut) && args[0] != "local" {
+			fmt.Fprintf(os.Stderr, "\nFor local playback use pocketcastsctl %s --local. See pocketcastsctl help %s.\n", shortcut, shortcut)
+		}
 		return 0
 	}
 
@@ -105,6 +109,8 @@ func dispatch(args []string, cfg config.Config, loadConfig configLoader, allowCa
 		return runQueue(args[1:], cfg, allowCachedListing)
 	case "har":
 		return runHAR(args[1:])
+	case "alias":
+		return runAlias(args[1:])
 	case "completion":
 		return runCompletion(args[1:])
 	default:
@@ -124,7 +130,7 @@ func isKnownRootCommand(command string) bool {
 
 func requiresConfig(args []string) bool {
 	switch args[0] {
-	case "config", "completion", "har":
+	case "config", "completion", "har", "alias":
 		return false
 	case "doctor":
 		return len(args) < 2 || args[1] != "explain"

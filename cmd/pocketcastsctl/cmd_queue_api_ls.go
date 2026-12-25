@@ -24,6 +24,9 @@ func runQueueAPILS(args []string, client *pocketcasts.Client, ctx context.Contex
 	if ok, code := parseFlagsOrExit(fs, args); !ok {
 		return code
 	}
+	if ok, code := requireNoPositionalArgsOrExit(fs, "usage: "+usageText["queue api ls"]); !ok {
+		return code
+	}
 	outputModes := 0
 	if *raw {
 		outputModes++
