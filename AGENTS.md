@@ -1,5 +1,11 @@
 ## Agent skills
 
+### Playback verification
+
+For playback regressions, lifecycle races or snapshot performance, use
+[pocketcasts-playback-verification](.agents/skills/pocketcasts-playback-verification/SKILL.md)
+to choose isolated checks and distinguish fixture results from live behavior.
+
 ### Sessions and landing
 
 Read [the session workflow](docs/agents/sessions.md) when briefing a new chat,
