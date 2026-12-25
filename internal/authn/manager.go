@@ -110,6 +110,23 @@ func (m *Manager) AccessToken(ctx context.Context) (string, error) {
 	return m.token(ctx, false)
 }
 
+// ResolvedAccessToken reuses this command's credential after a successful
+// authenticated read. Optional follow-up requests must never initiate a
+// credential lookup, refresh, or persistence operation.
+func (m *Manager) ResolvedAccessToken(ctx context.Context) (string, error) {
+	if err := m.enter(ctx, false); err != nil {
+		return "", err
+	}
+	defer m.leave()
+	if m.loadErr != nil {
+		return "", m.loadErr
+	}
+	if m.session.AccessToken == "" {
+		return "", ErrNotConfigured
+	}
+	return m.session.AccessToken, nil
+}
+
 func (m *Manager) ForceRefresh(ctx context.Context) (string, error) {
 	return m.token(ctx, true)
 }

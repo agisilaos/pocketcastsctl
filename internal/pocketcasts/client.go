@@ -58,7 +58,7 @@ func (c *Client) Queue(ctx context.Context) ([]QueueItem, error) {
 	return nil, ErrNotImplemented
 }
 
-func (c *Client) newRequest(ctx context.Context, method, path string, body io.Reader) (*http.Request, error) {
+func (c *Client) baseRequest(ctx context.Context, method, path string, body io.Reader) (*http.Request, error) {
 	// Appending the endpoint inside a query or fragment can misroute a POST.
 	if strings.ContainsAny(c.baseURL, "?#") {
 		return nil, errors.New("API base URL must not contain a query or fragment")
@@ -71,6 +71,14 @@ func (c *Client) newRequest(ctx context.Context, method, path string, body io.Re
 		return nil, err
 	}
 	applyDefaultAPIHeaders(req.Header, c.headers)
+	return req, nil
+}
+
+func (c *Client) newRequest(ctx context.Context, method, path string, body io.Reader) (*http.Request, error) {
+	req, err := c.baseRequest(ctx, method, path, body)
+	if err != nil {
+		return nil, err
+	}
 	if c.tokenSource != nil {
 		token, err := c.tokenSource.AccessToken(ctx)
 		if err != nil {

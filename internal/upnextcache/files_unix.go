@@ -52,28 +52,8 @@ func lookupFile(name string, decode func([]byte) []byte) ([]byte, *os.File) {
 	if unix.Flock(fd, unix.LOCK_EX|unix.LOCK_NB) != nil {
 		return nil, nil
 	}
-	flags := unix.O_NOFOLLOW | unix.O_NONBLOCK | unix.O_CLOEXEC
-	var st unix.Stat_t
-	err := unix.Fstatat(fd, name, &st, unix.AT_SYMLINK_NOFOLLOW)
+	data, err := readSlot(dir, name, decode)
 	if err == nil {
-		if !privateFile(st) {
-			return nil, nil
-		}
-		n, err := unix.Openat(fd, name, flags|unix.O_RDONLY, 0)
-		if err != nil {
-			return nil, nil
-		}
-		file := os.NewFile(uintptr(n), name)
-		defer file.Close()
-		if unix.Fstat(n, &st) != nil || !privateFile(st) {
-			return nil, nil
-		}
-		data := decode(readBounded(file))
-		// An invalidation may have unlinked the open file during the read.
-		var current unix.Stat_t
-		if !sameDirectory(dir) || unix.Fstatat(fd, name, &current, unix.AT_SYMLINK_NOFOLLOW) != nil || !privateFile(current) || current.Dev != st.Dev || current.Ino != st.Ino {
-			return nil, nil
-		}
 		if data != nil {
 			return data, nil
 		}
@@ -83,11 +63,39 @@ func lookupFile(name string, decode func([]byte) []byte) ([]byte, *os.File) {
 	} else if !errors.Is(err, unix.ENOENT) {
 		return nil, nil
 	}
-	n, err := unix.Openat(fd, name, flags|unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL, 0600)
+	n, err := unix.Openat(fd, name, unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC|unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL, 0600)
 	if err != nil {
 		return nil, nil
 	}
 	return nil, os.NewFile(uintptr(n), filepath.Join(dir.Name(), name))
+}
+
+// readSlot returns decoded bytes only after revalidating the opened file and
+// directory. Only an absent slot may be treated as a new file by writers.
+func readSlot(dir *os.File, name string, decode func([]byte) []byte) ([]byte, error) {
+	fd := int(dir.Fd())
+	var st unix.Stat_t
+	if err := unix.Fstatat(fd, name, &st, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+		return nil, err
+	}
+	if !privateFile(st) {
+		return nil, os.ErrInvalid
+	}
+	n, err := unix.Openat(fd, name, unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC|unix.O_RDONLY, 0)
+	if err != nil {
+		return nil, os.ErrInvalid
+	}
+	file := os.NewFile(uintptr(n), name)
+	defer file.Close()
+	if unix.Fstat(n, &st) != nil || !privateFile(st) {
+		return nil, os.ErrInvalid
+	}
+	data := decode(readBounded(file))
+	var current unix.Stat_t
+	if !sameDirectory(dir) || unix.Fstatat(fd, name, &current, unix.AT_SYMLINK_NOFOLLOW) != nil || !privateFile(current) || current.Dev != st.Dev || current.Ino != st.Ino {
+		return nil, os.ErrInvalid
+	}
+	return data, nil
 }
 
 // Do not write to a detached reservation or to one made unsafe while

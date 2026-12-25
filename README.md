@@ -450,6 +450,32 @@ This path calls Pocket Casts’ private API (`up_next/list`, `up_next/play_next`
 ./bin/pocketcastsctl queue api dedupe --dry-run
 ```
 
+#### Podcast names in the terminal
+
+`queue api ls` shows the podcast beside the episode at 90 columns or more.
+The podcast column grows with the longest visible show name, up to 40% of
+the space shared with episode titles. In narrower windows the podcast,
+short ID and date move to a second line, where show names can use the
+space left by the ID and date.
+Very narrow windows drop the date first, then the ID. Long names and titles
+end in an ellipsis. Filtered listings retain original queue positions. When a short ID
+could match another episode or a queue position, the listing uses the full ID
+if space permits.
+
+After search and limit, the CLI makes at most one extra request to
+`/user/episodes` for missing names. The lookup reuses the queue read’s credential
+and never triggers a token refresh. It has a three-second timeout.
+Unresolved shows display as `Unknown podcast`. Redirected output, `--plain`,
+`--json` and `--raw` skip this lookup and keep their existing formats.
+
+On macOS and Linux, the CLI caches podcast IDs and names for up to 24 hours
+per entry in an encrypted `podcast-names` file under `pocketcastsctl-upnext-v1`
+in the user cache directory. This is separate from the optional queue cache.
+If HTTP headers require revalidation or allow less than 24 hours of reuse,
+the CLI displays the returned names without saving them.
+Switching profiles, endpoints or credentials (including token refresh) can
+require a fresh lookup. Expired entries can remain on disk until replacement.
+
 #### Up Next read retries
 
 Up Next reads in `queue api` allow up to three attempts. A dropped connection gets one quick retry after 25 ms. If that fails, the final attempt retains the original recovery window. HTTP 408, 429, and 5xx responses use longer backoff. A valid `Retry-After` can extend the wait. If it is ambiguous or exceeds the remaining budget, the CLI returns the server error. A 401 with a `Retry-After` header stops without refreshing. Other permanent failures stop immediately, regardless of the diagnostic text. These retries never repeat a queue mutation or a playback action.

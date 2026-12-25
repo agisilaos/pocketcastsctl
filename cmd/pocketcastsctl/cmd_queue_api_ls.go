@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 
+	"golang.org/x/term"
+
 	"pocketcastsctl/internal/authutil"
 	"pocketcastsctl/internal/pocketcasts"
 	"pocketcastsctl/internal/upnextcache"
@@ -76,19 +78,37 @@ func runQueueAPILS(args []string, client *pocketcasts.Client, ctx context.Contex
 		occurrences = occurrences[:*limit]
 	}
 
-	if *jsonOut {
-		episodes := make([]pocketcasts.UpNextEpisode, len(occurrences))
-		for i, occurrence := range occurrences {
-			episodes[i] = occurrence.Episode
+	width := 0
+	if !*plain && !*jsonOut && len(occurrences) > 0 {
+		if columns, _, err := term.GetSize(int(os.Stdout.Fd())); err == nil {
+			width = columns
+			if width == 0 {
+				width = 80
+			}
 		}
-		b, _ := json.MarshalIndent(episodes, "", "  ")
-		fmt.Println(string(b))
-		return 0
+	}
+	var names map[string]string
+	var rows []terminalQueueRow
+	if *jsonOut || width > 0 {
+		episodes := make([]pocketcasts.UpNextEpisode, len(occurrences))
+		for i, row := range occurrences {
+			episodes[i] = row.Episode
+		}
+		if *jsonOut {
+			b, _ := json.MarshalIndent(episodes, "", "  ")
+			fmt.Println(string(b))
+			return 0
+		}
+		names = client.PodcastNames(ctx, episodes)
+		rows = make([]terminalQueueRow, 0, len(occurrences))
 	}
 
 	// Check the whole snapshot. A conflicting ID may be hidden by a filter.
 	ids := make(map[string]string, len(snapshot.Episodes))
 	for _, ep := range snapshot.Episodes {
+		if width > 0 {
+			ep.UUID = strings.TrimSpace(ep.UUID)
+		}
 		prefix := strings.ToLower(shortUUID(ep.UUID))
 		if previous, ok := ids[prefix]; ok && !strings.EqualFold(previous, ep.UUID) {
 			ids[prefix] = ""
@@ -107,6 +127,10 @@ func runQueueAPILS(args []string, client *pocketcasts.Client, ctx context.Contex
 		if ids[strings.ToLower(short)] == "" || (position > 0 && position <= len(snapshot.Episodes)) {
 			short = ep.UUID
 		}
+		if width > 0 {
+			rows = append(rows, terminalQueueRow{occurrence, strings.TrimSpace(short)})
+			continue
+		}
 		title := strings.TrimSpace(ep.Title)
 		if title == "" {
 			title = "(untitled)"
@@ -124,6 +148,9 @@ func runQueueAPILS(args []string, client *pocketcasts.Client, ctx context.Contex
 		} else {
 			fmt.Printf("%2d. %s  (%s)\n", occurrence.QueueIndex+1, title, short)
 		}
+	}
+	if width > 0 {
+		printTerminalQueue(rows, names, width)
 	}
 	return 0
 }

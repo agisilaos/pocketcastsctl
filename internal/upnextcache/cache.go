@@ -81,7 +81,7 @@ type Fill struct {
 // a later miss or invalidation unlinks it even if the request is still in flight.
 func Lookup(req *http.Request, modified string) ([]byte, *Fill) {
 	s, ok := req.Context().Value(permission{}).(scope)
-	if !ok || req.Context().Err() != nil || !allowsReuse(req.Header, time.Now()) {
+	if !ok || req.Context().Err() != nil || !allowsReuse(req.Header, time.Now(), lifetime) {
 		return nil, nil
 	}
 	token := authutil.NormalizeToken(req.Header.Get("Authorization"))
@@ -163,7 +163,7 @@ func (f *Fill) Save(resp *http.Response, body []byte) {
 		return
 	}
 	if resp.StatusCode != http.StatusOK || len(resp.Header.Values("Content-Range")) != 0 ||
-		len(resp.Trailer) != 0 || !allowsReuse(resp.Header, f.started) || len(body) == 0 || len(body) > maxBody ||
+		len(resp.Trailer) != 0 || !allowsReuse(resp.Header, f.started, lifetime) || len(body) == 0 || len(body) > maxBody ||
 		(resp.ContentLength >= 0 && int64(len(body)) != resp.ContentLength) ||
 		f.request.Context().Err() != nil || time.Since(f.started) >= lifetime || expired(f.expires, time.Now()) {
 		return
@@ -177,7 +177,7 @@ func (f *Fill) Save(resp *http.Response, body []byte) {
 	}
 }
 
-func allowsReuse(h http.Header, started time.Time) bool {
+func allowsReuse(h http.Header, started time.Time, window time.Duration) bool {
 	for _, key := range []string{"Pragma", "Expires", "Age", "Set-Cookie"} {
 		if len(h.Values(key)) != 0 {
 			return false
@@ -197,7 +197,7 @@ func allowsReuse(h http.Header, started time.Time) bool {
 			switch strings.TrimSpace(key) {
 			case "private", "public", "must-revalidate", "no-transform":
 			case "max-age":
-				if seenAge || !coversLifetime(value, h.Values("Date"), started) {
+				if seenAge || !coversLifetime(value, h.Values("Date"), started, window) {
 					return false
 				}
 				seenAge = true
@@ -211,20 +211,20 @@ func allowsReuse(h http.Header, started time.Time) bool {
 
 // Reuse only if the entire local window fits the server's freshness
 // window. An upstream response can already be old when it arrives.
-func coversLifetime(value string, dates []string, started time.Time) bool {
+func coversLifetime(value string, dates []string, started time.Time, window time.Duration) bool {
 	value = strings.TrimSpace(value)
 	if len(value) >= 2 && value[0] == '"' && value[len(value)-1] == '"' {
 		value = value[1 : len(value)-1]
 	}
 	seconds, err := strconv.ParseUint(value, 10, 32)
-	if err != nil || seconds < uint64(lifetime/time.Second) {
+	if err != nil || seconds < uint64(window/time.Second) {
 		return false
 	}
 	if len(dates) == 0 {
 		return true
 	}
 	date, err := http.ParseTime(dates[0])
-	return len(dates) == 1 && err == nil && !date.Add(time.Duration(seconds)*time.Second).Before(started.Add(lifetime))
+	return len(dates) == 1 && err == nil && !date.Add(time.Duration(seconds)*time.Second).Before(started.Add(window))
 }
 
 func readBounded(file *os.File) []byte {
