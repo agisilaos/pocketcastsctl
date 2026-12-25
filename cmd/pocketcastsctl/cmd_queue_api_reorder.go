@@ -35,12 +35,21 @@ func queueReorderEpisodes(ctx context.Context, cfg config.Config) ([]pocketcasts
 	return snapshot.Episodes, nil
 }
 
-func runQueueAPIBump(args []string, cfg config.Config, ctx context.Context) int {
-	fs := flag.NewFlagSet("queue api bump", flag.ContinueOnError)
+func newQueueReorderFlags(topic string) (fs *flag.FlagSet, dryRun, jsonOut, raw *bool) {
+	fs = flag.NewFlagSet(topic, flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
-	dryRun := fs.Bool("dry-run", false, "print planned queue mutation and exit")
-	jsonOut := fs.Bool("json", false, "output plan/result as JSON")
-	raw := fs.Bool("raw", false, "output raw JSON response from final mutation call")
+	dryRun = fs.Bool("dry-run", false, "show what would change")
+	jsonOut = fs.Bool("json", false, "print the preview or no-change result as JSON")
+	raw = fs.Bool("raw", false, "accepted for compatibility (no effect on output)")
+	fs.Usage = func() {
+		fmt.Fprint(fs.Output(), queueReorderHelpText(topic))
+		fs.PrintDefaults()
+	}
+	return fs, dryRun, jsonOut, raw
+}
+
+func runQueueAPIBump(args []string, cfg config.Config, ctx context.Context) int {
+	fs, dryRun, jsonOut, raw := newQueueReorderFlags("queue api bump")
 	if ok, code := parseFlagsOrExit(fs, args); !ok {
 		return code
 	}
@@ -77,11 +86,7 @@ func runQueueAPIBump(args []string, cfg config.Config, ctx context.Context) int 
 }
 
 func runQueueAPIMove(args []string, cfg config.Config, ctx context.Context) int {
-	fs := flag.NewFlagSet("queue api move", flag.ContinueOnError)
-	fs.SetOutput(os.Stderr)
-	dryRun := fs.Bool("dry-run", false, "print planned queue mutation and exit")
-	jsonOut := fs.Bool("json", false, "output plan/result as JSON")
-	raw := fs.Bool("raw", false, "output raw JSON response from final mutation call")
+	fs, dryRun, jsonOut, raw := newQueueReorderFlags("queue api move")
 	if ok, code := parseFlagsOrExit(fs, args); !ok {
 		return code
 	}
@@ -123,11 +128,7 @@ func runQueueAPIMove(args []string, cfg config.Config, ctx context.Context) int 
 }
 
 func runQueueAPIDedupe(args []string, cfg config.Config, ctx context.Context) int {
-	fs := flag.NewFlagSet("queue api dedupe", flag.ContinueOnError)
-	fs.SetOutput(os.Stderr)
-	dryRun := fs.Bool("dry-run", false, "print planned queue mutation and exit")
-	jsonOut := fs.Bool("json", false, "output plan/result as JSON")
-	raw := fs.Bool("raw", false, "output raw JSON response from final mutation call")
+	fs, dryRun, jsonOut, raw := newQueueReorderFlags("queue api dedupe")
 	if ok, code := parseFlagsOrExit(fs, args); !ok {
 		return code
 	}

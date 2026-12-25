@@ -138,9 +138,9 @@ var helpTopics = map[string]func(){
 	"queue api rm":        usageHelp("queue api rm"),
 	"queue api play":      usageHelp("queue api play"),
 	"queue api pick":      usageHelp("queue api pick"),
-	"queue api bump":      usageHelp("queue api bump"),
-	"queue api move":      usageHelp("queue api move"),
-	"queue api dedupe":    usageHelp("queue api dedupe"),
+	"queue api bump":      queueReorderHelp("queue api bump"),
+	"queue api move":      queueReorderHelp("queue api move"),
+	"queue api dedupe":    queueReorderHelp("queue api dedupe"),
 	"local pick":          usageHelp("local pick"),
 	"local play":          usageHelp("local play"),
 	"local pause":         usageHelp("local pause"),
@@ -412,12 +412,65 @@ func printWebHelp() {
 	printUsageList("web login", "web tabs", "web play", "web pause", "web toggle", "web next", "web prev", "web status")
 }
 
+const queueReorderNotice = `
+Queue reordering (preview only)
+  bump      Move an episode to the front
+  move      Move an episode to another position
+  dedupe    Remove duplicate episodes
+
+  Use --dry-run to preview changes. These commands never change Up Next.
+`
+
+func queueReorderHelp(topic string) func() {
+	return func() {
+		fs, _, _, _ := newQueueReorderFlags(topic)
+		fs.SetOutput(os.Stdout)
+		fs.Usage()
+	}
+}
+
+func queueReorderHelpText(topic string) string {
+	var description, example string
+	switch topic {
+	case "queue api bump":
+		description = "Preview moving an episode to the front of Up Next."
+		example = "bump 3"
+	case "queue api move":
+		description = "Preview moving an episode to another position in Up Next."
+		example = "move 5 1"
+	case "queue api dedupe":
+		description = "Preview removing duplicates from Up Next, keeping the first occurrence of each episode."
+		example = "dedupe"
+	}
+	return fmt.Sprintf(`%s
+
+Usage:
+  %s
+
+Examples:
+  pocketcastsctl queue api %s --dry-run
+  pocketcastsctl queue api %s --dry-run --json
+
+Preview only
+  To prevent data loss during sync, this command never changes your queue.
+
+Exit codes
+  0  Preview succeeded or no change was needed.
+  1  A change was requested without --dry-run, or the queue could not be read.
+  2  Invalid arguments.
+
+Flags:
+`, description, usageText[topic], example, example)
+}
+
 func printQueueHelp() {
 	printUsageList("queue", "queue ls", "queue api ls", "queue api add", "queue api rm", "queue api play", "queue api pick", "queue api bump", "queue api move", "queue api dedupe")
+	fmt.Print(queueReorderNotice)
 }
 
 func printQueueAPIHelp() {
 	printUsageList("queue api ls", "queue api add", "queue api rm", "queue api play", "queue api pick", "queue api bump", "queue api move", "queue api dedupe")
+	fmt.Print(queueReorderNotice)
 }
 
 func printLocalHelp() {

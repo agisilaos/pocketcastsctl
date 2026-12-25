@@ -18,7 +18,7 @@ func TestHelpExactUsageTopics(t *testing.T) {
 		"auth status", "auth verify", "auth clear", "auth logout",
 		"web login", "web tabs", "web play", "web pause", "web toggle", "web next", "web prev", "web status",
 		"queue ls", "queue api ls", "queue api add", "queue api rm", "queue api play",
-		"queue api pick", "queue api bump", "queue api move", "queue api dedupe",
+		"queue api pick",
 		"local pick", "local play", "local pause", "local resume", "local stop", "local status",
 		"har summarize", "har graphql", "har redact", "doctor explain",
 		"setup run", "setup check", "setup auth", "setup verify",
@@ -38,7 +38,56 @@ func TestHelpExactUsageTopics(t *testing.T) {
 	}
 }
 
+func TestQueueReorderHelp(t *testing.T) {
+	for _, tc := range []struct {
+		action, description, example string
+	}{
+		{"bump", "front of Up Next", "bump 3 --dry-run"},
+		{"move", "another position in Up Next", "move 5 1 --dry-run"},
+		{"dedupe", "first occurrence", "dedupe --dry-run"},
+	} {
+		topic := "queue api " + tc.action
+		for _, command := range []string{"help " + topic, topic + " --help"} {
+			t.Run(command, func(t *testing.T) {
+				code, out, stderr := runForTestWithRunner(t, strings.Fields(command), "", func(args []string) int {
+					return runWithConfigLoader(args, func() (config.Config, error) {
+						t.Fatal("help tried to load config")
+						return config.Config{}, nil
+					})
+				})
+				text, other := out, stderr
+				if strings.HasSuffix(command, "--help") {
+					text, other = stderr, out
+				}
+				if code != 0 || other != "" || strings.Contains(text, "final mutation call") {
+					t.Fatalf("exit=%d stdout=%q stderr=%q", code, out, stderr)
+				}
+				for _, want := range []string{
+					tc.description, "Usage:\n  " + usageText[topic], "Preview only",
+					"pocketcastsctl queue api " + tc.example + "\n",
+					"pocketcastsctl queue api " + tc.example + " --json",
+					"never changes your queue", "0  Preview succeeded or no change was needed",
+					"1  A change was requested without --dry-run", "2  Invalid arguments",
+					"--raw", "accepted for compatibility", "no effect on output",
+				} {
+					if !strings.Contains(text, want) {
+						t.Fatalf("missing %q in:\n%s", want, text)
+					}
+				}
+			})
+		}
+	}
+}
+
 func TestHelpParentOrdering(t *testing.T) {
+	const previewNotice = `
+Queue reordering (preview only)
+  bump      Move an episode to the front
+  move      Move an episode to another position
+  dedupe    Remove duplicate episodes
+
+  Use --dry-run to preview changes. These commands never change Up Next.
+`
 	tests := []struct {
 		topic string
 		keys  []string
@@ -47,8 +96,8 @@ func TestHelpParentOrdering(t *testing.T) {
 		{"config", []string{"config init", "config path", "config show", "config set"}, ""},
 		{"auth", []string{"auth login", "auth import-browser", "auth refresh", "auth status", "auth verify", "auth logout"}, "\nDeprecated: auth sync, auth tabs, auth clear\n"},
 		{"web", []string{"web login", "web tabs", "web play", "web pause", "web toggle", "web next", "web prev", "web status"}, ""},
-		{"queue", []string{"queue", "queue ls", "queue api ls", "queue api add", "queue api rm", "queue api play", "queue api pick", "queue api bump", "queue api move", "queue api dedupe"}, ""},
-		{"queue api", []string{"queue api ls", "queue api add", "queue api rm", "queue api play", "queue api pick", "queue api bump", "queue api move", "queue api dedupe"}, ""},
+		{"queue", []string{"queue", "queue ls", "queue api ls", "queue api add", "queue api rm", "queue api play", "queue api pick", "queue api bump", "queue api move", "queue api dedupe"}, previewNotice},
+		{"queue api", []string{"queue api ls", "queue api add", "queue api rm", "queue api play", "queue api pick", "queue api bump", "queue api move", "queue api dedupe"}, previewNotice},
 		{"local", []string{"local pick", "local play", "local pause", "local resume", "local stop", "local status"}, ""},
 		{"har", []string{"har summarize", "har graphql", "har redact"}, ""},
 		{"doctor", []string{"doctor", "doctor explain"}, ""},

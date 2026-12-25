@@ -62,6 +62,8 @@ pocketcastsctl queue api play 3
 
 **Queue reordering is preview-only.** Clearing and rebuilding Up Next can lose entries if a request fails. Other reorder methods can overwrite edits from another device. When `bump`, `move`, or `dedupe` would change the queue, the command exits with status 1 before sending any changes. Use `--dry-run` to preview the change. Requests that already match the queue still succeed.
 
+For these three commands, use `--dry-run --json` for a machine-readable preview. The CLI accepts `--raw` for compatibility. It has no effect on the output and cannot be combined with `--json`. The separate `queue api ls --raw` command still prints the original list response.
+
 Previews and no-op checks require a complete, direct queue response. Custom API base URLs can include a path prefix. Up Next requests reject redirects and base URLs with queries or fragments because they can route a POST to the wrong endpoint.
 
 Numeric selectors address a specific queue occurrence. A UUID selector addresses its first occurrence. The `dedupe` preview keeps that first occurrence and lists later occurrences for removal.
