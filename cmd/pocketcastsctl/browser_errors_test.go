@@ -168,3 +168,21 @@ func TestRunWebLoginHumanizesDiaLaunchFlagError(t *testing.T) {
 		}
 	}
 }
+
+func TestMissingTabHintKeepsBrowserTarget(t *testing.T) {
+	for _, tc := range []struct{ browser, override, want string }{
+		{"Google-Chrome", "", "web login --browser chrome"},
+		{"Vivaldi Beta", "", `web login --browser "Vivaldi Beta"`},
+		{"google_chrome", "Chrome Beta", `web login --browser chrome --browser-app "Chrome Beta"`},
+		{"chromium", "Test Browser", `web login --browser chromium --browser-app "Test Browser"`},
+		{"My $Browser", "", "same browser and application"},
+		{"chrome", "Beta $(test)", "same browser and application"},
+	} {
+		t.Run(tc.browser+tc.override, func(t *testing.T) {
+			_, hint := newBrowserTarget(tc.browser, tc.override, "").failure(errors.New("no tab found"))
+			if !strings.Contains(hint, tc.want) || strings.Contains(hint, "$") {
+				t.Errorf("hint %q, want %q", hint, tc.want)
+			}
+		})
+	}
+}

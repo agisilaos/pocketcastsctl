@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"strconv"
 	"strings"
 
 	"pocketcastsctl/internal/browsercontrol"
@@ -166,12 +167,7 @@ func (t browserTarget) failure(err error) (string, string) {
 		if needle == "" {
 			needle = "pocketcasts.com"
 		}
-		login := "web login"
-		if browsercontrol.IsStandardApp(appName) && browsercontrol.ResolveBrowser(t.Name, "").AppName == appName {
-			login += " --browser " + t.Name
-		}
-		return fmt.Sprintf("no Pocket Casts Web Player tab matching %q was found in %s", needle, appName),
-			fmt.Sprintf("run `%s` to open the Web Player and sign in", cliCommand(login))
+		return fmt.Sprintf("no Pocket Casts Web Player tab matching %q was found in %s", needle, appName), t.loginHint()
 	}
 
 	if strings.Contains(lower, "can’t make |tabs|") || strings.Contains(lower, "can't make |tabs|") || strings.Contains(lower, "(-1700)") {
@@ -194,4 +190,21 @@ func (t browserTarget) failure(err error) (string, string) {
 	}
 
 	return raw, ""
+}
+
+func (t browserTarget) loginHint() string {
+	defaultTarget := browsercontrol.ResolveBrowser(t.Name, "")
+	name := t.Name
+	if defaultTarget.AppName == name {
+		name = strconv.Quote(name)
+	}
+	login := "web login --browser " + name
+	if t.AppName != defaultTarget.AppName {
+		login += " --browser-app " + strconv.Quote(t.AppName)
+	}
+	// Avoid suggesting shell expansions or Go escapes as literal app names.
+	if strings.ContainsAny(login, "$`!\\") {
+		return "open the Web Player and sign in using the same browser and application"
+	}
+	return fmt.Sprintf("run `%s` to open the Web Player and sign in", cliCommand(login))
 }
