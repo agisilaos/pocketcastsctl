@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 
 	"pocketcastsctl/internal/authutil"
@@ -85,11 +86,26 @@ func runQueueAPILS(args []string, client *pocketcasts.Client, ctx context.Contex
 		return 0
 	}
 
-	for i, occurrence := range occurrences {
+	// Check the whole snapshot. A conflicting ID may be hidden by a filter.
+	ids := make(map[string]string, len(snapshot.Episodes))
+	for _, ep := range snapshot.Episodes {
+		prefix := strings.ToLower(shortUUID(ep.UUID))
+		if previous, ok := ids[prefix]; ok && !strings.EqualFold(previous, ep.UUID) {
+			ids[prefix] = ""
+		} else {
+			ids[prefix] = ep.UUID
+		}
+	}
+	for _, occurrence := range occurrences {
 		ep := occurrence.Episode
-		short := ep.UUID
-		if len(short) > 8 {
-			short = short[:8]
+		short := shortUUID(ep.UUID)
+		// A zero-padded numeric prefix can also designate a position.
+		var position int
+		if strings.Trim(short, "0123456789") == "" {
+			position, _ = strconv.Atoi(short)
+		}
+		if ids[strings.ToLower(short)] == "" || (position > 0 && position <= len(snapshot.Episodes)) {
+			short = ep.UUID
 		}
 		title := strings.TrimSpace(ep.Title)
 		if title == "" {
@@ -100,13 +116,13 @@ func runQueueAPILS(args []string, client *pocketcasts.Client, ctx context.Contex
 			published = published[:10]
 		}
 		if *plain {
-			fmt.Printf("%d\t%s\t%s\t%s\n", i+1, title, short, published)
+			fmt.Printf("%d\t%s\t%s\t%s\n", occurrence.QueueIndex+1, title, short, published)
 			continue
 		}
 		if published != "" {
-			fmt.Printf("%2d. %s  (%s)  %s\n", i+1, title, short, published)
+			fmt.Printf("%2d. %s  (%s)  %s\n", occurrence.QueueIndex+1, title, short, published)
 		} else {
-			fmt.Printf("%2d. %s  (%s)\n", i+1, title, short)
+			fmt.Printf("%2d. %s  (%s)\n", occurrence.QueueIndex+1, title, short)
 		}
 	}
 	return 0

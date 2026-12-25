@@ -19,16 +19,18 @@ func runQueueAPIPlay(args []string, cfg config.Config, client *pocketcasts.Clien
 	browserApp := fs.String("browser-app", cfg.BrowserApp, `macOS application name (optional)`)
 	urlContains := fs.String("url-contains", cfg.URLContains, `substring to match the Pocket Casts tab URL`)
 	webBase := fs.String("web-base", "https://play.pocketcasts.com", "web player base URL")
-	search := fs.String("search", "", "filter by substring in title before choosing")
+	search := fs.String("search", "", "filter by title before choosing (numbers refer to search results)")
 	dryRun := fs.Bool("dry-run", false, "resolve target episode and print planned action without starting playback")
 	if ok, code := parseFlagsOrExit(fs, args); !ok {
 		return code
 	}
-	if ok, code := requireExactPositionalArgsOrExit(fs, 1, "usage: pocketcastsctl queue api play <index|uuid> [--search q] [--dry-run] [--browser <name>] [--browser-app <app>] [--url-contains needle] [--web-base url]"); !ok {
+	if ok, code := requireExactPositionalArgsOrExit(fs, 1, "usage: "+usageText["queue api play"]); !ok {
 		return code
 	}
 
-	snapshot, err := fetchUpNextWithRetry(ctx, client, "0")
+	opCtx, cancel := context.WithTimeout(ctx, queueAPIOperationTimeout)
+	defer cancel()
+	snapshot, err := fetchUpNextWithRetry(opCtx, client, "0")
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "queue api play: failed to fetch queue: %v\n", err)
 		if authutil.IsUnauthorizedError(err) {
@@ -40,14 +42,14 @@ func runQueueAPIPlay(args []string, cfg config.Config, client *pocketcasts.Clien
 		fmt.Fprintf(os.Stderr, "queue api play: failed to parse queue: %v\n", err)
 		return 1
 	}
-	eps := snapshot.Episodes
-	candidates := filterQueueOccurrences(queueOccurrences(eps), *search)
+	queue := queueOccurrences(snapshot.Episodes)
+	candidates := filterQueueOccurrences(queue, *search)
 	if len(candidates) == 0 {
 		fmt.Fprintln(os.Stderr, "queue api play: no episodes matched")
 		return 1
 	}
 
-	target, err := selectEpisode(candidates, fs.Arg(0))
+	target, prompted, err := selectPlayback(queue, candidates, fs.Arg(0), *dryRun)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "queue api play: %v\n", err)
 		return 2
@@ -61,7 +63,13 @@ func runQueueAPIPlay(args []string, cfg config.Config, client *pocketcasts.Clien
 		return 0
 	}
 
-	return playEpisodeInWebPlayer(ctx, *browser, *browserApp, *urlContains, *webBase, target.Episode)
+	// Do not charge the time spent choosing against playback.
+	if prompted {
+		var stop context.CancelFunc
+		opCtx, stop = context.WithTimeout(ctx, queueAPIOperationTimeout)
+		defer stop()
+	}
+	return playEpisodeInWebPlayer(opCtx, *browser, *browserApp, *urlContains, *webBase, target.Episode)
 }
 
 func runQueueAPIPick(args []string, cfg config.Config, client *pocketcasts.Client, ctx context.Context) int {

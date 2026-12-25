@@ -34,13 +34,13 @@ var usageText = map[string]string{
 	"queue api ls":        "pocketcastsctl queue api ls [--limit N] [--search q] [--json|--plain|--raw]",
 	"queue api add":       "pocketcastsctl queue api add (--uuid id --podcast id --title t --published rfc3339 --url audioUrl) | (--episode-json json) [--raw]",
 	"queue api rm":        "pocketcastsctl queue api rm [--dry-run] [--force|--no-input] [--raw] <episode-uuid...>",
-	"queue api play":      "pocketcastsctl queue api play <index|uuid> [--search q] [--dry-run] [--browser <name>] [--browser-app <app>] [--url-contains needle] [--web-base url]",
+	"queue api play":      "pocketcastsctl queue api play <index|uuid|title> [--search q] [--dry-run] [--browser <name>] [--browser-app <app>] [--url-contains needle] [--web-base url]",
 	"queue api pick":      "pocketcastsctl queue api pick [--search q] [--limit N] [--recent] [--unplayed|--in-progress] [--no-play] [--browser <name>] [--browser-app <app>] [--url-contains needle] [--web-base url]",
 	"queue api bump":      "pocketcastsctl queue api bump <index|uuid> [--dry-run] [--json|--raw]",
 	"queue api move":      "pocketcastsctl queue api move <index|uuid> <to-index> [--dry-run] [--json|--raw]",
 	"queue api dedupe":    "pocketcastsctl queue api dedupe [--dry-run] [--json|--raw]",
 	"local pick":          "pocketcastsctl local pick [--search q] [--limit N] [--recent] [--unplayed|--in-progress] [--from-start]",
-	"local play":          "pocketcastsctl local play [--from-start] [--dry-run] <index|uuid>",
+	"local play":          "pocketcastsctl local play [--from-start] [--dry-run] <index|uuid|title>",
 	"local pause":         "pocketcastsctl local pause",
 	"local resume":        "pocketcastsctl local resume",
 	"local stop":          "pocketcastsctl local stop",
@@ -284,7 +284,7 @@ Common tasks:
   pocketcastsctl play 3                  (Web Player)
   pocketcastsctl pause                   (Web Player)
   pocketcastsctl web play                (resume Web Player)
-  pocketcastsctl play --local 3
+  pocketcastsctl play --local "Design Engineering"
   pocketcastsctl pause --local
   pocketcastsctl resume                  (local)
   pocketcastsctl status --local
@@ -327,13 +327,13 @@ Command reference:
   pocketcastsctl queue api ls [--limit N] [--search q] [--json|--plain|--raw]
   pocketcastsctl queue api add (--uuid id --podcast id --title t --published rfc3339 --url audioUrl) | (--episode-json json) [--raw]
   pocketcastsctl queue api rm [--dry-run] [--force|--no-input] [--raw] <episode-uuid...>
-  pocketcastsctl queue api play <index|uuid> [--search q] [--dry-run] [--browser <name>] [--browser-app <app>] [--url-contains needle] [--web-base url]
+  pocketcastsctl queue api play <index|uuid|title> [--search q] [--dry-run] [--browser <name>] [--browser-app <app>] [--url-contains needle] [--web-base url]
   pocketcastsctl queue api pick [--search q] [--limit N] [--recent] [--unplayed|--in-progress] [--no-play] [--browser <name>] [--browser-app <app>] [--url-contains needle] [--web-base url]
   pocketcastsctl queue api bump <index|uuid> [--dry-run] [--json|--raw]
   pocketcastsctl queue api move <index|uuid> <to-index> [--dry-run] [--json|--raw]
   pocketcastsctl queue api dedupe [--dry-run] [--json|--raw]
   pocketcastsctl local pick [--search q] [--limit N] [--recent] [--unplayed|--in-progress] [--from-start]
-  pocketcastsctl local play [--from-start] [--dry-run] <index|uuid>
+  pocketcastsctl local play [--from-start] [--dry-run] <index|uuid|title>
   pocketcastsctl local pause|resume|stop
   pocketcastsctl local status [--json] [--plain]
   pocketcastsctl har summarize [--host host] [--json] <file.har>   (use --host= to disable filtering)

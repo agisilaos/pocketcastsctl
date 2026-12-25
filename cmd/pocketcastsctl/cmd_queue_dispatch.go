@@ -75,34 +75,34 @@ func runQueue(args []string, cfg config.Config, allowCachedListing bool) int {
 		target.printFailure("queue ls", err)
 		return 1
 	}
-	items = filterQueueItems(items, *search)
-	if *limit > 0 && *limit < len(items) {
-		items = items[:*limit]
+	rows := filterQueueItems(items, *search)
+	if *limit > 0 && *limit < len(rows) {
+		rows = rows[:*limit]
 	}
-	if len(items) == 0 {
+	if len(rows) == 0 {
 		fmt.Fprintln(os.Stderr, "queue ls: no items matched")
 		return 1
 	}
 
 	if *jsonOut {
-		b, _ := json.MarshalIndent(items, "", "  ")
+		b, _ := json.MarshalIndent(rows, "", "  ")
 		fmt.Println(string(b))
 		return 0
 	}
 
-	for i, it := range items {
+	for _, it := range rows {
 		title := it.Title
 		if strings.TrimSpace(title) == "" {
 			title = "(untitled)"
 		}
 		if *plain {
-			fmt.Printf("%d\t%s\t%s\n", i+1, strings.TrimSpace(title), strings.TrimSpace(it.Href))
+			fmt.Printf("%d\t%s\t%s\n", it.number, strings.TrimSpace(title), strings.TrimSpace(it.Href))
 			continue
 		}
 		if it.Href != "" {
-			fmt.Printf("%2d. %s  %s\n", i+1, title, it.Href)
+			fmt.Printf("%2d. %s  %s\n", it.number, title, it.Href)
 		} else {
-			fmt.Printf("%2d. %s\n", i+1, title)
+			fmt.Printf("%2d. %s\n", it.number, title)
 		}
 	}
 	return 0
@@ -117,7 +117,7 @@ func runQueueAPI(args []string, cfg config.Config, allowCachedListing bool) int 
 	// Interactive commands bound each operation separately so human input does
 	// not consume the subsequent request or playback deadline.
 	ctx := context.Background()
-	if args[0] != "pick" && args[0] != "rm" && args[0] != "remove" {
+	if args[0] != "play" && args[0] != "pick" && args[0] != "rm" && args[0] != "remove" {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, queueAPIOperationTimeout)
 		defer cancel()

@@ -1,0 +1,181 @@
+package main
+
+import (
+	"bufio"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"strconv"
+	"strings"
+
+	"golang.org/x/term"
+)
+
+const shortIDLength = 8
+
+// Reordering uses only positions and IDs. A stale ID must never become
+// a title search or silently select the first of several different IDs.
+func selectEpisode(rows []queueOccurrence, selector string) (queueOccurrence, error) {
+	row, found, err := resolveReference(rows, rows, strings.TrimSpace(selector))
+	if err == nil && !found {
+		err = fmt.Errorf("no episode matches %q", selector)
+	}
+	return row, err
+}
+
+func resolveReference(queue, rows []queueOccurrence, sel string) (queueOccurrence, bool, error) {
+	var zero queueOccurrence
+	if index, ok := strings.CutPrefix(sel, "index:"); ok {
+		n, err := strconv.Atoi(strings.TrimSpace(index))
+		if err == nil && n > 0 {
+			for _, row := range rows {
+				if row.QueueIndex+1 == n {
+					return row, true, nil
+				}
+			}
+		}
+		return zero, false, fmt.Errorf("no matching queue position %q", index)
+	}
+	value, byID := strings.CutPrefix(sel, "id:")
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return zero, false, errors.New("empty selector")
+	}
+	// Short numbers are legacy result positions. An eight-digit displayed
+	// prefix must never become a position if its episode leaves the queue.
+	n, numErr := strconv.Atoi(value)
+	digits := strings.Trim(value, "0123456789") == ""
+	numericID := digits && len(value) >= shortIDLength
+	validIndex := numErr == nil && n > 0 && n <= len(rows)
+	if !byID && !numericID && (digits || numErr == nil) {
+		if !validIndex {
+			return zero, false, fmt.Errorf("index out of range: %s (1..%d)", value, len(rows))
+		}
+		return rows[n-1], true, nil
+	}
+
+	// A title filter may hide a collision or the intended episode itself.
+	match, found, err := matchID(queue, value)
+	if err != nil {
+		return zero, false, err
+	}
+	if found {
+		if len(rows) != len(queue) {
+			match, found, err = matchID(rows, strings.TrimSpace(match.Episode.UUID))
+			if err != nil {
+				return zero, false, err
+			}
+			if !found {
+				return zero, false, fmt.Errorf("episode ID %q is outside the search results", value)
+			}
+		}
+		if !byID && validIndex && match.QueueIndex != rows[n-1].QueueIndex {
+			return zero, false, fmt.Errorf("ambiguous selector %q: use index:%d or id:%s", value, rows[n-1].QueueIndex+1, value)
+		}
+		return match, true, nil
+	}
+	if byID || numericID {
+		return zero, false, fmt.Errorf("no episode matches ID %q", value)
+	}
+	return zero, false, nil
+}
+
+func matchID(rows []queueOccurrence, value string) (queueOccurrence, bool, error) {
+	var match queueOccurrence
+	prefix := strings.ToLower(value)
+	found, ambiguous := false, false
+	for _, row := range rows {
+		id := strings.TrimSpace(row.Episode.UUID)
+		if strings.EqualFold(id, value) {
+			return row, true, nil
+		}
+		if !strings.HasPrefix(strings.ToLower(id), prefix) {
+			continue
+		}
+		if !found {
+			match, found = row, true
+		} else if !strings.EqualFold(strings.TrimSpace(match.Episode.UUID), id) {
+			ambiguous = true
+		}
+	}
+	if ambiguous {
+		return queueOccurrence{}, false, fmt.Errorf("ambiguous episode ID %q: use a longer ID or a queue position", value)
+	}
+	return match, found, nil
+}
+
+// Preserve the meaning of ID-shaped input even after a queue change.
+func looksLikeID(s string) bool {
+	return len(s) >= shortIDLength && strings.Trim(s, "0123456789abcdefABCDEF-") == ""
+}
+
+// The second result reports whether we prompted, so Web Player
+// commands can start a fresh operation deadline after the prompt.
+func selectPlayback(queue, rows []queueOccurrence, selector string, dryRun bool) (queueOccurrence, bool, error) {
+	sel := strings.TrimSpace(selector)
+	title, explicit := strings.CutPrefix(sel, "title:")
+	if !explicit {
+		row, found, err := resolveReference(queue, rows, sel)
+		if err != nil || found {
+			return row, false, err
+		}
+		if looksLikeID(sel) {
+			return queueOccurrence{}, false, fmt.Errorf("no episode matches ID %q; use title:%s to search titles", sel, sel)
+		}
+	}
+	title = strings.TrimSpace(title)
+	if title == "" {
+		return queueOccurrence{}, false, errors.New("empty title")
+	}
+	var matches []queueOccurrence
+	for _, row := range rows {
+		if strings.EqualFold(strings.TrimSpace(row.Episode.Title), title) {
+			matches = append(matches, row)
+		}
+	}
+	if len(matches) == 0 {
+		matches = filterQueueOccurrences(rows, title)
+	}
+	switch len(matches) {
+	case 0:
+		return queueOccurrence{}, false, fmt.Errorf("no episode matches %q", title)
+	case 1:
+		return matches[0], false, nil
+	}
+	if !dryRun && stdinIsTerminal() && term.IsTerminal(int(os.Stdout.Fd())) && term.IsTerminal(int(os.Stderr.Fd())) {
+		chosen, err := promptTitle(matches, os.Stdin, os.Stderr)
+		return chosen, true, err
+	}
+	var positions []string
+	for _, row := range matches[:min(len(matches), 8)] {
+		positions = append(positions, strconv.Itoa(row.QueueIndex+1))
+	}
+	if len(matches) > 8 {
+		positions = append(positions, "...")
+	}
+	return queueOccurrence{}, false, fmt.Errorf("ambiguous title %q (queue positions %s): use a more specific title or full UUID", title, strings.Join(positions, ", "))
+}
+
+func promptTitle(matches []queueOccurrence, in io.Reader, out io.Writer) (queueOccurrence, error) {
+	for _, row := range matches {
+		fmt.Fprintf(out, "%d. %q (%q)\n", row.QueueIndex+1, row.Episode.Title, row.Episode.UUID)
+	}
+	fmt.Fprint(out, "Queue position (blank to cancel): ")
+	line, err := bufio.NewReader(in).ReadString('\n')
+	if err == io.EOF || (err == nil && strings.TrimSpace(line) == "") {
+		return queueOccurrence{}, errPickerCanceled
+	}
+	if err != nil {
+		return queueOccurrence{}, err
+	}
+	n, err := strconv.Atoi(strings.TrimSpace(line))
+	if err == nil {
+		for _, row := range matches {
+			if row.QueueIndex+1 == n {
+				return row, nil
+			}
+		}
+	}
+	return queueOccurrence{}, errors.New("choose one of the displayed queue positions")
+}

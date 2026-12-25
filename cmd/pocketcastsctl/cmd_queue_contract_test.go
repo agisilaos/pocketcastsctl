@@ -30,7 +30,7 @@ func TestRunQueueAPIPlayRequiresSelector(t *testing.T) {
 	if code != 2 {
 		t.Fatalf("exit code = %d, want 2", code)
 	}
-	if !strings.Contains(stderr, "usage: pocketcastsctl queue api play <index|uuid>") {
+	if !strings.Contains(stderr, "usage: pocketcastsctl queue api play <index|uuid|title>") {
 		t.Fatalf("stderr missing usage for queue api play: %q", stderr)
 	}
 }

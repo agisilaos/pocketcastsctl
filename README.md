@@ -71,6 +71,33 @@ Put `--local` immediately after the command to select local playback.
 Preview either route with `play 3 --dry-run` or `play --local 3 --dry-run`.
 Existing `local`, `web` and `queue api` commands keep their behavior.
 
+#### Select an episode
+
+```bash
+pocketcastsctl queue --search "Design"
+pocketcastsctl play "Design Engineering" --dry-run
+pocketcastsctl play --local "Design Engineering"
+pocketcastsctl play "title:1984"
+```
+
+Quote multiword titles. Both players prefer a case-insensitive exact title,
+then a substring. For multiple matches, choose a displayed queue position
+in the terminal or press Enter to cancel. Dry runs and redirected commands
+report ambiguous matches without prompting or starting playback.
+
+Filtered listings keep their original positions. If the first result is
+number 7, use `play 7` or `play --local 7`. For compatibility,
+`play 1 --search Design` still means the first matching Web Player result.
+Use `play index:7 --search Design` to require that position 7 matches.
+Queue positions can change between commands.
+
+Positions and IDs take priority over titles. A full UUID or unique prefix
+selects the first occurrence of that episode. Prefixes must be unique across
+the entire queue, even with `--search`. The listing expands conflicting IDs.
+Eight or more digits are treated as an ID and never fall back to a position. Use `id:1234` for a shorter numeric prefix, `index:3`
+for a position, or `title:1984` for a numeric or ID-like title. Queue edits
+do not accept titles.
+
 #### Optional pc alias
 
 Run the line for your shell after loading completions. Add the same line to

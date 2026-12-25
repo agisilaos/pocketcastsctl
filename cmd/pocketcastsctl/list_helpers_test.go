@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bytes"
+	"encoding/json"
 	"reflect"
 	"testing"
 
@@ -25,9 +27,21 @@ func TestFilterQueueItems(t *testing.T) {
 		{Title: "Hello World"},
 		{Title: "Goodbye"},
 	}
-	got := filterQueueItems(items, "world")
-	want := []browsercontrol.QueueItem{{Title: "Hello World"}}
+	got := filterQueueItems(items, "bye")
+	want := []webQueueRow{{QueueItem: items[1], number: 2}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("filterQueueItems mismatch, got %+v want %+v", got, want)
+	}
+
+	encoded, err := json.Marshal(got)
+	if err != nil {
+		t.Fatal(err)
+	}
+	original, err := json.Marshal(items[1:])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(encoded, original) {
+		t.Fatalf("filtered web JSON changed: %s vs %s", encoded, original)
 	}
 }

@@ -126,7 +126,7 @@ func runLocalPlay(args []string, cfg config.Config) int {
 		return 2
 	}
 	if fs.NArg() != 1 {
-		fmt.Fprintln(os.Stderr, "usage: pocketcastsctl local play [--from-start] [--dry-run] <index|uuid>")
+		fmt.Fprintln(os.Stderr, "usage: "+usageText["local play"])
 		return 2
 	}
 
@@ -143,8 +143,8 @@ func runLocalPlay(args []string, cfg config.Config) int {
 		fmt.Fprintf(os.Stderr, "local play: failed to parse queue: %v\n", err)
 		return 1
 	}
-	eps := snapshot.Episodes
-	target, err := selectEpisode(queueOccurrences(eps), fs.Arg(0))
+	rows := queueOccurrences(snapshot.Episodes)
+	target, _, err := selectPlayback(rows, rows, fs.Arg(0), *dryRun)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "local play: %v\n", err)
 		return 2

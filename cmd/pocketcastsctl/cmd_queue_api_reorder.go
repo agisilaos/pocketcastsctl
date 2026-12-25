@@ -325,8 +325,8 @@ func safeEpisodeTitle(ep pocketcasts.UpNextEpisode) string {
 
 func shortUUID(id string) string {
 	id = strings.TrimSpace(id)
-	if len(id) <= 8 {
+	if len(id) <= shortIDLength {
 		return id
 	}
-	return id[:8]
+	return id[:shortIDLength]
 }

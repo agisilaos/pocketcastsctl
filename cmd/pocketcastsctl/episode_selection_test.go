@@ -1,0 +1,206 @@
+package main
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"pocketcastsctl/internal/config"
+	"pocketcastsctl/internal/pocketcasts"
+)
+
+func selectionFixture(t *testing.T) {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/up_next/list" {
+			t.Errorf("unexpected request %s", r.URL.Path)
+			w.WriteHeader(404)
+			return
+		}
+		fmt.Fprint(w, `{"episodes":[
+ {"uuid":"abcdefab-1111-1111-1111-111111111111","title":"Weather"},
+ {"uuid":"abcdefab-2222-2222-2222-222222222222","title":"Design Engineering","playedUpTo":95},
+ {"uuid":"12345678-3333-3333-3333-333333333333","title":"Design"},
+ {"uuid":"00000001-4444-4444-4444-444444444444","title":"1984"},
+ {"uuid":"ff123456-5555-5555-5555-555555555555","title":"-Intro"},
+ {"uuid":"bb123456-6666-6666-6666-666666666666","title":"--local"}
+ ]}`)
+	}))
+	t.Cleanup(srv.Close)
+	t.Setenv(config.EnvConfigPath, filepath.Join(t.TempDir(), "config.json"))
+	t.Setenv(config.EnvAccessToken, "test-token")
+	t.Setenv(config.EnvAPIBaseURL, srv.URL)
+	t.Setenv("POCKETCASTS_UP_NEXT_CACHE", "")
+}
+
+func TestPlayTitleRoutes(t *testing.T) {
+	selectionFixture(t)
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"play", "Design ENG", "--dry-run"}, "in web player: Design Engineering (abcdefab-2222"},
+		{[]string{"play", "--local", "  engineering  ", "--dry-run"}, "local audio: Design Engineering (abcdefab-2222"},
+		{[]string{"local", "play", "Design Engineering", "--dry-run"}, "[from 1:35]"},
+		{[]string{"queue", "api", "play", "design", "--dry-run"}, "in web player: Design (12345678"},
+		{[]string{"play", "2", "--dry-run"}, "Design Engineering"},
+		{[]string{"play", "--local", "12345678", "--dry-run"}, "Design (12345678"},
+		{[]string{"play", "id:00000001", "--dry-run"}, "1984"},
+		{[]string{"play", "--local", "title:1984", "--dry-run"}, "1984"},
+		{[]string{"play", "--dry-run", "--", "-Intro"}, "-Intro"},
+		{[]string{"play", "--local", "ABCDEFAB-222", "--dry-run", "--from-start"}, "Design Engineering"},
+		{[]string{"play", "1", "--search", "design", "--dry-run"}, "Design Engineering"},
+		{[]string{"play", "index:2", "--search", "design", "--dry-run"}, "Design Engineering"},
+		{[]string{"play", "--browser", "chrome", "--dry-run", "--", "--local"}, "in web player: --local"},
+		{[]string{"play", "--local", "--dry-run", "--", "--local"}, "local audio: --local"},
+		{[]string{"play", "id:1234", "--search", "design", "--dry-run"}, "in web player: Design (12345678"},
+		{[]string{"play", "abcdefab-2222-2222-2222-222222222222", "--search", "design", "--dry-run"}, "in web player: Design Engineering"},
+		{[]string{"play", "2", "--search", "design", "--dry-run"}, "in web player: Design (12345678"},
+		{[]string{"play", "index:00000002", "--dry-run"}, "in web player: Design Engineering"},
+	} {
+		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {
+			code, out, errOut := runForTest(t, tc.args, "")
+			if code != 0 || errOut != "" || !strings.Contains(out, tc.want) || (strings.Contains(strings.Join(tc.args, " "), "--from-start") && strings.Contains(out, "[from")) {
+				t.Fatalf("%d %q %q", code, out, errOut)
+			}
+		})
+	}
+}
+
+func TestPlayRejectsAmbiguousSelectors(t *testing.T) {
+	selectionFixture(t)
+	for _, tc := range []struct{ sel, want string }{
+		{"abcdefab", "ambiguous episode ID"}, {"00000001", "ambiguous selector"},
+		{"desi", "queue positions 2, 3"}, {"title:", "empty title"}, {"id:", "empty selector"},
+		{"index:0", "no matching queue position"}, {"9", "index out of range"}, {"missing", "no episode matches"},
+	} {
+		for _, route := range [][]string{{"play"}, {"play", "--local"}} {
+			args := append(route, tc.sel, "--dry-run")
+			code, out, errOut := runForTest(t, args, "2\n")
+			if code != 2 || out != "" || !strings.Contains(errOut, tc.want) {
+				t.Errorf("%v: %d %q %q", args, code, out, errOut)
+			}
+		}
+	}
+	// No dry run and piped stdin: a partial match must not consume input or act.
+	for _, route := range [][]string{{"play", "desi"}, {"play", "--local", "desi"}} {
+		code, out, errOut := runForTest(t, route, "2\n")
+		if code != 2 || out != "" || !strings.Contains(errOut, "ambiguous title") {
+			t.Fatalf("%v: %d %q %q", route, code, out, errOut)
+		}
+	}
+}
+
+func TestFilteredQueueNumbersAndHiddenCollision(t *testing.T) {
+	selectionFixture(t)
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"queue", "--search", "1984"}, " 4. 1984  (00000001-4444-4444-4444-444444444444)"},
+		{[]string{"queue", "--search", "Engineering", "--limit", "1"}, " 2. Design Engineering  (abcdefab-2222-2222-2222-222222222222)"},
+		{[]string{"queue", "api", "ls", "--plain", "--search", "design"}, "2\tDesign Engineering\tabcdefab-2222-2222-2222-222222222222\t\n3\tDesign\t12345678\t\n"},
+	} {
+		code, out, errOut := runForTest(t, tc.args, "")
+		if code != 0 || errOut != "" || !strings.HasPrefix(out, tc.want) {
+			t.Fatalf("%v: %d %q %q", tc.args, code, out, errOut)
+		}
+	}
+}
+
+func TestPlaybackReferenceSafety(t *testing.T) {
+	rows := queueOccurrences([]pocketcasts.UpNextEpisode{
+		{UUID: "ab123456-aaaa", Title: "deadbeef"},
+		{UUID: "ab123456-aaaa", Title: "Another"},
+		{UUID: "b1234567-bbbb", Title: "DEADBEEF reports"},
+	})
+	for _, sel := range []string{"AB12", "ab123456-aaaa", "1", "index:1"} {
+		got, err := selectEpisode(rows, sel)
+		if err != nil || got.QueueIndex != 0 {
+			t.Fatalf("%s: %+v %v", sel, got, err)
+		}
+	}
+	if _, err := selectEpisode(rows, "Another"); err == nil {
+		t.Fatal("title accepted by reorder selector")
+	}
+	if _, _, err := selectPlayback(rows, rows, "deadbeef", true); err == nil {
+		t.Fatal("stale ID became a title")
+	}
+	if got, _, err := selectPlayback(rows, rows, "title:deadbeef", true); err != nil || got.QueueIndex != 0 {
+		t.Fatal(got, err)
+	}
+	if _, _, err := selectPlayback(rows, rows, "title:AB12", true); err == nil {
+		t.Fatal("forced title matched an ID")
+	}
+}
+
+func TestTitlePromptUsesOriginalPositions(t *testing.T) {
+	rows := []queueOccurrence{{QueueIndex: 1, Episode: pocketcasts.UpNextEpisode{Title: "One\n\x1b[2J"}}, {QueueIndex: 4, Episode: pocketcasts.UpNextEpisode{Title: "Two"}}}
+	for _, input := range []string{"5\n", "1\n", "\n", "5", ""} {
+		var out bytes.Buffer
+		got, err := promptTitle(rows, strings.NewReader(input), &out)
+		if strings.Contains(out.String(), "\x1b") || !strings.Contains(out.String(), "5. ") {
+			t.Fatalf("unsafe or missing choices %q", out.String())
+		}
+		if input == "5\n" {
+			if err != nil || got.QueueIndex != 4 {
+				t.Fatal(got, err)
+			}
+		} else if input == "1\n" {
+			if err == nil {
+				t.Fatal("accepted hidden position")
+			}
+		} else if !errors.Is(err, errPickerCanceled) {
+			t.Fatalf("input %q: %v", input, err)
+		}
+	}
+}
+
+func TestAmbiguousReferencesAndRepeatedTitles(t *testing.T) {
+	rows := queueOccurrences([]pocketcasts.UpNextEpisode{
+		{UUID: "12345678-aaaa", Title: "Pilot"},
+		{UUID: "12345678-bbbb", Title: "PILOT"},
+	})
+	for _, sel := range []string{"12345678", "id:1234", "id:12345678"} {
+		if _, err := selectEpisode(rows, sel); err == nil || !strings.Contains(err.Error(), "ambiguous episode ID") {
+			t.Fatalf("%q: %v", sel, err)
+		}
+	}
+	if _, _, err := selectPlayback(rows, rows, "pilot", true); err == nil || !strings.Contains(err.Error(), "queue positions 1, 2") {
+		t.Fatalf("duplicate exact title: %v", err)
+	}
+}
+
+func TestFilteredReferencesFailClosed(t *testing.T) {
+	selectionFixture(t)
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"play", "00000002"}, "no episode matches ID"},
+		{[]string{"local", "play", "00000002"}, "no episode matches ID"},
+		{[]string{"queue", "api", "bump", "00000002"}, "no episode matches ID"},
+		{[]string{"play", "abcdefab", "--search", "Engineering"}, "ambiguous episode ID"},
+		{[]string{"play", "id:abcdefab", "--search", "Engineering"}, "ambiguous episode ID"},
+		{[]string{"play", "00000001", "--search", "design"}, "outside"},
+		{[]string{"play", "index:1", "--search", "design"}, "no matching queue position"},
+	} {
+		code, out, errOut := runForTest(t, append(tc.args, "--dry-run"), "")
+		if code != 2 || out != "" || !strings.Contains(errOut, tc.want) {
+			t.Errorf("%v: %d %q %q", tc.args, code, out, errOut)
+		}
+	}
+}
+
+func TestExactTitleBeforeSubstringAcrossCaseForms(t *testing.T) {
+	rows := queueOccurrences([]pocketcasts.UpNextEpisode{{Title: "ΟΣ"}, {Title: "More ος"}})
+	got, _, err := selectPlayback(rows, rows, "ος", true)
+	if err != nil || got.QueueIndex != 0 {
+		t.Fatal(got, err)
+	}
+}

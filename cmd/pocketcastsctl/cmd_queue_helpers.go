@@ -1,9 +1,7 @@
 package main
 
 import (
-	"fmt"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 
@@ -22,35 +20,6 @@ func queueOccurrences(eps []pocketcasts.UpNextEpisode) []queueOccurrence {
 		occurrences[i] = queueOccurrence{Episode: ep, QueueIndex: i}
 	}
 	return occurrences
-}
-
-func selectEpisode(occurrences []queueOccurrence, sel string) (queueOccurrence, error) {
-	sel = strings.TrimSpace(sel)
-	if sel == "" {
-		return queueOccurrence{}, fmt.Errorf("empty selector")
-	}
-
-	if n, err := strconv.Atoi(sel); err == nil {
-		if n <= 0 || n > len(occurrences) {
-			return queueOccurrence{}, fmt.Errorf("index out of range: %d (1..%d)", n, len(occurrences))
-		}
-		return occurrences[n-1], nil
-	}
-
-	for _, occurrence := range occurrences {
-		if strings.EqualFold(strings.TrimSpace(occurrence.Episode.UUID), sel) {
-			return occurrence, nil
-		}
-	}
-
-	// allow short UUID prefix match
-	for _, occurrence := range occurrences {
-		if strings.HasPrefix(strings.ToLower(occurrence.Episode.UUID), strings.ToLower(sel)) {
-			return occurrence, nil
-		}
-	}
-
-	return queueOccurrence{}, fmt.Errorf("no episode matches %q", sel)
 }
 
 func filterQueueOccurrences(occurrences []queueOccurrence, search string) []queueOccurrence {
@@ -128,15 +97,17 @@ func parsePublishedTime(v string) (time.Time, bool) {
 	return time.Time{}, false
 }
 
-func filterQueueItems(items []browsercontrol.QueueItem, search string) []browsercontrol.QueueItem {
+type webQueueRow struct {
+	browsercontrol.QueueItem
+	number int
+}
+
+func filterQueueItems(items []browsercontrol.QueueItem, search string) []webQueueRow {
 	search = strings.ToLower(strings.TrimSpace(search))
-	if search == "" {
-		return items
-	}
-	out := make([]browsercontrol.QueueItem, 0, len(items))
-	for _, it := range items {
-		if strings.Contains(strings.ToLower(it.Title), search) {
-			out = append(out, it)
+	out := make([]webQueueRow, 0, len(items))
+	for i, it := range items {
+		if search == "" || strings.Contains(strings.ToLower(it.Title), search) {
+			out = append(out, webQueueRow{QueueItem: it, number: i + 1})
 		}
 	}
 	return out
