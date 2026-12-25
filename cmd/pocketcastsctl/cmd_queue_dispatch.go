@@ -53,8 +53,9 @@ func runQueue(args []string, cfg config.Config, allowCachedListing bool) int {
 		if len(args) == 2 && strings.TrimSpace(arg) != "" {
 			errln("hint: To search episodes, use --search.")
 			// Only suggest a command when the quoted title is literal shell text.
-			if !strings.ContainsAny(arg, "$`!\\\"\r\n\t") {
-				errf("\n  pocketcastsctl queue ls --search %q\n", arg)
+			quoted := strconv.Quote(arg)
+			if !strings.ContainsAny(quoted, "$`!\\") {
+				errf("\n  pocketcastsctl queue ls --search %s\n", quoted)
 			}
 		} else {
 			errln("hint: Run pocketcastsctl help queue ls for usage.")

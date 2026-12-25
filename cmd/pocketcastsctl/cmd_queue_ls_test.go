@@ -15,6 +15,7 @@ func TestWebQueueListRejectsInvalidArgumentsBeforeBrowser(t *testing.T) {
 	}{
 		{"bare title", []string{"Design"}, "error: Unexpected argument \"Design\".\nhint: To search episodes, use --search.\n\n  pocketcastsctl queue ls --search \"Design\"\n"},
 		{"shell expression", []string{"$(date)"}, "error: Unexpected argument \"$(date)\".\nhint: To search episodes, use --search.\n"},
+		{"invisible character", []string{"Design\u200bNotes"}, "error: Unexpected argument \"Design\\u200bNotes\".\nhint: To search episodes, use --search.\n"},
 		{"extra after limit", []string{"--limit", "5", "extra"}, "error: Unexpected argument \"extra\".\n" + helpHint + "\n"},
 		{"after terminator", []string{"--", "extra"}, "error: Unexpected argument \"extra\".\n" + helpHint + "\n"},
 		{"missing browser", []string{"--browser", "missing", "extra"}, "error: Unexpected argument \"extra\".\n" + helpHint + "\n"},
