@@ -23,15 +23,13 @@ type diaProcessState struct {
 }
 
 type browserTarget struct {
-	browser     string
-	app         string
+	browsercontrol.Target
 	urlContains string
 }
 
 func newBrowserTarget(browser, app, urlContains string) browserTarget {
 	return browserTarget{
-		browser:     strings.TrimSpace(browser),
-		app:         strings.TrimSpace(app),
+		Target:      browsercontrol.ResolveBrowser(browser, app),
 		urlContains: strings.TrimSpace(urlContains),
 	}
 }
@@ -43,13 +41,10 @@ func macOSApplicationAvailable(appName string) bool {
 	}
 	// Skip a Launch Services subprocess for known standard installations.
 	// Keep its search behavior for alternate locations and custom app names.
-	if runtime.GOOS == "darwin" {
-		switch appName {
-		case "Google Chrome", "Safari", "Dia", "Brave Browser", "Microsoft Edge", "Arc":
-			executable := "/Applications/" + appName + ".app/Contents/MacOS/" + appName
-			if info, err := os.Stat(executable); err == nil && info.Mode().IsRegular() && info.Mode()&0111 != 0 {
-				return true
-			}
+	if runtime.GOOS == "darwin" && browsercontrol.IsStandardApp(appName) {
+		executable := "/Applications/" + appName + ".app/Contents/MacOS/" + appName
+		if info, err := os.Stat(executable); err == nil && info.Mode().IsRegular() && info.Mode()&0111 != 0 {
+			return true
 		}
 	}
 	return exec.Command("/usr/bin/open", "-Ra", appName).Run() == nil
@@ -82,14 +77,14 @@ func detectDiaProcess(appName string) diaProcessState {
 }
 
 func (t browserTarget) isDia() bool {
-	return strings.EqualFold(t.browser, "dia") || strings.EqualFold(t.app, "Dia")
+	return t.Name == "dia" || strings.EqualFold(t.AppName, "Dia")
 }
 
 func (t browserTarget) launchArguments() ([]string, error) {
 	if !t.isDia() {
 		return nil, nil
 	}
-	state := inspectDiaProcess(t.applicationName())
+	state := inspectDiaProcess(t.AppName)
 	if state.Running && !state.AppleScriptJavaScript {
 		return nil, fmt.Errorf("Dia is running without %s", diaJavaScriptLaunchFlag)
 	}
@@ -99,15 +94,8 @@ func (t browserTarget) launchArguments() ([]string, error) {
 	return nil, nil
 }
 
-func (t browserTarget) applicationName() string {
-	if t.app != "" {
-		return t.app
-	}
-	return defaultAppForBrowser(t.browser)
-}
-
 func (t browserTarget) applicationError() error {
-	appName := t.applicationName()
+	appName := t.AppName
 	if applicationAvailable(appName) {
 		return nil
 	}
@@ -115,19 +103,13 @@ func (t browserTarget) applicationError() error {
 }
 
 func browserFallback(excludeApp string) (string, bool) {
-	candidates := []struct {
-		browser string
-		app     string
-	}{
-		{browser: "safari", app: "Safari"},
-		{browser: "chrome", app: "Google Chrome"},
-	}
-	for _, candidate := range candidates {
-		if strings.EqualFold(candidate.app, strings.TrimSpace(excludeApp)) {
+	for _, name := range []string{"safari", "chrome"} {
+		candidate := browsercontrol.ResolveBrowser(name, "")
+		if strings.EqualFold(candidate.AppName, strings.TrimSpace(excludeApp)) {
 			continue
 		}
-		if applicationAvailable(candidate.app) {
-			return candidate.browser, true
+		if applicationAvailable(candidate.AppName) {
+			return candidate.Name, true
 		}
 	}
 	return "", false
@@ -142,7 +124,7 @@ func (t browserTarget) printFailure(operation string, err error) {
 }
 
 func (t browserTarget) failure(err error) (string, string) {
-	appName := t.applicationName()
+	appName := t.AppName
 	var actionErr *browsercontrol.ActionNotAppliedError
 	if errors.As(err, &actionErr) {
 		if fallback, ok := browserFallback(appName); ok {
@@ -184,12 +166,12 @@ func (t browserTarget) failure(err error) (string, string) {
 		if needle == "" {
 			needle = "pocketcasts.com"
 		}
-		browserName := strings.ToLower(t.browser)
-		if browserName == "" {
-			browserName = "chrome"
+		login := "web login"
+		if browsercontrol.IsStandardApp(appName) && browsercontrol.ResolveBrowser(t.Name, "").AppName == appName {
+			login += " --browser " + t.Name
 		}
 		return fmt.Sprintf("no Pocket Casts Web Player tab matching %q was found in %s", needle, appName),
-			fmt.Sprintf("run `%s` to open the Web Player and sign in", cliCommand("web login --browser "+browserName))
+			fmt.Sprintf("run `%s` to open the Web Player and sign in", cliCommand(login))
 	}
 
 	if strings.Contains(lower, "can’t make |tabs|") || strings.Contains(lower, "can't make |tabs|") || strings.Contains(lower, "(-1700)") {
@@ -201,7 +183,7 @@ func (t browserTarget) failure(err error) (string, string) {
 	}
 
 	if strings.Contains(lower, "syntax error") || strings.Contains(lower, "expected end of line") {
-		if !isSupportedAutomationBrowser(t.browser) {
+		if !t.Dedicated {
 			if fallback, ok := browserFallback(appName); ok {
 				return fmt.Sprintf("%s does not expose a compatible automation interface", appName),
 					fmt.Sprintf("run `%s`", cliCommand("config set browser "+fallback))
@@ -212,13 +194,4 @@ func (t browserTarget) failure(err error) (string, string) {
 	}
 
 	return raw, ""
-}
-
-func isSupportedAutomationBrowser(browser string) bool {
-	switch strings.ToLower(strings.TrimSpace(browser)) {
-	case "", "safari", "chrome", "googlechrome", "dia":
-		return true
-	default:
-		return false
-	}
 }

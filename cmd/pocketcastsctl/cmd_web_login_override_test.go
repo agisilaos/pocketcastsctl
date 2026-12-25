@@ -37,8 +37,8 @@ func TestWebLoginLaunchesExplicitBrowserOverInheritedApp(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if target := newBrowserTarget(cfg.Browser, cfg.BrowserApp, cfg.URLContains); target.applicationName() != opened {
-				t.Fatalf("saved application %q differs from launched %q", target.applicationName(), opened)
+			if target := newBrowserTarget(cfg.Browser, cfg.BrowserApp, cfg.URLContains); target.AppName != opened {
+				t.Fatalf("saved application %q differs from launched %q", target.AppName, opened)
 			}
 		})
 	}

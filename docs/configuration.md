@@ -59,4 +59,16 @@ it launches using the effective runtime settings without changing the file.
 An explicit `--browser` clears an inherited browser-application override for
 both this launch and saved settings, unless `--browser-app` is also supplied.
 
+### Web Player browser names
+
+> Available on `main` after v0.2.0.
+
+`config set browser` and `web login --browser` save recognized names in short
+form. For example, `Google Chrome`, `google-chrome` and `google_chrome` all
+save as `chrome`. Existing aliases work without rewriting your file. Custom
+app names keep their capitalization.
+
+For a Chromium-based app, supply its macOS name directly or pair `chromium`
+with an explicit app, as in `pocketcastsctl web login --browser chromium --browser-app "Chromium"`.
+
 [All guides](../README.md#docs) · [Quick start](../README.md#quick-start)

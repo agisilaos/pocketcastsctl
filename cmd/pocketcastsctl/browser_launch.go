@@ -26,25 +26,3 @@ func openInBrowser(appName, url string, launchArgs ...string) error {
 	cmd.Stderr = os.Stderr
 	return cmd.Run()
 }
-
-func defaultAppForBrowser(browser string) string {
-	switch strings.ToLower(strings.TrimSpace(browser)) {
-	case "":
-		return "Google Chrome"
-	case "chrome", "googlechrome":
-		return "Google Chrome"
-	case "safari":
-		return "Safari"
-	case "arc":
-		return "Arc"
-	case "dia":
-		return "Dia"
-	case "brave", "bravebrowser":
-		return "Brave Browser"
-	case "edge", "microsoftedge":
-		return "Microsoft Edge"
-	default:
-		// treat as a custom macOS app name
-		return browser
-	}
-}

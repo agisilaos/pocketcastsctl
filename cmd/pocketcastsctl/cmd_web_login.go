@@ -37,6 +37,10 @@ func runWebLogin(args []string, cfg config.Config) int {
 		*browserApp = ""
 	}
 	target := newBrowserTarget(*browser, *browserApp, cfg.URLContains)
+	if err := target.Validate(); err != nil {
+		fmt.Fprintln(os.Stderr, "web login:", err)
+		return 2
+	}
 	if err := target.applicationError(); err != nil {
 		target.printFailure("web login", err)
 		return 1
@@ -46,14 +50,14 @@ func runWebLogin(args []string, cfg config.Config) int {
 		target.printFailure("web login", err)
 		return 1
 	}
-	if err := openWebLoginBrowser(target.applicationName(), *openURL, launchArgs...); err != nil {
+	if err := openWebLoginBrowser(target.AppName, *openURL, launchArgs...); err != nil {
 		target.printFailure("web login", err)
 		return 1
 	}
 	if explicitBrowser || explicitBrowserApp {
 		update := config.BrowserUpdate{}
 		if explicitBrowser {
-			update.Browser = browser
+			update.Browser = &target.Name
 			emptyApp := ""
 			update.BrowserApp = &emptyApp
 		}
@@ -65,6 +69,6 @@ func runWebLogin(args []string, cfg config.Config) int {
 			return 1
 		}
 	}
-	fmt.Printf("opened Pocket Casts in %s\n", target.applicationName())
+	fmt.Printf("opened Pocket Casts in %s\n", target.AppName)
 	return 0
 }

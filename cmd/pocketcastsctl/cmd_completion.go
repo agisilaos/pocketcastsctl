@@ -7,6 +7,8 @@ import (
 	"slices"
 	"sort"
 	"strings"
+
+	"pocketcastsctl/internal/browsercontrol"
 )
 
 func runCompletion(args []string) int {
@@ -45,7 +47,7 @@ type completionOption struct {
 }
 
 func completionTree() completionCommand {
-	browsers := []string{"safari", "chrome", "dia", "arc", "brave", "edge"}
+	browsers := browsercontrol.BrowserNames()
 	imports := []string{"chrome", "dia", "safari"}
 	flags := func(names ...string) []completionOption {
 		out := make([]completionOption, len(names))

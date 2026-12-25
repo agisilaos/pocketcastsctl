@@ -2,7 +2,6 @@ package browsercontrol
 
 import (
 	"fmt"
-	"strings"
 )
 
 type browser struct {
@@ -14,48 +13,6 @@ type browserScripts struct {
 	evaluate string
 	setURL   string
 	listURLs string
-}
-
-type browserKind int
-
-const (
-	kindChromium browserKind = iota
-	kindSafari
-	kindDia
-)
-
-func parseBrowser(name string, appOverride string) (browser, error) {
-	nameNorm := normalize(name)
-	appOverride = normalizeAppName(appOverride)
-
-	switch nameNorm {
-	case "", "chrome", "googlechrome":
-		return browser{kind: kindChromium, appName: chooseApp(appOverride, "Google Chrome")}, nil
-	case "chromium":
-		if appOverride == "" {
-			return browser{}, fmt.Errorf("browser=chromium requires --browser-app")
-		}
-		return browser{kind: kindChromium, appName: appOverride}, nil
-	case "brave", "bravebrowser":
-		return browser{kind: kindChromium, appName: chooseApp(appOverride, "Brave Browser")}, nil
-	case "edge", "microsoftedge":
-		return browser{kind: kindChromium, appName: chooseApp(appOverride, "Microsoft Edge")}, nil
-	case "arc":
-		return browser{kind: kindChromium, appName: chooseApp(appOverride, "Arc")}, nil
-	case "dia":
-		return browser{kind: kindDia, appName: chooseApp(appOverride, "Dia")}, nil
-	case "safari":
-		return browser{kind: kindSafari, appName: chooseApp(appOverride, "Safari")}, nil
-	default:
-		// Treat unknown as a custom app name for Chromium-style scripting.
-		if appOverride != "" {
-			return browser{kind: kindChromium, appName: appOverride}, nil
-		}
-		if name != "" {
-			return browser{kind: kindChromium, appName: name}, nil
-		}
-		return browser{}, fmt.Errorf("unsupported browser: %q", name)
-	}
 }
 
 func (b browser) scripts() browserScripts {
@@ -97,31 +54,6 @@ func (b browser) appleScriptSetURL() string {
 
 func (b browser) appleScriptListURLs() string {
 	return b.scripts().listURLs
-}
-
-func normalize(s string) string {
-	out := make([]rune, 0, len(s))
-	for _, r := range s {
-		if r == ' ' || r == '-' || r == '_' {
-			continue
-		}
-		if 'A' <= r && r <= 'Z' {
-			r += 'a' - 'A'
-		}
-		out = append(out, r)
-	}
-	return string(out)
-}
-
-func chooseApp(override, fallback string) string {
-	if override != "" {
-		return override
-	}
-	return fallback
-}
-
-func normalizeAppName(s string) string {
-	return strings.TrimSpace(s)
 }
 
 const selectChromiumTab = `try

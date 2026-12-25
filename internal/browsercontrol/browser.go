@@ -1,0 +1,103 @@
+package browsercontrol
+
+import (
+	"fmt"
+	"strings"
+)
+
+type browserKind int
+
+const (
+	kindChromium browserKind = iota
+	kindSafari
+	kindDia
+)
+
+// Target describes a Web Player automation target, independent of session import.
+type Target struct {
+	Name      string
+	AppName   string
+	Dedicated bool
+	kind      browserKind
+}
+
+var browsers = [...]Target{
+	{Name: "safari", AppName: "Safari", Dedicated: true, kind: kindSafari},
+	{Name: "chrome", AppName: "Google Chrome", Dedicated: true, kind: kindChromium},
+	{Name: "dia", AppName: "Dia", Dedicated: true, kind: kindDia},
+	{Name: "arc", AppName: "Arc", kind: kindChromium},
+	{Name: "brave", AppName: "Brave Browser", kind: kindChromium},
+	{Name: "edge", AppName: "Microsoft Edge", kind: kindChromium},
+}
+
+// BrowserNames lists the browsers that work without an application override.
+func BrowserNames() []string {
+	names := make([]string, 0, len(browsers))
+	for _, b := range browsers {
+		names = append(names, b.Name)
+	}
+	return names
+}
+
+func IsStandardApp(app string) bool {
+	for _, b := range browsers {
+		if app == b.AppName {
+			return true
+		}
+	}
+	return false
+}
+
+// ResolveBrowser accepts short names and macOS application names as aliases.
+// Custom apps retain their spelling and use Chromium-style scripting.
+func ResolveBrowser(name, override string) Target {
+	name = strings.TrimSpace(name)
+	key := normalize(name)
+	if key == "" {
+		key = "chrome"
+	}
+	target := Target{Name: name, AppName: name, kind: kindChromium}
+	if key == "chromium" {
+		target = Target{Name: "chromium", kind: kindChromium}
+	} else {
+		for _, b := range browsers {
+			if key == b.Name || key == normalize(b.AppName) {
+				target = b
+				break
+			}
+		}
+	}
+	if app := strings.TrimSpace(override); app != "" {
+		target.AppName = app
+	}
+	return target
+}
+
+func (t Target) Validate() error {
+	if t.AppName == "" {
+		return fmt.Errorf("browser=chromium requires --browser-app")
+	}
+	return nil
+}
+
+func parseBrowser(name, appOverride string) (browser, error) {
+	t := ResolveBrowser(name, appOverride)
+	if err := t.Validate(); err != nil {
+		return browser{}, err
+	}
+	return browser{kind: t.kind, appName: t.AppName}, nil
+}
+
+func normalize(s string) string {
+	out := make([]rune, 0, len(s))
+	for _, r := range s {
+		if r == ' ' || r == '-' || r == '_' {
+			continue
+		}
+		if 'A' <= r && r <= 'Z' {
+			r += 'a' - 'A'
+		}
+		out = append(out, r)
+	}
+	return string(out)
+}

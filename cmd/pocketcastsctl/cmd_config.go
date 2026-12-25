@@ -123,20 +123,24 @@ func runConfigSet(args []string) int {
 		fmt.Fprintf(os.Stderr, "failed to load config: %v\n", err)
 		return 1
 	}
-	browser := strings.ToLower(strings.TrimSpace(args[1]))
-	target := newBrowserTarget(browser, "", cfg.URLContains)
+	target := newBrowserTarget(args[1], "", cfg.URLContains)
+	if err := target.Validate(); err != nil {
+		fmt.Fprintln(os.Stderr, "config set:", err)
+		fmt.Fprintln(os.Stderr, "next:", cliCommand("web login --browser chromium --browser-app <name>"))
+		return 2
+	}
 	if err := target.applicationError(); err != nil {
 		target.printFailure("config set", err)
 		return 1
 	}
 	emptyApp := ""
-	if _, err := config.UpdateBrowser(config.BrowserUpdate{Browser: &browser, BrowserApp: &emptyApp}); err != nil {
+	if _, err := config.UpdateBrowser(config.BrowserUpdate{Browser: &target.Name, BrowserApp: &emptyApp}); err != nil {
 		fmt.Fprintf(os.Stderr, "config set failed: %v\n", err)
 		return 1
 	}
-	fmt.Println("browser:", browser)
+	fmt.Println("browser:", target.Name)
 	fmt.Println("saved:", redactUserPath(config.Path()))
-	if !isSupportedAutomationBrowser(browser) {
+	if !target.Dedicated {
 		fmt.Fprintln(os.Stderr, "warning: Safari, Chrome, and Dia are the supported automation targets; other browsers are best effort")
 	}
 	if override := strings.TrimSpace(os.Getenv(config.EnvBrowser)); override != "" {

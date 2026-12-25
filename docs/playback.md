@@ -71,7 +71,7 @@ Web Player flags:
 - `--browser-app <app>` selects an explicit browser application.
 - `--url-contains <substring>` (default: `pocketcasts.com`) selects the tab for playback actions and status; `web login` uses `--url` instead.
 
-Safari, Chrome and Dia have dedicated adapters. Arc, Brave, Edge and custom app names are best effort. [Browser session import](authentication.md#sign-in) supports only Chrome, Dia and Safari.
+Safari, Chrome and Dia have dedicated adapters. Arc, Brave, Edge and [custom app names](configuration.md#web-player-browser-names) are best effort. [Browser session import](authentication.md#sign-in) supports only Chrome, Dia and Safari.
 
 ### Permissions and browser behavior
 

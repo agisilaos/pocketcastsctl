@@ -221,6 +221,7 @@ func collectDoctorChecks(cfg config.Config, includeAPIValidation bool) ([]doctor
 		})
 	}
 
+	target := newBrowserTarget(cfg.Browser, cfg.BrowserApp, cfg.URLContains)
 	if _, err := browsercontrol.New(browsercontrol.Options{
 		Browser:     cfg.Browser,
 		BrowserApp:  cfg.BrowserApp,
@@ -236,11 +237,10 @@ func collectDoctorChecks(cfg config.Config, includeAPIValidation bool) ([]doctor
 		checks = append(checks, doctorCheck{
 			ID:      "browser_config",
 			Status:  "ok",
-			Message: fmt.Sprintf("browser=%q url_contains=%q", cfg.Browser, cfg.URLContains),
+			Message: fmt.Sprintf("browser=%q url_contains=%q", target.Name, cfg.URLContains),
 		})
 
-		target := newBrowserTarget(cfg.Browser, cfg.BrowserApp, cfg.URLContains)
-		appName := target.applicationName()
+		appName := target.AppName
 		if err := target.applicationError(); err != nil {
 			fallbackBrowser, _ = browserFallback(appName)
 			checks = append(checks, doctorCheck{
