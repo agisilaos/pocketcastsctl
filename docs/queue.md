@@ -63,7 +63,9 @@ Previews and no-op checks require a complete, direct queue response. Custom API 
 
 Numeric selectors address a specific queue occurrence. A UUID selector addresses its first occurrence. The `dedupe` preview keeps that first occurrence and lists later occurrences for removal.
 
-For a recognized empty queue, `queue api ls --json` prints `[]`, the plain listing prints no items, and `now` reports the queue as empty. An unknown response shape is not treated as empty: playback and reorder commands report a parse failure, while the listing keeps its response fallback for inspection. Use `queue api ls --raw` to print the original response, even when its shape or JSON cannot be parsed.
+For a recognized empty queue, `queue api ls --json` prints `[]`, the plain listing prints no items, and `now` reports the queue as empty. Playback and reorder commands report a parse failure if they cannot read the queue.
+
+On `main` after v0.2.0, [JSON listings](automation.md#queue-output) also report a parse failure with exit status 1 and empty stdout. Human-readable and `--plain` listings still display a fallback payload. Use `queue api ls --raw` to inspect the original response, even when its shape or JSON cannot be parsed.
 
 A recognized queue array determines membership and order. Episode metadata
 elsewhere in the response cannot replace that array; malformed queue entries

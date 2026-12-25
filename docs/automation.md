@@ -13,7 +13,7 @@
 
 | Command | Human | `--plain` | `--json` |
 | --- | --- | --- | --- |
-| `queue api ls` | numbered episodes | tab-separated rows | episode array (see [fallbacks](#queue-output)) |
+| `queue api ls` | numbered episodes | tab-separated rows | [episode array](#queue-output) |
 | `now` | dashboard with Web Player playback details | key/value lines | full snapshot object |
 | `setup` | guided onboarding | key/value step report | structured step report |
 | `doctor` | checklist | tab-separated checks | structured checks + counts |
@@ -31,7 +31,18 @@
 
 Use `queue api ls --json` for episode objects. A recognized empty queue produces `[]`. The plain format uses position, title, shortened ID and publication date. Tabs or newlines in titles can split fields or rows. Use JSON for arbitrary titles.
 
-An unrecognized or malformed response can still exit 0 and print a fallback payload in either mode. Check both the command status and the JSON shape. Use `--raw` to inspect the original response.
+**Breaking change on `main` after v0.2.0.** Both `queue --json` and `queue api ls --json` write an episode array on success, including `[]` when no episodes match. If the CLI cannot parse the queue, it exits 1, leaves stdout empty and prints a diagnostic and recovery hint to stderr. Invalid arguments exit 2.
+
+If your script used the fallback payload, switch to `queue api ls --raw` to inspect the response. Human-readable and `--plain` listings retain their previous fallback behavior.
+
+In Bash or Zsh, enable `pipefail` so that a failed queue command also fails the pipeline.
+
+```bash
+set -o pipefail
+pocketcastsctl queue --json | jq -r '.[].title'
+```
+
+**Supporting v0.2.0.** The released `queue api ls --json` can exit 0 with malformed JSON or an unexpected object. Keep the shape check if you support that version.
 
 ```bash
 set -o pipefail

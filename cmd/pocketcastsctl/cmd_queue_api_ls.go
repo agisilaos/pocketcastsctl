@@ -63,6 +63,11 @@ func runQueueAPILS(args []string, client *pocketcasts.Client, ctx context.Contex
 	}
 
 	if snapshot.ParseError != nil {
+		if *jsonOut {
+			fmt.Fprintln(os.Stderr, "error: Could not read the Up Next queue.")
+			fmt.Fprintln(os.Stderr, "hint: Run pocketcastsctl queue --raw to inspect the response.")
+			return 1
+		}
 		var v any
 		if err := json.Unmarshal(snapshot.Raw, &v); err != nil {
 			fmt.Println(string(snapshot.Raw))

@@ -139,6 +139,8 @@ These features are available on `main`. They aren't included in [v0.2.0](https:/
 
 [Queue listings](docs/queue.md#podcast-names-in-the-terminal) also show podcast names and adapt to the width of your terminal.
 
+**Breaking change for scripts.** On `main`, `queue --json` and `queue api ls --json` exit 1 with empty stdout if the queue cannot be parsed. [See the migration guide](docs/automation.md#queue-output).
+
 ## Playback
 
 ### Web Player
@@ -179,7 +181,7 @@ pocketcastsctl web status --json
 pocketcastsctl doctor --plain
 ```
 
-Extract episode titles with `jq`. Check the response shape because a queue listing can [fall back to the original response](docs/automation.md#queue-output) when parsing fails.
+Extract episode titles with `jq`. On v0.2.0, [check the response shape](docs/automation.md#queue-output) before processing the list.
 
 ```bash
 set -o pipefail

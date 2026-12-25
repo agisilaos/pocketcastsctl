@@ -22,7 +22,7 @@ func TestQueueListSnapshotOutput(t *testing.T) {
 		{name: "raw empty", raw: " {\"episodes\":[]} ", mode: "--raw", want: " {\"episodes\":[]} \n"},
 		{name: "raw unknown", raw: " {\"unexpected\": []} ", mode: "--raw", want: " {\"unexpected\": []} \n"},
 		{name: "raw malformed", raw: `{"episodes":`, mode: "--raw", want: "{\"episodes\":\n"},
-		{name: "unknown fallback", raw: `{"unexpected":[]}`, mode: "--json", want: "{\n  \"unexpected\": []\n}\n"},
+		{name: "human fallback", raw: `{"unexpected":[]}`, mode: "", want: "{\n  \"unexpected\": []\n}\n"},
 		{name: "malformed fallback", raw: `not JSON`, mode: "--plain", want: "not JSON\n"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -36,7 +36,11 @@ func TestQueueListSnapshotOutput(t *testing.T) {
 			}))
 			defer srv.Close()
 			writeSmokeConfig(t, srv.URL)
-			code, stdout, stderr := runForTest(t, []string{"queue", "api", "ls", tt.mode}, "")
+			args := []string{"queue", "api", "ls"}
+			if tt.mode != "" {
+				args = append(args, tt.mode)
+			}
+			code, stdout, stderr := runForTest(t, args, "")
 			if code != 0 || stdout != tt.want || stderr != "" {
 				t.Fatalf("code=%d stdout=%q stderr=%q, want stdout=%q", code, stdout, stderr, tt.want)
 			}
@@ -44,6 +48,27 @@ func TestQueueListSnapshotOutput(t *testing.T) {
 				t.Fatalf("requests=%d, response parsing should not retry", requests)
 			}
 		})
+	}
+}
+
+func TestQueueJSONRejectsUnreadableSnapshots(t *testing.T) {
+	for _, args := range [][]string{{"queue", "--json"}, {"queue", "api", "ls", "--json"}} {
+		for _, tt := range []struct{ name, raw string }{
+			{"invalid JSON", `not JSON`},
+			{"unknown shape", `{"unexpected":[]}`},
+			{"invalid episode", `{"episodes":[{"title":"Missing UUID"}]}`},
+		} {
+			t.Run(strings.Join(args, " ")+"/"+tt.name, func(t *testing.T) {
+				queueFixture(t, tt.raw, func(http.ResponseWriter, *http.Request) {
+					t.Error("unexpected podcast lookup")
+				})
+				code, stdout, stderr := runForTest(t, args, "")
+				if code != 1 || stdout != "" || !strings.Contains(stderr, "Could not read the Up Next queue") ||
+					!strings.Contains(stderr, "pocketcastsctl queue --raw") {
+					t.Fatalf("code=%d stdout=%q stderr=%q", code, stdout, stderr)
+				}
+			})
+		}
 	}
 }
 
