@@ -31,12 +31,41 @@ func jsClickByAriaLabels(labels []string) string {
       const btn = document.querySelector('.player-controls button[aria-label="'+label+'"]');
       if (btn){
         btn.click();
-        return {clicked:true, clickedLabel: label};
+        return {__proto__:null, clicked:true, clickedLabel: label};
       }
     }
     return {clicked:false, clickedLabel:""};
   }
   return JSON.stringify(clickByLabels(` + toJSArray(labels) + `));
+})()`
+}
+
+// Fail before clicking if Dia cannot distinguish two tabs at the same URL.
+const documentID = `(typeof navigation !== "undefined" && navigation.currentEntry
+    ? navigation.currentEntry.id : "")`
+
+// Prepare verification data before invoking page code. A click handler
+// may replace JSON.stringify or install an inherited toJSON hook. Only
+// pass through the original exact miss, never reserialize it.
+func jsVerifiedClick(click string) string {
+	return `(function(){
+  const stringify = JSON.stringify;
+  const parse = JSON.parse;
+  const result = {__proto__:null, clicked:true, clickedLabel:"", before:parse(` + jsStatus() + `).state, documentID:` + documentID + `};
+  if (!result.documentID) throw new Error("Cannot identify the playback document");
+  const raw = ` + click + `;
+  if (raw === '` + controlMiss + `') return raw;
+  const reply = parse(raw);
+  if (reply.clicked !== true) throw new Error("Uncertain click result");
+  result.clickedLabel = reply.clickedLabel;
+  return stringify(result);
+})()`
+}
+
+func jsVerificationStatus() string {
+	return `(function(){
+  const state = JSON.parse(` + jsStatus() + `).state;
+  return JSON.stringify({state:state, documentID:` + documentID + `});
 })()`
 }
 

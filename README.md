@@ -203,9 +203,11 @@ Web Player flags:
 
 On macOS, the CLI sends Apple Events directly to Google Chrome. Other browsers use `osascript`, which also handles Chrome when native tab discovery is unavailable. macOS may ask for Automation permission to control your browser.
 
+When a Chrome read finds no matching tab, the CLI checks again briefly. Two identical, fully loaded tab lists confirm the miss. Loading tabs, `about:blank` documents, and changing tab lists keep the longer retry window. The CLI can miss a tab that opens or starts navigating after the second check.
+
 After navigating to an episode, `queue api play` and `queue api pick` wait up to ten seconds for Play on the requested page. A redirect to a different URL can prevent playback. If a click may already have happened, the CLI stops and reports the error. Check the player before retrying.
 
-Rich Web Player playback details also require the browser to allow JavaScript from Apple Events. Safari exposes this in Settings > Developer. Dia must be launched with `--enable-applescript-javascript`; `web login --browser dia` adds the flag automatically when Dia is not already running. If Dia is already running without it, quit Dia and rerun the login command. Dia supports rich status inspection, but some versions refuse scripted playback actions; the CLI verifies those actions and recommends Safari or Chrome instead of reporting false success. Other browser applications are best effort and may not expose a compatible AppleScript interface.
+Rich Web Player playback details also require the browser to allow JavaScript from Apple Events. Safari exposes this in Settings > Developer. Dia must be launched with `--enable-applescript-javascript`; `web login --browser dia` adds the flag automatically when Dia is not already running. If Dia is already running without it, quit Dia and rerun the login command. Dia supports rich status inspection, but some versions refuse scripted playback actions; the CLI verifies those actions and recommends Safari or Chrome instead of reporting false success. Dia must expose the current navigation entry ID for playback verification. The CLI reads Dia’s player state before clicking and checks the same document again after the click handler returns. If the change is unclear, the CLI rechecks status for half a second without repeating the click. Other browser applications are best effort and may not expose a compatible AppleScript interface.
 
 ### Now-playing cockpit
 

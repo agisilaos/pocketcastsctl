@@ -66,7 +66,7 @@ func runQueue(args []string, cfg config.Config, allowCachedListing bool) int {
 	defer cancel()
 
 	var items []browsercontrol.QueueItem
-	err = retryTransient(ctx, 3, 150*time.Millisecond, func() error {
+	err = retryBrowserRead(ctx, func() error {
 		var listErr error
 		items, listErr = controller.QueueList(ctx)
 		return listErr

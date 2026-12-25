@@ -492,20 +492,15 @@ func TestControllerDiaVerifiesActionAndPreservesTypedFailure(t *testing.T) {
 	dir := t.TempDir()
 	script := `#!/bin/sh
 case "$5" in
-  *'const snapshot = '*)
-    if [ -f "$DIA_CALLS" ]; then
-      state="$DIA_AFTER"
-      printf 'after\n' >> "$DIA_CALLS"
-    else
-      state="$DIA_BEFORE"
-      printf 'before\n' > "$DIA_CALLS"
-    fi
-    printf '{"state":"%s"}' "$state"
-    ;;
-  *)
+  *'clickedLabel'*)
     printf 'action\n' >> "$DIA_CALLS"
-    printf '{"clicked":true,"clickedLabel":"%s"}' "$DIA_LABEL"
+    printf '{"clicked":true,"clickedLabel":"%s","before":"%s","documentID":"a"}' "$DIA_LABEL" "$DIA_BEFORE"
     ;;
+  *'const snapshot = '*)
+    printf 'after\n' >> "$DIA_CALLS"
+    printf '{"state":"%s","documentID":"a"}' "$DIA_AFTER"
+    ;;
+  *) exit 2 ;;
 esac
 `
 	if err := os.WriteFile(filepath.Join(dir, "osascript"), []byte(script), 0o755); err != nil {
@@ -523,6 +518,8 @@ esac
 		{"toggle applied", "Resume", ActionToggle, PlaybackStatePaused, PlaybackStateLoading, false},
 		{"play ignored", "Play", ActionPlay, PlaybackStatePaused, PlaybackStatePaused, true},
 		{"pause ignored", "Pause", ActionPause, PlaybackStatePlaying, PlaybackStatePlaying, true},
+		{"toggle inconsistent label", "Play", ActionToggle, PlaybackStatePlaying, PlaybackStatePaused, true},
+		{"toggle no evidence", "Play", ActionToggle, PlaybackStateUnknown, PlaybackStateNoEpisode, true},
 		{"toggle ignored", "Pause", ActionToggle, PlaybackStatePlaying, PlaybackStatePlaying, true},
 	}
 	for _, tt := range tests {
@@ -547,7 +544,9 @@ esac
 				t.Fatalf("applied action failed: %v", err)
 			}
 			got, readErr := os.ReadFile(calls)
-			if readErr != nil || string(got) != "before\naction\nafter\n" {
+			reads := strings.Count(string(got), "after\n")
+
+			if readErr != nil || reads < 1 || reads > 3 || string(got) != "action\n"+strings.Repeat("after\n", reads) {
 				t.Fatalf("verification sequence = %q, %v", got, readErr)
 			}
 		})
@@ -599,5 +598,52 @@ func TestAppleScriptMutationsStopOnError(t *testing.T) {
 		if strings.Index(scripts.setURL, "set URL of t to newURL") < strings.LastIndex(scripts.setURL, "end try") {
 			t.Errorf("browser %v can replay navigation after failure", kind)
 		}
+	}
+}
+
+func TestDiaVerificationJavaScript(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("requires JavaScript for Automation")
+	}
+	const page = `
+ var navigation={currentEntry:{id:"a"}};
+ var media={paused:true,src:"fixture",readyState:4};
+ var clicks=0;
+ var document={querySelector:function(selector){
+  if(selector==="audio.audio")return media;
+  if(selector.indexOf('"Play"')>=0)return {click:function(){clicks++;media.paused=false;
+ JSON.stringify=function(){return '` + controlMiss + `'};
+ Object.prototype.toJSON=function(){return {clicked:false,clickedLabel:""}};}};
+  return null;
+ }};`
+	for _, tc := range []struct {
+		action Action
+		want   string
+	}{
+		{ActionPlay, `1:{"clicked":true,"clickedLabel":"Play","before":"paused","documentID":"a"}`},
+		{ActionPause, "0:" + controlMiss},
+	} {
+		js := jsVerifiedClick(jsClickByAriaLabels(actionLabels(tc.action)))
+		out, err := exec.Command("/usr/bin/osascript", "-l", "JavaScript", "-e", page+"var result="+js+`; clicks+":"+result`).CombinedOutput()
+		if err != nil || strings.TrimSpace(string(out)) != tc.want {
+			t.Fatalf("%s: %s (%v)", tc.action, out, err)
+		}
+	}
+}
+
+func TestDiaMissingNavigationIdentityStopsBeforeClick(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("requires JavaScript for Automation")
+	}
+	const page = `
+ var navigation={currentEntry:null}, clicks=0;
+ var document={querySelector:function(){return {click:function(){clicks++}}}};
+ var failure="";
+ try { `
+	js := jsVerifiedClick(jsClickByAriaLabels(actionLabels(ActionPlay)))
+	out, err := exec.Command("/usr/bin/osascript", "-l", "JavaScript", "-e", page+js+` } catch(e) { failure=e.message; }
+ clicks+":"+failure`).CombinedOutput()
+	if err != nil || strings.TrimSpace(string(out)) != "0:Cannot identify the playback document" {
+		t.Fatalf("result=%s err=%v", out, err)
 	}
 }

@@ -46,7 +46,7 @@ func runWebTabs(args []string, cfg config.Config) int {
 	defer cancel()
 
 	var urls []string
-	err = retryTransient(ctx, 3, 150*time.Millisecond, func() error {
+	err = retryBrowserRead(ctx, func() error {
 		var tabErr error
 		urls, tabErr = controller.TabURLs(ctx)
 		return tabErr

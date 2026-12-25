@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -44,19 +45,55 @@ type chromeTab struct {
 	url               string
 }
 
-func (a *eventAPI) tabs(ctx context.Context) ([]chromeTab, bool) {
+type chromeInventory struct {
+	tabs    []chromeTab
+	settled bool
+}
+
+// Only a complete, non-loading inventory can confirm a previous read
+// miss. Keep the tab IDs and order private to this operation.
+type settledTabMiss struct {
+	needle string
+	tabs   []chromeTab
+}
+
+func (m *settledTabMiss) Error() string {
+	return "No tab found in Google Chrome with URL containing: " + m.needle
+}
+
+// Do not expose unrelated tab URLs in diagnostic formatting.
+func (m *settledTabMiss) GoString() string { return m.Error() }
+
+func (m *settledTabMiss) SameSettledTabs(err error) bool {
+	next, ok := err.(*settledTabMiss)
+	return ok && next.needle == m.needle && slices.Equal(m.tabs, next.tabs)
+}
+
+// Distinguish an initial blank document from Chrome's fully loaded
+// New Tab page. The latter must still match on both reads.
+func settledChromeURL(url string) bool {
+	base, _, _ := strings.Cut(url, "#")
+	base, _, _ = strings.Cut(base, "?")
+	base = strings.TrimSpace(base)
+	return strings.Contains(base, ":") && !strings.EqualFold(base, "about:blank")
+}
+
+func (a *eventAPI) tabs(ctx context.Context, checkLoading bool) (chromeInventory, bool) {
 	var reply, windows descriptor
 	defer a.dispose(&reply)
 	if a.exchange(ctx, "core", "getd", chromeProperties, eventParam{}, &reply) != nil {
-		return nil, false
+		return chromeInventory{}, false
 	}
 	if a.get(&reply, fourCC("----"), fourCC("list"), &windows) != 0 {
-		return nil, false
+		return chromeInventory{}, false
 	}
 	defer a.dispose(&windows)
 	var tabs []chromeTab
+	seen := make(map[int]bool)
+	settled := checkLoading
 	ok := a.each(&windows, func(w int, window *descriptor) bool {
-		return a.each(window, func(i int, item *descriptor) bool {
+		start := len(tabs)
+		complete := a.each(window, func(i int, item *descriptor) bool {
 			url, ok := a.text(item, "URL ")
 			if !ok {
 				return false
@@ -66,18 +103,28 @@ func (a *eventAPI) tabs(ctx context.Context) ([]chromeTab, bool) {
 			if err != nil || id <= 0 {
 				return false
 			}
+			// Chrome includes ldng in the same properties event. Missing
+			// evidence must retain normal retry behavior.
+			if settled {
+				loading, known := a.text(item, "ldng")
+				settled = known && loading == "false" && !seen[id] && settledChromeURL(url)
+				seen[id] = true
+			}
 			tabs = append(tabs, chromeTab{w, i, id, url})
 			return true
 		})
+		settled = settled && len(tabs) > start
+		return complete
 	})
-	return tabs, ok
+	return chromeInventory{tabs: tabs, settled: settled && len(tabs) > 0}, ok
 }
 
 func (a *eventAPI) chrome(ctx context.Context, r browserRequest) chromeResponse {
-	tabs, ok := a.tabs(ctx)
+	inventory, ok := a.tabs(ctx, r.op == evaluate)
 	if !ok {
 		return chromeResponse{}
 	}
+	tabs := inventory.tabs
 	if r.op == listTabs {
 		urls := make([]string, len(tabs))
 		for i, t := range tabs {
@@ -88,6 +135,9 @@ func (a *eventAPI) chrome(ctx context.Context, r browserRequest) chromeResponse 
 	}
 	tab, multiple, found := matchTab(tabs, r.needle, r.destination)
 	if !found {
+		if inventory.settled && r.op == evaluate {
+			return chromeResponse{err: &settledTabMiss{needle: r.needle, tabs: tabs}, handled: true}
+		}
 		return chromeResponse{"", fmt.Errorf("No tab found in Google Chrome with URL containing: %s", r.needle), true}
 	}
 	win := windowSpecifier(tab.window)

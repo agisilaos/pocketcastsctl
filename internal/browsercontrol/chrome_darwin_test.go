@@ -2,6 +2,7 @@ package browsercontrol
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"strings"
@@ -83,7 +84,7 @@ func TestChromeCancellationBeforeSend(t *testing.T) {
 	a.send = func(*descriptor, *descriptor, int32, int64) int32 { t.Fatal("sent after cancellation"); return 0 }
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, ok := a.tabs(ctx); ok {
+	if _, ok := a.tabs(ctx, true); ok {
 		t.Fatal("unexpected success")
 	}
 }
@@ -128,5 +129,50 @@ func TestPlayStaysOnNavigatedTab(t *testing.T) {
 	}
 	if _, _, ok := matchTab(tabs, "other", dest); ok {
 		t.Fatal("ignored original URL filter")
+	}
+}
+
+func TestOnlySettledChromeMissesCanBeConfirmed(t *testing.T) {
+	a := *loadEvents()
+	const record = `{'URL ':TEXT("https://other"),'ID  ':TEXT("3"),'ldng':TEXT("false")}`
+	lookup := func(row string) error {
+		a.send = func(event, reply *descriptor, mode int32, ticks int64) int32 {
+			return a.build(fourCC("aevt"), fourCC("ansr"), fourCC("bund"), "test", 4, -1, 0, reply, 0, `'----':[[`+row+`]]`)
+		}
+		return a.chrome(context.Background(), browserRequest{op: evaluate, needle: "absent"}).err
+	}
+	first, ok := lookup(record).(interface{ SameSettledTabs(error) bool })
+	if !ok || !first.SameSettledTabs(lookup(record)) {
+		t.Fatal("stable inventory not recognized")
+	}
+	newTab := strings.Replace(record, "https://other", "chrome://newtab/", 1)
+	idle, ok := lookup(newTab).(*settledTabMiss)
+	if !ok || !idle.SameSettledTabs(lookup(newTab)) || idle.SameSettledTabs(lookup(strings.Replace(newTab, "false", "true", 1))) || idle.SameSettledTabs(lookup(record)) {
+		t.Fatal("only unchanged, loaded New Tab pages should confirm absence")
+	}
+	if strings.Contains(fmt.Sprintf("%#v", first), "other") {
+		t.Fatal("unrelated URL in diagnostics")
+	}
+	for _, row := range []string{
+		"",
+		`{'URL ':TEXT("https://other"),'ID  ':TEXT("3")}`,
+		strings.Replace(record, "false", "true", 1),
+		strings.Replace(record, "false", "unknown", 1),
+		strings.Replace(record, "https://other", "about:blank", 1),
+		record + "," + strings.Replace(record, "false", "true", 1),
+		record + "],[",
+		record + "," + record,
+		strings.Replace(record, "https://other", "invalid", 1),
+		strings.Replace(record, "https://other", "about:blank#initial", 1),
+	} {
+		err := lookup(row)
+		if _, stable := err.(*settledTabMiss); err == nil || stable {
+			t.Errorf("accepted uncertain inventory %q", row)
+		}
+	}
+	for _, row := range []string{strings.Replace(record, `"3"`, `"4"`, 1), strings.Replace(record, "other", "different", 1)} {
+		if first.SameSettledTabs(lookup(row)) {
+			t.Errorf("accepted changed inventory %q", row)
+		}
 	}
 }

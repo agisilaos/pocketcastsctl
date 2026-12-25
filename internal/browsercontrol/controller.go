@@ -63,8 +63,10 @@ type ActionResult struct {
 
 // actionWireResult is the private response from the page's control lookup.
 type actionWireResult struct {
-	Clicked      *bool  `json:"clicked"`
-	ClickedLabel string `json:"clickedLabel"`
+	Clicked      *bool         `json:"clicked"`
+	ClickedLabel string        `json:"clickedLabel"`
+	Before       PlaybackState `json:"before"`
+	DocumentID   string        `json:"documentID"`
 }
 
 type PlaybackDetails struct {
@@ -123,15 +125,11 @@ func (c *Controller) Do(ctx context.Context, action Action) (ActionResult, error
 		return ActionResult{}, fmt.Errorf("unsupported browser action: %q", action)
 	}
 
-	before := PlaybackStateUnknown
 	verify := c.browser.kind == kindDia && isPlaybackStateAction(action)
-	if verify {
-		if snapshot, err := c.Status(ctx); err == nil {
-			before = snapshot.State
-		}
-	}
-
 	r := browserRequest{op: click, payload: jsClickByAriaLabels(labels)}
+	if verify {
+		r.payload = jsVerifiedClick(r.payload)
+	}
 	if action == ActionPlay && c.pending != nil {
 		r.destination = c.pending.Load()
 		if r.destination != nil {
@@ -157,7 +155,7 @@ func (c *Controller) Do(ctx context.Context, action Action) (ActionResult, error
 	}
 	res := ActionResult{Action: action, Label: wire.ClickedLabel}
 	if verify {
-		if err := c.verifyPlaybackAction(ctx, action, before, res.Label); err != nil {
+		if err := c.verifyPlaybackAction(ctx, action, wire); err != nil {
 			return res, err
 		}
 	}
@@ -168,27 +166,99 @@ func isPlaybackStateAction(action Action) bool {
 	return action == ActionPlay || action == ActionPause || action == ActionToggle
 }
 
-func (c *Controller) verifyPlaybackAction(ctx context.Context, action Action, before PlaybackState, label string) error {
-	timer := time.NewTimer(500 * time.Millisecond)
-	select {
-	case <-ctx.Done():
-		timer.Stop()
-		return ctx.Err()
-	case <-timer.C:
+func (c *Controller) verifyPlaybackAction(ctx context.Context, action Action, wire actionWireResult) error {
+	before, label := wire.Before, wire.ClickedLabel
+	if !before.valid() {
+		before = PlaybackStateUnknown
 	}
-
-	snapshot, err := c.Status(ctx)
+	// A synchronous state change can be rolled back by the browser after
+	// the click handler returns. Always confirm in a later task.
+	status := func(ctx context.Context) (PlaybackSnapshot, error) {
+		type observation struct {
+			State      PlaybackState `json:"state"`
+			DocumentID string        `json:"documentID"`
+		}
+		st, _, err := readResult[observation](ctx, c, browserRequest{op: evaluate, payload: jsVerificationStatus()})
+		if err != nil {
+			return PlaybackSnapshot{}, err
+		}
+		if st.DocumentID == "" || st.DocumentID != wire.DocumentID {
+			return PlaybackSnapshot{}, errors.New("could not identify the clicked document")
+		}
+		if !st.State.valid() {
+			st.State = PlaybackStateUnknown
+		}
+		return PlaybackSnapshot{State: st.State}, nil
+	}
+	after, err := observePlayback(ctx, label, before, status)
 	if err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
 		return fmt.Errorf("%s could not verify the playback action: %w", c.browser.appName, err)
 	}
-	after := snapshot.State
-	if playbackActionApplied(action, before, after) {
+	if playbackActionApplied(action, before, after) && matchesControl(label, after) {
 		return nil
 	}
-	if strings.TrimSpace(label) == "" {
-		label = string(action)
-	}
 	return &ActionNotAppliedError{Application: c.browser.appName, Label: label, State: after}
+}
+
+// Toggle may have selected the opposite control during a transition.
+func matchesControl(label string, after PlaybackState) bool {
+	if slices.Contains(actionLabels(ActionPause), label) {
+		return after == PlaybackStatePaused
+	}
+	return slices.Contains(actionLabels(ActionPlay), label) && playbackStarted(after)
+}
+
+// Require both the transition and the clicked label to agree, including
+// for Toggle. Leave ambiguous states to the original half-second check.
+func definiteChange(before, after PlaybackState, label string) bool {
+	if !matchesControl(label, after) {
+		return false
+	}
+	switch before {
+	case PlaybackStatePaused:
+		return after == PlaybackStatePlaying
+	case PlaybackStatePlaying, PlaybackStateLoading:
+		return after == PlaybackStatePaused
+	}
+	return false
+}
+
+// Only repeat reads. Slow probes consume the wait budget, never the final check.
+func observePlayback(ctx context.Context, label string, before PlaybackState, status func(context.Context) (PlaybackSnapshot, error)) (PlaybackState, error) {
+	start := time.Now()
+	readAt := func(offset time.Duration) (PlaybackState, error) {
+		if remaining := offset - time.Since(start); remaining > 0 {
+			select {
+			case <-ctx.Done():
+				return PlaybackStateUnknown, ctx.Err()
+			case <-time.After(remaining):
+			}
+		}
+		if err := ctx.Err(); err != nil {
+			return PlaybackStateUnknown, err
+		}
+		snapshot, err := status(ctx)
+		if ctx.Err() != nil {
+			return PlaybackStateUnknown, ctx.Err()
+		}
+		return snapshot.State, err
+	}
+	for _, offset := range [...]time.Duration{50 * time.Millisecond, 200 * time.Millisecond} {
+		if time.Since(start) >= offset {
+			continue
+		}
+		after, err := readAt(offset)
+		if err == nil && definiteChange(before, after, label) {
+			return after, nil
+		}
+		if err != nil {
+			break
+		}
+	}
+	return readAt(500 * time.Millisecond)
 }
 
 func playbackActionApplied(action Action, before, after PlaybackState) bool {
@@ -204,7 +274,7 @@ func playbackActionApplied(action Action, before, after PlaybackState) bool {
 		case PlaybackStatePlaying, PlaybackStateLoading:
 			return after == PlaybackStatePaused
 		default:
-			return after != before && after != PlaybackStateUnknown
+			return after != before && (after == PlaybackStatePlaying || after == PlaybackStatePaused)
 		}
 	default:
 		return true

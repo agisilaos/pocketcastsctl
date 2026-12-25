@@ -135,7 +135,7 @@ func runWebStatus(args []string, cfg config.Config) int {
 	defer cancel()
 
 	var st browsercontrol.PlaybackSnapshot
-	err = retryTransient(ctx, 3, 150*time.Millisecond, func() error {
+	err = retryBrowserRead(ctx, func() error {
 		var statusErr error
 		st, statusErr = controller.Status(ctx)
 		return statusErr
