@@ -62,7 +62,11 @@ func runContinue(args []string, cfg config.Config) int {
 	if len(rows) > 1 {
 		printContinueRows(os.Stderr, rows, progress)
 		if !playbackTerminal() {
-			fmt.Fprintln(os.Stderr, "continue: multiple unfinished episodes. Choose a queue position with play or play --local.")
+			command := "pocketcastsctl continue"
+			if *local {
+				command += " --local"
+			}
+			fmt.Fprintf(os.Stderr, "continue: multiple unfinished episodes. Run %s in a terminal to choose one.\n", command)
 			return 2
 		}
 		chosen, err = readQueuePosition(rows, os.Stdin, os.Stderr)

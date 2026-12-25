@@ -51,7 +51,8 @@ func TestContinueMultipleNeedsChoice(t *testing.T) {
 	calls := continueFixture(t, continueMany)
 	for _, args := range [][]string{{"continue"}, {"continue", "--local"}} {
 		code, out, stderr := runForTest(t, args, "2\n")
-		if code != 2 || out != "" || !strings.Contains(stderr, "multiple unfinished") {
+		hint := "pocketcastsctl " + strings.Join(args, " ") + " in a terminal"
+		if code != 2 || out != "" || !strings.Contains(stderr, "multiple unfinished") || !strings.Contains(stderr, hint) {
 			t.Fatalf("%v: %d %q %q", args, code, out, stderr)
 		}
 		code, out, stderr = runForTest(t, append(args, "--dry-run"), "")
