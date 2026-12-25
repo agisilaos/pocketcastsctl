@@ -85,9 +85,10 @@ func loadAudio(kind streamKind) *audioAPI {
 func audioCode(s string) uint32 { return binary.BigEndian.Uint32([]byte(s)) }
 
 const (
-	audioBlock     = 4096
-	queueDepth     = 8
-	maxPacketBytes = 2 * audioBlock
+	audioBlock      = 4096
+	queueDepth      = 8
+	maxBatchPackets = 512
+	maxPacketBytes  = 2 * audioBlock
 )
 
 var errAudio = errors.New("native audio playback failed")
@@ -125,7 +126,7 @@ func (s *audioStream) open(kind streamKind) error {
 }
 
 func (s *audioStream) collect(_ uintptr, n, count uint32, data *byte, desc *audioPacket) {
-	if data == nil || desc == nil || n == 0 || n > maxPacketBytes || count == 0 || count > n || count > 512 || len(s.data)+int(n) > maxPacketBytes || len(s.packets)+int(count) > 512 {
+	if data == nil || desc == nil || n == 0 || n > maxPacketBytes || count == 0 || count > n || count > maxBatchPackets || len(s.data)+int(n) > maxPacketBytes || len(s.packets)+int(count) > maxBatchPackets {
 		s.invalid = true
 		return
 	}

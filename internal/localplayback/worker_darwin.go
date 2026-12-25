@@ -207,26 +207,22 @@ func runPlayer() error {
 		return err
 	}
 	defer func() { response.Body.Close() }()
-	q, partial, err := primeMP3Range(ctx, response)
+	q, err := primeRangedAudio(ctx, response)
 	if err != nil {
 		return err
 	}
-	if partial != nil {
-		response.Body.Close()
-		response = partial
-	} else {
+	if q == nil {
 		q = new(audioStream)
-	}
-	defer q.close()
-	if partial == nil {
 		prefix, ready, err := q.prime(response)
-		if err != nil {
-			return err
-		}
-		if !ready {
+		if err != nil || !ready {
+			q.close()
+			if err != nil {
+				return err
+			}
 			return sendFallback(response, prefix)
 		}
 	}
+	defer q.close()
 	if !watchdog.Stop() {
 		return errAudio
 	}

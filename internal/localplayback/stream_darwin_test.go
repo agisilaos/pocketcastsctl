@@ -164,6 +164,11 @@ func testNativePlayback(t *testing.T, body []byte, kind string) {
 		w.Write(body)
 	}))
 	defer server.Close()
+	testNativePlaybackURL(t, server.URL)
+}
+
+func testNativePlaybackURL(t *testing.T, url string) {
+	t.Helper()
 	t.Setenv("PATH", "/usr/bin:/bin")
 	dir := t.TempDir()
 	c, err := New(Options{StatePath: filepath.Join(dir, "state.json"), CacheDir: dir})
@@ -173,7 +178,7 @@ func testNativePlayback(t *testing.T, body []byte, kind string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	defer c.Stop(context.Background())
-	start, err := c.Start(ctx, StartRequest{URL: server.URL + "/private"})
+	start, err := c.Start(ctx, StartRequest{URL: url + "/private"})
 	if err != nil || start.Player != "audioqueue" {
 		t.Fatalf("native player start: %v", err)
 	}
@@ -183,6 +188,7 @@ func testNativePlayback(t *testing.T, body []byte, kind string) {
 		t.Fatal("invalid streaming state")
 	}
 	time.Sleep(500 * time.Millisecond)
+	played := time.Since(began)
 	paused, err := c.Pause(ctx)
 	if err != nil || paused.Status != StatusPaused {
 		t.Fatalf("pause: %v", err)
@@ -192,26 +198,30 @@ func testNativePlayback(t *testing.T, body []byte, kind string) {
 	if err != nil || resumed.Status != StatusPlaying {
 		t.Fatalf("resume: %v", err)
 	}
-	for range 3 {
+	playingSince := time.Now()
+	for i := range 3 {
+		played += time.Since(playingSince)
 		if _, err := c.Pause(ctx); err != nil {
-			t.Fatal(err)
+			t.Fatalf("rapid pause %d at %s: %v", i+1, time.Since(began), err)
 		}
 		if _, err := c.Resume(ctx); err != nil {
-			t.Fatal(err)
+			t.Fatalf("rapid resume %d at %s: %v", i+1, time.Since(began), err)
 		}
+		playingSince = time.Now()
 	}
-	time.Sleep(2400 * time.Millisecond)
+	// Target 2.9 seconds of playback regardless of scheduling delays.
+	time.Sleep(2900*time.Millisecond - played - time.Since(playingSince))
 	if _, err := c.Pause(ctx); err != nil {
-		t.Fatal(err)
+		t.Fatalf("late pause at %s: %v", time.Since(began), err)
 	}
 	time.Sleep(300 * time.Millisecond)
 	if _, err := c.Resume(ctx); err != nil {
-		t.Fatal(err)
+		t.Fatalf("late resume at %s: %v", time.Since(began), err)
 	}
 	for {
 		snapshot, err := c.Snapshot(ctx)
 		if err != nil {
-			t.Fatal(err)
+			t.Fatalf("snapshot at %s: %v", time.Since(began), err)
 		}
 		if snapshot.Status == StatusStopped {
 			break

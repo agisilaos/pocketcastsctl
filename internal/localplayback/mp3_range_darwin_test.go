@@ -93,11 +93,11 @@ func TestMP3RangeIdentity(t *testing.T) {
 		r.Header.Set("Content-Type", "audio/mpeg")
 		r.Header.Set("Content-Range", "bytes 10-99/100")
 		r.Header.Set("ETag", tag)
-		if !matchesMP3Range(r, 10, 100, tag) {
+		if !matchesMediaRange(r, 10, 100, tag, streamMP3) {
 			t.Fatal("rejected exact range")
 		}
 		change(r)
-		if matchesMP3Range(r, 10, 100, tag) {
+		if matchesMediaRange(r, 10, 100, tag, streamMP3) {
 			t.Errorf("accepted %+v", r)
 		}
 	}

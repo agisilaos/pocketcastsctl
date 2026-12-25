@@ -3,10 +3,8 @@ package localplayback
 import (
 	"bytes"
 	"context"
-	"fmt"
 	"io"
 	"net/http"
-	"strings"
 	"time"
 )
 
@@ -79,39 +77,13 @@ func skipTagTail(partial *http.Response) bool {
 	return true
 }
 
-func strongETag(h http.Header) string {
-	tags := h.Values("ETag")
-	if len(tags) != 1 {
-		return ""
-	}
-	tag := tags[0]
-	if len(tag) < 3 || tag[0] != '"' || tag[len(tag)-1] != '"' {
-		return ""
-	}
-	for _, c := range []byte(tag[1 : len(tag)-1]) {
-		if c < 0x21 || c == '"' || c == 0x7f {
-			return ""
-		}
-	}
-	return tag
-}
-
-func identityMP3(r *http.Response) bool {
-	return !r.Uncompressed && len(r.Header.Values("Content-Encoding")) == 0 &&
-		len(r.Header.Values("Content-Type")) == 1 && mediaKind(r.Header.Get("Content-Type")) == streamMP3
-}
-
 // Leave the complete original response available until the second response
 // passes both HTTP validation and native decoder priming.
 func primeMP3Range(ctx context.Context, original *http.Response) (*audioStream, *http.Response, error) {
-	if original.StatusCode != http.StatusOK || original.ContentLength < minID3Size+10+2*audioBlock || !identityMP3(original) {
+	if original.ContentLength < minID3Size+10+2*audioBlock {
 		return nil, nil, nil
 	}
-	ranges := original.Header.Values("Accept-Ranges")
-	if len(ranges) != 1 || !strings.EqualFold(ranges[0], "bytes") || original.Request.URL.User != nil {
-		return nil, nil, nil
-	}
-	tag := strongETag(original.Header)
+	tag := rangeTag(original, streamMP3)
 	if tag == "" {
 		return nil, nil, nil
 	}
@@ -123,10 +95,7 @@ func primeMP3Range(ctx context.Context, original *http.Response) (*audioStream, 
 	if n != len(header) || err == io.EOF {
 		return nil, nil, io.ErrUnexpectedEOF
 	}
-	original.Body = struct {
-		io.Reader
-		io.Closer
-	}{io.MultiReader(bytes.NewReader(header), original.Body), original.Body}
+	original.Body = replayBody{io.MultiReader(bytes.NewReader(header), original.Body), original.Body}
 	offset := mp3Offset(header, original.ContentLength)
 	if offset == 0 {
 		return nil, nil, nil
@@ -152,13 +121,8 @@ func primeMP3Range(ctx context.Context, original *http.Response) (*audioStream, 
 			}
 		}
 	}()
-	req := original.Request.Clone(probe)
-	req.Header.Set("Range", fmt.Sprintf("bytes=%d-", offset))
-	req.Header.Set("If-Range", tag)
-	req.Header.Set("Accept-Encoding", "identity")
-	client := http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	partial, err = client.Do(req)
-	if err != nil || !matchesMP3Range(partial, offset, original.ContentLength, tag) || !skipTagTail(partial) {
+	partial = requestSuffix(probe, original, offset, tag, streamMP3)
+	if partial == nil || !skipTagTail(partial) {
 		return nil, nil, ctx.Err()
 	}
 	decoder = new(audioStream)
@@ -168,10 +132,4 @@ func primeMP3Range(ctx context.Context, original *http.Response) (*audioStream, 
 	}
 	accepted = true
 	return decoder, partial, nil
-}
-
-func matchesMP3Range(r *http.Response, offset, total int64, tag string) bool {
-	return tag != "" && offset > 0 && offset < total && r.StatusCode == http.StatusPartialContent && r.ContentLength == total-offset &&
-		identityMP3(r) && strongETag(r.Header) == tag && len(r.Header.Values("Content-Range")) == 1 &&
-		r.Header.Get("Content-Range") == fmt.Sprintf("bytes %d-%d/%d", offset, total-1, total)
 }

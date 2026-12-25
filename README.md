@@ -259,13 +259,15 @@ Deprecated short aliases (still work for now, but print warnings):
 
 ### Playback (Local, no browser)
 
-Local playback prefers `mpv` and uses Pocket Casts progress (`playedUpTo`) when available. With the system `afplay` and no `mpv`, the CLI can stream MP3, compatible fast-start M4A with AAC audio, and AAC-LC in ADTS frames through macOS Audio Queue Services. Fast-start files put playback metadata near the beginning. The native player appears as `audioqueue` in local status.
+Local playback prefers `mpv` and uses Pocket Casts progress (`playedUpTo`) when available. With the system `afplay` and no `mpv`, the CLI can stream MP3, compatible M4A with AAC audio, and AAC-LC in ADTS frames through macOS Audio Queue Services. Fast-start files put playback metadata near the beginning. The native player appears as `audioqueue` in local status.
 
 The player checks the opening bytes for generic or missing media types and primes the native decoder before replacing playback. Streaming uses a bounded buffer and needs a working connection during playback. A broken connection can end playback early.
 
 For MP3 files with a large leading ID3 tag (128 KiB or more), the native player can skip artwork and other metadata. It makes one additional request only when the server advertises byte ranges and provides a known length and a strong ETag. The player checks the returned range, file identity and MP3 frames on both sides of the claimed tag boundary before switching streams. If the check or decoder preparation fails, it continues with the original response.
 
-Files that require a seek to the end, unsupported formats and streams the decoder cannot prepare use the downloaded-file `afplay` path. A custom `afplay` on PATH also keeps that behavior.
+For M4A files with metadata at the end, the player can fetch the metadata in one extra request while keeping the original audio stream open. This requires a known length, a strong ETag and byte ranges. It supports a single AAC track in one contiguous chunk, with a trailing `moov` box up to 1 MiB and a file size of at least 64 KiB. The player checks the sample sizes, timing and offset before moving a copy of the metadata in memory. Fast-start files need no extra request.
+
+If the layout or format is unsupported, or the decoder cannot prepare the stream, the CLI downloads the original file for `afplay`. A custom `afplay` on PATH also keeps that behavior.
 
 The player runs independently of the command that starts it. Local lifecycle commands are serialized across concurrent CLI processes, verify that a PID still refers to the player originally launched by pocketcastsctl, and observe the live process rather than trusting a saved paused flag. `local stop` is idempotent and confirms termination before returning.
 
