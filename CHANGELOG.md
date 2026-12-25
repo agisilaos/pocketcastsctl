@@ -4,6 +4,29 @@ All notable changes to this project will be documented in this file.
 
 The format is based on *Keep a Changelog*, and this project adheres to *Semantic Versioning*.
 
+## [v0.2.0] - 2026-12-25
+
+### Breaking change
+
+- Queue reordering is now preview-only. If `queue api bump`, `move`, or `dedupe` would change Up Next, the command exits with status 1 before writing. This protects your queue from interrupted rebuilds and concurrent edits. Use `--dry-run` to preview changes. Commands that would leave the queue unchanged still succeed ([a0e7640](https://github.com/agisilaos/pocketcastsctl/commit/a0e7640344f418888cf11955e30db0541b5678f0)).
+
+### Added
+
+- On macOS without `mpv`, local playback can start compatible MP3, AAC and M4A episodes before the download finishes. When the server supports verified byte ranges, playback can skip large MP3 artwork or fetch M4A metadata from the end of the file ([f19bcd3](https://github.com/agisilaos/pocketcastsctl/commit/f19bcd3f78c9334d8843f9e57aa8fd81321f13dc), [f6d1759](https://github.com/agisilaos/pocketcastsctl/commit/f6d17599c523e3f81cee42b18134daf8c012eb73), [42ad2b8](https://github.com/agisilaos/pocketcastsctl/commit/42ad2b87781036023f4e2bc07782c3a0784cc33e), [98b4439](https://github.com/agisilaos/pocketcastsctl/commit/98b4439ce59cab00b55e69d3a9513eeeb9fa21a2)).
+- Set `POCKETCASTS_UP_NEXT_CACHE=1` to reuse encrypted, account-specific queue snapshots for up to five seconds on macOS and Linux. Only listings and one-shot dashboards use the cache. Fresh reads remain the default ([fb20ce7](https://github.com/agisilaos/pocketcastsctl/commit/fb20ce7465b10fc4deac8022b90e96f29354ef6c)).
+
+### Changed
+
+- `now --watch` counts collection and display time toward the refresh interval. It skips missed updates and respects server backoff. This can increase request frequency at the same interval ([f149ac1](https://github.com/agisilaos/pocketcastsctl/commit/f149ac1d3e41460a3ac854725ae2fd30078ffc62)).
+- Chrome commands use native Apple Events and report missing tabs sooner when the tab list is stable. Dia verifies playback after the click. The CLI avoids clicking again when the first click may have succeeded ([0eb55b3](https://github.com/agisilaos/pocketcastsctl/commit/0eb55b3201977b148a19b612c332fb0454b0ec5e), [2f1a424](https://github.com/agisilaos/pocketcastsctl/commit/2f1a424a6593faac4d21e5f2ce2c8ddce906128e), [3440ccd](https://github.com/agisilaos/pocketcastsctl/commit/3440ccdc52c3645110c0eb81e76570b9308768fe)).
+- Saved sessions load through one macOS Keychain helper process. Login and token exchange now require a direct API endpoint without a query string or fragment ([73082d8](https://github.com/agisilaos/pocketcastsctl/commit/73082d8418023e0e5f185f9eced1ed3d01e2659a)).
+- Large Up Next responses and HAR files take less work to parse. Dropped Up Next reads get a quick retry without repeating queue changes ([35d041e](https://github.com/agisilaos/pocketcastsctl/commit/35d041e8dbd1f178e12149436d05548aee069b1c), [910faae](https://github.com/agisilaos/pocketcastsctl/commit/910faae0c8b0eca21b910ac71b78e88c222a1768), [1f231dd](https://github.com/agisilaos/pocketcastsctl/commit/1f231ddf794b69f8a7a350a70577cb1c08808074)).
+
+### Fixed
+
+- Stopping a paused local player no longer resumes audio during shutdown ([741ae47](https://github.com/agisilaos/pocketcastsctl/commit/741ae47fd3a7d82cd5c3fdf7752731ce2283ad05)).
+- Bash, Zsh and Fish completions now agree on nested commands, flags and values ([98bd2bd](https://github.com/agisilaos/pocketcastsctl/commit/98bd2bdd13045db22f407aca9275db364e72d862)).
+
 ## [v0.1.8] - 2026-10-11
 
 This release tightens validation of command arguments and help topics. Existing supported commands and saved configuration remain compatible; no configuration migration is required.
