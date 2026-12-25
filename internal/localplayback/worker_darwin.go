@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
-	"strings"
 	"syscall"
 	"time"
 
@@ -292,16 +291,8 @@ func readAudioBlock(body io.Reader, block []byte) (int, error) {
 // Keep a bounded prefix until the native decoder proves it can prepare
 // frames. Unsupported formats replay that prefix into the same download.
 func (s *audioStream) prime(response *http.Response) ([]byte, bool, error) {
-	kind, _, _ := strings.Cut(response.Header.Get("Content-Type"), ";")
-	probe := false
-	switch strings.ToLower(strings.TrimSpace(kind)) {
-	case "audio/mpeg", "audio/mp3", "audio/x-mp3":
-		if s.open() != nil {
-			return nil, false, nil
-		}
-	case "", "application/octet-stream", "binary/octet-stream", "audio/octet-stream":
-		probe = true
-	default:
+	kind := mediaKind(response.Header.Get("Content-Type"))
+	if kind == streamUnknown || (kind == streamMP3 && s.open(kind) != nil) {
 		return nil, false, nil
 	}
 	const maxPrefix = 2 << 20
@@ -319,14 +310,25 @@ func (s *audioStream) prime(response *http.Response) ([]byte, bool, error) {
 		if n < len(block) {
 			break
 		}
-		if probe {
-			if !possibleMP3(block) || s.open() != nil {
+		if s.parser == 0 {
+			candidate := kind.probe(block)
+			if candidate == streamUnknown || s.open(candidate) != nil {
 				break
 			}
-			probe = false
 		}
 		if s.feed(block) != nil {
 			break
+		}
+		if s.kind == streamM4A && s.queue != 0 && s.expectedPackets == 0 {
+			if err := s.checkM4A(prefix, response.ContentLength); err != nil {
+				if err == io.ErrUnexpectedEOF {
+					return nil, false, err
+				}
+				break
+			}
+		}
+		if s.kind == streamADTS && response.ContentLength >= 0 && int64(s.adts.remaining) > response.ContentLength-int64(len(prefix)) {
+			return nil, false, io.ErrUnexpectedEOF
 		}
 		if s.queue == 0 || len(s.free) > queueDepth-2 {
 			continue

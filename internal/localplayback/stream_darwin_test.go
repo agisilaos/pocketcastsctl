@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"testing/iotest"
@@ -32,6 +33,8 @@ func TestStreamPreparationRejectsIncompleteMedia(t *testing.T) {
 		{"partial", "audio/mpeg", 206, "5"},
 		{"truncated", "audio/mpeg", 200, "2000"},
 		{"generic truncated", "application/octet-stream", 200, "2000"},
+		{"truncated M4A", "audio/mp4", 200, "8192"},
+		{"truncated ADTS", "audio/aac", 200, "8192"},
 		{"interrupted chunked fallback", "application/octet-stream", 200, ""},
 		{"empty", "audio/mpeg", 200, "0"},
 		{"denied", "audio/mpeg", 403, "5"},
@@ -93,18 +96,22 @@ func TestStreamPreparationCancellation(t *testing.T) {
 
 func TestStreamPreparationFallsBackWithoutRefetch(t *testing.T) {
 	invalid := strings.Repeat("not an mp3", 3000)
-	for _, tc := range []struct{ kind, body string }{
-		{"audio/x-m4a", invalid}, {"audio/mpeg", invalid},
-		{"application/octet-stream", invalid},
-		{"application/octet-stream", "\xff\xfb\x90\xc4" + invalid},
-		{"application/octet-stream", "ID3\x04\x00\x00\x00\x00\x00\x00" + "\xff\xf1\x50\x80" + invalid},
-		{"binary/octet-stream", "ID3\x04\x00\x00\x00\x00\x00\x00" + invalid},
-		{"audio/octet-stream", "ID3"},
+	for _, tc := range []struct{ kind, body, ext string }{
+		{"audio/x-m4a", invalid, ".m4a"}, {"audio/mpeg", invalid, ".mp3"},
+		{"application/octet-stream", invalid, ".mp3"},
+		{"application/octet-stream", "\xff\xfb\x90\xc4" + invalid, ".mp3"},
+		{"application/octet-stream", "ID3\x04\x00\x00\x00\x00\x00\x00" + "\xff\xf1\x50\x80" + invalid, ".mp3"},
+		{"binary/octet-stream", "ID3\x04\x00\x00\x00\x00\x00\x00" + invalid, ".mp3"},
+		{"audio/octet-stream", "ID3", ".mp3"},
+		{"audio/mp4", "\x00\x00\x00\x10ftypM4A \x00\x00\x00\x00" + invalid, ".m4a"},
+		{"application/octet-stream", "\x00\x00\x00\x10ftypisom\x00\x00\x00\x00" + invalid, ".m4a"},
+		{"audio/aac", "\xff\xf1\x50\x80\x15\x7f\xfc" + invalid, ".aac"},
+		{"audio/aac", "\xff\xf1\x10\x80\x15\x7f\xfc" + invalid, ".aac"},
 	} {
 		t.Run(tc.kind, func(t *testing.T) {
-			calls := 0
+			var calls atomic.Int32
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				calls++
+				calls.Add(1)
 				if r.UserAgent() != "fixture" {
 					t.Error("missing user agent")
 				}
@@ -122,7 +129,7 @@ func TestStreamPreparationFallsBackWithoutRefetch(t *testing.T) {
 				t.Fatal("invalid stream activated")
 			}
 			server.Close()
-			if calls != 1 || p.player != "afplay" || filepath.Dir(p.cacheFile) != dir {
+			if calls.Load() != 1 || p.player != "afplay" || filepath.Dir(p.cacheFile) != dir || filepath.Ext(p.cacheFile) != tc.ext {
 				t.Fatal("unexpected fallback")
 			}
 			data, err := os.ReadFile(p.cacheFile)
@@ -133,11 +140,11 @@ func TestStreamPreparationFallsBackWithoutRefetch(t *testing.T) {
 	}
 }
 
-func readAudioFixture(t *testing.T) []byte {
+func readAudioFixture(t *testing.T, key string) []byte {
 	t.Helper()
-	path := os.Getenv("POCKETCASTS_LOCAL_AUDIO_FIXTURE")
+	path := os.Getenv(key)
 	if path == "" {
-		t.Skip("requires a generated four-second MP3 and an audio device")
+		t.Skipf("requires a four-second fixture in %s and an audio device", key)
 	}
 	body, err := os.ReadFile(path)
 	if err != nil {
@@ -147,9 +154,13 @@ func readAudioFixture(t *testing.T) []byte {
 }
 
 func TestNativeQueuePauseAndNaturalEnd(t *testing.T) {
-	body := readAudioFixture(t)
+	testNativePlayback(t, readAudioFixture(t, "POCKETCASTS_LOCAL_AUDIO_FIXTURE"), "audio/mpeg")
+}
+
+func testNativePlayback(t *testing.T, body []byte, kind string) {
+	t.Helper()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "audio/mpeg")
+		w.Header().Set("Content-Type", kind)
 		w.Write(body)
 	}))
 	defer server.Close()
@@ -461,8 +472,12 @@ func TestCommitRejectsMissingWorkerAcknowledgement(t *testing.T) {
 }
 
 func TestGenericMP3StreamsBeforeEOF(t *testing.T) {
-	body := readAudioFixture(t)
-	for _, kind := range []string{"Application/Octet-Stream; charset=binary", ""} {
+	testStreamBeforeEOF(t, readAudioFixture(t, "POCKETCASTS_LOCAL_AUDIO_FIXTURE"), "Application/Octet-Stream; charset=binary", "")
+}
+
+func testStreamBeforeEOF(t *testing.T, body []byte, kinds ...string) {
+	t.Helper()
+	for _, kind := range kinds {
 		t.Run("type="+kind, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -521,7 +536,7 @@ func TestMediaProbeReadBound(t *testing.T) {
 		want int
 	}{
 		{"application/octet-stream", audioBlock}, {"", audioBlock},
-		{"audio/mp4", 0}, {"text/html", 0},
+		{"audio/mp4", audioBlock}, {"audio/aac", audioBlock}, {"text/html", 0},
 	} {
 		body := strings.NewReader(strings.Repeat("x", 3*audioBlock))
 		resp := &http.Response{Header: make(http.Header), Body: io.NopCloser(body)}

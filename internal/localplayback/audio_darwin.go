@@ -3,6 +3,7 @@ package localplayback
 import (
 	"encoding/binary"
 	"errors"
+	"io"
 	"os"
 	"os/signal"
 	"sync"
@@ -38,7 +39,9 @@ type audioBuffer struct {
 type audioAPI struct {
 	open     func(uintptr, uintptr, uintptr, uint32, *uintptr) int32
 	parse    func(uintptr, uint32, *byte, uint32) int32
-	format   func(uintptr, uint32, *uint32, *audioFormat) int32
+	get      func(uintptr, uint32, *uint32, unsafe.Pointer) int32
+	info     func(uintptr, uint32, *uint32, *uint8) int32
+	set      func(uintptr, uint32, *byte, uint32) int32
 	close    func(uintptr) int32
 	output   func(*audioFormat, uintptr, uintptr, uintptr, uintptr, uint32, *uintptr) int32
 	allocate func(uintptr, uint32, **audioBuffer) int32
@@ -51,20 +54,25 @@ type audioAPI struct {
 	dispose  func(uintptr, uint8) int32
 }
 
-func loadAudio() *audioAPI {
+func loadAudio(kind streamKind) *audioAPI {
 	h, err := purego.Dlopen("/System/Library/Frameworks/AudioToolbox.framework/AudioToolbox", purego.RTLD_LAZY)
 	if err != nil {
 		return nil
 	}
 	a := new(audioAPI)
-	for name, target := range map[string]any{
+	symbols := map[string]any{
 		"AudioFileStreamOpen": &a.open, "AudioFileStreamParseBytes": &a.parse,
-		"AudioFileStreamGetProperty": &a.format, "AudioFileStreamClose": &a.close,
+		"AudioFileStreamGetProperty": &a.get, "AudioFileStreamClose": &a.close,
 		"AudioQueueNewOutput": &a.output, "AudioQueueAllocateBuffer": &a.allocate,
 		"AudioQueueEnqueueBuffer": &a.enqueue, "AudioQueuePrime": &a.prime,
 		"AudioQueuePause": &a.pause, "AudioQueueStart": &a.start, "AudioQueueStop": &a.stop,
 		"AudioQueueGetProperty": &a.property, "AudioQueueDispose": &a.dispose,
-	} {
+	}
+	if kind == streamM4A || kind == streamADTS {
+		symbols["AudioFileStreamGetPropertyInfo"] = &a.info
+		symbols["AudioQueueSetProperty"] = &a.set
+	}
+	for name, target := range symbols {
 		addr, err := purego.Dlsym(h, name)
 		if err != nil {
 			return nil
@@ -87,26 +95,30 @@ var errAudio = errors.New("native audio playback failed")
 // One parser and one queue per worker lifetime. The parser calls back
 // synchronously. Only the buffer return callback runs on another thread.
 type audioStream struct {
-	api                *audioAPI
-	parser, queue      uintptr
-	slots              [queueDepth]queueSlot
-	free               chan *queueSlot
-	failed             chan struct{}
-	transition         sync.Mutex
-	draining, finished bool
-	data               []byte
-	packets            []audioPacket
-	invalid            bool
-	paused             atomic.Bool
+	api                            *audioAPI
+	parser, queue                  uintptr
+	kind                           streamKind
+	adts                           adtsBoundary
+	expectedPackets, parsedPackets uint64
+	slots                          [queueDepth]queueSlot
+	free                           chan *queueSlot
+	failed                         chan struct{}
+	transition                     sync.Mutex
+	draining, finished             bool
+	data                           []byte
+	packets                        []audioPacket
+	invalid                        bool
+	paused                         atomic.Bool
 }
 
-func (s *audioStream) open() error {
-	s.api = loadAudio()
+func (s *audioStream) open(kind streamKind) error {
+	s.kind = kind
+	s.api = loadAudio(kind)
 	if s.api == nil {
 		return errAudio
 	}
 	ignore := purego.NewCallback(func(_ uintptr, _ uintptr, _ uint32, _ uintptr) {})
-	if s.api.open(0, ignore, purego.NewCallback(s.collect), audioCode("MPG3"), &s.parser) != 0 {
+	if s.api.open(0, ignore, purego.NewCallback(s.collect), kind.hint(), &s.parser) != 0 || s.parser == 0 {
 		return errAudio
 	}
 	return nil
@@ -130,10 +142,42 @@ func (s *audioStream) collect(_ uintptr, n, count uint32, data *byte, desc *audi
 	s.data = append(s.data, unsafe.Slice(data, int(n))...)
 }
 
+// AAC packets need the decoder configuration supplied by the file parser.
+// Bound the allocation and require the second call to return exactly that size.
+func (s *audioStream) configureAAC() error {
+	var container uint32
+	size := uint32(unsafe.Sizeof(container))
+	if s.api.get(s.parser, audioCode("ffmt"), &size, unsafe.Pointer(&container)) != 0 || size != 4 {
+		return errAudio
+	}
+	switch s.kind {
+	case streamM4A:
+		if container != audioCode("m4af") && container != audioCode("mp4f") {
+			return errAudio
+		}
+	case streamADTS:
+		if container != audioCode("adts") {
+			return errAudio
+		}
+	default:
+		return errAudio
+	}
+	size = 0
+	if s.api.info(s.parser, audioCode("mgic"), &size, nil) != 0 || size == 0 || size > 64<<10 {
+		return errAudio
+	}
+	cookie := make([]byte, size)
+	if s.api.get(s.parser, audioCode("mgic"), &size, unsafe.Pointer(&cookie[0])) != 0 || int(size) != len(cookie) ||
+		s.api.set(s.queue, audioCode("aqmc"), &cookie[0], size) != 0 {
+		return errAudio
+	}
+	return nil
+}
+
 func (s *audioStream) prepareQueue() error {
 	var format audioFormat
 	size := uint32(unsafe.Sizeof(format))
-	if s.api.format(s.parser, audioCode("dfmt"), &size, &format) != 0 || size != uint32(unsafe.Sizeof(format)) || format.id != audioCode(".mp3") {
+	if s.api.get(s.parser, audioCode("dfmt"), &size, unsafe.Pointer(&format)) != 0 || size != uint32(unsafe.Sizeof(format)) || !s.kind.accepts(format) {
 		return errAudio
 	}
 	s.free = make(chan *queueSlot, queueDepth)
@@ -141,6 +185,11 @@ func (s *audioStream) prepareQueue() error {
 	recycle := purego.NewCallback(s.recycle)
 	if s.api.output(&format, recycle, 0, 0, 0, 0, &s.queue) != 0 {
 		return errAudio
+	}
+	if s.kind != streamMP3 {
+		if err := s.configureAAC(); err != nil {
+			return err
+		}
 	}
 	for i := range s.slots {
 		var b *audioBuffer
@@ -185,8 +234,17 @@ func (s *audioStream) recycle(_ uintptr, queue uintptr, b *audioBuffer) {
 func (s *audioStream) feed(block []byte) error {
 	s.data = s.data[:0]
 	s.packets = s.packets[:0]
+	if s.kind == streamADTS && !s.adts.consume(block) {
+		return errAudio
+	}
 	if s.api.parse(s.parser, uint32(len(block)), unsafe.SliceData(block), 0) != 0 || s.invalid {
 		return errAudio
+	}
+	if s.kind == streamM4A {
+		s.parsedPackets += uint64(len(s.packets))
+		if s.expectedPackets != 0 && s.parsedPackets > s.expectedPackets {
+			return errAudio
+		}
 	}
 	if len(s.packets) == 0 {
 		return nil
@@ -253,6 +311,9 @@ func (s *audioStream) play() error {
 func (s *audioStream) drain() error {
 	if err := s.feed(nil); err != nil {
 		return err
+	}
+	if s.parsedPackets != s.expectedPackets || s.adts.partial() {
+		return io.ErrUnexpectedEOF
 	}
 	for range 6000 {
 		done, err := s.drainStep()

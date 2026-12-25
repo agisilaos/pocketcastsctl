@@ -257,9 +257,11 @@ Deprecated short aliases (still work for now, but print warnings):
 
 ### Playback (Local, no browser)
 
-Local playback prefers `mpv` and uses Pocket Casts progress (`playedUpTo`) when available. With the system `afplay` and no `mpv`, the CLI can stream MP3 episodes through macOS Audio Queue Services. If the server omits the media type or sends a generic binary type, the player checks the opening bytes and confirms the MP3 format with the native decoder before streaming. The player appears as `audioqueue` in local status. Streaming keeps only a bounded audio buffer and needs a working connection during playback. A broken connection can end playback early.
+Local playback prefers `mpv` and uses Pocket Casts progress (`playedUpTo`) when available. With the system `afplay` and no `mpv`, the CLI can stream MP3, compatible fast-start M4A with AAC audio, and AAC-LC in ADTS frames through macOS Audio Queue Services. Fast-start files put playback metadata near the beginning. The native player appears as `audioqueue` in local status.
 
-Other media and MP3 files the native decoder cannot prepare use the downloaded-file `afplay` path. A custom `afplay` on PATH also keeps that behavior.
+The player checks the opening bytes for generic or missing media types and primes the native decoder before replacing playback. Streaming uses a bounded buffer and needs a working connection during playback. A broken connection can end playback early.
+
+Files that require a seek to the end, unsupported formats and streams the decoder cannot prepare use the downloaded-file `afplay` path. A custom `afplay` on PATH also keeps that behavior.
 
 The player runs independently of the command that starts it. Local lifecycle commands are serialized across concurrent CLI processes, verify that a PID still refers to the player originally launched by pocketcastsctl, and observe the live process rather than trusting a saved paused flag. `local stop` is idempotent and confirms termination before returning.
 

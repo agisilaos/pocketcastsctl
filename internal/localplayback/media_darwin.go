@@ -85,8 +85,19 @@ func cacheAudio(cacheDir, extension string, body io.Reader) (string, error) {
 	// afplay uses the filename to select a decoder even if the server
 	// mislabeled an MP4 container as MPEG audio. Peek preserves every byte.
 	reader := bufio.NewReader(body)
-	if header, err := reader.Peek(12); err == nil && string(header[4:8]) == "ftyp" {
-		extension = ".m4a"
+	header, err := reader.Peek(12)
+	// A short Peek consumes a pending transport error. Do not lose it
+	// when the subsequent copy sees only EOF.
+	if err != nil && err != io.EOF {
+		return "", err
+	}
+	if len(header) >= 7 {
+		switch {
+		case len(header) >= 8 && string(header[4:8]) == "ftyp":
+			extension = ".m4a"
+		case adtsFrameSize(header) != 0:
+			extension = ".aac"
+		}
 	}
 	// Pin the directory across the transfer and cleanup. The path may
 	// have been replaced while waiting for response headers or bytes.
