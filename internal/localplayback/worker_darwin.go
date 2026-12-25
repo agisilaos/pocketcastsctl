@@ -327,8 +327,11 @@ func (s *audioStream) prime(response *http.Response) ([]byte, bool, error) {
 				break
 			}
 		}
-		if s.kind == streamADTS && response.ContentLength >= 0 && int64(s.adts.remaining) > response.ContentLength-int64(len(prefix)) {
-			return nil, false, io.ErrUnexpectedEOF
+		if s.kind == streamADTS {
+			left := response.ContentLength - int64(len(prefix))
+			if (err == io.EOF && s.adts.partial()) || (response.ContentLength >= 0 && !s.adts.canFinish(left)) {
+				return nil, false, io.ErrUnexpectedEOF
+			}
 		}
 		if s.queue == 0 || len(s.free) > queueDepth-2 {
 			continue

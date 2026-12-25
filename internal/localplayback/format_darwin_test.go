@@ -1,6 +1,7 @@
 package localplayback
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -200,5 +201,52 @@ func TestAACIncompleteEOFDoesNotDrain(t *testing.T) {
 		if err := s.drain(); !errors.Is(err, io.ErrUnexpectedEOF) {
 			t.Fatalf("drain: %v", err)
 		}
+	}
+}
+
+func TestADTSHeaderAtHandoff(t *testing.T) {
+	frame := func(size int, crc bool) []byte {
+		data := make([]byte, size)
+		copy(data, []byte{0xff, 0xf1, 0x50, byte(size >> 11), byte(size >> 3), byte(size << 5), 0xfc})
+		if crc {
+			data[1] = 0xf0
+		}
+		return data
+	}
+	for _, tc := range []struct {
+		name           string
+		split, left    int
+		crc, wantReady bool
+	}{
+		{"three header bytes at EOF", 3, 0, false, false},
+		{"no room for payload", 3, 4, false, false},
+		{"CRC needs two extra bytes", 3, 5, true, false},
+		{"one header byte", 1, 0, false, false},
+		{"known frame length", 6, 4, false, false},
+		{"complete frames", 0, 0, false, true},
+		{"undersized tail", 0, 3, false, false},
+		{"split with enough bytes", 3, 17, false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			data := append(frame(audioBlock, false), frame(audioBlock-tc.split, false)...)
+			data = append(data, frame(20, tc.crc)[:tc.split+tc.left]...)
+			resp := &http.Response{Header: http.Header{"Content-Type": {"audio/aac"}}, ContentLength: int64(len(data)), Body: io.NopCloser(bytes.NewReader(data))}
+			// Simulate a decoder ready to prime after two blocks. Only the
+			// framing check can tell that the next packet cannot fit.
+			s := audioStream{kind: streamADTS, parser: 1, api: &audioAPI{}}
+			blocks := 0
+			s.api.parse = func(uintptr, uint32, *byte, uint32) int32 {
+				blocks++
+				if blocks == 2 {
+					s.queue = 1
+				}
+				return 0
+			}
+			s.api.prime = func(_ uintptr, _ uint32, n *uint32) int32 { *n = 1024; return 0 }
+			_, ready, err := s.prime(resp)
+			if ready != tc.wantReady || (ready && err != nil) || (!ready && !errors.Is(err, io.ErrUnexpectedEOF)) {
+				t.Fatalf("ready %t err %v", ready, err)
+			}
+		})
 	}
 }

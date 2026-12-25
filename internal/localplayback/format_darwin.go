@@ -53,17 +53,24 @@ func mediaKind(contentType string) streamKind {
 	return streamUnknown
 }
 
+func adtsHeaderSize(b []byte) int {
+	if len(b) >= 2 && b[1]&1 == 0 {
+		return 9 // Includes CRC.
+	}
+	return 7
+}
+
+func adtsLengthField(b []byte) int {
+	return int(b[3]&3)<<11 | int(b[4])<<3 | int(b[5]>>5)
+}
+
 // Identify ADTS for afplay even when its AAC profile cannot be streamed.
 func adtsFrameSize(b []byte) int {
 	if len(b) < 7 || b[0] != 0xff || b[1]&0xf6 != 0xf0 || (b[2]>>2)&15 > 12 {
 		return 0
 	}
-	frameSize := int(b[3]&3)<<11 | int(b[4])<<3 | int(b[5]>>5)
-	headerSize := 7
-	if b[1]&1 == 0 {
-		headerSize += 2
-	}
-	if frameSize <= headerSize {
+	frameSize := adtsLengthField(b)
+	if frameSize <= adtsHeaderSize(b) {
 		return 0
 	}
 	return frameSize
@@ -131,6 +138,28 @@ type adtsBoundary struct {
 }
 
 func (a *adtsBoundary) partial() bool { return a.used != 0 || a.remaining != 0 }
+
+// Even a split header may prove a frame cannot fit before handoff.
+// The first six bytes include the complete 13-bit frame length.
+func (a *adtsBoundary) canFinish(left int64) bool {
+	needed := a.remaining
+	if a.used != 0 {
+		// Missing low bits contribute zero to the minimum frame length.
+		var header [7]byte
+		copy(header[:], a.header[:a.used])
+		minimum := adtsHeaderSize(header[:a.used]) + 1
+		needed = max(minimum, adtsLengthField(header[:])) - a.used
+		if a.used < 6 {
+			return left >= int64(needed)
+		}
+		if adtsLengthField(header[:]) < minimum {
+			return false
+		}
+	}
+	// The bytes after a known frame must fit at least one more frame.
+	tail := left - int64(needed)
+	return tail == 0 || tail >= 8
+}
 
 func (a *adtsBoundary) consume(b []byte) bool {
 	for len(b) > 0 {
