@@ -9,6 +9,7 @@ import (
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -35,6 +36,8 @@ func TestUpNextOnlyReusesExplicitLists(t *testing.T) {
 		{"nested", `{"up_next":{"episodes":[{"uuid":"a1111111-1111-1111-1111-111111111111","title":"A"},{"uuid":"a1111111-1111-1111-1111-111111111111","title":"A"}]}}`, 1},
 		{"metadata only", `{"data":[{"uuid":"a1111111-1111-1111-1111-111111111111","title":"A"}]}`, 2},
 		{"malformed", `{"episodes":[{}]}`, 2},
+		{"duplicate queue", `{"episodes":[],"episodes":[]}`, 2},
+		{"two queues", `{"episodes":[],"up_next":{"episodes":[]}}`, 2},
 		{"broken JSON", `{"episodes":`, 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -109,5 +112,36 @@ func TestClientCookieJarAlwaysFetches(t *testing.T) {
 		if err != nil || len(s.Episodes) != 1 || s.Episodes[0].Title != account {
 			t.Fatal("reused another cookie session")
 		}
+	}
+}
+
+func TestUpNextListingReusesFillValidation(t *testing.T) {
+	ctx := displayContext(t)
+	const row = `{"uuid":"a1111111-1111-1111-1111-111111111111","title":"A"}`
+	body := `{"episodes":[` + strings.Repeat(row+",", 44) + row + `]}`
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls.Add(1)
+		fmt.Fprint(w, body)
+	}))
+	defer server.Close()
+	client := New(Options{BaseURL: server.URL, TokenSource: &rotatingTokenSource{accessToken: "valid"}})
+	s, err := client.UpNextList(ctx, "0")
+	if err != nil || len(s.Episodes) != 45 {
+		t.Fatalf("first read: %d episodes, %v", len(s.Episodes), err)
+	}
+	// The cache fill has already validated this response. Listing it should
+	// not allocate another JSON tree.
+	allocs := testing.AllocsPerRun(5, func() {
+		if err := s.RequireCompleteQueue(); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if _, err := client.UpNextList(ctx, "0"); err != nil || calls.Load() != 1 {
+		t.Fatalf("cache hit: requests=%d err=%v", calls.Load(), err)
+	}
+	t.Logf("validation after fill: %.0f allocations", allocs)
+	if allocs > 1 {
+		t.Fatalf("listing rebuilt the queue after cache fill: %.0f allocations", allocs)
 	}
 }

@@ -60,7 +60,7 @@ func TestPlayTitleRoutes(t *testing.T) {
 		{[]string{"play", "--local", "--dry-run", "--", "--local"}, "local audio: --local"},
 		{[]string{"play", "id:1234", "--search", "design", "--dry-run"}, "in web player: Design (12345678"},
 		{[]string{"play", "abcdefab-2222-2222-2222-222222222222", "--search", "design", "--dry-run"}, "in web player: Design Engineering"},
-		{[]string{"play", "2", "--search", "design", "--dry-run"}, "in web player: Design (12345678"},
+		{[]string{"play", "index:3", "--search", "design", "--dry-run"}, "in web player: Design (12345678"},
 		{[]string{"play", "index:00000002", "--dry-run"}, "in web player: Design Engineering"},
 	} {
 		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {
@@ -213,6 +213,117 @@ func TestPartialTitleCaseFormsStayAmbiguous(t *testing.T) {
 		}
 		if got := filterQueueOccurrences(rows, query); len(got) != 2 {
 			t.Fatalf("%s: %+v", query, got)
+		}
+	}
+}
+
+func TestPlaybackFilteredNumber(t *testing.T) {
+	selectionFixture(t)
+	code, out, stderr := runForTest(t, []string{"queue", "api", "ls", "--search", "Design", "--plain"}, "")
+	if code != 0 || !strings.HasPrefix(out, "2\tDesign Engineering\t") {
+		t.Fatalf("listing: %d %q %q", code, out, stderr)
+	}
+	number, _, _ := strings.Cut(out, "\t")
+	// The first displayed position is also the rank of a different result.
+	play := func(sel string) (int, string, string) {
+		return runForTest(t, []string{"queue", "api", "play", "--search", "Design", "--dry-run", sel}, "")
+	}
+	code, out, stderr = play(number)
+	if code != 2 || out != "" || !strings.Contains(stderr, "index:2") || !strings.Contains(stderr, "index:3") {
+		t.Errorf("conflicting position: %d %q %q", code, out, stderr)
+	}
+	for sel, want := range map[string]string{
+		"index:" + number: "Design Engineering (",
+		"index:3":         "Design (",
+		"1":               "Design Engineering (",
+	} {
+		if code, out, stderr := play(sel); code != 0 || !strings.Contains(out, want) {
+			t.Errorf("%s: %d %q %q", sel, code, out, stderr)
+		}
+	}
+}
+
+func TestPlaybackRequiresCompleteQueue(t *testing.T) {
+	const rows = `[{"uuid":"abcdefab-2222-2222-2222-222222222222","title":"Design Alpha"}]`
+	for _, tc := range []struct {
+		name   string
+		status int
+		key    string
+	}{
+		{"partial", http.StatusPartialContent, "episodes"},
+		{"range", http.StatusOK, "episodes"},
+		{"metadata", http.StatusOK, "metadata"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != "/up_next/list" {
+					t.Errorf("unexpected request %s", r.URL.Path)
+				}
+				if tc.name == "range" {
+					w.Header().Set("Content-Range", "bytes 0-99/200")
+				}
+				w.WriteHeader(tc.status)
+				fmt.Fprintf(w, `{"%s":%s}`, tc.key, rows)
+			}))
+			defer srv.Close()
+			t.Setenv(config.EnvConfigPath, filepath.Join(t.TempDir(), "config.json"))
+			t.Setenv(config.EnvAccessToken, "test-token")
+			t.Setenv(config.EnvAPIBaseURL, srv.URL)
+			want := "expected a complete response"
+			if tc.key == "metadata" {
+				want = "unknown Up Next response shape"
+			}
+			// Avoid opening a picker even if a regression accepts the response.
+			for _, args := range [][]string{{"queue", "api", "pick", "--no-play", "--search", "absent"}, {"local", "pick", "--search", "absent"}} {
+				code, out, stderr := runForTest(t, args, "")
+				if code != 1 || out != "" || !strings.Contains(stderr, want) {
+					t.Errorf("%v: %d %q %q", args, code, out, stderr)
+				}
+			}
+			for _, route := range [][]string{{"play"}, {"play", "--local"}} {
+				for _, sel := range []string{"Design", "abcdefab", "1"} {
+					args := append(route, "--dry-run", sel)
+					code, out, stderr := runForTest(t, args, "")
+					if code != 1 || out != "" || !strings.Contains(stderr, want) {
+						t.Errorf("%v: %d %q %q", args, code, out, stderr)
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestPlaybackStaleShortID(t *testing.T) {
+	continueFixture(t, `{"episodes":[{"uuid":"abcdefab-1111-1111-1111-111111111111","title":"Cafe Society"},{"uuid":"98765432-1111-1111-1111-111111111111","title":"A-B"}]}`)
+	for _, route := range [][]string{{"play"}, {"local", "play"}} {
+		for _, sel := range []string{"cafe", "CAFE"} {
+			code, out, stderr := runForTest(t, append(route, "--dry-run", sel), "")
+			if code != 2 || out != "" || !strings.Contains(stderr, "title:"+sel) {
+				t.Errorf("%v %s: %d %q %q", route, sel, code, out, stderr)
+			}
+		}
+		if code, out, stderr := runForTest(t, append(route, "--dry-run", "A-B"), ""); code != 0 || !strings.Contains(out, "A-B") {
+			t.Errorf("%v hyphenated title: %d %q %q", route, code, out, stderr)
+		}
+		for _, sel := range []string{"title:cafe", "abc", "id:abc", "Society"} {
+			code, out, stderr := runForTest(t, append(route, "--dry-run", sel), "")
+			if code != 0 || !strings.Contains(out, "Cafe Society") {
+				t.Errorf("%v %s: %d %q %q", route, sel, code, out, stderr)
+			}
+		}
+	}
+}
+
+func TestFilteredRepeatedPositions(t *testing.T) {
+	const row = `{"uuid":"` + continueA + `","title":"Design"}`
+	continueFixture(t, `{"episodes":[{"uuid":"`+continueB+`","title":"Other"},`+row+`,`+row+`]}`)
+	code, out, stderr := runForTest(t, strings.Fields("play 2 --search Design --dry-run"), "")
+	if code != 2 || out != "" || !strings.Contains(stderr, "queue positions") || !strings.Contains(stderr, "index:2") || !strings.Contains(stderr, "index:3") {
+		t.Fatalf("expected ambiguity between queue positions even for one UUID: %d %q %q", code, out, stderr)
+	}
+	for _, sel := range []string{"index:2", "index:3"} {
+		if code, out, stderr := runForTest(t, []string{"play", sel, "--search", "Design", "--dry-run"}, ""); code != 0 || !strings.Contains(out, continueA) {
+			t.Errorf("%s: %d %q %q", sel, code, out, stderr)
 		}
 	}
 }

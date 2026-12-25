@@ -62,20 +62,18 @@ func runQueueAPILS(args []string, client *pocketcasts.Client, ctx context.Contex
 		return 0
 	}
 
-	if snapshot.ParseError != nil {
+	if err := snapshot.RequireCompleteQueue(); err != nil {
 		if *jsonOut {
 			fmt.Fprintln(os.Stderr, "error: Could not read the Up Next queue.")
 			fmt.Fprintln(os.Stderr, "hint: Run pocketcastsctl queue --raw to inspect the response.")
 			return 1
 		}
-		var v any
-		if err := json.Unmarshal(snapshot.Raw, &v); err != nil {
-			fmt.Println(string(snapshot.Raw))
+		if diagnostic, ok := snapshot.ListingDiagnostic(); ok {
+			fmt.Println(string(diagnostic))
 			return 0
 		}
-		b, _ := json.MarshalIndent(v, "", "  ")
-		fmt.Println(string(b))
-		return 0
+		fmt.Fprintf(os.Stderr, "queue api ls: %v. Use --raw to inspect the response.\n", err)
+		return 1
 	}
 
 	occurrences := filterQueueOccurrences(queueOccurrences(snapshot.Episodes), *search)

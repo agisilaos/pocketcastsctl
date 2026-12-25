@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 
@@ -11,15 +12,24 @@ import (
 	"pocketcastsctl/internal/upnextcache"
 )
 
+// ErrIncompleteQueue marks a response that cannot establish queue positions.
+var ErrIncompleteQueue = errors.New("expected a complete response from Up Next")
+
 // UpNextSnapshot is one observation of Up Next. Episodes retains queue order
 // and repeated occurrences; Progress contains played seconds by episode UUID.
 // ParseError distinguishes an unknown or invalid response from a recognized
 // empty queue. Raw remains available even when the response cannot be parsed.
+// Treat returned snapshots and their slices and maps as immutable, including
+// after copying. RequireCompleteQueue may reuse the original validation result.
 type UpNextSnapshot struct {
 	Episodes   []UpNextEpisode
 	Progress   map[string]int
 	Raw        []byte
 	ParseError error
+
+	// A cache fill checks the same immutable snapshot the listing receives.
+	// This flag is never persisted or inherited by a later cache read.
+	validated bool
 }
 
 type upNextListRequest struct {
@@ -90,8 +100,14 @@ func (c *Client) UpNextList(ctx context.Context, serverModified string) (UpNextS
 	if err != nil {
 		return UpNextSnapshot{}, failure(err)
 	}
-	snapshot, explicit := parseQueueResponse(body)
-	if fill != nil && explicit && snapshot.ParseError == nil {
+	// Only the list endpoint requires a full HTTP 200. A token exchange
+	// during a 401 replay has its own success and refresh rules.
+	if resp.StatusCode != http.StatusOK || len(resp.Header.Values("Content-Range")) != 0 || len(resp.Trailer.Values("Content-Range")) != 0 {
+		return UpNextSnapshot{Raw: body, ParseError: ErrIncompleteQueue}, nil
+	}
+	snapshot := parseUpNextSnapshot(body)
+	if fill != nil && snapshot.RequireCompleteQueue() == nil {
+		snapshot.validated = true
 		fill.Save(resp, body)
 	}
 	return snapshot, nil

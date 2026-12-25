@@ -86,7 +86,7 @@ func runLocalPick(args []string, cfg config.Config) int {
 		fmt.Fprintf(os.Stderr, "local pick: failed to fetch queue: %v\n", err)
 		return 1
 	}
-	if err := snapshot.ParseError; err != nil {
+	if err := snapshot.RequireCompleteQueue(); err != nil {
 		fmt.Fprintf(os.Stderr, "local pick: failed to parse queue: %v\n", err)
 		return 1
 	}
@@ -139,7 +139,7 @@ func runLocalPlay(args []string, cfg config.Config) int {
 		fmt.Fprintf(os.Stderr, "local play: failed to fetch queue: %v\n", err)
 		return 1
 	}
-	if err := snapshot.ParseError; err != nil {
+	if err := snapshot.RequireCompleteQueue(); err != nil {
 		fmt.Fprintf(os.Stderr, "local play: failed to parse queue: %v\n", err)
 		return 1
 	}

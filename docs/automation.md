@@ -33,7 +33,9 @@ Use `queue api ls --json` for episode objects. A recognized empty queue produces
 
 **Breaking change on `main` after v0.2.0.** Both `queue --json` and `queue api ls --json` write an episode array on success, including `[]` when no episodes match. If the CLI cannot parse the queue, it exits 1, leaves stdout empty and prints a diagnostic and recovery hint to stderr. Invalid arguments exit 2.
 
-If your script used the fallback payload, switch to `queue api ls --raw` to inspect the response. Human-readable and `--plain` listings retain their previous fallback behavior.
+If your script used the fallback payload, switch to `queue api ls --raw` to inspect the response. Human-readable and `--plain` listings can display malformed JSON or unknown payloads for inspection. They reject incomplete or conflicting queues.
+
+On `main`, filtered `--plain` rows keep original queue positions and ambiguous short IDs expand to full UUIDs. Use `index:N` for a displayed position or `id:UUID` for a stable episode reference. See [selector migration](queue.md#select-an-episode-by-title-or-id) for filtered result numbers.
 
 In Bash or Zsh, enable `pipefail` so that a failed queue command also fails the pipeline.
 

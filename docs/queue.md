@@ -65,11 +65,16 @@ Numeric selectors address a specific queue occurrence. A UUID selector addresses
 
 For a recognized empty queue, `queue api ls --json` prints `[]`, the plain listing prints no items, and `now` reports the queue as empty. Playback and reorder commands report a parse failure if they cannot read the queue.
 
-On `main` after v0.2.0, [JSON listings](automation.md#queue-output) also report a parse failure with exit status 1 and empty stdout. Human-readable and `--plain` listings still display a fallback payload. Use `queue api ls --raw` to inspect the original response, even when its shape or JSON cannot be parsed.
+On `main` after v0.2.0, [JSON listings](automation.md#queue-output) report a parse failure with exit status 1 and empty stdout. Human-readable and `--plain` listings can still display malformed JSON or an unknown response with no readable episodes for inspection. Use `queue api ls --raw` for the original response.
 
-A recognized queue array determines membership and order. Episode metadata
-elsewhere in the response cannot replace that array; malformed queue entries
-produce a parse failure.
+Queue listings, playback, pickers and reorder previews require one complete
+Up Next list. Partial HTTP responses, malformed queue entries, competing queue
+arrays, duplicate JSON keys and conflicting episode IDs cannot establish
+reliable positions. If a response contains only episode metadata, the CLI
+cannot infer queue order.
+The CLI exits 1 in these cases before printing positions or starting playback.
+
+Local playback and picker filters ignore progress records with conflicting episode IDs. Automatic `continue` rejects those conflicts.
 
 ## Remove episodes
 
@@ -123,18 +128,31 @@ then a substring. For multiple matches, choose a displayed queue position
 in the terminal or press Enter to cancel. Dry runs and redirected commands
 report ambiguous matches without prompting or starting playback.
 
-Filtered listings keep their original positions. If the first result is
-number 7, use `play 7` or `play --local 7`. For compatibility,
-`play 1 --search Design` still means the first matching Web Player result.
-Use `play index:7 --search Design` to require that position 7 matches.
-Queue positions can change between commands.
+Filtered listings keep original queue positions. Use `play index:7 --search Design`
+to require that queue position 7 matches, or `play --local index:7` for local
+playback. Both players and their pickers require a complete Up Next response
+with an explicit queue. Metadata alone cannot establish which episodes belong
+to the queue.
 
-Positions and IDs take priority over titles. A full UUID or unique prefix
-selects the first occurrence of that episode. Prefixes must be unique across
-the entire queue, even with `--search`. The listing expands conflicting IDs.
-Eight or more digits are treated as an ID and never fall back to a position. Use `id:1234` for a shorter numeric prefix, `index:3`
-for a position, or `title:1984` for a numeric or ID-like title. Queue edits
-do not accept titles.
+**Migrating scripts from v0.2.0** — Filtered text and `--plain` listings now
+print the original position in column one. With `play --search`, a bare number
+still selects a search result unless it also labels a different matching queue
+position. This applies even when the same episode appears twice.
+
+For example, if the matches are at positions 2 and 3, `play 1 --search Design`
+selects position 2. `play 2 --search Design` exits with status 2 because it could
+mean either position. Use `index:2` or `index:3` to choose explicitly.
+
+Queue positions can change between commands. For automation, pass
+`id:<uuid>` using the full UUID from `queue --json` when possible. A UUID or
+unique prefix selects the first occurrence of that episode. Prefixes must be
+unique across the entire queue, even with `--search`. The API listing expands
+ambiguous short IDs to full UUIDs, so allow variable-length IDs in `--plain`.
+
+Eight or more digits never fall back to a position. Use `id:1234` for a short
+numeric prefix. Hexadecimal input such as `cafe` is reserved for IDs even if
+the episode leaves the queue. Use `title:cafe` or `title:1984` to search for
+an ID-like or numeric title. Queue edits do not accept titles.
 
 ## Podcast names in the terminal
 

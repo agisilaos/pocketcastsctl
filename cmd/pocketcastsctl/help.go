@@ -211,6 +211,10 @@ func printPlaybackShortcut(name, target string) {
 	if hasLocalVariant(name) {
 		fmt.Println("  " + strings.Replace(usageText["local "+name], "pocketcastsctl local "+name, "pocketcastsctl "+name+" --local", 1))
 		fmt.Println("Uses the Web Player by default. Put --local immediately after the command for local playback.")
+		if name == "play" {
+			fmt.Println("Use index:N for a displayed queue position, id:PREFIX for an ID, or title:TEXT for a numeric or hexadecimal title.")
+			fmt.Println("With --search, a bare result number that also labels a different queue position is ambiguous, even for repeated episodes.")
+		}
 	} else {
 		fmt.Println("Runs pocketcastsctl " + target + ".")
 	}

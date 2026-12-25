@@ -146,7 +146,7 @@ still reads the Web Player tab.
 Put `--local` immediately after the command to select local playback.
 `next`, `prev` and `toggle` always target the Web Player.
 Preview either route with `play 3 --dry-run` or `play --local 3 --dry-run`.
-Existing `local`, `web` and `queue api` commands keep their behavior.
+The longer `local`, `web` and `queue api` commands remain available.
 
 ## Continue listening
 

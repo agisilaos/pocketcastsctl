@@ -6,7 +6,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"net/http"
 	"os"
 	"strings"
 	"time"
@@ -58,12 +57,8 @@ func (output authOutputFlags) resolveOrReport(command string) (authOutputMode, i
 }
 
 func newAuthenticatedClient(cfg config.Config) (*pocketcasts.Client, *authn.Manager) {
-	return newAuthenticatedClientWithHTTP(cfg, nil)
-}
-
-func newAuthenticatedClientWithHTTP(cfg config.Config, httpClient *http.Client) (*pocketcasts.Client, *authn.Manager) {
 	warnLegacyCredential(cfg)
-	return authn.NewPocketCastsClient(cfg, authn.ManagerOptions{Store: credentialStoreFactory(), HTTP: httpClient})
+	return authn.NewPocketCastsClient(cfg, authn.ManagerOptions{Store: credentialStoreFactory()})
 }
 
 func newAuthManager(cfg config.Config) *authn.Manager {

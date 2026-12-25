@@ -1,9 +1,7 @@
 package main
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -23,22 +21,13 @@ func queueReorderEpisodes(ctx context.Context, cfg config.Config) ([]pocketcasts
 	if strings.ContainsAny(cfg.APIBaseURL, "?#") {
 		return nil, errors.New("API base URL must not contain a query or fragment")
 	}
-	client := newCompleteQueueClient(cfg)
+	client, _ := newAuthenticatedClient(cfg)
 	snapshot, err := fetchUpNextWithRetry(ctx, client, "0")
 	if err != nil {
 		return nil, fmt.Errorf("failed to fetch queue: %w", err)
 	}
-	if snapshot.ParseError != nil {
-		return nil, fmt.Errorf("failed to parse queue: %w", snapshot.ParseError)
-	}
-	// The general reader can discover episodes in unrelated metadata. Only
-	// explicit queue arrays can establish an order or a successful no-op.
-	raw := bytes.TrimSpace(snapshot.Raw)
-	if len(raw) == 0 || raw[0] != '[' {
-		var fields map[string]json.RawMessage
-		if json.Unmarshal(raw, &fields) != nil || (fields["episodes"] == nil && fields["up_next"] == nil) {
-			return nil, errors.New("failed to parse queue: missing queue array")
-		}
+	if err := snapshot.RequireCompleteQueue(); err != nil {
+		return nil, fmt.Errorf("failed to parse queue: %w", err)
 	}
 	if len(snapshot.Episodes) == 0 {
 		return nil, errors.New("queue is empty")

@@ -406,3 +406,41 @@ func TestAuthRefreshOutputsUpdatedMetadataWithoutCredentials(t *testing.T) {
 		})
 	}
 }
+
+func TestQueueRefreshStatus(t *testing.T) {
+	t.Setenv(config.EnvAccessToken, "")
+	t.Setenv(config.EnvAPIBaseURL, "")
+	for _, command := range []string{"play 1 --dry-run", "local play 1 --dry-run", "continue --dry-run", "queue api bump 1 --dry-run", "queue --plain"} {
+		t.Run(command, func(t *testing.T) {
+			store := useCommandMemoryStore(t)
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/up_next/list":
+					if r.Header.Get("Authorization") != "Bearer rotated" {
+						w.WriteHeader(http.StatusUnauthorized)
+						return
+					}
+					_, _ = w.Write([]byte(continueOne))
+				case "/user/token":
+					w.WriteHeader(http.StatusCreated)
+					_, _ = w.Write([]byte(`{"accessToken":"rotated","refreshToken":"replacement","expiresIn":3600}`))
+				default:
+					t.Errorf("unexpected request %s", r.URL.Path)
+					w.WriteHeader(http.StatusNotFound)
+				}
+			}))
+			defer server.Close()
+			t.Setenv(config.EnvConfigPath, filepath.Join(t.TempDir(), "config.json"))
+			cfg := config.Default()
+			cfg.APIBaseURL = server.URL
+			cfg.Auth = config.AuthConfig{SessionKey: "active", Method: "password", Scope: authn.ScopeWebPlayer}
+			writeEffectiveConfigForTest(t, cfg)
+			store.credentials["active"] = authn.Credentials{AccessToken: "initial", RefreshToken: "old"}
+			code, out, stderr := runForTest(t, strings.Fields(command), "")
+			saved := store.credentials["active"]
+			if code != 0 || out == "" || saved.AccessToken != "rotated" || saved.RefreshToken != "replacement" {
+				t.Fatalf("exit %d, saved replacement=%t, stderr=%q", code, saved.RefreshToken == "replacement", stderr)
+			}
+		})
+	}
+}

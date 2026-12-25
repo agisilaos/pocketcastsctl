@@ -40,7 +40,7 @@ func runContinue(args []string, cfg config.Config) int {
 		}
 	}
 
-	client := newCompleteQueueClient(cfg)
+	client, _ := newAuthenticatedClient(cfg)
 	rows, progress, err := loadContinueCandidates(client)
 	if err != nil {
 		return reportContinueError(err)

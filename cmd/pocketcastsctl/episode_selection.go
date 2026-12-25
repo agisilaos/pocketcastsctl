@@ -24,15 +24,22 @@ func selectEpisode(rows []queueOccurrence, selector string) (queueOccurrence, er
 	return row, err
 }
 
+func queuePosition(rows []queueOccurrence, n int) (queueOccurrence, bool) {
+	for _, row := range rows {
+		if row.QueueIndex+1 == n {
+			return row, true
+		}
+	}
+	return queueOccurrence{}, false
+}
+
 func resolveReference(queue, rows []queueOccurrence, sel string) (queueOccurrence, bool, error) {
 	var zero queueOccurrence
 	if index, ok := strings.CutPrefix(sel, "index:"); ok {
 		n, err := strconv.Atoi(strings.TrimSpace(index))
 		if err == nil && n > 0 {
-			for _, row := range rows {
-				if row.QueueIndex+1 == n {
-					return row, true, nil
-				}
+			if row, ok := queuePosition(rows, n); ok {
+				return row, true, nil
 			}
 		}
 		return zero, false, fmt.Errorf("no matching queue position %q", index)
@@ -52,7 +59,15 @@ func resolveReference(queue, rows []queueOccurrence, sel string) (queueOccurrenc
 		if !validIndex {
 			return zero, false, fmt.Errorf("index out of range: %s (1..%d)", value, len(rows))
 		}
-		return rows[n-1], true, nil
+		// Filtered listings print original positions. A bare result number
+		// is unsafe when it also labels a different matching occurrence.
+		result := rows[n-1]
+		if len(rows) != len(queue) && result.QueueIndex+1 != n {
+			if _, displayed := queuePosition(rows, n); displayed {
+				return zero, false, fmt.Errorf("ambiguous selector %q: choose between queue positions index:%d (displayed) and index:%d (search result %d)", value, n, result.QueueIndex+1, n)
+			}
+		}
+		return result, true, nil
 	}
 
 	// A title filter may hide a collision or the intended episode itself.
@@ -107,7 +122,12 @@ func matchID(rows []queueOccurrence, value string) (queueOccurrence, bool, error
 
 // Preserve the meaning of ID-shaped input even after a queue change.
 func looksLikeID(s string) bool {
-	return len(s) >= shortIDLength && strings.Trim(s, "0123456789abcdefABCDEF-") == ""
+	const hex = "0123456789abcdefABCDEF"
+	// UUID prefixes shorter than the first group cannot include a dash.
+	if len(s) < shortIDLength {
+		return strings.Trim(s, hex) == ""
+	}
+	return strings.Trim(s, hex+"-") == ""
 }
 
 // The second result reports whether we prompted, so Web Player
@@ -179,10 +199,8 @@ func readQueuePosition(matches []queueOccurrence, in io.Reader, out io.Writer) (
 	}
 	n, err := strconv.Atoi(strings.TrimSpace(line))
 	if err == nil {
-		for _, row := range matches {
-			if row.QueueIndex+1 == n {
-				return row, nil
-			}
+		if row, ok := queuePosition(matches, n); ok {
+			return row, nil
 		}
 	}
 	return queueOccurrence{}, errors.New("choose one of the displayed queue positions")

@@ -19,7 +19,7 @@ func runQueueAPIPlay(args []string, cfg config.Config, client *pocketcasts.Clien
 	browserApp := fs.String("browser-app", cfg.BrowserApp, `macOS application name (optional)`)
 	urlContains := fs.String("url-contains", cfg.URLContains, `substring to match the Pocket Casts tab URL`)
 	webBase := fs.String("web-base", "https://play.pocketcasts.com", "web player base URL")
-	search := fs.String("search", "", "filter by title before choosing (numbers refer to search results)")
+	search := fs.String("search", "", "filter by title (use index:N for a displayed position, bare result numbers must be unambiguous)")
 	dryRun := fs.Bool("dry-run", false, "resolve target episode and print planned action without starting playback")
 	if ok, code := parseFlagsOrExit(fs, args); !ok {
 		return code
@@ -38,7 +38,7 @@ func runQueueAPIPlay(args []string, cfg config.Config, client *pocketcasts.Clien
 		}
 		return 1
 	}
-	if err := snapshot.ParseError; err != nil {
+	if err := snapshot.RequireCompleteQueue(); err != nil {
 		fmt.Fprintf(os.Stderr, "queue api play: failed to parse queue: %v\n", err)
 		return 1
 	}
@@ -106,7 +106,7 @@ func runQueueAPIPick(args []string, cfg config.Config, client *pocketcasts.Clien
 		}
 		return 1
 	}
-	if err := snapshot.ParseError; err != nil {
+	if err := snapshot.RequireCompleteQueue(); err != nil {
 		fmt.Fprintf(os.Stderr, "queue api pick: failed to parse queue: %v\n", err)
 		return 1
 	}

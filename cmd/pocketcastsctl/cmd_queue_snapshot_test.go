@@ -23,6 +23,8 @@ func TestQueueListSnapshotOutput(t *testing.T) {
 		{name: "raw unknown", raw: " {\"unexpected\": []} ", mode: "--raw", want: " {\"unexpected\": []} \n"},
 		{name: "raw malformed", raw: `{"episodes":`, mode: "--raw", want: "{\"episodes\":\n"},
 		{name: "human fallback", raw: `{"unexpected":[]}`, mode: "", want: "{\n  \"unexpected\": []\n}\n"},
+		{name: "large number fallback", raw: `{"revision":1e400,"id":9007199254740993}`, mode: "--plain", want: "{\n  \"id\": 9007199254740993,\n  \"revision\": 1e400\n}\n"},
+		{name: "raw large number", raw: ` {"revision":1e400} `, mode: "--raw", want: " {\"revision\":1e400} \n"},
 		{name: "malformed fallback", raw: `not JSON`, mode: "--plain", want: "not JSON\n"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -55,6 +57,7 @@ func TestQueueJSONRejectsUnreadableSnapshots(t *testing.T) {
 	for _, args := range [][]string{{"queue", "--json"}, {"queue", "api", "ls", "--json"}} {
 		for _, tt := range []struct{ name, raw string }{
 			{"invalid JSON", `not JSON`},
+			{"large number", `{"revision":1e400}`},
 			{"unknown shape", `{"unexpected":[]}`},
 			{"invalid episode", `{"episodes":[{"title":"Missing UUID"}]}`},
 		} {
@@ -109,5 +112,89 @@ func TestQueueCommandsDistinguishEmptyAndUnknownSnapshot(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestQueueRejectsConflictingSources(t *testing.T) {
+	const row = `{"uuid":"` + continueA + `","title":"One"}`
+	const other = `{"uuid":"` + continueB + `","title":"Other"}`
+	for name, raw := range map[string]string{
+		"invalid last array":          `{"episodes":[],"episodes":[{}]}`,
+		"escaped duplicate with null": `{"episodes":[` + row + `],"episo\u0064es":null}`,
+		"invalid nested queue":        `{"episodes":[` + row + `],"up_next":{"episodes":[{}]}}`,
+		"invalid duplicate ID":        `{"episodes":[{"uuid":"` + continueA + `","uuid":"bad","title":"One"}]}`,
+		"duplicate array":             `{"episodes":[` + other + `],"episo\u0064es":[` + row + `]}`,
+		"two queues":                  `{"episodes":[` + other + `],"up_next":{"episodes":[` + row + `]}}`,
+		"conflicting IDs":             `{"episodes":[{"uuid":"` + continueA + `","episodeUuid":"` + continueB + `","title":"One"}]}`,
+		"duplicate ID":                `{"episodes":[{"uuid":"` + continueB + `","uuid":"` + continueA + `","title":"One"}]}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			continueFixture(t, raw)
+			for _, cmd := range []string{"play One --dry-run", "play --local One --dry-run", "queue api bump 1 --dry-run", "queue", "queue --plain", "queue --json"} {
+				code, out, stderr := runForTest(t, strings.Fields(cmd), "")
+				if code != 1 || out != "" || stderr == "" {
+					t.Errorf("%s: %d %q %q", cmd, code, out, stderr)
+				}
+			}
+			if code, out, stderr := runForTest(t, []string{"queue", "--raw"}, ""); code != 0 || out != raw+"\n" {
+				t.Errorf("raw: %d %q %q", code, out, stderr)
+			}
+		})
+	}
+}
+
+func TestQueueListingRequiresCompleteResponse(t *testing.T) {
+	t.Setenv(config.EnvAccessToken, "test-token")
+	for _, tc := range []struct {
+		name   string
+		status int
+		raw    string
+	}{
+		{"created", http.StatusCreated, continueOne},
+		{"malformed entry", http.StatusOK, `{"episodes":[{}]}`},
+		{"partial", http.StatusPartialContent, continueOne},
+		{"range", http.StatusOK, continueOne},
+		{"metadata", http.StatusOK, strings.Replace(continueOne, "episodes", "related", 1)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if tc.name == "range" {
+					w.Header().Set("Content-Range", "items 1-1/3")
+				}
+				w.WriteHeader(tc.status)
+				_, _ = w.Write([]byte(tc.raw))
+			}))
+			defer srv.Close()
+			writeSmokeConfig(t, srv.URL)
+			for _, cmd := range []string{"queue", "queue api ls --plain", "queue --json"} {
+				code, out, stderr := runForTest(t, strings.Fields(cmd), "")
+				if code != 1 || out != "" || !strings.Contains(stderr, "--raw") {
+					t.Errorf("%s: %d %q %q", cmd, code, out, stderr)
+				}
+			}
+			if code, out, stderr := runForTest(t, []string{"queue", "--raw"}, ""); code != 0 || out != tc.raw+"\n" {
+				t.Errorf("raw: %d %q %q", code, out, stderr)
+			}
+		})
+	}
+}
+
+func TestQueueIgnoresAmbiguousProgress(t *testing.T) {
+	const raw = `{"episodes":[{"uuid":"` + continueA + `","title":"One"},{"uuid":"` + continueB + `","title":"Two"}],
+		"episodeSync":[{"uuid":"` + continueA + `","episodeUuid":"` + continueB + `","playedUpTo":75},
+		{"episode_uuid":"` + continueB + `","playedUpTo":30}]}`
+	continueFixture(t, raw)
+	for _, tc := range []struct{ cmd, want string }{
+		{"play --local 1 --dry-run", "dry-run: would play local audio: One (" + continueA + ")\n"},
+		{"play --local 2 --dry-run", "dry-run: would play local audio: Two (" + continueB + ") [from 0:30]\n"},
+		{"queue api pick --in-progress --no-play", continueB + "\n"},
+		{"queue --raw", raw + "\n"},
+	} {
+		if code, out, stderr := runForTest(t, strings.Fields(tc.cmd), "1\n"); code != 0 || out != tc.want {
+			t.Errorf("%s: %d %q %q, want %q", tc.cmd, code, out, stderr, tc.want)
+		}
+	}
+	if code, out, stderr := runForTest(t, []string{"continue", "--dry-run"}, ""); code != 1 || out != "" || !strings.Contains(stderr, "unknown Up Next response shape") {
+		t.Errorf("continue: %d %q %q", code, out, stderr)
 	}
 }

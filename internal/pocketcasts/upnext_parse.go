@@ -11,32 +11,20 @@ import (
 var ErrUnknownUpNextShape = errors.New("unknown Up Next response shape")
 
 func parseUpNextSnapshot(raw []byte) UpNextSnapshot {
-	s, _ := parseQueueResponse(raw)
-	return s
-}
-
-// Only explicit lists may be reused. Compatibility discovery can recover
-// displayable episode metadata without establishing queue membership.
-func parseQueueResponse(raw []byte) (UpNextSnapshot, bool) {
 	if s, ok := readQueue(raw); ok {
-		return s, true
+		return s
 	}
-	return decodeQueueResponse(raw)
+	return decodeQueue(raw)
 }
 
 // decodeQueue handles alternate schemas, malformed input, and JSON features
 // outside the direct reader. Keep encoding/json errors and the original bytes.
 func decodeQueue(raw []byte) UpNextSnapshot {
-	s, _ := decodeQueueResponse(raw)
-	return s
-}
-
-func decodeQueueResponse(raw []byte) (UpNextSnapshot, bool) {
 	s := UpNextSnapshot{Raw: raw}
 	var root any
 	if err := json.Unmarshal(raw, &root); err != nil {
 		s.ParseError = err
-		return s, false
+		return s
 	}
 	s.Progress = make(map[string]int)
 	entries, recognized := queueEntries(root)
@@ -73,7 +61,7 @@ func decodeQueueResponse(raw []byte) (UpNextSnapshot, bool) {
 	if s.Episodes == nil {
 		s.ParseError = ErrUnknownUpNextShape
 	}
-	return s, recognized
+	return s
 }
 
 func queueEntries(root any) (any, bool) {
@@ -127,7 +115,9 @@ func (q *queueSearch) visit(value any) {
 		if id != "" {
 			for _, key := range [...]string{"playedUpTo", "played_up_to", "position", "playedTo"} {
 				if n, ok := v[key].(float64); ok {
-					if seconds := int(n); seconds > 0 {
+					// Keep the original UUID spelling for lookups, but never
+					// assign progress when the ID fields disagree.
+					if seconds := int(n); seconds > 0 && checkedEpisodeID(v) != "" {
 						q.progress[id] = seconds
 					}
 					break
@@ -191,8 +181,10 @@ func episodeField(obj map[string]any, keys ...string) string {
 	return ""
 }
 
+var episodeIDKeys = [...]string{"uuid", "episodeUuid", "episode_uuid"}
+
 func episodeID(obj map[string]any) string {
-	id := episodeField(obj, "uuid", "episodeUuid", "episode_uuid")
+	id := episodeField(obj, episodeIDKeys[:]...)
 	if !validEpisodeUUID(strings.TrimSpace(id)) {
 		return ""
 	}
