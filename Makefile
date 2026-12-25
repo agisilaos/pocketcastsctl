@@ -1,8 +1,14 @@
-.PHONY: build test test-race-local bench-local bench-local-ci test-scripts test-scripts-cover vet fmt fmt-check check-help check-help-docs docs-check changelog-context release-check release-check-ci release release-dry-run
+.PHONY: verify update-help build test test-race-local bench-local bench-local-ci test-scripts test-scripts-cover vet fmt fmt-check check-help check-help-docs docs-check changelog-context release-check release-check-ci release release-dry-run
 
 build:
 	go build -o pocketcastsctl ./cmd/pocketcastsctl
 	@echo "built: ./pocketcastsctl"
+
+verify:
+	./scripts/verify.sh
+
+update-help:
+	./scripts/update-help.sh
 
 test:
 	go test ./...
@@ -29,13 +35,13 @@ fmt:
 	gofmt -w cmd internal scripts
 
 fmt-check:
-	@test -z "$$(gofmt -l cmd internal scripts)"
+	@files="$$(gofmt -l cmd internal scripts)" || exit $$?; test -z "$$files"
 
 check-help:
-	./scripts/update-help.sh --check
+	./scripts/check-help.sh
 
 check-help-docs:
-	./scripts/update-help.sh --check
+	./scripts/check-help.sh
 
 docs-check:
 	./scripts/docs-check.sh

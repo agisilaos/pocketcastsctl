@@ -38,7 +38,7 @@ func TestReleaseCheckValidation(t *testing.T) {
 				if strings.HasPrefix(command, "test ") {
 					tests++
 				}
-				if command == "mod tidy" || command == "mod tidy -diff" {
+				if strings.HasPrefix(command, "mod tidy -modfile=") {
 					modules++
 				}
 				if strings.HasPrefix(command, "build ") {
@@ -123,4 +123,56 @@ fi
 exec "$VALIDATION_TEST_GO" "$@"
 `)
 	return repo, log
+}
+
+func TestVerifyLocalChanges(t *testing.T) {
+	repo, log := setupValidationRepo(t)
+	mustWriteFile(t, filepath.Join(repo, "README.md"), "work in progress\n")
+	mustRun(t, repo, "make", "verify")
+	commands := mustReadFile(t, log)
+	if !strings.HasPrefix(commands, "mod tidy -modfile=") || !strings.Contains(commands, "test ./...\n") || strings.Contains(commands, "build ") {
+		t.Fatalf("ordinary verification must check disposable metadata first and skip stamped builds: %s", commands)
+	}
+}
+
+func TestReleaseChecksModulesFirst(t *testing.T) {
+	repo, log := setupValidationRepo(t)
+	t.Setenv("VALIDATION_TEST_FAIL", "mod")
+	if _, err := runCmd(repo, "bash", "scripts/release-check.sh", "--ci"); err == nil {
+		t.Fatal("ignored module failure")
+	}
+	if got := mustReadFile(t, log); !strings.HasPrefix(got, "mod tidy -modfile=") || strings.Count(got, "\n") != 1 {
+		t.Fatalf("expected only disposable module check, got %q", got)
+	}
+}
+
+func TestVerifyRejectsDriftBeforeTests(t *testing.T) {
+	for _, file := range []string{"scripts/cli-shared/changelog-context.sh", "go.mod"} {
+		t.Run(file, func(t *testing.T) {
+			repo, log := setupValidationRepo(t)
+			path := filepath.Join(repo, file)
+			content := mustReadFile(t, path) + "\n\n"
+			mustWriteFile(t, path, content)
+			out, err := runCmd(repo, "make", "verify")
+			if err == nil || !(strings.Contains(out, "helper content or mode drift") || strings.Contains(out, "go.mod/go.sum drift")) {
+				t.Fatalf("expected drift: %v %s", err, out)
+			}
+			if got := mustReadFile(t, path); got != content {
+				t.Fatal("verification rewrote caller data")
+			}
+			if file == "go.mod" {
+				if got := mustReadFile(t, log); !strings.HasPrefix(got, "mod tidy -modfile=") || strings.Count(got, "\n") != 1 {
+					t.Fatalf("unexpected commands: %q", got)
+				}
+			} else if _, err := os.Stat(log); !os.IsNotExist(err) {
+				t.Fatal("Go ran before integrity check")
+			}
+		})
+	}
+}
+
+func TestDefaultMakeStillBuildsCLI(t *testing.T) {
+	repo := setupReleaseCheckRepo(t)
+	mustRun(t, repo, "make")
+	mustRun(t, repo, "./pocketcastsctl", "--version")
 }

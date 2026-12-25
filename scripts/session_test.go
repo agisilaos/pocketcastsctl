@@ -33,9 +33,11 @@ func TestSessionStartsFromRemoteAndLandsReviewedCommit(t *testing.T) {
 	requireSessionRefusal(t, session, "commit SHA that were reviewed", "land", "--base", base, "--reviewed", before)
 	requireSessionRefusal(t, session, "origin/main moved", "land", "--base", before, "--reviewed", head)
 	t.Setenv("MAKEFLAGS", "-n")
-	t.Setenv("SESSION_TEST_FAIL", "yes")
-	requireSessionRefusal(t, session, "validation exited", land...)
-	assertSessionRemote(t, session, base)
+	for _, gate := range []string{"release-check-ci", "test-race-local", "bench-local-ci"} {
+		t.Setenv("SESSION_TEST_FAIL", gate)
+		requireSessionRefusal(t, session, "validation exited", land...)
+		assertSessionRemote(t, session, base)
+	}
 
 	t.Setenv("SESSION_TEST_FAIL", "")
 	mustRun(t, session, "scripts/session", append(land, "--dry-run")...)
@@ -87,10 +89,10 @@ func setupSessionRepo(t *testing.T) (primary, upstream string) {
 	mustWriteFile(t, filepath.Join(primary, "Makefile"), `release-check-ci:
 	@test -n "$$POCKETCASTSCTL_RELEASE_CHECK_OUT_DIR"
 	@case "$$POCKETCASTSCTL_RELEASE_CHECK_OUT_DIR" in "$(CURDIR)"/*) exit 1;; esac
-	@test -z "$$SESSION_TEST_FAIL"
+	@test "$$SESSION_TEST_FAIL" != "$@"
 	@if [ -n "$$SESSION_TEST_MOVE_REMOTE_FROM" ]; then git -C "$$SESSION_TEST_MOVE_REMOTE_FROM" push origin main; fi
 test-race-local bench-local-ci:
-	@true
+	@test "$$SESSION_TEST_FAIL" != "$@"
 `)
 	mustRun(t, primary, "git", "add", "scripts/session", "Makefile")
 	mustRun(t, primary, "git", "commit", "-m", "session fixture")

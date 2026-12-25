@@ -73,19 +73,26 @@ for path in "${OUT_DIR}"/* "${OUT_DIR}"/.[!.]* "${OUT_DIR}"/..?*; do
   [[ -f "${path}" ]] || die "help snapshot is not a file: ${path}"
 done
 
-WORK_DIR="$(mktemp -d)"
-trap 'rm -rf "${WORK_DIR}"' EXIT
-BIN_PATH="${WORK_DIR}/pocketcastsctl-help"
+work="$(mktemp -d)"
+trap 'rm -rf "${work}"' EXIT
+BIN_PATH="${work}/pocketcastsctl-help"
 (cd "${ROOT_DIR}" && go build -o "${BIN_PATH}" ./cmd/pocketcastsctl)
 
-for ((i=0; i<${#files[@]}; i++)); do
+# Only run entries from the validated registry. Abort if it changed during build.
+i=0
+while IFS= read -r line || [[ -n "${line:-}" ]]; do
+  [[ -z "$line" || "$line" =~ ^# ]] && continue
+  [[ "$i" -lt "${#files[@]}" && "$line" == "${files[$i]}"$'\t'"${commands[$i]}" ]] || die "help registry changed during build"
   read -r -a cmd_args <<< "${commands[$i]}"
-  "${BIN_PATH}" "${cmd_args[@]}" > "${WORK_DIR}/${files[$i]}"
-done
+  file="${files[$i]}"
+  "${BIN_PATH}" "${cmd_args[@]}" > "${work}/${file}" 2>&1
+  i=$((i + 1))
+done < "${SNAPSHOT_LIST}"
+[[ "$i" -eq "${#files[@]}" ]] || die "help registry changed during build"
 
 if [[ ${check} -eq 1 ]]; then
   for file in "${files[@]}"; do
-    if ! diff -u "${OUT_DIR}/${file}" "${WORK_DIR}/${file}"; then
+    if ! diff -u "${OUT_DIR}/${file}" "${work}/${file}"; then
       echo "help output drift detected in ${file}; snapshot is stale or missing" >&2
       echo "run: scripts/update-help.sh --out-dir \"${OUT_DIR}\"" >&2
       exit 1
@@ -95,7 +102,7 @@ if [[ ${check} -eq 1 ]]; then
 else
   mkdir -p "${OUT_DIR}"
   for file in "${files[@]}"; do
-    cp "${WORK_DIR}/${file}" "${OUT_DIR}/${file}"
+    cp "${work}/${file}" "${OUT_DIR}/${file}"
   done
   echo "Updated help snapshots in ${OUT_DIR}"
 fi

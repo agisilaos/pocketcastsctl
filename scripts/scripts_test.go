@@ -35,7 +35,7 @@ func TestReleaseCheckModes(t *testing.T) {
 		if strings.Contains(out, "tag already exists") {
 			t.Fatalf("CI mode unexpectedly enforced release tag uniqueness: %s", out)
 		}
-		if !strings.Contains(out, "[release-check] ok") || !strings.Contains(out, "version:   v0.1.0") {
+		if !strings.Contains(out, "[release-check] ok") || !strings.Contains(out, "version: v0.1.0") {
 			t.Fatalf("CI mode did not validate the changelog version: %s", out)
 		}
 	})
@@ -43,6 +43,7 @@ func TestReleaseCheckModes(t *testing.T) {
 
 func TestChangelogTraceability(t *testing.T) {
 	repo := t.TempDir()
+	mustCopyFile(t, repoRootPath(t, "scripts/cli-shared/changelog-section.py"), filepath.Join(repo, "scripts/cli-shared/changelog-section.py"))
 	mustCopyFile(t, repoRootPath(t, "scripts/changelog-section.py"), filepath.Join(repo, "scripts/changelog-section.py"))
 	mustWriteFile(t, filepath.Join(repo, "CHANGELOG.md"), "# Changelog\n\n## [v1.2.3] - 2026-08-26\n\n- Improved queue selection.\n")
 
@@ -50,7 +51,7 @@ func TestChangelogTraceability(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected missing traceability to fail")
 	}
-	if !strings.Contains(out, "every changelog bullet must link") {
+	if !strings.Contains(out, "every changelog list item must link") {
 		t.Fatalf("unexpected output: %s", out)
 	}
 
@@ -62,7 +63,7 @@ func TestChangelogTraceability(t *testing.T) {
 }
 
 func TestReleaseDefaultsToHTTPSHomebrewTapRemote(t *testing.T) {
-	releaseScript := mustReadFile(t, repoRootPath(t, "scripts/release.sh"))
+	releaseScript := mustReadFile(t, repoRootPath(t, "scripts/cli-shared/release.sh"))
 
 	if !strings.Contains(releaseScript, `tap_url="${HOMEBREW_TAP_URL:-https://github.com/${tap_repo}.git}"`) {
 		t.Fatal("release.sh must default the Homebrew tap URL to HTTPS and allow an override")
@@ -195,9 +196,17 @@ func TestHelpSnapshots(t *testing.T) {
 func setupReleaseCheckRepo(t *testing.T) string {
 	t.Helper()
 	repo := t.TempDir()
-	mustCopyFile(t, repoRootPath(t, "scripts/release-check.sh"), filepath.Join(repo, "scripts/release-check.sh"))
-	mustCopyFile(t, repoRootPath(t, "scripts/changelog-section.py"), filepath.Join(repo, "scripts/changelog-section.py"))
-	mustWriteFile(t, filepath.Join(repo, "go.mod"), "module example.com/releasecheck\n\ngo 1.24\n")
+	for _, name := range []string{"Makefile", "scripts/verify.sh", "scripts/release-config.sh", "scripts/release-check.sh", "scripts/changelog-section.py", "scripts/cli-tooling-manifest.json"} {
+		mustCopyFile(t, repoRootPath(t, name), filepath.Join(repo, name))
+	}
+	if err := os.Chmod(filepath.Join(repo, "scripts/cli-tooling-manifest.json"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.CopyFS(filepath.Join(repo, "scripts/cli-shared"), os.DirFS(repoRootPath(t, "scripts/cli-shared"))); err != nil {
+		t.Fatal(err)
+	}
+	mustWriteFile(t, filepath.Join(repo, "go.mod"), "module example.com/releasecheck\n\ngo 1.27.5\n")
+	mustWriteFile(t, filepath.Join(repo, ".gitignore"), "/dist/\n")
 	mustWriteFile(t, filepath.Join(repo, "cmd/pocketcastsctl/main.go"), `package main
 
 import (
@@ -212,11 +221,12 @@ var (
 )
 
 func main() {
-	if len(os.Args) > 1 && os.Args[1] == "--version" {
-		fmt.Printf("pocketcastsctl %s (%s, %s)\n", version, commit, date)
+	if len(os.Args) > 1 && (os.Args[1] == "--version" || os.Args[1] == "version") {
+		fmt.Printf("pocketcastsctl %s (%s) %s\n", version, commit, date)
 	}
 }
 `)
+	mustRun(t, repo, "gofmt", "-w", "cmd")
 	mustWriteFile(t, filepath.Join(repo, "internal/fixture/fixture.go"), "package fixture\n")
 	mustWriteFile(t, filepath.Join(repo, "scripts/fixture.go"), "package scripts\n")
 	mustWriteFile(t, filepath.Join(repo, "scripts/docs-check.sh"), "#!/usr/bin/env bash\nset -euo pipefail\n")

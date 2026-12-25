@@ -14,7 +14,7 @@ jobs:
         uses: actions/setup-go@v5
         with:
           # Match the automatic validation toolchain.
-          go-version: "1.26.x"
+          go-version: "1.27.5"
 
       # Intentionally no extra dependency install step (brew/apt).
       # release-check scripts must rely on stock runner tooling.

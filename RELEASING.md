@@ -33,7 +33,7 @@ make release VERSION=vX.Y.Z
 
 `release-check` validates the clean worktree, version, changelog, tests, documentation, module metadata, formatting, and version-stamped binary. `release-dry-run` builds both macOS archives and checksums, extracts the approved changelog section as release notes, and renders the Homebrew formula without remote writes.
 
-Both dry-run and publish invoke `scripts/release-check.sh` first, after argument parsing, as the shared readiness gate. Publish then requires `main`; dry-run permits other branches with a warning. The execution script rechecks tag conflicts after building, before creating a tag or reporting the dry-run plan.
+Both dry-run and publish validate arguments, branch and checkout before invoking the shared `scripts/release-check.sh` readiness gate. Publish then requires `main`; dry-run permits other branches with a warning. The execution script rechecks tag conflicts after building, before creating a tag or reporting the dry-run plan.
 
 For CI validation, use `make release-check-ci` (or `scripts/release-check.sh --ci`). It validates the top changelog version even when that tag exists; release mode additionally requires a new tag and traceable changelog bullets.
 
@@ -48,3 +48,18 @@ The final command creates and pushes the tag, publishes the GitHub Release with 
 - Keep concrete release headings in the form `## [vX.Y.Z] - YYYY-MM-DD`.
 - Do not add an `Unreleased` section.
 - Treat the reviewed changelog section as the source of truth for GitHub release notes.
+
+## Local verification and recovery
+
+Run `make verify` while iterating. It checks the pinned helper bundle and
+disposable Go module metadata before formatting, vet, tests and docs/help.
+Use Go 1.27.5, which both workflows and the release entry points select.
+For playback changes also run `make test-race-local` and `make bench-local-ci`.
+Session landing runs these after `make release-check-ci` and keeps the stamped
+binary in the session evidence directory.
+
+The repository owns the Makefile, workflows and settings in
+`scripts/release-config.sh`. Update `scripts/cli-shared/` and its manifest
+together with the shared sync tool. Review the source fingerprint before
+changing the pin. After an interrupted release, follow the
+[recovery guide](docs/release-recovery.md).
