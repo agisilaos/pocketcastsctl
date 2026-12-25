@@ -45,3 +45,11 @@ func TestFilterQueueItems(t *testing.T) {
 		t.Fatalf("filtered web JSON changed: %s vs %s", encoded, original)
 	}
 }
+
+func TestWebQueueSearchCaseForms(t *testing.T) {
+	items := []browsercontrol.QueueItem{{Title: "Weather"}, {Title: "ΚΟΣΜΟΣ 1"}, {Title: "Κοσμος 2"}}
+	got := filterQueueItems(items, "κοσμος")
+	if len(got) != 2 || got[0].number != 2 || got[1].number != 3 {
+		t.Fatalf("filtered web rows: %+v", got)
+	}
+}

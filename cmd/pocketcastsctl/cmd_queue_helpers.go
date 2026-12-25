@@ -4,6 +4,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode"
 
 	"pocketcastsctl/internal/browsercontrol"
 	"pocketcastsctl/internal/pocketcasts"
@@ -22,14 +23,32 @@ func queueOccurrences(eps []pocketcasts.UpNextEpisode) []queueOccurrence {
 	return occurrences
 }
 
+// Use the smallest rune in each EqualFold class. Lowercasing alone
+// can hide a second match (for example, Greek σ and ς).
+func foldTitle(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r <= unicode.MaxASCII {
+			if 'a' <= r && r <= 'z' {
+				return r - 'a' + 'A'
+			}
+			return r
+		}
+		smallest := r
+		for next := unicode.SimpleFold(r); next != r; next = unicode.SimpleFold(next) {
+			smallest = min(smallest, next)
+		}
+		return smallest
+	}, s)
+}
+
 func filterQueueOccurrences(occurrences []queueOccurrence, search string) []queueOccurrence {
-	search = strings.ToLower(strings.TrimSpace(search))
+	search = foldTitle(strings.TrimSpace(search))
 	if search == "" {
 		return occurrences
 	}
 	out := make([]queueOccurrence, 0, len(occurrences))
 	for _, occurrence := range occurrences {
-		if strings.Contains(strings.ToLower(occurrence.Episode.Title), search) {
+		if strings.Contains(foldTitle(occurrence.Episode.Title), search) {
 			out = append(out, occurrence)
 		}
 	}
@@ -103,10 +122,10 @@ type webQueueRow struct {
 }
 
 func filterQueueItems(items []browsercontrol.QueueItem, search string) []webQueueRow {
-	search = strings.ToLower(strings.TrimSpace(search))
+	search = foldTitle(strings.TrimSpace(search))
 	out := make([]webQueueRow, 0, len(items))
 	for i, it := range items {
-		if search == "" || strings.Contains(strings.ToLower(it.Title), search) {
+		if search == "" || strings.Contains(foldTitle(it.Title), search) {
 			out = append(out, webQueueRow{QueueItem: it, number: i + 1})
 		}
 	}

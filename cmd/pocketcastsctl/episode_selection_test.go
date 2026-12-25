@@ -204,3 +204,15 @@ func TestExactTitleBeforeSubstringAcrossCaseForms(t *testing.T) {
 		t.Fatal(got, err)
 	}
 }
+
+func TestPartialTitleCaseFormsStayAmbiguous(t *testing.T) {
+	rows := queueOccurrences([]pocketcasts.UpNextEpisode{{Title: "ΚΟΣΜΟΣ 1"}, {Title: "Κοσμος 2"}})
+	for _, query := range []string{"κοσμος", "ΚΟΣΜΟΣ"} {
+		if _, _, err := selectPlayback(rows, rows, query, true); err == nil || !strings.Contains(err.Error(), "queue positions 1, 2") {
+			t.Fatalf("%s: %v", query, err)
+		}
+		if got := filterQueueOccurrences(rows, query); len(got) != 2 {
+			t.Fatalf("%s: %+v", query, got)
+		}
+	}
+}
