@@ -76,14 +76,15 @@ def capture(binary, home):
 def render(session):
     font = ImageFont.truetype("/System/Library/Fonts/Menlo.ttc", 26)
     label = ImageFont.truetype("/System/Library/Fonts/Menlo.ttc", 21)
-    canvas = Image.new("RGB", (1100, 610), "#10151e")
+    y, line_step, command_step = 93, 38, 61
+    last_line = y + command_step * (len(session) - 1) + line_step * sum(len(lines) for _, lines in session)
+    canvas = Image.new("RGB", (1100, max(610, last_line + 64)), "#10151e")
     pen = ImageDraw.Draw(canvas)
     pen.rectangle((0, 0, 1100, 67), fill="#1e2633")
     for x, color in zip([38, 70, 102], ["#ff6159", "#ffbe2f", "#28c940"]):
         pen.ellipse((x-9, 24, x+9, 42), fill=color)
     pen.text((550, 33), "pocketcastsctl  —  zsh", font=label, anchor="mm", fill="#c6cedb")
     frames, durations = [], []
-    y = 93
 
     def frame(ms, typed=None):
         image = canvas.copy()
@@ -103,12 +104,12 @@ def render(session):
             frame(450, command)
         pen.text((75, y), command, font=font, fill="#ffffff")
         for line in output:
-            y += 38
-            if font.getlength(line) > 1020 or y > 570:
+            y += line_step
+            if font.getlength(line) > 1020:
                 raise ValueError("Transcript exceeds the frame")
             pen.text((40, y), line, font=font, fill="#c4d2e7" if not index else "#8cd9ff")
         frame([3750, 2100, 1700, 3000][index])
-        y += 61
+        y += command_step
 
     frames[0].save(Path(__file__).with_name("terminal.gif"), save_all=True,
                    append_images=frames[1:], duration=durations, loop=0, optimize=True)
