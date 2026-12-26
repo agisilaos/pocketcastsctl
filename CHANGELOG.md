@@ -4,6 +4,39 @@ All notable changes to this project will be documented in this file.
 
 The format is based on *Keep a Changelog*, and this project adheres to *Semantic Versioning*.
 
+## [v0.3.0] - 2026-12-26
+
+### Breaking changes
+
+- Removed seven deprecated commands. Replace `ls`, `pick`, `rm`, `login`, `auth sync`, `auth tabs` and `auth clear` with their [supported alternatives](https://github.com/agisilaos/pocketcastsctl/blob/main/docs/automation.md#removed-aliases) before upgrading. The removed commands now exit with status 2 ([013bc06](https://github.com/agisilaos/pocketcastsctl/commit/013bc0689da1c13c8c7334dd70d4ae8c4993f4d8)).
+- Filtered queue listings retain their original queue positions. Ambiguous selectors exit with status 2. Use `index:7` to select a specific queue position or `id:UUID` to identify an episode explicitly ([961cffc](https://github.com/agisilaos/pocketcastsctl/commit/961cffc93375cee476a16887bd4c72aff4fba4d7), [a084677](https://github.com/agisilaos/pocketcastsctl/commit/a08467716f1752ce005f4b6ae96c6a3fa8013b54)).
+- `queue --json` and `queue api ls --json` now exit with status 1 and empty stdout when the queue cannot be parsed. A valid empty queue still returns `[]` and exits successfully. Use `--raw` to inspect the original response ([576addf](https://github.com/agisilaos/pocketcastsctl/commit/576addfdb95bb13d084ff42df96f933b3e8805ea)).
+- `queue ls` rejects unexpected positional arguments and conflicting output formats before accessing the browser. Use `--search` for titles and choose at most one of `--json` and `--plain` ([84d1270](https://github.com/agisilaos/pocketcastsctl/commit/84d1270fa45f7edb2417703680dcb9dd89758d38)).
+
+### Added
+
+- Continue unfinished episodes with `pocketcastsctl continue`. Preview saved progress with `--dry-run` or resume locally with `--local` and `mpv`. The interactive picker shows remaining time and refreshes your choices if Up Next changes while you decide ([ecd4bb7](https://github.com/agisilaos/pocketcastsctl/commit/ecd4bb70b0817ab5ac59efa51137bbd251b2e240), [f868c62](https://github.com/agisilaos/pocketcastsctl/commit/f868c62f3f149f349f4f810db2aa9622cccc124d)).
+- Play episodes by title in the Web Player or locally. Use `pocketcastsctl play "Design Engineering"` or add `--local` immediately after `play`. Multiple matches let you choose an episode interactively ([961cffc](https://github.com/agisilaos/pocketcastsctl/commit/961cffc93375cee476a16887bd4c72aff4fba4d7)).
+- Use shorter everyday commands including `queue`, `play`, `pause`, `resume`, `stop`, `status`, `next` and `prev`. An optional `pc` shortcut is available for Bash, Zsh and Fish ([8661f65](https://github.com/agisilaos/pocketcastsctl/commit/8661f656be6f7417219a8058a3b324400caa6ea8)).
+- Queue listings now display podcast names and adapt to the width of your terminal, keeping episode titles readable in smaller windows ([bb43901](https://github.com/agisilaos/pocketcastsctl/commit/bb439018e9b03bcab509f892e7d736b5edefdf09)).
+- Guided setup can switch to email and password when it cannot import a browser session, without requiring you to restart setup ([78414e5](https://github.com/agisilaos/pocketcastsctl/commit/78414e51a0fa23cbe8c53e6a118407e5b1e4c7e0)).
+
+### Changed
+
+- Setup can verify your Pocket Casts account even when Web Player automation is unavailable. JSON and plain reports for `setup`, `setup run` and `setup verify` now include `api_verified` so scripts can distinguish successful verification from skipped sign-in. Use `setup check` or `doctor` for strict browser diagnostics ([40af7cf](https://github.com/agisilaos/pocketcastsctl/commit/40af7cfd3c2730a2457f7234f03888d1467a0054)).
+- Plain queue output keeps each episode on one tab-separated line, even when titles contain tabs or line breaks. Ambiguous short episode IDs expand to full UUIDs ([f94bc41](https://github.com/agisilaos/pocketcastsctl/commit/f94bc4155e661222c4a89f37c8b448419216e5c6), [961cffc](https://github.com/agisilaos/pocketcastsctl/commit/961cffc93375cee476a16887bd4c72aff4fba4d7)).
+- When saved progress is invalid or inconsistent, `continue` identifies the affected queue position and explains why playback cannot start ([7f955fe](https://github.com/agisilaos/pocketcastsctl/commit/7f955fe0b931d77f3f40b5596988158b23ae7281)).
+- Empty queues and searches with no matches now display distinct messages and recovery suggestions ([b484c6f](https://github.com/agisilaos/pocketcastsctl/commit/b484c6f1b236b29d087805b6f6c9586b3f67a6a1)).
+- Reorganized the README around everyday listening, with dedicated guides for authentication, playback, queue management, automation, configuration, shell completion and troubleshooting ([1197ad0](https://github.com/agisilaos/pocketcastsctl/commit/1197ad0edfa9d338146cfe86e091caefc0fe1bd5)).
+
+### Fixed
+
+- Episode searches now handle Unicode titles consistently across queue listings and playback selection ([a4f96f5](https://github.com/agisilaos/pocketcastsctl/commit/a4f96f5466cab599470a0d32bdcb870c6cb7661e)).
+- Queue and local pickers no longer treat episodes with conflicting saved progress as unplayed ([d5e7e02](https://github.com/agisilaos/pocketcastsctl/commit/d5e7e02c7be9d7b7aa8e0ff55f294aa517f7d1bb)).
+- Web Player commands recognize browser aliases consistently and preserve your selected browser in recovery instructions ([9c42411](https://github.com/agisilaos/pocketcastsctl/commit/9c424119fbb116826d3e6cfa911064a4e9a8e1e1), [779852c](https://github.com/agisilaos/pocketcastsctl/commit/779852cc8e66f7b28a497c1a526be12e48169620)).
+- Authentication errors now explain how to replace a rejected `POCKETCASTS_ACCESS_TOKEN` and provide recovery instructions appropriate to the sign-in failure ([4dbbd29](https://github.com/agisilaos/pocketcastsctl/commit/4dbbd298816e724acab1f526b6882071ac5c0106), [f5ef57b](https://github.com/agisilaos/pocketcastsctl/commit/f5ef57b7b75fba88ba63305db64797856712d38c)).
+- Cancelled Web Player startup attempts no longer trigger additional playback retries ([5bda1cd](https://github.com/agisilaos/pocketcastsctl/commit/5bda1cd1d8cee2ca2422c85f3dba8b177e87ed37)).
+
 ## [v0.2.0] - 2026-12-25
 
 ### Breaking change
