@@ -58,10 +58,14 @@ func formatRelativeExpiry(unix int64) string {
 	if unix <= 0 {
 		return ""
 	}
-	d := time.Until(time.Unix(unix, 0)).Round(time.Minute)
+	d := time.Until(time.Unix(unix, 0))
 	if d <= 0 {
 		return "expired"
 	}
+	if d < time.Minute {
+		return "in <1m"
+	}
+	d = d.Round(time.Minute)
 	if d < time.Hour {
 		return fmt.Sprintf("in %dm", int(d.Minutes()))
 	}
