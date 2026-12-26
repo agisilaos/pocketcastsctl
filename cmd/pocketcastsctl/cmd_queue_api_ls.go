@@ -16,6 +16,8 @@ import (
 	"pocketcastsctl/internal/upnextcache"
 )
 
+const emptyUpNextMessage = "Up Next is empty. Add an episode in Pocket Casts, then run pocketcastsctl queue api ls again."
+
 func runQueueAPILS(args []string, client *pocketcasts.Client, ctx context.Context, serverModified string) int {
 	fs := flag.NewFlagSet("queue api ls", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
@@ -77,6 +79,14 @@ func runQueueAPILS(args []string, client *pocketcasts.Client, ctx context.Contex
 	}
 
 	occurrences := filterQueueOccurrences(queueOccurrences(snapshot.Episodes), *search)
+	if len(occurrences) == 0 && !*plain && !*jsonOut {
+		if len(snapshot.Episodes) == 0 {
+			fmt.Println(emptyUpNextMessage)
+		} else {
+			fmt.Println("No episodes matched your search. Run pocketcastsctl queue api ls to see all of Up Next.")
+		}
+		return 0
+	}
 	if *limit > 0 && *limit < len(occurrences) {
 		occurrences = occurrences[:*limit]
 	}

@@ -17,6 +17,7 @@ func TestQueueListSnapshotOutput(t *testing.T) {
 		mode string
 		want string
 	}{
+		{name: "empty human", raw: `{"episodes":[]}`, want: "Up Next is empty. Add an episode in Pocket Casts, then run pocketcastsctl queue api ls again.\n"},
 		{name: "empty JSON", raw: `{"episodes":[]}`, mode: "--json", want: "[]\n"},
 		{name: "empty plain", raw: `{"up_next":{"episodes":[]}}`, mode: "--plain", want: ""},
 		{name: "raw empty", raw: " {\"episodes\":[]} ", mode: "--raw", want: " {\"episodes\":[]} \n"},
@@ -50,6 +51,22 @@ func TestQueueListSnapshotOutput(t *testing.T) {
 				t.Fatalf("requests=%d, response parsing should not retry", requests)
 			}
 		})
+	}
+}
+
+func TestQueueSearchNoMatches(t *testing.T) {
+	queueFixture(t, `{"episodes":[{"uuid":"`+firstID+`","title":"The Lighthouse"}]}`, func(http.ResponseWriter, *http.Request) {
+		t.Error("unexpected podcast lookup")
+	})
+	for _, tt := range []struct{ args, want string }{
+		{"queue --search missing", "No episodes matched your search. Run pocketcastsctl queue api ls to see all of Up Next.\n"},
+		{"queue api ls --search missing --json", "[]\n"},
+		{"queue api ls --search missing --plain", ""},
+	} {
+		code, stdout, stderr := runForTest(t, strings.Fields(tt.args), "")
+		if code != 0 || stdout != tt.want || stderr != "" {
+			t.Errorf("%s: exit=%d stdout=%q stderr=%q", tt.args, code, stdout, stderr)
+		}
 	}
 }
 
@@ -87,7 +104,7 @@ func TestQueueCommandsDistinguishEmptyAndUnknownSnapshot(t *testing.T) {
 		{args: []string{"queue", "api", "dedupe", "--dry-run"}, emptyMessage: "queue is empty", emptyCode: 1},
 		{args: []string{"queue", "api", "play", "--dry-run", "1"}, emptyMessage: "no episodes matched", emptyCode: 1},
 		{args: []string{"queue", "api", "pick", "--no-play"}, emptyMessage: "no episodes matched", emptyCode: 1},
-		{args: []string{"local", "play", "--dry-run", "1"}, emptyMessage: "index out of range", emptyCode: 2},
+		{args: []string{"local", "play", "--dry-run", "1"}, emptyMessage: "Up Next is empty. Add an episode", emptyCode: 2},
 		{args: []string{"local", "pick"}, emptyMessage: "no episodes matched", emptyCode: 1},
 	} {
 		for _, empty := range []bool{true, false} {

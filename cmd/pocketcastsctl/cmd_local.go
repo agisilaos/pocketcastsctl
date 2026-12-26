@@ -143,6 +143,10 @@ func runLocalPlay(args []string, cfg config.Config) int {
 		fmt.Fprintf(os.Stderr, "local play: failed to parse queue: %v\n", err)
 		return 1
 	}
+	if len(snapshot.Episodes) == 0 {
+		fmt.Fprintln(os.Stderr, "local play:", emptyUpNextMessage)
+		return 2
+	}
 	rows := queueOccurrences(snapshot.Episodes)
 	target, _, err := selectPlayback(rows, rows, fs.Arg(0), *dryRun)
 	if err != nil {

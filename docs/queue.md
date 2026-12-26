@@ -8,6 +8,8 @@ Browse, search and manage your Pocket Casts queue.
 
 This path calls Pocket Casts’ private API (`up_next/list`, `up_next/play_next`, and `up_next/remove`) with the active API session.
 
+If Up Next is empty, add an episode in Pocket Casts and run `pocketcastsctl queue api ls` again. On `main` after v0.2.0, human listings distinguish an empty queue from a search with no matches. Both produce `[]` in JSON and zero rows in plain output. Once an episode is listed, use its number with `local play` for this Mac or `queue api play` for a signed-in Web Player tab.
+
 ```bash
 pocketcastsctl auth verify
 pocketcastsctl queue api ls

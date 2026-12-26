@@ -30,7 +30,7 @@
 
 ## Queue output
 
-Use `queue api ls --json` for episode objects. A recognized empty queue produces `[]`. On v0.2.0, tabs or line breaks in titles can split plain output into extra fields or rows.
+Use `queue api ls --json` for episode objects. A recognized empty queue produces `[]` and exits 0. Stop there if the array is empty. With no episode to select, `local play 1 --dry-run` exits 2. On v0.2.0, tabs or line breaks in titles can split plain output into extra fields or rows.
 
 **Plain listings on `main` after v0.2.0.** Each parsed episode occupies one line with tab-separated fields.
 
