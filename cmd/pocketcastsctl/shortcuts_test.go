@@ -7,11 +7,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
 
 	"pocketcastsctl/internal/config"
+	"pocketcastsctl/internal/localplayback"
 )
 
 func TestShortcutTargets(t *testing.T) {
@@ -72,6 +74,12 @@ func TestShortcutsSkipConfigForHelpAndLocalControls(t *testing.T) {
 				return runWithConfigLoader(argv, func() (config.Config, error) { t.Fatal("loaded config"); return config.Config{}, nil })
 			})
 			want := 0
+			if args == "status --local --json" && runtime.GOOS != "darwin" {
+				want = 1
+				if !strings.Contains(errOut, localplayback.ErrUnsupportedPlatform.Error()) {
+					t.Fatalf("unexpected local status error: %q", errOut)
+				}
+			}
 			if strings.HasSuffix(args, " extra") {
 				want = 2
 			}

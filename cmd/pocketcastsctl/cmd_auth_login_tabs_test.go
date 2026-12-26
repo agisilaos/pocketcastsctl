@@ -6,6 +6,8 @@ import (
 )
 
 func TestRunWebLoginRejectsEmptyURL(t *testing.T) {
+	isolateBrowserSettings(t)
+	applicationAvailable = func(string) bool { return true }
 	code, _, stderr := runForTest(t, []string{"web", "login", "--url", ""}, "")
 	if code != 1 {
 		t.Fatalf("exit code = %d, want 1", code)

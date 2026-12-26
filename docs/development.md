@@ -3,8 +3,8 @@
 ## Linux and Codex Cloud
 
 Use a private environment with this repository, the Go version in `go.mod`,
-Git, Make, Bash and Python 3. Install Zsh and Fish for the optional shell
-tests. No service, port or Pocket Casts login is required.
+Git, Make, Bash, Python 3 and Node.js for the Web Player JavaScript fixtures.
+Install Zsh and Fish for the optional shell tests. No service, port or Pocket Casts login is required.
 
 From the checkout root, prepare the Go cache once and verify it works offline.
 

@@ -87,14 +87,20 @@ func setupFakeOsa(t *testing.T) {
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
 
-func setupJXAFakeOsa(t *testing.T) {
+func setupJavaScriptFakeOsa(t *testing.T) {
 	t.Helper()
 	dir := t.TempDir()
 	bin := filepath.Join(dir, "osascript")
 	script := "#!/bin/sh\n" +
 		"exec /usr/bin/osascript -l JavaScript -e \"$MOCK_BROWSER_JS\" -e \"$5\"\n"
+	if runtime.GOOS != "darwin" {
+		// Evaluate the same DOM fixture and player script in a fresh JS context.
+		script = `#!/bin/sh
+exec node -p 'require("node:vm").runInNewContext(process.env.MOCK_BROWSER_JS + "\n" + process.argv[1])' -- "$5"
+`
+	}
 	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
-		t.Fatalf("write JXA fake osascript: %v", err)
+		t.Fatalf("write JavaScript fake osascript: %v", err)
 	}
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
@@ -172,7 +178,7 @@ func TestControllerStatusAndQueueList(t *testing.T) {
 }
 
 func TestControllerStatusExtractsWebPlayerSnapshot(t *testing.T) {
-	setupJXAFakeOsa(t)
+	setupJavaScriptFakeOsa(t)
 	t.Setenv("MOCK_BROWSER_JS", `
 var media = {currentTime: 754.9, duration: 2700.2, paused: false, ended: false};
 var navigator = {mediaSession: {metadata: {title: "Episode 7", album: "The Podcast", artist: "The Author"}}};
@@ -207,7 +213,7 @@ var document = {
 }
 
 func TestControllerStatusStateMatrix(t *testing.T) {
-	setupJXAFakeOsa(t)
+	setupJavaScriptFakeOsa(t)
 
 	tests := []struct {
 		name string
@@ -280,7 +286,7 @@ var document = {querySelector: function(selector) {
 }
 
 func TestControllerStatusIgnoresUnvalidatedGenericMediaElements(t *testing.T) {
-	setupJXAFakeOsa(t)
+	setupJavaScriptFakeOsa(t)
 	t.Setenv("MOCK_BROWSER_JS", `
 var unrelatedMedia = {currentTime: 30, duration: 60, paused: false, ended: false};
 var navigator = {mediaSession: {metadata: {title: "Episode 7", album: "The Podcast"}}};
@@ -335,7 +341,7 @@ func TestControllerDoAndErrors(t *testing.T) {
 }
 
 func TestControllerToggleIgnoresEpisodeCardControls(t *testing.T) {
-	setupJXAFakeOsa(t)
+	setupJavaScriptFakeOsa(t)
 	c := testController()
 
 	t.Setenv("MOCK_BROWSER_JS", `
@@ -450,7 +456,7 @@ func TestControllerRejectsMalformedActionWireResults(t *testing.T) {
 }
 
 func TestControllerActionsUsePersistentPlayerAliases(t *testing.T) {
-	setupJXAFakeOsa(t)
+	setupJavaScriptFakeOsa(t)
 	tests := []struct {
 		action Action
 		labels []string

@@ -15,9 +15,6 @@ func setupWebActionFakeOsa(t *testing.T, output string) {
 	t.Setenv(config.EnvBrowser, "chrome")
 	t.Setenv(config.EnvBrowserApp, "")
 	t.Setenv(config.EnvURLContains, "pocketcasts.com")
-	previous := applicationAvailable
-	applicationAvailable = func(string) bool { return true }
-	t.Cleanup(func() { applicationAvailable = previous })
 }
 
 func TestWebActionsPreserveControlLabelOutput(t *testing.T) {

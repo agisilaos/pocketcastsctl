@@ -9,12 +9,14 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
 
 	"pocketcastsctl/internal/authutil"
 	"pocketcastsctl/internal/config"
+	"pocketcastsctl/internal/localplayback"
 	"pocketcastsctl/internal/pocketcasts"
 )
 
@@ -412,6 +414,12 @@ func TestPlainContracts(t *testing.T) {
 
 func TestLocalStatusJSONContract(t *testing.T) {
 	code, stdout, stderr := runForTest(t, []string{"local", "status", "--json"}, "")
+	if runtime.GOOS != "darwin" {
+		if code != 1 || stdout != "" || !strings.Contains(stderr, localplayback.ErrUnsupportedPlatform.Error()) {
+			t.Fatalf("unsupported status: exit=%d stdout=%q stderr=%q", code, stdout, stderr)
+		}
+		return
+	}
 	if code != 0 {
 		t.Fatalf("exit code = %d, want 0; stderr=%q", code, stderr)
 	}
@@ -605,6 +613,7 @@ func TestRunSetupJSONMissingAuth(t *testing.T) {
 }
 
 func TestRunSetupCheckJSON(t *testing.T) {
+	setupEnvironmentForTest(t, false, false)
 	code, stdout, stderr := runForTest(t, []string{"setup", "check", "--json"}, "")
 	if code != 0 {
 		t.Fatalf("exit code = %d, want 0; stderr=%q", code, stderr)

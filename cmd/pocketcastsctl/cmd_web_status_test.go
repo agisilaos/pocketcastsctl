@@ -12,6 +12,9 @@ const richWebPlaybackSnapshotJSON = `{"state":"playing","episode_title":"Episode
 
 func setupWebStatusFakeOsa(t *testing.T, output string) {
 	t.Helper()
+	previous := applicationAvailable
+	applicationAvailable = func(string) bool { return true }
+	t.Cleanup(func() { applicationAvailable = previous })
 	dir := t.TempDir()
 	bin := filepath.Join(dir, "osascript")
 	script := "#!/bin/sh\nprintf '%s' \"$OSASCRIPT_OUT\"\n"

@@ -6,11 +6,13 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
 
 	"pocketcastsctl/internal/config"
+	"pocketcastsctl/internal/localplayback"
 	"pocketcastsctl/internal/pocketcasts"
 )
 
@@ -101,7 +103,11 @@ func TestContinueRoutesAndCompatibility(t *testing.T) {
 	}
 	seen = ""
 	code, _, stderr = runForTest(t, []string{"continue", "--local"}, "")
-	if code != 1 || seen != "" || !strings.Contains(stderr, "mpv") {
+	wantLocalError := "mpv"
+	if runtime.GOOS != "darwin" {
+		wantLocalError = localplayback.ErrUnsupportedPlatform.Error()
+	}
+	if code != 1 || seen != "" || !strings.Contains(stderr, wantLocalError) {
 		t.Fatalf("local %q: %d %q", seen, code, stderr)
 	}
 	if _, err := os.Stat(config.StatePath()); !os.IsNotExist(err) {
