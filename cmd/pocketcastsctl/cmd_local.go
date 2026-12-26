@@ -173,32 +173,8 @@ func startLocalPlayback(ep pocketcasts.UpNextEpisode, startAt int) int {
 }
 
 func playLocalEpisode(ep pocketcasts.UpNextEpisode, startAt int, requireOffset bool) int {
-	audioURL := strings.TrimSpace(ep.URL)
-	if audioURL == "" {
-		fmt.Fprintln(os.Stderr, "local playback needs an audio URL but none was found in the Up Next response")
-		fmt.Fprintf(os.Stderr, "tip: run `%s` and share it; we may need another endpoint to resolve the audio URL\n", cliCommand("queue api ls --raw"))
-		return 1
-	}
-
-	controller, err := newLocalPlaybackController()
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "local play failed: %v\n", err)
-		return 1
-	}
-
-	// mpv prepares immediately, but the afplay fallback may need to download first.
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-	defer cancel()
-	snapshot, err := controller.Start(ctx, localplayback.StartRequest{
-		URL:                audioURL,
-		EpisodeUUID:        ep.UUID,
-		Title:              ep.Title,
-		StartAt:            startAt,
-		RequireStartOffset: requireOffset,
-	})
-	printLocalPlaybackWarnings("local play", snapshot.Warnings)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "local play failed: %v\n", err)
+	snapshot, ok := launchLocalEpisode(ep, startAt, requireOffset)
+	if !ok {
 		return 1
 	}
 	title := strings.TrimSpace(ep.Title)
@@ -216,6 +192,38 @@ func playLocalEpisode(ep pocketcasts.UpNextEpisode, startAt int, requireOffset b
 	}
 	fmt.Printf("playing (local): %s\n", title)
 	return 0
+}
+
+func launchLocalEpisode(ep pocketcasts.UpNextEpisode, startAt int, requireOffset bool) (localplayback.Snapshot, bool) {
+	audioURL := strings.TrimSpace(ep.URL)
+	if audioURL == "" {
+		fmt.Fprintln(os.Stderr, "local playback needs an audio URL but none was found in the Up Next response")
+		fmt.Fprintf(os.Stderr, "tip: run `%s` and share it; we may need another endpoint to resolve the audio URL\n", cliCommand("queue api ls --raw"))
+		return localplayback.Snapshot{}, false
+	}
+
+	controller, err := newLocalPlaybackController()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "local play failed: %v\n", err)
+		return localplayback.Snapshot{}, false
+	}
+
+	// mpv prepares immediately, but the afplay fallback may need to download first.
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	snapshot, err := controller.Start(ctx, localplayback.StartRequest{
+		URL:                audioURL,
+		EpisodeUUID:        ep.UUID,
+		Title:              ep.Title,
+		StartAt:            startAt,
+		RequireStartOffset: requireOffset,
+	})
+	printLocalPlaybackWarnings("local play", snapshot.Warnings)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "local play failed: %v\n", err)
+		return localplayback.Snapshot{}, false
+	}
+	return snapshot, true
 }
 
 func runLocalPause() int {

@@ -19,6 +19,14 @@ import (
 var errPickerCanceled = errors.New("canceled")
 
 func playEpisodeInWebPlayer(ctx context.Context, browser, browserApp, urlContains, webBase string, ep pocketcasts.UpNextEpisode) int {
+	code := startWebEpisode(ctx, browser, browserApp, urlContains, webBase, ep)
+	if code == 0 {
+		fmt.Printf("playing: %s\n", strings.TrimSpace(ep.Title))
+	}
+	return code
+}
+
+func startWebEpisode(ctx context.Context, browser, browserApp, urlContains, webBase string, ep pocketcasts.UpNextEpisode) int {
 	target := newBrowserTarget(browser, browserApp, urlContains)
 	controller, err := browsercontrol.New(browsercontrol.Options{
 		Browser:     browser,
@@ -44,7 +52,6 @@ func playEpisodeInWebPlayer(ctx context.Context, browser, browserApp, urlContain
 		target.printFailure("web player playback", err)
 		return 1
 	}
-	fmt.Printf("playing: %s\n", strings.TrimSpace(ep.Title))
 	return 0
 }
 
