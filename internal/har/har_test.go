@@ -33,6 +33,43 @@ func TestSummarize(t *testing.T) {
 	}
 }
 
+func TestRedactFileRejectsMalformedEndpointMetadata(t *testing.T) {
+	for _, tc := range []struct {
+		field string
+		input string
+	}{
+		{"request.method", `{"log":{"entries":[{"request":{"method":null,"url":"https://example.invalid"},"response":{"status":200}}]}}`},
+		{"response.status", `{"log":{"entries":[{"request":{"method":"GET","url":"https://example.invalid"},"response":{"status":null}}]}}`},
+		{"request.method", `{"log":{"entries":[{"request":{"method":123,"url":"https://example.invalid"},"response":{"status":200}}]}}`},
+		{"response.status", `{"log":{"entries":[{"request":{"method":"GET","url":"https://example.invalid"},"response":{"status":"oops"}}]}}`},
+	} {
+		t.Run(tc.field, func(t *testing.T) {
+			tmp := t.TempDir()
+			inPath := filepath.Join(tmp, "in.har")
+			outPath := filepath.Join(tmp, "out.har")
+			if err := os.WriteFile(inPath, []byte(tc.input), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			const original = `{"log":{"entries":[]}}`
+			if err := os.WriteFile(outPath, []byte(original), 0o600); err != nil {
+				t.Fatal(err)
+			}
+
+			err := RedactFile(inPath, outPath, DefaultRedactOptions())
+			if err == nil || !strings.Contains(err.Error(), tc.field) {
+				t.Errorf("error = %v, want malformed %s error", err, tc.field)
+			}
+			out, err := os.ReadFile(outPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(out) != original {
+				t.Errorf("output changed after failed redaction: %q", out)
+			}
+		})
+	}
+}
+
 func TestRedactFile(t *testing.T) {
 	tmp := t.TempDir()
 	inPath := filepath.Join(tmp, "in.har")

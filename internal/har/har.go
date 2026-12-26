@@ -61,6 +61,10 @@ func ReadFile(path string) (File, error) {
 	if err != nil {
 		return File{}, err
 	}
+	return parseFile(b)
+}
+
+func parseFile(b []byte) (File, error) {
 	var f File
 	if err := json.Unmarshal(b, &f); err != nil {
 		return File{}, fmt.Errorf("parse HAR: %w", err)

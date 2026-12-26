@@ -25,6 +25,11 @@ func RedactFile(inPath, outPath string, opts RedactOptions) error {
 		return err
 	}
 
+	// Validate the same fields as summarize and graphql before redacting.
+	// Keep the full document for metadata outside File, such as timings.
+	if _, err := parseFile(b); err != nil {
+		return err
+	}
 	var root any
 	if err := json.Unmarshal(b, &root); err != nil {
 		return fmt.Errorf("parse HAR: %w", err)
@@ -125,12 +130,18 @@ func redactHAR(root any, replacement string) error {
 		if !ok {
 			return fmt.Errorf("log.entries[%d].request is %T, want object", i, em["request"])
 		}
+		if value, present := request["method"]; present && value == nil {
+			return fmt.Errorf("log.entries[%d].request.method cannot be null", i)
+		}
 		if err := redactRequest(request, replacement); err != nil {
 			return fmt.Errorf("log.entries[%d].request: %w", i, err)
 		}
 		response, ok := em["response"].(map[string]any)
 		if !ok {
 			return fmt.Errorf("log.entries[%d].response is %T, want object", i, em["response"])
+		}
+		if value, present := response["status"]; present && value == nil {
+			return fmt.Errorf("log.entries[%d].response.status cannot be null", i)
 		}
 		if err := redactResponse(response, replacement); err != nil {
 			return fmt.Errorf("log.entries[%d].response: %w", i, err)
