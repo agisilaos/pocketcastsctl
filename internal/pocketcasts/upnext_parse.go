@@ -126,14 +126,7 @@ func (q *queueSearch) visit(value any) {
 		}
 	case map[string]any:
 		if id := checkedEpisodeID(v); id != "" {
-			for _, key := range [...]string{"playedUpTo", "played_up_to", "position", "playedTo"} {
-				if n, ok := v[key].(float64); ok {
-					if seconds := int(n); seconds > 0 {
-						recordProgress(q.progress, id, seconds)
-					}
-					break
-				}
-			}
+			q.recordEpisodeProgress(id, v)
 		}
 		if q.discover && q.score == 0 && episodeID(v) != "" {
 			q.merge(episodeFromObject(v))
@@ -141,6 +134,33 @@ func (q *queueSearch) visit(value any) {
 		for _, child := range v {
 			q.visit(child)
 		}
+	}
+}
+
+func (q *queueSearch) recordEpisodeProgress(id string, obj map[string]any) {
+	var selected, positive float64
+	var found bool
+	for _, key := range [...]string{"playedUpTo", "played_up_to", "playedTo", "position"} {
+		n, ok := obj[key].(float64)
+		if !ok {
+			continue
+		}
+		// Prefer explicit offsets over a generic position and check all
+		// positive saved positions before truncating to whole seconds.
+		if !found {
+			selected, found = n, true
+		}
+		if key == "position" || n <= 0 {
+			continue // A generic position can be a queue rank.
+		}
+		if positive > 0 && positive != n {
+			q.progress[id] = EpisodeProgress{State: ProgressConflict}
+			return
+		}
+		positive = n
+	}
+	if seconds := int(selected); seconds > 0 {
+		recordProgress(q.progress, id, seconds)
 	}
 }
 

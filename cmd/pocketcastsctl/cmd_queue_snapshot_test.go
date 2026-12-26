@@ -257,17 +257,32 @@ func TestQueuePublishedUTF8(t *testing.T) {
 	}
 }
 
+func TestQueueExplicitOffsetBeforePosition(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+	cli.continueFixture(t, `{"episodes":[{"uuid":"`+continueA+`","title":"One","position":2,"playedTo":75}]}`)
+	code, out, stderr := cli.runForTest(t, strings.Fields("play --local 1 --dry-run"), "")
+	if code != 0 || !strings.Contains(out, "[from 1:15]") {
+		t.Fatalf("exit=%d out=%q err=%q", code, out, stderr)
+	}
+}
+
 func TestQueueConflictingOffsets(t *testing.T) {
 	cli := newInvocation("pocketcastsctl")
 
 	const unplayed = "cccc3333-3333-3333-3333-333333333333"
-	for _, key := range []string{"uuid", "episode_uuid"} {
-		t.Run(key, func(t *testing.T) {
-			raw := `{"episodes":[{"uuid":"` + continueA + `","title":"One","playedUpTo":15},
-				{"uuid":"` + continueB + `","title":"Two","playedUpTo":30},
+	const repeat = `,{"uuid":"` + continueA + `","playedUpTo":15}`
+	for _, tc := range []struct{ name, offsets, syncRows string }{
+		{"uuid", `"playedUpTo":15`, `{"uuid":"` + strings.ToUpper(continueA) + `","playedUpTo":75}` + repeat},
+		{"episode_uuid", `"playedUpTo":15`, `{"episode_uuid":"` + strings.ToUpper(continueA) + `","playedUpTo":75}` + repeat},
+		{"same episode", `"playedUpTo":12,"played_up_to":75`, ""},
+		{"same sync record", `"playedUpTo":15`, `{"uuid":"` + continueA + `","played_up_to":15,"playedTo":75}` + repeat},
+		{"fractional offsets", `"playedUpTo":15.25,"playedTo":15.75`, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			raw := `{"episodes":[{"uuid":"` + continueA + `","title":"One",` + tc.offsets + `},
+				{"uuid":"` + continueB + `","title":"Two","playedUpTo":30,"played_up_to":30,"position":2},
 				{"uuid":"` + unplayed + `","title":"Three","playedUpTo":0}],
-				"episodeSync":[{"` + key + `":"` + strings.ToUpper(continueA) + `","playedUpTo":75},
-				{"uuid":"` + continueA + `","playedUpTo":15}]}`
+				"episodeSync":[` + tc.syncRows + `]}`
 			cli.continueFixture(t, raw)
 			if code, out, stderr := cli.runForTest(t, strings.Fields("play --local 1 --dry-run"), ""); code != 0 || out != "dry-run: would play local audio: One ("+continueA+")\n" {
 				t.Errorf("local play: %d %q %q", code, out, stderr)
