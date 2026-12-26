@@ -415,3 +415,19 @@ func TestQueueTerminalFilteredReferences(t *testing.T) {
 		}
 	}
 }
+
+func TestNowSuggestsInProgressPickerOnlyWithSavedProgress(t *testing.T) {
+	for _, tc := range []struct {
+		offset string
+		want   bool
+	}{{"0", false}, {"12", true}} {
+		t.Run(tc.offset, func(t *testing.T) {
+			cli := newInvocation("pocketcastsctl")
+			cli.continueFixture(t, `{"episodes":[{"uuid":"`+continueA+`","title":"One","playedUpTo":`+tc.offset+`}]}`)
+			code, out := cli.terminalCommand(t, 80, "\n", "now", "--interactive")
+			if code != 0 || strings.Contains(out, "local pick --in-progress") != tc.want || !strings.Contains(out, "queue api pick --recent") {
+				t.Fatalf("exit %d, dashboard %q", code, out)
+			}
+		})
+	}
+}
