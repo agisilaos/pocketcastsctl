@@ -403,7 +403,8 @@ func TestInstallMetadataFailureKeepsSameAccountCredentialUsable(t *testing.T) {
 	t.Cleanup(func() { _ = os.Chmod(configDir, 0o700) })
 
 	updated, err := Install(context.Background(), cfg, store, NewAPI(server.URL, server.Client()), candidate)
-	if err == nil || !strings.Contains(err.Error(), "session installed") {
+	var partial *PartialPersistenceError
+	if !errors.As(err, &partial) || partial.Outcome != InstallMetadataFailed || !strings.Contains(err.Error(), "session installed") {
 		t.Fatalf("updated=%+v error=%v", updated.Auth, err)
 	}
 	if got := store.credentials[key].AccessToken; got != "new-access" {

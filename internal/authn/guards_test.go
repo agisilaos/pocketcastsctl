@@ -256,7 +256,10 @@ func TestCancelledInstallRemovesUnreferencedCredentials(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	store := newMemoryStore()
-	_, err := installValidated(ctx, config.Default(), interruptedStore{store, cancel}, "https://example.invalid", "", Session{AccessToken: "fixture", RefreshToken: "fixture"})
+	t.Setenv(config.EnvConfigPath, t.TempDir()+"/config.json")
+	_, err := config.WithSessionWrite(ctx, config.Default(), func(current config.Config, writer config.SessionWriter) (config.Config, error) {
+		return installValidated(ctx, current, writer, interruptedStore{store, cancel}, "https://example.invalid", "", Session{AccessToken: "fixture", RefreshToken: "fixture"})
+	})
 	if !errors.Is(err, context.Canceled) || len(store.credentials) != 0 {
 		t.Fatal("cancelled installation left credentials behind")
 	}

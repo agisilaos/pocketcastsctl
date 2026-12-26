@@ -115,8 +115,13 @@ func TestManagerRefreshPersistenceRecovery(t *testing.T) {
 				store.saveErr = errors.New("credential write failed")
 			}
 			manager := NewManager(cfg, ManagerOptions{Store: store, HTTP: server.Client(), Now: func() time.Time { return time.Unix(100, 0) }})
-			if _, err := manager.ForceRefresh(context.Background()); err == nil {
+			_, refreshErr := manager.ForceRefresh(context.Background())
+			if refreshErr == nil {
 				t.Fatal("refresh succeeded despite persistence failure")
+			}
+			var partial *PartialPersistenceError
+			if errors.As(refreshErr, &partial) != metadataFailure || (metadataFailure && partial.Outcome != RefreshMetadataFailed) {
+				t.Fatalf("unexpected refresh persistence outcome: %v", refreshErr)
 			}
 			snapshot, err := manager.Snapshot(context.Background())
 			if err != nil {
@@ -126,7 +131,7 @@ func TestManagerRefreshPersistenceRecovery(t *testing.T) {
 			if metadataFailure {
 				want = Credentials{AccessToken: "new-access", RefreshToken: "new-refresh"}
 			}
-			if snapshot.Source != SourceKeychain || manager.session.credentials() != want || store.credentials["active"] != want {
+			if snapshot.Source != SourceKeychain || manager.resolution.session.credentials() != want || store.credentials["active"] != want {
 				t.Fatal("refresh persistence failure lost recoverable credentials")
 			}
 			after, err := os.ReadFile(path)
@@ -137,7 +142,7 @@ func TestManagerRefreshPersistenceRecovery(t *testing.T) {
 			// even if credentials were rotated before metadata could be saved.
 			reloadedManager := NewManager(cfg, ManagerOptions{Store: store})
 			reloaded, err := reloadedManager.Snapshot(context.Background())
-			if err != nil || reloadedManager.session.credentials() != want || reloaded.Email != cfg.Auth.Email || reloaded.Method != cfg.Auth.Method || reloaded.Scope != cfg.Auth.Scope {
+			if err != nil || reloadedManager.resolution.session.credentials() != want || reloaded.Email != cfg.Auth.Email || reloaded.Method != cfg.Auth.Method || reloaded.Scope != cfg.Auth.Scope {
 				t.Fatal("new process could not reconstruct recoverable session")
 			}
 		})
@@ -190,11 +195,94 @@ func TestLogoutCleanupFailureLeavesConfigDisabled(t *testing.T) {
 	store.credentials["active"] = Credentials{AccessToken: "access"}
 	store.deleteErr = errors.New("Keychain locked")
 	updated, err := Logout(context.Background(), cfg, store)
-	if err == nil || updated.Auth.SessionKey != "" || len(updated.APIHeaders) != 0 || store.credentials["active"].AccessToken != "access" {
+	var partial *PartialPersistenceError
+	if !errors.As(err, &partial) || partial.Outcome != LogoutCleanupFailed || !errors.Is(err, store.deleteErr) {
+		t.Fatalf("unexpected logout persistence outcome: %v", err)
+	}
+	if updated.Auth.SessionKey != "" || len(updated.APIHeaders) != 0 || store.credentials["active"].AccessToken != "access" {
 		t.Fatal("logout cleanup failure did not leave config disabled")
 	}
 	loaded, err := config.Load()
-	if err != nil || loaded.Auth.SessionKey != "" || legacyAuthorization(loaded.APIHeaders) != "" {
+	if err != nil || loaded.Auth.SessionKey != "" || len(loaded.APIHeaders) != 0 {
 		t.Fatal("logout disabled only in memory")
+	}
+}
+
+func TestInstallCleanupFailureLeavesNewSessionActive(t *testing.T) {
+	t.Setenv(config.EnvAccessToken, "")
+	t.Setenv(config.EnvAPIBaseURL, "")
+	t.Setenv(config.EnvConfigPath, filepath.Join(t.TempDir(), "config.json"))
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"episodes":[]}`))
+	}))
+	defer server.Close()
+	cfg := config.Default()
+	cfg.APIBaseURL = server.URL
+	cfg.Auth.SessionKey = "previous"
+	writeSavedAuthConfig(t, config.Path(), server.URL, cfg.Auth, nil)
+	store := newMemoryStore()
+	store.credentials["previous"] = Credentials{AccessToken: "original"}
+	store.deleteErr = errors.New("Keychain locked")
+	candidate := Session{AccessToken: "candidate", AccountID: "replacement"}
+	updated, err := Install(t.Context(), cfg, store, NewAPI(server.URL, server.Client()), candidate)
+	var partial *PartialPersistenceError
+	if !errors.As(err, &partial) || partial.Outcome != InstallCleanupFailed || !errors.Is(err, store.deleteErr) {
+		t.Fatalf("unexpected replacement outcome: %v", err)
+	}
+	saved, err := config.Load()
+	if err != nil || saved.Auth != updated.Auth || saved.Auth.AccountID != "replacement" {
+		t.Fatalf("expected the new saved account, err=%v", err)
+	}
+	token, err := NewManager(saved, ManagerOptions{Store: store}).AccessToken(t.Context())
+	if err != nil || token != "candidate" || store.credentials["previous"].AccessToken != "original" {
+		t.Fatal("expected the new active credential and inactive original")
+	}
+}
+
+// A failed rename and a failed directory sync both return errors. Only the
+// former permits rolling back the candidate, and neither permits deleting
+// the previous credentials.
+type failedPublication struct {
+	config.SessionWriter
+	state config.Publication
+}
+
+func (w failedPublication) UpdateAuth(_ string, auth config.AuthConfig) (config.Config, config.Publication, error) {
+	if w.state == config.NotPublished {
+		return config.Config{}, w.state, errors.New("rename failed")
+	}
+	return config.Config{Auth: auth}, w.state, config.ErrDurabilityUncertain
+}
+
+func TestInstallCleanupRespectsPublicationBoundary(t *testing.T) {
+	cfg := config.Default()
+	cfg.Auth.SessionKey = "previous"
+	candidate := Session{AccessToken: "fixture", AccountID: "different"}
+	key := candidate.key(cfg.APIBaseURL)
+	for _, tc := range []struct {
+		name   string
+		state  config.Publication
+		active string
+	}{
+		{"before rename", config.NotPublished, cfg.Auth.SessionKey},
+		{"after rename", config.PublishedUnconfirmed, key},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := newMemoryStore()
+			store.credentials[cfg.Auth.SessionKey] = Credentials{AccessToken: "previous"}
+			writer := failedPublication{state: tc.state}
+			got, err := installValidated(t.Context(), cfg, writer, store, cfg.APIBaseURL, cfg.Auth.SessionKey, candidate)
+			if err == nil || got.Auth.SessionKey != tc.active {
+				t.Fatalf("unexpected active session or error after metadata failure: %v", err)
+			}
+			_, retained := store.credentials[key]
+			if retained != (tc.active == key) || store.credentials[cfg.Auth.SessionKey].AccessToken != "previous" {
+				t.Fatal("candidate rollback or previous credential retention violated the publication boundary")
+			}
+			partial, applied := errors.AsType[*PartialPersistenceError](err)
+			if applied != retained || (applied && partial.Outcome != InstallDurabilityUncertain) {
+				t.Fatalf("unexpected partial persistence: %v", err)
+			}
+		})
 	}
 }

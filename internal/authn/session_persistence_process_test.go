@@ -112,10 +112,22 @@ func TestLogoutCannotSplitRefreshPersistenceAcrossProcesses(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	browserDone := make(chan error, 1)
+	go func() {
+		browser := "safari"
+		_, err := config.UpdateBrowser(config.BrowserUpdate{Browser: &browser})
+		browserDone <- err
+	}()
 	logoutCtx, logoutCancel := context.WithTimeout(ctx, 100*time.Millisecond)
 	_, logoutErr := Logout(logoutCtx, cfg, store)
 	logoutCancel()
+	if len(browserDone) != 0 {
+		t.Error("browser update entered another process's credential/metadata commit")
+	}
 	resume()
+	if err := <-browserDone; err != nil {
+		t.Fatal(err)
+	}
 	if err := worker.Wait(); err != nil {
 		t.Fatalf("refresh worker: %v\n%s", err, &output)
 	}
@@ -130,6 +142,9 @@ func TestLogoutCannotSplitRefreshPersistenceAcrossProcesses(t *testing.T) {
 	loaded, err := config.Load()
 	if err != nil {
 		t.Fatal(err)
+	}
+	if saved, err := config.LoadSaved(); err != nil || saved.Browser == nil || *saved.Browser != "safari" {
+		t.Fatalf("browser selection lost across refresh and logout: %v", err)
 	}
 	if _, err := NewManager(loaded, ManagerOptions{Store: store}).Snapshot(ctx); !errors.Is(err, ErrNotConfigured) {
 		t.Fatalf("logout did not disable the saved session: %v", err)

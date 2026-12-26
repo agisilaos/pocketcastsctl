@@ -38,30 +38,39 @@ type BrowserUpdate struct {
 
 type document map[string]json.RawMessage
 
-var (
-	renameConfigFile = os.Rename
-	syncConfigDir    = func(path string) error {
-		dir, err := os.Open(path)
-		if err != nil {
-			return err
-		}
-		defer dir.Close()
-		return dir.Sync()
+// Each write owns its publication operations. Rename publishes the file,
+// and a subsequent directory sync confirms durability.
+type documentWriter struct {
+	rename  func(oldPath, newPath string) error
+	syncDir func(path string) error
+}
+
+func filesystemWriter() documentWriter {
+	return documentWriter{rename: os.Rename, syncDir: syncDirectory}
+}
+
+func syncDirectory(path string) error {
+	dir, err := os.Open(path)
+	if err != nil {
+		return err
 	}
-)
+	defer dir.Close()
+	return dir.Sync()
+}
 
 func LoadSaved() (SavedConfig, error) {
-	doc, exists, err := readDocument()
+	path := Path()
+	doc, exists, err := readDocument(path)
 	if err != nil {
 		return SavedConfig{}, err
 	}
 	if !exists {
-		return SavedConfig{}, fmt.Errorf("read %s: %w", Path(), os.ErrNotExist)
+		return SavedConfig{}, fmt.Errorf("read %s: %w", path, os.ErrNotExist)
 	}
 
 	var saved SavedConfig
 	if err := decodeKnown(doc, &saved); err != nil {
-		return SavedConfig{}, fmt.Errorf("parse %s: %w", Path(), err)
+		return SavedConfig{}, fmt.Errorf("parse %s: %w", path, err)
 	}
 	return saved, nil
 }
@@ -69,23 +78,48 @@ func LoadSaved() (SavedConfig, error) {
 // Init writes the canonical default document. Existing files are preserved
 // unless force is true.
 func Init(force bool) error {
+	return filesystemWriter().initialize(force)
+}
+
+func (w documentWriter) initialize(force bool) error {
+	_, err := w.standalone(func(locked *lockedWriter) (Config, Publication, error) {
+		return locked.initialize(force)
+	})
+	return err
+}
+
+func (w *lockedWriter) initialize(force bool) (Config, Publication, error) {
+	if w.writer == nil {
+		return Config{}, NotPublished, errors.New("config write outside session lock")
+	}
 	if !force {
-		if _, err := os.Stat(Path()); err == nil {
-			return fmt.Errorf("%w: %s", ErrConfigExists, Path())
+		if _, err := os.Stat(w.path); err == nil {
+			return Config{}, NotPublished, fmt.Errorf("%w: %s", ErrConfigExists, w.path)
 		} else if !errors.Is(err, os.ErrNotExist) {
-			return err
+			return Config{}, NotPublished, err
 		}
 	}
 	doc, err := defaultDocument()
 	if err != nil {
-		return err
+		return Config{}, NotPublished, err
 	}
-	return writeDocument(doc)
+	state, err := w.writeDocument(doc)
+	return Config{}, state, err
 }
 
 // UpdateBrowser persists only the explicitly selected browser fields.
 func UpdateBrowser(update BrowserUpdate) (Config, error) {
-	return updateDocument(func(doc document) error {
+	return filesystemWriter().updateBrowser(update)
+}
+
+func (w documentWriter) updateBrowser(update BrowserUpdate) (Config, error) {
+	return w.standalone(func(locked *lockedWriter) (Config, Publication, error) {
+		return locked.updateBrowser(update)
+	})
+}
+
+func (w *lockedWriter) updateBrowser(update BrowserUpdate) (Config, Publication, error) {
+	return w.updateDocument(func(doc document) error {
 		if update.Browser != nil {
 			if err := setDocumentValue(doc, "browser", *update.Browser); err != nil {
 				return err
@@ -103,7 +137,7 @@ func UpdateBrowser(update BrowserUpdate) (Config, error) {
 // ValidateAuthUpdate fails before issuer-bound network or Keychain work when
 // the saved document cannot safely accept auth metadata from apiBaseURL.
 func ValidateAuthUpdate(apiBaseURL string) error {
-	doc, err := readDocumentForUpdate()
+	doc, err := readDocumentForUpdate(Path())
 	if err != nil {
 		return err
 	}
@@ -113,7 +147,17 @@ func ValidateAuthUpdate(apiBaseURL string) error {
 // UpdateAuth replaces known auth metadata and removes a legacy plaintext
 // Authorization header without changing unrelated persisted settings.
 func UpdateAuth(apiBaseURL string, auth AuthConfig) (Config, error) {
-	return updateDocument(func(doc document) error {
+	return filesystemWriter().updateAuth(apiBaseURL, auth)
+}
+
+func (w documentWriter) updateAuth(apiBaseURL string, auth AuthConfig) (Config, error) {
+	return w.standalone(func(locked *lockedWriter) (Config, Publication, error) {
+		return locked.UpdateAuth(apiBaseURL, auth)
+	})
+}
+
+func (w *lockedWriter) UpdateAuth(apiBaseURL string, auth AuthConfig) (Config, Publication, error) {
+	return w.updateDocument(func(doc document) error {
 		if err := validateAuthUpdate(doc, apiBaseURL); err != nil {
 			return err
 		}
@@ -129,7 +173,11 @@ func UpdateAuth(apiBaseURL string, auth AuthConfig) (Config, error) {
 // Authorization header. Explicit logout is allowed to discard unknown auth
 // fields so older binaries cannot leave a newer saved session active.
 func ClearAuth() (Config, error) {
-	return updateDocument(func(doc document) error {
+	return filesystemWriter().standalone((*lockedWriter).ClearAuth)
+}
+
+func (w *lockedWriter) ClearAuth() (Config, Publication, error) {
+	return w.updateDocument(func(doc document) error {
 		deleteDocumentField(doc, "auth")
 		return removeAuthorizationHeader(doc)
 	})
@@ -151,8 +199,8 @@ func decodeKnown(doc document, target any) error {
 	return json.Unmarshal(b, target)
 }
 
-func readDocument() (document, bool, error) {
-	b, err := os.ReadFile(Path())
+func readDocument(path string) (document, bool, error) {
+	b, err := os.ReadFile(path)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return nil, false, nil
@@ -161,16 +209,16 @@ func readDocument() (document, bool, error) {
 	}
 	var doc document
 	if err := json.Unmarshal(b, &doc); err != nil {
-		return nil, false, fmt.Errorf("parse %s: %w", Path(), err)
+		return nil, false, fmt.Errorf("parse %s: %w", path, err)
 	}
 	if doc == nil {
-		return nil, false, fmt.Errorf("parse %s: top-level config must be an object", Path())
+		return nil, false, fmt.Errorf("parse %s: top-level config must be an object", path)
 	}
 	return doc, true, nil
 }
 
-func readDocumentForUpdate() (document, error) {
-	doc, exists, err := readDocument()
+func readDocumentForUpdate(path string) (document, error) {
+	doc, exists, err := readDocument(path)
 	if err != nil {
 		return nil, err
 	}
@@ -183,24 +231,28 @@ func readDocumentForUpdate() (document, error) {
 	return defaultDocument()
 }
 
-func updateDocument(change func(document) error) (Config, error) {
-	doc, err := readDocumentForUpdate()
+func (w *lockedWriter) updateDocument(change func(document) error) (Config, Publication, error) {
+	if w.writer == nil {
+		return Config{}, NotPublished, errors.New("config write outside session lock")
+	}
+	doc, err := readDocumentForUpdate(w.path)
 	if err != nil {
-		return Config{}, err
+		return Config{}, NotPublished, err
 	}
 	if err := change(doc); err != nil {
-		return Config{}, err
+		return Config{}, NotPublished, err
 	}
-	if err := writeDocument(doc); err != nil {
-		if errors.Is(err, ErrDurabilityUncertain) {
-			cfg, loadErr := Load()
-			if loadErr == nil {
-				return cfg, err
-			}
-		}
-		return Config{}, err
+	// Resolve this update before rename. A later read could observe a different
+	// document or fail and make a published session look safe to roll back.
+	updated, err := resolve(doc, true)
+	if err != nil {
+		return Config{}, NotPublished, err
 	}
-	return Load()
+	state, err := w.writeDocument(doc)
+	if state == NotPublished {
+		return Config{}, NotPublished, err
+	}
+	return updated, state, err
 }
 
 func defaultDocument() (document, error) {
@@ -291,43 +343,43 @@ func removeAuthorizationHeader(doc document) error {
 	return nil
 }
 
-func writeDocument(doc document) error {
-	p := Path()
+func (w *lockedWriter) writeDocument(doc document) (Publication, error) {
+	p := w.path
 	dir := filepath.Dir(p)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
+		return NotPublished, err
 	}
 	b, err := json.MarshalIndent(doc, "", "  ")
 	if err != nil {
-		return err
+		return NotPublished, err
 	}
 	b = append(b, '\n')
 	tmp, err := os.CreateTemp(dir, ".config-*.tmp")
 	if err != nil {
-		return err
+		return NotPublished, err
 	}
 	tmpPath := tmp.Name()
 	defer os.Remove(tmpPath)
 	if err := tmp.Chmod(0o600); err != nil {
 		_ = tmp.Close()
-		return err
+		return NotPublished, err
 	}
 	if _, err := tmp.Write(b); err != nil {
 		_ = tmp.Close()
-		return err
+		return NotPublished, err
 	}
 	if err := tmp.Sync(); err != nil {
 		_ = tmp.Close()
-		return err
+		return NotPublished, err
 	}
 	if err := tmp.Close(); err != nil {
-		return err
+		return NotPublished, err
 	}
-	if err := renameConfigFile(tmpPath, p); err != nil {
-		return err
+	if err := w.writer.rename(tmpPath, p); err != nil {
+		return NotPublished, err
 	}
-	if err := syncConfigDir(dir); err != nil {
-		return fmt.Errorf("%w: %v", ErrDurabilityUncertain, err)
+	if err := w.writer.syncDir(dir); err != nil {
+		return PublishedUnconfirmed, fmt.Errorf("%w: %v", ErrDurabilityUncertain, err)
 	}
-	return nil
+	return PublishedDurable, nil
 }

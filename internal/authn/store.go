@@ -56,7 +56,25 @@ func (KeyringStore) Load(ctx context.Context, key string) (Credentials, error) {
 	return readKeychainPair(ctx, key, exec.CommandContext(ctx, "/usr/bin/security", "-i"))
 }
 
+// Only the second item failed. Its effect on the active session depends
+// on whether the caller is replacing the currently referenced pair.
+type incompleteCredentialPair struct{ cause error }
+
+func (e *incompleteCredentialPair) Error() string {
+	return "save access token to Keychain: " + e.cause.Error()
+}
+func (e *incompleteCredentialPair) Unwrap() error { return e.cause }
+
+type keychainPairWriter struct {
+	write  func(context.Context, string, string, string) error
+	remove func(context.Context, string, string) error
+}
+
 func (KeyringStore) Save(ctx context.Context, key string, credentials Credentials) error {
+	return keychainPairWriter{write: keychainWrite, remove: keychainDelete}.save(ctx, key, credentials)
+}
+
+func (w keychainPairWriter) save(ctx context.Context, key string, credentials Credentials) error {
 	if err := validateCredentialKey(key); err != nil {
 		return err
 	}
@@ -72,14 +90,14 @@ func (KeyringStore) Save(ctx context.Context, key string, credentials Credential
 	// an interrupted write never leaves a new access token with an invalidated
 	// old refresh token.
 	if credentials.RefreshToken == "" {
-		if err := keychainDelete(ctx, keychainRefreshService, key); err != nil {
+		if err := w.remove(ctx, keychainRefreshService, key); err != nil {
 			return fmt.Errorf("clear refresh token from Keychain: %w", err)
 		}
-	} else if err := keychainWrite(ctx, keychainRefreshService, key, credentials.RefreshToken); err != nil {
+	} else if err := w.write(ctx, keychainRefreshService, key, credentials.RefreshToken); err != nil {
 		return fmt.Errorf("save refresh token to Keychain: %w", err)
 	}
-	if err := keychainWrite(ctx, keychainAccessService, key, credentials.AccessToken); err != nil {
-		return fmt.Errorf("save access token to Keychain: %w", err)
+	if err := w.write(ctx, keychainAccessService, key, credentials.AccessToken); err != nil {
+		return &incompleteCredentialPair{cause: err}
 	}
 	return nil
 }

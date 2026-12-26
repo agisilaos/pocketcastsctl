@@ -1,6 +1,6 @@
 //go:build darwin || linux || freebsd || openbsd || netbsd || dragonfly
 
-package authn
+package config
 
 import (
 	"context"
@@ -9,20 +9,18 @@ import (
 	"time"
 
 	"golang.org/x/sys/unix"
-
-	"pocketcastsctl/internal/config"
 )
 
 // Lock the directory rather than config.json: atomic config replacement changes
 // the file inode. Holding this lock spans both credential and metadata writes.
-func acquirePersistenceLock(ctx context.Context) (func(), error) {
+func acquirePersistenceLock(ctx context.Context, dir string) (func(), error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if err := os.MkdirAll(config.Dir(), 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, err
 	}
-	directory, err := os.Open(config.Dir())
+	directory, err := os.Open(dir)
 	if err != nil {
 		return nil, err
 	}

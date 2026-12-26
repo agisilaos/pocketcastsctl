@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"strings"
 )
 
@@ -22,21 +23,20 @@ func IsUnauthorizedError(err error) bool {
 	}
 	var statusErr interface{ HTTPStatusCode() int }
 	if errors.As(err, &statusErr) {
-		return statusErr.HTTPStatusCode() == 401
+		return statusErr.HTTPStatusCode() == http.StatusUnauthorized
 	}
-	s := strings.ToLower(err.Error())
-	return strings.Contains(s, "401") && strings.Contains(s, "unauthorized")
+	// Older callers passed bare status lines. Do not treat a URL,
+	// transport failure or diagnostic containing those words as a rejection.
+	line := strings.TrimSpace(err.Error())
+	return strings.EqualFold(line, "HTTP 401 Unauthorized") || strings.EqualFold(line, "HTTP 401: Unauthorized")
 }
 
 func TokenExpiryUnix(headers map[string]string) (int64, bool) {
-	for k, v := range headers {
-		if !strings.EqualFold(strings.TrimSpace(k), "Authorization") {
-			continue
-		}
-		raw := NormalizeToken(v)
-		return TokenExpFromToken(raw)
+	source, token := legacyCredential(headers)
+	if source != SourceLegacy {
+		return 0, false
 	}
-	return 0, false
+	return TokenExpFromToken(token)
 }
 
 // TokenMetadata contains unverified JWT claims, not proof of authentication.

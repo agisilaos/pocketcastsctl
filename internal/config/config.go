@@ -69,7 +69,11 @@ func StatePath() string {
 }
 
 func Load() (Config, error) {
-	doc, exists, err := readDocument()
+	return load(Path())
+}
+
+func load(path string) (Config, error) {
+	doc, exists, err := readDocument(path)
 	if err != nil {
 		return Config{}, err
 	}

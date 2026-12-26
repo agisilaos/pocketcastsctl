@@ -1,13 +1,22 @@
 # Serialize saved API session writes
 
-Install, refresh persistence, and logout in `internal/authn` share an interprocess
-lock on the config directory. Locking the directory keeps the lock identity
-stable while atomic config replacement changes the config file's inode. Waiting
-for the lock respects context cancellation. The lock spans credential-store and
-session-metadata writes; it is scoped to cooperating auth operations, not every
-config writer.
+All cooperating CLI config writers share an interprocess lock on the config
+directory. Locking the directory keeps the lock identity stable when atomic
+replacement changes the config file's inode. The original auth-only lock let a
+concurrent browser update publish stale credentials after logout. Config init
+now checks for an existing file under the same lock, and browser updates hold
+it from reading the document through publication.
 
-Candidate validation and refresh network requests run before acquiring the lock.
+`internal/config.WithSessionWrite` supplies the auth operation with a scoped
+metadata writer while the lock covers credential checks, writes and cleanup.
+The writer holds the absolute path it locked and expires when its callback
+returns. Waiting for the lock respects the caller's context. Standalone config
+writes allow ten seconds for contention.
+External editors and older clients can still write outside the lock. The
+directory lock is supported on Darwin, Linux, FreeBSD, OpenBSD, NetBSD and
+DragonFly BSD. A missing or failed lock prevents config writes.
+
+Candidate validation and refresh network requests run outside the lock.
 Install reloads configuration under the lock and rejects a changed saved session
 key. Refresh also reloads stored credentials and rejects changes to either the
 key or the credentials used for its request. This prevents a delayed refresh from
@@ -15,19 +24,28 @@ restoring a logged-out or replaced session without holding a lock across network
 requests. Logout reloads the current saved session under the lock, disables it in
 config, and then deletes its credentials.
 
-The lock gives up concurrent auth writes in exchange for ordered persistence; it
-does not make Keychain and config one transaction. Install retains a different
-previous Keychain item until the new credentials and metadata are saved, but a
-same-key replacement overwrites credentials before metadata is saved. Refresh
-also saves credentials first. Metadata failure can therefore leave usable new
-credentials installed and return an error describing partial success. Logout
-cleanup failure can leave an inactive Keychain item after disabling the saved
-session. Callers must preserve these partial-success distinctions rather than
-assuming every error restores the previous state.
+The two stores still commit separately. `config.Publication` distinguishes a
+failure before rename, a visible replacement whose directory sync failed, and
+a durable replacement. The first state permits cleanup of a new, unreferenced
+credential. Only the last permits deletion of a previous credential.
+
+Install and refresh save credentials before metadata. They write or clear the
+refresh item before writing the access item. If the second step fails on the
+active key, the pair may be inconsistent. If both writes succeed but metadata
+publication fails, new credentials can already be active. Both cases stop
+automatic list retries and produce distinct [persistence outcomes](../automation.md).
+
+When the key changes, install keeps the previous Keychain item until the new
+credentials and metadata are durable. Cleanup after a durable replacement or
+logout has its own three-second deadline even if the caller cancels. Cleanup
+failure can leave an inactive Keychain item after the saved session changes.
 
 Delayed install/refresh cases are covered in
-`../../internal/authn/session_concurrency_test.go`; the cross-process
+`../../internal/authn/session_concurrency_test.go`. The cross-process
 refresh/logout boundary is covered in
 `../../internal/authn/session_persistence_process_test.go`. Credential and
 metadata failure behavior is covered in `../../internal/authn/authn_test.go` and
-`../../internal/authn/credentials_test.go`.
+`../../internal/authn/credentials_test.go`. Interrupted pair writes and cleanup
+are covered in `../../internal/authn/install_interruption_test.go`.
+Overlapping browser, init and auth writes are exercised in
+`../../internal/config/writer_concurrency_test.go`.

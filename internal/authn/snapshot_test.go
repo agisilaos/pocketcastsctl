@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"pocketcastsctl/internal/authutil"
 	"pocketcastsctl/internal/config"
 )
 
@@ -130,6 +131,87 @@ func TestSnapshotFailsClosedWithoutCredentials(t *testing.T) {
 			}
 			if store.loads != wantLoads {
 				t.Fatalf("credential loads=%d, want %d", store.loads, wantLoads)
+			}
+		})
+	}
+}
+
+func TestResolvedAccessTokenNeverStartsCredentialLookup(t *testing.T) {
+	t.Setenv(config.EnvAccessToken, "")
+	cfg := config.Default()
+	cfg.Auth.SessionKey = "saved"
+	store := &snapshotCredentialStore{Store: newMemoryStore(), credentials: Credentials{AccessToken: "fixture"}}
+	manager := NewManager(cfg, ManagerOptions{Store: store})
+
+	if token, err := manager.ResolvedAccessToken(t.Context()); !errors.Is(err, ErrNotConfigured) || token != "" || store.loads != 0 {
+		t.Fatal("optional read initiated resolution or returned a token before lookup")
+	}
+	canceled, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := manager.Snapshot(canceled); !errors.Is(err, context.Canceled) || store.loads != 0 {
+		t.Fatal("canceled first observation loaded credentials")
+	}
+	if _, err := manager.Snapshot(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if token, err := manager.ResolvedAccessToken(canceled); !errors.Is(err, context.Canceled) || token != "" {
+		t.Fatal("canceled caller received credentials")
+	}
+	if token, err := manager.ResolvedAccessToken(t.Context()); err != nil || token != "fixture" || store.loads != 1 {
+		t.Fatal("optional read did not reuse the completed lookup")
+	}
+}
+
+func TestConflictingLegacyCredentialsFailBeforeUse(t *testing.T) {
+	t.Setenv(config.EnvAccessToken, "")
+	cfg := config.Default()
+	cfg.APIHeaders = map[string]string{
+		"Authorization":   "Bearer first-secret",
+		" authorization ": "bearer second-secret",
+	}
+	if authutil.ConfiguredSource(cfg) != authutil.SourceConflict {
+		t.Fatal("configured source did not report ambiguous legacy credentials")
+	}
+	client, manager := NewPocketCastsClient(cfg, ManagerOptions{Store: newMemoryStore(), HTTP: &http.Client{Transport: snapshotNoNetwork{t}}})
+	snapshot, err := manager.Snapshot(t.Context())
+	var conflict *authutil.ConflictingAuthorizationError
+	if !errors.As(err, &conflict) || snapshot != (ResolvedSession{Source: SourceNone}) || strings.Contains(err.Error(), "-secret") {
+		t.Error("conflicting headers selected a session or exposed a credential during preflight")
+	}
+	if token, err := manager.ResolvedAccessToken(t.Context()); !errors.As(err, &conflict) || token != "" {
+		t.Error("optional request obtained one of two conflicting credentials")
+	}
+	if _, err := client.UpNextList(t.Context(), "0"); !errors.As(err, &conflict) {
+		t.Error("expected a typed conflict before requesting the queue")
+	}
+}
+
+func TestLegacyHeaderAliasesRespectSourcePrecedence(t *testing.T) {
+	for _, tt := range []struct {
+		name, env, key, alias string
+		want                  Source
+		token                 string
+	}{
+		{"environment wins", "override", "saved", "different", SourceEnvironment, "override"},
+		{"Keychain wins", "", "saved", "different", SourceKeychain, "saved-token"},
+		{"equivalent", "", "", " bearer legacy  ", SourceLegacy, "legacy"},
+		{"blank alias", "", "", "   ", SourceLegacy, "legacy"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv(config.EnvAccessToken, tt.env)
+			cfg := config.Default()
+			cfg.APIHeaders = map[string]string{"Authorization": "Bearer legacy", " AUTHORIZATION ": tt.alias}
+			cfg.Auth.SessionKey = tt.key
+			store := newMemoryStore()
+			store.credentials["saved"] = Credentials{AccessToken: "saved-token"}
+			manager := NewManager(cfg, ManagerOptions{Store: store})
+			token, err := manager.AccessToken(t.Context())
+			if err != nil || token != tt.token || authutil.ConfiguredSource(cfg) != tt.want {
+				t.Fatalf("unexpected credential selection, want source %q, err=%v", tt.want, err)
+			}
+			session, err := manager.Snapshot(t.Context())
+			if err != nil || session.Source != tt.want {
+				t.Fatalf("snapshot source %q, want %q, err=%v", session.Source, tt.want, err)
 			}
 		})
 	}

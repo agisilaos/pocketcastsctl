@@ -300,14 +300,13 @@ func TestAtomicWritePermissionsFailureAndDirectorySync(t *testing.T) {
 	t.Run("private and synced", func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "nested", "config.json")
 		t.Setenv(EnvConfigPath, path)
-		originalSync := syncConfigDir
+		writer := filesystemWriter()
 		syncCalls := 0
-		syncConfigDir = func(dir string) error {
+		writer.syncDir = func(dir string) error {
 			syncCalls++
-			return originalSync(dir)
+			return syncDirectory(dir)
 		}
-		t.Cleanup(func() { syncConfigDir = originalSync })
-		if err := Init(false); err != nil {
+		if err := writer.initialize(false); err != nil {
 			t.Fatal(err)
 		}
 		info, err := os.Stat(path)
@@ -325,11 +324,10 @@ func TestAtomicWritePermissionsFailureAndDirectorySync(t *testing.T) {
 		t.Setenv(EnvConfigPath, path)
 		writeRawConfig(t, `{"browser":"safari"}`)
 		before, _ := os.ReadFile(path)
-		originalRename := renameConfigFile
-		renameConfigFile = func(string, string) error { return errors.New("rename failed") }
-		t.Cleanup(func() { renameConfigFile = originalRename })
+		writer := filesystemWriter()
+		writer.rename = func(string, string) error { return errors.New("rename failed") }
 		browser := "dia"
-		if _, err := UpdateBrowser(BrowserUpdate{Browser: &browser}); err == nil {
+		if _, err := writer.updateBrowser(BrowserUpdate{Browser: &browser}); err == nil {
 			t.Fatal("UpdateBrowser succeeded despite rename failure")
 		}
 		after, _ := os.ReadFile(path)
@@ -337,17 +335,19 @@ func TestAtomicWritePermissionsFailureAndDirectorySync(t *testing.T) {
 			t.Fatal("rename failure replaced the old file")
 		}
 		assertNoConfigTemps(t, path)
+		if _, err := UpdateBrowser(BrowserUpdate{Browser: &browser}); err != nil {
+			t.Fatalf("local rename failure affected another writer: %v", err)
+		}
 	})
 
 	t.Run("sync failure reports applied update", func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "config.json")
 		t.Setenv(EnvConfigPath, path)
 		writeRawConfig(t, `{"browser":"safari"}`)
-		originalSync := syncConfigDir
-		syncConfigDir = func(string) error { return errors.New("sync failed") }
-		t.Cleanup(func() { syncConfigDir = originalSync })
+		writer := filesystemWriter()
+		writer.syncDir = func(string) error { return errors.New("sync failed") }
 		browser := "dia"
-		cfg, err := UpdateBrowser(BrowserUpdate{Browser: &browser})
+		cfg, err := writer.updateBrowser(BrowserUpdate{Browser: &browser})
 		if !errors.Is(err, ErrDurabilityUncertain) || cfg.Browser != "dia" {
 			t.Fatalf("cfg=%#v error=%v", cfg, err)
 		}
@@ -389,5 +389,42 @@ func assertNoConfigTemps(t *testing.T, path string) {
 	}
 	if len(matches) != 0 {
 		t.Fatalf("temporary files remain: %v", matches)
+	}
+}
+
+func TestAuthUpdateReturnsPublishedDocument(t *testing.T) {
+	for _, syncFailure := range []bool{false, true} {
+		t.Run(fmt.Sprintf("syncFailure=%t", syncFailure), func(t *testing.T) {
+			t.Setenv(EnvConfigPath, filepath.Join(t.TempDir(), "config.json"))
+			t.Setenv(EnvBrowser, "dia")
+			t.Setenv(EnvAPIBaseURL, "")
+			writeRawConfig(t, `{"browser":"safari"}`)
+
+			// A later writer can change the path after rename. A failed
+			// reread must never cause rollback of newly installed credentials.
+			writer := filesystemWriter()
+			writer.syncDir = func(dir string) error {
+				if err := syncDirectory(dir); err != nil {
+					t.Fatal(err)
+				}
+				published, err := LoadSaved()
+				if err != nil || published.Auth == nil || published.Auth.SessionKey != "new" || published.Browser == nil || *published.Browser != "safari" {
+					t.Fatalf("unexpected document at rename: %+v, %v", published, err)
+				}
+				writeRawConfig(t, "{broken")
+				if syncFailure {
+					return errors.New("sync failed")
+				}
+				return nil
+			}
+
+			got, err := writer.updateAuth(Default().APIBaseURL, AuthConfig{SessionKey: "new"})
+			if (!syncFailure && err != nil) || (syncFailure && !errors.Is(err, ErrDurabilityUncertain)) {
+				t.Fatalf("unexpected update error: %v", err)
+			}
+			if got.Auth.SessionKey != "new" || got.Browser != "dia" {
+				t.Fatalf("expected the published update with runtime overrides, got %+v", got)
+			}
+		})
 	}
 }

@@ -37,6 +37,9 @@ func TestIsUnauthorizedError(t *testing.T) {
 	if !IsUnauthorizedError(errors.New("HTTP 401 Unauthorized")) {
 		t.Fatalf("expected 401 unauthorized to match")
 	}
+	if IsUnauthorizedError(errors.New("request 4012: unauthorized transport")) {
+		t.Fatal("diagnostic text must not signal API rejection")
+	}
 	if IsUnauthorizedError(errors.New("401 but forbidden")) {
 		t.Fatalf("missing unauthorized keyword should not match")
 	}
