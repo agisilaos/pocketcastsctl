@@ -2,6 +2,10 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -61,6 +65,51 @@ func TestAuthVerifySuggestsCredentialRepair(t *testing.T) {
 		code, out, stderr := cli.runForTest(t, []string{"auth", "verify"}, "")
 		if code != 1 || stderr != "" || !strings.Contains(out, "next: "+tc.hint) || strings.Contains(out, "-secret") {
 			t.Errorf("%s: wrong credential recovery advice, exit=%d, stdout=%q stderr=%q", tc.name, code, out, stderr)
+		}
+	}
+}
+
+// A later config writer can prevent metadata persistence after token rotation.
+type metadataFailureStore struct{ authn.Store }
+
+func (s metadataFailureStore) Save(ctx context.Context, key string, pair authn.Credentials) error {
+	if err := s.Store.Save(ctx, key, pair); err != nil {
+		return err
+	}
+	return os.WriteFile(config.Path(), []byte("{broken"), 0600)
+}
+
+func TestAuthVerifyReportsPartialRefresh(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+	store := cli.setupEnvironmentForTest(t, false, false)
+	t.Setenv(config.EnvAccessToken, "")
+	cli.credentialStoreFactory = func() authn.Store { return metadataFailureStore{store} }
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/user/token" {
+			t.Errorf("unexpected request %q after failed persistence", r.URL.Path)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		_, _ = w.Write([]byte(`{"accessToken":"new-secret","refreshToken":"new-refresh-secret","expiresIn":3600}`))
+	}))
+	defer server.Close()
+	cfg := config.Default()
+	cfg.APIBaseURL = server.URL
+	cfg.Auth = config.AuthConfig{SessionKey: "active", ExpiresAt: 1}
+	for _, mode := range []string{"--json", "--plain"} {
+		writeEffectiveConfigForTest(t, cfg)
+		store.credentials["active"] = authn.Credentials{AccessToken: "old-secret", RefreshToken: "old-refresh-secret"}
+		code, out, stderr := cli.runForTest(t, []string{"auth", "verify", mode}, "")
+		if code != 1 || stderr != "" || strings.Contains(out, "-secret") || store.credentials["active"].AccessToken != "new-secret" {
+			t.Fatalf("%s: unexpected output, exit code or credential state", mode)
+		}
+		if mode == "--json" {
+			var result map[string]any
+			if err := json.Unmarshal([]byte(out), &result); err != nil || result["verified"] != false || result["status"] != "unverified" || result["persistence_outcome"] != "refresh_metadata_failed" {
+				t.Errorf("missing partial refresh in JSON: %s", out)
+			}
+		} else if !strings.Contains(out, "persistence_outcome\trefresh_metadata_failed\n") || !strings.Contains(out, "verified\tfalse\n") {
+			t.Errorf("missing partial refresh in plain output: %s", out)
 		}
 	}
 }

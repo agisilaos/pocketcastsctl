@@ -167,9 +167,13 @@ func (cli commandHost) confirmSessionReplacement(current authn.ResolvedSession, 
 
 func (cli commandHost) renderAuthCommandError(command, code string, err error, mode authOutputMode, exitCode int) int {
 	message := strings.TrimSpace(err.Error())
+	partial, applied := errors.AsType[*authn.PartialPersistenceError](err)
 	switch mode {
 	case authOutputJSON:
 		result := map[string]any{"status": "error", "command": command, "code": code, "error": message}
+		if applied {
+			result["persistence_outcome"] = partial.Outcome
+		}
 		_ = cli.printJSON(result)
 		return exitCode
 	case authOutputPlain:
@@ -177,6 +181,9 @@ func (cli commandHost) renderAuthCommandError(command, code string, err error, m
 		fmt.Fprintf(cli.stdout, "command\t%s\n", command)
 		fmt.Fprintf(cli.stdout, "code\t%s\n", code)
 		fmt.Fprintf(cli.stdout, "error\t%s\n", message)
+		if applied {
+			fmt.Fprintf(cli.stdout, "persistence_outcome\t%s\n", partial.Outcome)
+		}
 		return exitCode
 	default:
 		fmt.Fprintf(cli.stderr, "%s: %s\n", command, message)

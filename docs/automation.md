@@ -70,6 +70,16 @@ verification reports `verified`, `unauthorized` or `unverified` (inconclusive).
 For `doctor.auth.conflicting_headers`, remove conflicting Authorization entries
 in `api_headers`. Header names are case-insensitive.
 
+An auth command can exit 1 after changing saved credentials. When JSON or
+plain output includes `persistence_outcome`, check `auth status` before retrying.
+
+| Outcome | What happened |
+| --- | --- |
+| `install_credentials_incomplete`, `refresh_credentials_incomplete` | The refresh item was written or cleared on the active key. The access item write failed, so the pair may be inconsistent. Sign in again before relying on this session. |
+| `install_metadata_failed`, `refresh_metadata_failed` | Credentials changed but the metadata update failed. |
+| `install_durability_uncertain`, `refresh_durability_uncertain`, `logout_durability_uncertain` | The config was replaced but the final directory sync failed. |
+| `install_cleanup_failed`, `logout_cleanup_failed` | The active session changed or was cleared but the previous Keychain item could not be removed. |
+
 ## Queue output
 
 Use `queue api ls --json` for episode objects. A recognized empty queue produces `[]` and exits 0. Stop there if the array is empty. With no episode to select, `local play 1 --dry-run` exits 2. On v0.2.0, tabs or line breaks in titles can split plain output into extra fields or rows.

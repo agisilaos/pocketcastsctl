@@ -183,6 +183,9 @@ func (cli invocation) runAuthVerify(args []string, cfg config.Config) int {
 		"verified": false,
 		"status":   "fail",
 	}
+	if partial, applied := errors.AsType[*authn.PartialPersistenceError](err); applied {
+		status["persistence_outcome"] = partial.Outcome
+	}
 	switch app.KindOf(err) {
 	case "":
 		status["verified"] = true
@@ -214,6 +217,9 @@ func (cli invocation) runAuthVerify(args []string, cfg config.Config) int {
 		fmt.Fprintf(cli.stdout, "status\t%v\n", status["status"])
 		if e, ok := status["error"]; ok {
 			fmt.Fprintf(cli.stdout, "error\t%v\n", e)
+		}
+		if outcome, ok := status["persistence_outcome"]; ok {
+			fmt.Fprintf(cli.stdout, "persistence_outcome\t%s\n", outcome)
 		}
 		if err != nil {
 			return 1

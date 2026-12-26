@@ -1,12 +1,14 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"pocketcastsctl/internal/authn"
 	"pocketcastsctl/internal/browsercontrol"
 	"pocketcastsctl/internal/config"
 )
@@ -42,6 +44,29 @@ func TestIndependentFlagProbes(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+type unavailableCleanup struct{ authn.Store }
+
+func (unavailableCleanup) Delete(_ context.Context, _ string) error {
+	return errors.New("fixture cleanup")
+}
+
+func TestLogoutReportsAppliedChangeOnCleanupFailure(t *testing.T) {
+	cli := newInvocation("pc-test")
+	cli.setupEnvironmentForTest(t, false, false)
+	t.Setenv(config.EnvAccessToken, "")
+	cfg := config.Default()
+	cfg.Auth.SessionKey = "fixture"
+	cli.credentialStoreFactory = func() authn.Store { return unavailableCleanup{newCommandMemoryStore()} }
+	for _, mode := range []string{"--json", "--plain"} {
+		writeEffectiveConfigForTest(t, cfg)
+		code, out, stderr := cli.runForTest(t, []string{"auth", "logout", mode}, "")
+		saved, err := config.Load()
+		if err != nil || saved.Auth.SessionKey != "" || code != 1 || !strings.Contains(out, "logout_cleanup_failed") || stderr != "" {
+			t.Fatalf("%s: logout outcome missing: %d %q %q (%v)", mode, code, out, stderr, err)
+		}
 	}
 }
 
