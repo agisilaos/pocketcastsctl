@@ -130,18 +130,7 @@ func (cli commandHost) pickWithFZF(fzfPath string, candidates []queueOccurrence)
 
 	go func() {
 		defer in.Close()
-		for i, occurrence := range candidates {
-			ep := occurrence.Episode
-			title := strings.TrimSpace(ep.Title)
-			if title == "" {
-				title = "(untitled)"
-			}
-			short := ep.UUID
-			if len(short) > 8 {
-				short = short[:8]
-			}
-			fmt.Fprintf(in, "%2d  %s  (%s)\n", i+1, title, short)
-		}
+		writePickerRows(in, candidates, "  ")
 	}()
 	b, readErr := io.ReadAll(out)
 	if err := cmd.Wait(); err != nil {
@@ -172,19 +161,18 @@ func (cli commandHost) pickWithPrompt(candidates []queueOccurrence) (queueOccurr
 	return pickWithPromptIO(candidates, cli.stdin, cli.stderr, cli.stderr)
 }
 
-func pickWithPromptIO(candidates []queueOccurrence, input io.Reader, output, prompt io.Writer) (queueOccurrence, error) {
+// fzf treats each line as a candidate. Keep embedded line breaks and control
+// characters out of both menus so only the picker can supply a row number.
+func writePickerRows(w io.Writer, candidates []queueOccurrence, separator string) {
 	for i, occurrence := range candidates {
 		ep := occurrence.Episode
-		title := strings.TrimSpace(ep.Title)
-		if title == "" {
-			title = "(untitled)"
-		}
-		short := ep.UUID
-		if len(short) > 8 {
-			short = short[:8]
-		}
-		fmt.Fprintf(output, "%2d. %s  (%s)\n", i+1, title, short)
+		title := queueText(ep.Title, "(untitled)")
+		fmt.Fprintf(w, "%2d%s%s  (%s)\n", i+1, separator, title, shortUUID(ep.UUID))
 	}
+}
+
+func pickWithPromptIO(candidates []queueOccurrence, input io.Reader, output, prompt io.Writer) (queueOccurrence, error) {
+	writePickerRows(output, candidates, ". ")
 	fmt.Fprint(prompt, "Pick number (or blank to cancel): ")
 	line, err := bufio.NewReader(input).ReadString('\n')
 	if err != nil && !errors.Is(err, io.EOF) {
