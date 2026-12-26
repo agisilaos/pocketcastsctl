@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"flag"
 	"fmt"
@@ -69,7 +70,8 @@ func runContinue(args []string, cfg config.Config) int {
 			fmt.Fprintf(os.Stderr, "continue: multiple unfinished episodes. Run %s in a terminal to choose one.\n", command)
 			return 2
 		}
-		chosen, err = readQueuePosition(rows, os.Stdin, os.Stderr)
+		fmt.Fprint(os.Stderr, "Queue position (blank to cancel): ")
+		chosen, err = readQueuePosition(rows, bufio.NewReader(os.Stdin))
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "continue: %v\n", err)
 			return 2

@@ -24,13 +24,18 @@ func selectEpisode(rows []queueOccurrence, selector string) (queueOccurrence, er
 	return row, err
 }
 
-func queuePosition(rows []queueOccurrence, n int) (queueOccurrence, bool) {
+func (row queueOccurrence) queueNumber() int { return row.QueueIndex + 1 }
+
+type numberedRow interface{ queueNumber() int }
+
+func queuePosition[T numberedRow](rows []T, n int) (T, bool) {
 	for _, row := range rows {
-		if row.QueueIndex+1 == n {
+		if row.queueNumber() == n {
 			return row, true
 		}
 	}
-	return queueOccurrence{}, false
+	var zero T
+	return zero, false
 }
 
 func resolveReference(queue, rows []queueOccurrence, sel string) (queueOccurrence, bool, error) {
@@ -185,17 +190,20 @@ func promptTitle(matches []queueOccurrence, in io.Reader, out io.Writer) (queueO
 	for _, row := range matches {
 		fmt.Fprintf(out, "%d. %q (%q)\n", row.QueueIndex+1, row.Episode.Title, row.Episode.UUID)
 	}
-	return readQueuePosition(matches, in, out)
+	fmt.Fprint(out, "Queue position (blank to cancel): ")
+	return readQueuePosition(matches, bufio.NewReader(in))
 }
 
-func readQueuePosition(matches []queueOccurrence, in io.Reader, out io.Writer) (queueOccurrence, error) {
-	fmt.Fprint(out, "Queue position (blank to cancel): ")
-	line, err := bufio.NewReader(in).ReadString('\n')
+var errInvalidPosition = errors.New("choose one of the displayed queue positions")
+
+func readQueuePosition[T numberedRow](matches []T, in *bufio.Reader) (T, error) {
+	var zero T
+	line, err := in.ReadString('\n')
 	if err == io.EOF || (err == nil && strings.TrimSpace(line) == "") {
-		return queueOccurrence{}, errPickerCanceled
+		return zero, errPickerCanceled
 	}
 	if err != nil {
-		return queueOccurrence{}, err
+		return zero, err
 	}
 	n, err := strconv.Atoi(strings.TrimSpace(line))
 	if err == nil {
@@ -203,5 +211,5 @@ func readQueuePosition(matches []queueOccurrence, in io.Reader, out io.Writer) (
 			return row, nil
 		}
 	}
-	return queueOccurrence{}, errors.New("choose one of the displayed queue positions")
+	return zero, errInvalidPosition
 }
