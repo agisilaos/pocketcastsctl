@@ -74,7 +74,10 @@ For these three commands, use `--dry-run --json` for a machine-readable preview.
 
 Previews and no-op checks require a complete, direct queue response. Custom API base URLs can include a path prefix. Up Next requests reject redirects and base URLs with queries or fragments because they can route a POST to the wrong endpoint.
 
-Numeric selectors address a specific queue occurrence. A UUID selector addresses its first occurrence. The `dedupe` preview keeps that first occurrence and lists later occurrences for removal.
+Numeric selectors address a specific queue occurrence. A UUID selector addresses
+the first occurrence of that episode. The `dedupe` preview compares UUIDs
+case-insensitively, keeps the first occurrence and lists later occurrences
+using their original capitalization.
 
 For a recognized empty queue, `queue api ls --json` prints `[]`, the plain listing prints no items, and `now` reports the queue as empty. Playback and reorder commands report a parse failure if they cannot read the queue.
 
@@ -87,11 +90,15 @@ reliable positions. If a response contains only episode metadata, the CLI
 cannot infer queue order.
 The CLI exits 1 in these cases before printing positions or starting playback.
 
-Local playback and picker filters match episode IDs regardless of case. They
-ignore records with conflicting IDs and skip the resume point if positive
-offsets disagree for the same episode. Both `--unplayed` and `--in-progress`
-exclude episodes with disputed offsets. Automatic `continue` rejects either
-conflict.
+Local playback and picker filters match episode IDs regardless of case and
+ignore records with conflicting IDs. They distinguish three cases.
+
+- With no positive saved position, the episode matches `--unplayed`.
+- With one consistent positive position, it matches `--in-progress` and local playback can resume there.
+- When positive positions disagree, neither filter includes the episode. Local playback starts from the beginning.
+
+Automatic `continue` rejects conflicting IDs or saved positions, including a
+zero position that disagrees with a positive one for the same episode.
 
 ## Remove episodes
 

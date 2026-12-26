@@ -67,7 +67,7 @@ func BenchmarkUpNext(b *testing.B) {
 				seconds = 0
 			}
 			for _, ep := range s.Episodes {
-				if s.Progress[ep.UUID] != seconds || ep.Title == "" {
+				if s.Progress[ep.UUID].ResumeSeconds() != seconds || ep.Title == "" {
 					b.Fatal(ep)
 				}
 			}

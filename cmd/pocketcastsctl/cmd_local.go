@@ -108,7 +108,7 @@ func runLocalPick(args []string, cfg config.Config) int {
 	}
 	startAt := 0
 	if !*fromStart {
-		startAt = progress[chosen.Episode.EpisodeKey()]
+		startAt = progress[chosen.Episode.EpisodeKey()].ResumeSeconds()
 	}
 	return startLocalPlayback(chosen.Episode, startAt)
 }
@@ -155,7 +155,7 @@ func runLocalPlay(args []string, cfg config.Config) int {
 	}
 	startAt := 0
 	if !*fromStart {
-		startAt = snapshot.Progress[target.Episode.EpisodeKey()]
+		startAt = snapshot.Progress[target.Episode.EpisodeKey()].ResumeSeconds()
 	}
 	if *dryRun {
 		title := strings.TrimSpace(target.Episode.Title)

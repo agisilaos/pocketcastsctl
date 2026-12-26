@@ -73,7 +73,7 @@ func TestParseUpNextSnapshotFallbackMergesRepeatedMetadata(t *testing.T) {
 	if eps[0].URL != "https://example.test/a.mp3" {
 		t.Fatalf("merged URL = %q", eps[0].URL)
 	}
-	if eps[0].Podcast != "podcast-a" || eps[0].Published != "2026-08-31" || snapshot.Progress[id] != 42 {
+	if eps[0].Podcast != "podcast-a" || eps[0].Published != "2026-08-31" || snapshot.Progress[id].ResumeSeconds() != 42 {
 		t.Fatalf("fallback metadata was not merged: %+v", snapshot)
 	}
 }
@@ -91,7 +91,7 @@ func TestParseUpNextSnapshotProgress(t *testing.T) {
 		t.Fatal(snapshot.ParseError)
 	}
 	progress := snapshot.Progress
-	if got := progress["94c87775-4f63-42db-9684-e3b1b5fbac08"]; got != 1805 {
+	if got := progress["94c87775-4f63-42db-9684-e3b1b5fbac08"].ResumeSeconds(); got != 1805 {
 		t.Fatalf("progress mismatch = %d, want 1805", got)
 	}
 	if _, ok := progress["826f30b0-adce-4f3b-b200-eacb1aa711eb"]; ok {
@@ -158,7 +158,7 @@ func TestParseUpNextSnapshotEmptyQueueIgnoresOtherEpisodeMetadata(t *testing.T) 
 		if snapshot.ParseError != nil || len(snapshot.Episodes) != 0 {
 			t.Fatalf("expected empty queue despite metadata: %+v", snapshot)
 		}
-		if snapshot.Progress[id] != 42 {
+		if snapshot.Progress[id].ResumeSeconds() != 42 {
 			t.Fatalf("progress = %v, want 42 seconds", snapshot.Progress)
 		}
 	}
@@ -190,10 +190,35 @@ func TestParseUpNextSnapshotTolerantArrayAndProgress(t *testing.T) {
 	if snapshot.ParseError != nil || !reflect.DeepEqual(snapshot.Episodes, want) {
 		t.Fatalf("snapshot = %+v, want episodes %+v", snapshot, want)
 	}
-	if !reflect.DeepEqual(snapshot.Progress, map[string]int{a: 95, b: 12}) {
+	if !reflect.DeepEqual(snapshot.Progress, map[string]EpisodeProgress{a: {State: ProgressSaved, Seconds: 95}, b: {State: ProgressSaved, Seconds: 12}}) {
 		t.Fatalf("progress = %v", snapshot.Progress)
 	}
 	if !bytes.Equal(snapshot.raw, raw) {
 		t.Fatalf("raw response changed: %q", snapshot.raw)
+	}
+}
+
+func TestQueueProgressStates(t *testing.T) {
+	const missing = "aaaa1111-1111-1111-1111-111111111111"
+	const saved = "bbbb2222-2222-2222-2222-222222222222"
+	const conflict = "cccc3333-3333-3333-3333-333333333333"
+	raw := []byte(`{"episodes":[
+		{"uuid":"` + missing + `","title":"A","playedUpTo":0},
+		{"uuid":"` + saved + `","title":"B","playedUpTo":42},
+		{"uuid":"` + conflict + `","title":"C","playedUpTo":10}],
+		"episodeSync":[
+		{"uuid":"` + saved + `","playedUpTo":42},
+		{"uuid":"` + conflict + `","playedUpTo":30},
+		{"uuid":"` + conflict + `","playedUpTo":10}]}`)
+	direct, ok := readQueue(raw)
+	if !ok {
+		t.Fatal("expected the direct reader to handle the fixture")
+	}
+	for _, s := range []UpNextSnapshot{direct, decodeQueue(raw)} {
+		if s.ParseError != nil || s.Progress[missing].State != ProgressMissing ||
+			s.Progress[saved].State != ProgressSaved || s.Progress[saved].ResumeSeconds() != 42 ||
+			s.Progress[conflict].State != ProgressConflict || s.Progress[conflict].ResumeSeconds() != 0 {
+			t.Fatalf("progress=%+v error=%v", s.Progress, s.ParseError)
+		}
 	}
 }

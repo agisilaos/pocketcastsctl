@@ -125,7 +125,7 @@ func (result upNextProbeResult) queueStatus() NowQueueStatus {
 	seen := make(map[string]bool, len(result.snapshot.Episodes))
 	for _, episode := range result.snapshot.Episodes {
 		id := episode.EpisodeKey()
-		if !seen[id] && result.snapshot.Progress[id] > 0 {
+		if !seen[id] && result.snapshot.Progress[id].State == pocketcasts.ProgressSaved {
 			inProgress++
 		}
 		seen[id] = true

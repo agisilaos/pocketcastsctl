@@ -14,7 +14,7 @@ func TestUpNextStringOwnership(t *testing.T) {
 	got := parseUpNextSnapshot(raw)
 	clear(got.raw)
 	want := []UpNextEpisode{{UUID: id, Title: "Café \"live\" 🎧", Podcast: "show", URL: "https://example.org"}}
-	if got.ParseError != nil || !reflect.DeepEqual(got.Episodes, want) || got.Progress[strings.ToLower(id)] != 45 {
+	if got.ParseError != nil || !reflect.DeepEqual(got.Episodes, want) || got.Progress[strings.ToLower(id)].ResumeSeconds() != 45 {
 		t.Fatalf("episodes=%#v progress=%v err=%v", got.Episodes, got.Progress, got.ParseError)
 	}
 }
@@ -40,7 +40,7 @@ func TestUpNextRestartsWithoutPartialResults(t *testing.T) {
 			if got.ParseError == nil || errors.Is(got.ParseError, ErrUnknownUpNextShape) == tc.badJSON || got.Episodes != nil || got.RawResponse() != tc.raw {
 				t.Fatalf("unexpected snapshot: %+v", got)
 			}
-			if tc.badJSON && got.Progress != nil || !tc.badJSON && got.Progress[id] != 23 {
+			if tc.badJSON && got.Progress != nil || !tc.badJSON && got.Progress[id].ResumeSeconds() != 23 {
 				t.Fatalf("unexpected progress: %v", got.Progress)
 			}
 		})
@@ -57,7 +57,7 @@ func TestUpNextAliasesAndDuplicateKeys(t *testing.T) {
 	} {
 		raw := []byte(`[{"uuid":"` + id + `",` + fields + `}]`)
 		got := parseUpNextSnapshot(raw)
-		if got.ParseError != nil || len(got.Episodes) != 1 || got.Episodes[0].Title != "New" || got.Progress[id] != 9 {
+		if got.ParseError != nil || len(got.Episodes) != 1 || got.Episodes[0].Title != "New" || got.Progress[id].ResumeSeconds() != 9 {
 			t.Fatalf("%s: %+v", raw, got)
 		}
 	}
@@ -81,7 +81,7 @@ func TestUpNextDescriptionDoesNotReserveQueueSlots(t *testing.T) {
 	const id = "94c87775-4f63-42db-9684-e3b1b5fbac08"
 	raw := []byte(`[{"uuid":"` + id + `","title":"Only","playedUpTo":4,"description":"` + strings.Repeat("{", 1<<20) + `"}]`)
 	got := parseUpNextSnapshot(raw)
-	if got.ParseError != nil || len(got.Episodes) != 1 || got.Episodes[0].Title != "Only" || got.Progress[id] != 4 {
+	if got.ParseError != nil || len(got.Episodes) != 1 || got.Episodes[0].Title != "Only" || got.Progress[id].ResumeSeconds() != 4 {
 		t.Fatalf("bad snapshot: %v, %d episodes", got.ParseError, len(got.Episodes))
 	}
 	if cap(got.Episodes) > 8 {

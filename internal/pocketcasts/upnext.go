@@ -15,13 +15,36 @@ import (
 // ErrIncompleteQueue marks a response that cannot establish queue positions.
 var ErrIncompleteQueue = errors.New("expected a complete response from Up Next")
 
+// ProgressState describes evidence from the tolerant Up Next reader.
+// Automatic continuation has stricter requirements. See ContinueProgress.
+type ProgressState uint8
+
+const (
+	ProgressMissing ProgressState = iota // no positive saved position
+	ProgressSaved
+	ProgressConflict // positive positions disagree
+)
+
+type EpisodeProgress struct {
+	State   ProgressState
+	Seconds int
+}
+
+// ResumeSeconds skips a disputed position when starting local playback.
+func (p EpisodeProgress) ResumeSeconds() int {
+	if p.State == ProgressSaved {
+		return p.Seconds
+	}
+	return 0
+}
+
 // UpNextSnapshot is one observation of Up Next. Episodes keeps repeated
 // occurrences in order. Progress is keyed by normalized episode UUID.
 // ParseError distinguishes an unreadable response from a known empty queue.
 // Treat the slices and maps as read-only, including after copying.
 type UpNextSnapshot struct {
 	Episodes   []UpNextEpisode
-	Progress   map[string]int
+	Progress   map[string]EpisodeProgress
 	ParseError error
 
 	// Keep the response private so callers cannot change the bytes behind

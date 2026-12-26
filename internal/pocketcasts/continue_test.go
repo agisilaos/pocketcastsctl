@@ -64,6 +64,7 @@ func TestContinueProgressDiagnostics(t *testing.T) {
 		{`"duration":601`, "conflicting duration"},
 		{`"duration":-1`, "invalid duration"},
 		{`"playingStatus":0`, "unrecognized playback status"},
+		{`"playingStatus":2.5`, "unrecognized playback status"},
 		{`"playingStatus":3`, "conflicting playback statuses"},
 		{`"playedTo":94`, "conflicting saved positions"},
 		{`"playedUpTo":"private-value"`, "invalid saved position"},

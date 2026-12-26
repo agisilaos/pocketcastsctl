@@ -546,8 +546,8 @@ func TestApplyQueueOccurrenceFilters(t *testing.T) {
 	for _, ep := range eps {
 		input = append(input, pocketcasts.UpNextEpisode{UUID: ep.uuid, Title: ep.title, Published: ep.published})
 	}
-	progress := map[string]int{
-		"b2222222-2222-2222-2222-222222222222": 120,
+	progress := map[string]pocketcasts.EpisodeProgress{
+		"b2222222-2222-2222-2222-222222222222": {State: pocketcasts.ProgressSaved, Seconds: 120},
 	}
 
 	occurrences := queueOccurrences(input)

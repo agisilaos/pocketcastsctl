@@ -26,7 +26,7 @@ func decodeQueue(raw []byte) UpNextSnapshot {
 		s.ParseError = err
 		return s
 	}
-	s.Progress = make(map[string]int)
+	s.Progress = make(map[string]EpisodeProgress)
 	entries, recognized := queueEntries(root)
 	if recognized {
 		if rows, ok := entries.([]any); ok {
@@ -79,17 +79,22 @@ func queueEntries(root any) (any, bool) {
 	return nil, false
 }
 
-// Record positive offsets only. Keep zero as a conflict marker so later
-// duplicates cannot restore a disputed offset in either traversal order.
-func recordProgress(progress map[string]int, id string, seconds int) {
-	if prior, seen := progress[id]; seen && prior != seconds {
-		seconds = 0
+// Both readers report positive offsets only. A later repeat cannot resolve
+// a conflict, regardless of traversal order.
+func recordProgress(progress map[string]EpisodeProgress, id string, seconds int) {
+	prior := progress[id]
+	switch prior.State {
+	case ProgressMissing:
+		progress[id] = EpisodeProgress{State: ProgressSaved, Seconds: seconds}
+	case ProgressSaved:
+		if prior.Seconds != seconds {
+			progress[id] = EpisodeProgress{State: ProgressConflict}
+		}
 	}
-	progress[id] = seconds
 }
 
 type queueSearch struct {
-	progress map[string]int
+	progress map[string]EpisodeProgress
 	discover bool
 	best     []any
 	score    int

@@ -48,7 +48,7 @@ func TestUpNextListSnapshotAndRequest(t *testing.T) {
 		t.Fatalf("fetch error = %v, parse error = %v", err, snapshot.ParseError)
 	}
 	want := []UpNextEpisode{{UUID: id, Title: "First"}, {UUID: id, Title: "Again"}}
-	if !reflect.DeepEqual(snapshot.Episodes, want) || snapshot.Progress[id] != 95 || snapshot.RawResponse() != raw {
+	if !reflect.DeepEqual(snapshot.Episodes, want) || snapshot.Progress[id].ResumeSeconds() != 95 || snapshot.RawResponse() != raw {
 		t.Fatalf("unexpected snapshot: %+v", snapshot)
 	}
 }

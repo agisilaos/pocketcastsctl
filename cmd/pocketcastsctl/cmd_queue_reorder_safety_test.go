@@ -143,3 +143,23 @@ func TestQueueReorderRejectsUnreliableList(t *testing.T) {
 		})
 	}
 }
+
+func TestQueueDedupeUsesNormalizedIdentity(t *testing.T) {
+
+	duplicate := strings.ToUpper(testEpisodeA)
+	continueFixture(t, `{"episodes":[
+		{"uuid":"`+testEpisodeA+`","title":"First A"},
+		{"uuid":"`+testEpisodeB+`","title":"B"},
+		{"uuid":"`+duplicate+`","title":"Second A"}
+	]}`)
+	code, out, stderr := runForTest(t, strings.Fields("queue api dedupe --dry-run --json"), "")
+	var plan struct {
+		Changed     bool     `json:"changed"`
+		TargetCount int      `json:"target_count"`
+		Removed     []string `json:"removed_uuids"`
+	}
+	if code != 0 || stderr != "" || json.Unmarshal([]byte(out), &plan) != nil ||
+		!plan.Changed || plan.TargetCount != 2 || len(plan.Removed) != 1 || plan.Removed[0] != duplicate {
+		t.Fatalf("code=%d stdout=%q stderr=%q", code, out, stderr)
+	}
+}

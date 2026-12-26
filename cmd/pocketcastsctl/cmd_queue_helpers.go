@@ -68,7 +68,7 @@ func filterQueueOccurrences(occurrences []queueOccurrence, search string) []queu
 
 func applyQueueOccurrenceFilters(
 	occurrences []queueOccurrence,
-	progress map[string]int,
+	progress map[string]pocketcasts.EpisodeProgress,
 	search string,
 	recent bool,
 	unplayed bool,
@@ -78,12 +78,11 @@ func applyQueueOccurrenceFilters(
 	if unplayed || inProgress {
 		filtered := make([]queueOccurrence, 0, len(occurrences))
 		for _, occurrence := range occurrences {
-			// A stored zero marks conflicting offsets, not an unplayed episode.
-			played, recorded := progress[occurrence.Episode.EpisodeKey()]
-			if unplayed && recorded {
+			state := progress[occurrence.Episode.EpisodeKey()].State
+			if unplayed && state != pocketcasts.ProgressMissing {
 				continue
 			}
-			if inProgress && played <= 0 {
+			if inProgress && state != pocketcasts.ProgressSaved {
 				continue
 			}
 			filtered = append(filtered, occurrence)

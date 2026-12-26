@@ -12,7 +12,7 @@ import (
 type queueReader struct {
 	rest     string
 	episodes []UpNextEpisode
-	progress map[string]int
+	progress map[string]EpisodeProgress
 }
 
 func readQueue(raw []byte) (UpNextSnapshot, bool) {
@@ -44,7 +44,7 @@ func readQueue(raw []byte) (UpNextSnapshot, bool) {
 		return UpNextSnapshot{}, false
 	}
 	if r.progress == nil {
-		r.progress = make(map[string]int)
+		r.progress = make(map[string]EpisodeProgress)
 	}
 	// A small result should not pin a second copy of a metadata-heavy
 	// response through one of its substring fields.
@@ -124,7 +124,7 @@ func (r *queueReader) detachStrings() {
 		e.Published = strings.Clone(e.Published)
 		e.URL = strings.Clone(e.URL)
 	}
-	progress := make(map[string]int, len(r.progress))
+	progress := make(map[string]EpisodeProgress, len(r.progress))
 	for id, n := range r.progress {
 		progress[strings.Clone(id)] = n
 	}
@@ -167,7 +167,7 @@ func (r *queueReader) rows(queue bool) bool {
 		}
 		if seconds > 0 {
 			if r.progress == nil {
-				r.progress = make(map[string]int, cap(r.episodes))
+				r.progress = make(map[string]EpisodeProgress, cap(r.episodes))
 			}
 			recordProgress(r.progress, ep.EpisodeKey(), seconds)
 		}

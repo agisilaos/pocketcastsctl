@@ -11,6 +11,9 @@ type SavedProgress struct {
 	Duration float64
 }
 
+// HasDuration treats an omitted or zero sync duration as unknown.
+func (p SavedProgress) HasDuration() bool { return p.Duration > 0 }
+
 // WholeSeconds preserves the playback and compact output contracts.
 func (p SavedProgress) WholeSeconds() int { return int(p.Offset) }
 
@@ -70,18 +73,35 @@ func (s UpNextSnapshot) ContinueProgress() (map[string]SavedProgress, error) {
 	}
 	progress := make(map[string]SavedProgress)
 	for id, st := range byID {
-		if st.offset >= 1 && (st.status == 0 || st.status == 2) && (st.duration == 0 || st.offset < st.duration) {
-			progress[id] = SavedProgress{Offset: st.offset, Duration: st.duration}
+		if st.unfinished() {
+			progress[id] = st.SavedProgress
 		}
 	}
 	return progress, nil
 }
 
+// Keep the decoded JSON number until it has matched an exact wire value.
+// An omitted playingStatus permits continuation. An explicit zero is invalid.
+type playingStatus float64
+
+const (
+	statusOmitted    playingStatus = 0
+	statusUnplayed   playingStatus = 1
+	statusInProgress playingStatus = 2
+	statusPlayed     playingStatus = 3
+)
+
 type continueState struct {
-	position         int
-	offset, duration float64
-	known            bool
-	status           float64
+	SavedProgress
+	position    int
+	offsetKnown bool
+	status      playingStatus
+}
+
+func (st continueState) unfinished() bool {
+	return st.offsetKnown && st.Offset >= 1 &&
+		(st.status == statusOmitted || st.status == statusInProgress) &&
+		(!st.HasDuration() || st.Offset < st.Duration)
 }
 
 func (st *continueState) merge(obj map[string]any) string {
@@ -90,20 +110,20 @@ func (st *continueState) merge(obj map[string]any) string {
 		if !ok || duration < 0 {
 			return "invalid duration"
 		}
-		if duration > 0 && st.duration > 0 && st.duration != duration {
+		if duration > 0 && st.HasDuration() && st.Duration != duration {
 			return "conflicting duration"
 		}
 		if duration > 0 {
-			st.duration = duration
+			st.Duration = duration
 		}
 	}
-	// Pocket Casts playingStatus 2 means in progress. Web sync often omits it.
 	if v := obj["playingStatus"]; v != nil {
-		status, ok := v.(float64)
-		if !ok || (status != 1 && status != 2 && status != 3) {
+		number, ok := v.(float64)
+		status := playingStatus(number)
+		if !ok || (status != statusUnplayed && status != statusInProgress && status != statusPlayed) {
 			return "unrecognized playback status"
 		}
-		if st.status != 0 && st.status != status {
+		if st.status != statusOmitted && st.status != status {
 			return "conflicting playback statuses"
 		}
 		st.status = status
@@ -117,10 +137,10 @@ func (st *continueState) merge(obj map[string]any) string {
 		if !ok || n < 0 || n > math.MaxInt32 {
 			return "invalid saved position"
 		}
-		if st.known && n != st.offset {
+		if st.offsetKnown && n != st.Offset {
 			return "conflicting saved positions"
 		}
-		st.offset, st.known = n, true
+		st.Offset, st.offsetKnown = n, true
 	}
 
 	return ""
