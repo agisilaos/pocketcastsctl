@@ -331,33 +331,21 @@ func (cli invocation) runLocalStatus(args []string) int {
 		fmt.Fprintln(cli.stdout, "stopped")
 		return 0
 	}
-	if snapshot.Status == localplayback.StatusPaused {
-		status["title"] = strings.TrimSpace(snapshot.Title)
-		if *jsonOut {
-			b, _ := json.MarshalIndent(status, "", "  ")
-			fmt.Fprintln(cli.stdout, string(b))
-			return 0
-		}
-		if *plain {
-			fmt.Fprintf(cli.stdout, "status\tpaused\n")
-			fmt.Fprintf(cli.stdout, "title\t%s\n", plainQueueField(strings.TrimSpace(snapshot.Title)))
-			return 0
-		}
-		fmt.Fprintf(cli.stdout, "paused: %s\n", strings.TrimSpace(snapshot.Title))
-		return 0
-	}
-	status["title"] = strings.TrimSpace(snapshot.Title)
+	title := strings.TrimSpace(snapshot.Title)
 	if *jsonOut {
+		status["title"] = title
+		status["player"] = snapshot.Player
 		b, _ := json.MarshalIndent(status, "", "  ")
 		fmt.Fprintln(cli.stdout, string(b))
 		return 0
 	}
 	if *plain {
-		fmt.Fprintf(cli.stdout, "status\tplaying\n")
-		fmt.Fprintf(cli.stdout, "title\t%s\n", plainQueueField(strings.TrimSpace(snapshot.Title)))
+		fmt.Fprintf(cli.stdout, "status\t%s\n", snapshot.Status)
+		fmt.Fprintf(cli.stdout, "title\t%s\n", plainQueueField(title))
+		fmt.Fprintf(cli.stdout, "player\t%s\n", snapshot.Player)
 		return 0
 	}
-	fmt.Fprintf(cli.stdout, "playing: %s\n", strings.TrimSpace(snapshot.Title))
+	fmt.Fprintf(cli.stdout, "%s: %s (%s)\n", snapshot.Status, title, snapshot.Player)
 	return 0
 }
 

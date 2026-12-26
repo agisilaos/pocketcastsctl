@@ -28,7 +28,7 @@
 | `auth verify` | checklist | key/value lines | verification object |
 | `auth logout` | logout result/warning | status fields | structured result/warning |
 | `web status` | single state line; `--details` adds snapshot rows | single state line; `--details` adds key/value rows | playback snapshot object |
-| `local status` | human status line | key/value lines | `{ "status": ... }` |
+| `local status` | human status line | key/value lines | `status`, plus `title` and `player` while playing or paused |
 
 ## Check setup
 
