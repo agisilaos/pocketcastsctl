@@ -41,6 +41,22 @@ func TestReleaseCheckModes(t *testing.T) {
 	})
 }
 
+func TestReleaseCheckPrivateUmask(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("release-check.sh requires Darwin")
+	}
+	// A umask is process-wide. Exercise the release checks in a child so
+	// concurrent file creation in this test binary keeps its usual mode.
+	binary, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := runCmd(".", "sh", "-c", `umask 077; exec "$1" -test.v -test.run '^TestReleaseCheckModes$'`, "sh", binary)
+	if err != nil || !strings.Contains(out, "--- PASS: TestReleaseCheckModes ") {
+		t.Fatalf("release check with private umask: %v\n%s", err, out)
+	}
+}
+
 func TestChangelogTraceability(t *testing.T) {
 	repo := t.TempDir()
 	mustCopyFile(t, repoRootPath(t, "scripts/cli-shared/changelog-section.py"), filepath.Join(repo, "scripts/cli-shared/changelog-section.py"))
@@ -202,8 +218,23 @@ func setupReleaseCheckRepo(t *testing.T) string {
 	if err := os.Chmod(filepath.Join(repo, "scripts/cli-tooling-manifest.json"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.CopyFS(filepath.Join(repo, "scripts/cli-shared"), os.DirFS(repoRootPath(t, "scripts/cli-shared"))); err != nil {
+	// The integrity check compares exact helper modes. A private umask
+	// can strip permissions while creating the fixture, even with os.CopyFS.
+	shared := repoRootPath(t, "scripts/cli-shared")
+	helpers, err := os.ReadDir(shared)
+	if err != nil {
 		t.Fatal(err)
+	}
+	for _, helper := range helpers {
+		info, err := helper.Info()
+		if err != nil {
+			t.Fatal(err)
+		}
+		dst := filepath.Join(repo, "scripts/cli-shared", helper.Name())
+		mustCopyFile(t, filepath.Join(shared, helper.Name()), dst)
+		if err := os.Chmod(dst, info.Mode().Perm()); err != nil {
+			t.Fatal(err)
+		}
 	}
 	mustWriteFile(t, filepath.Join(repo, "go.mod"), "module example.com/releasecheck\n\ngo 1.27.5\n")
 	mustWriteFile(t, filepath.Join(repo, ".gitignore"), "/dist/\n")
