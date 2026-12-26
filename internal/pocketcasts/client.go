@@ -13,8 +13,6 @@ import (
 	"pocketcastsctl/internal/upnextcache"
 )
 
-var ErrNotImplemented = errors.New("not implemented (capture Pocket Casts web endpoints first)")
-
 type Options struct {
 	BaseURL     string
 	Headers     map[string]string
@@ -51,11 +49,6 @@ func New(opts Options) *Client {
 		http:        hc,
 		tokenSource: opts.TokenSource,
 	}
-}
-
-func (c *Client) Queue(ctx context.Context) ([]QueueItem, error) {
-	_ = ctx
-	return nil, ErrNotImplemented
 }
 
 func (c *Client) baseRequest(ctx context.Context, method, path string, body io.Reader) (*http.Request, error) {
@@ -186,14 +179,6 @@ func cloneHeaderMap(in map[string]string) map[string]string {
 		out[k] = v
 	}
 	return out
-}
-
-func (c *Client) debugString() string {
-	var keys []string
-	for k := range c.headers {
-		keys = append(keys, k)
-	}
-	return fmt.Sprintf("baseURL=%s headers=%v", c.baseURL, keys)
 }
 
 func applyDefaultAPIHeaders(h http.Header, user map[string]string) {
