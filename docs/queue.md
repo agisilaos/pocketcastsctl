@@ -124,6 +124,10 @@ Supply the episode fields for “Play Next” with `--episode-json` using this t
 pocketcastsctl queue api add --episode-json '{"uuid":"...","podcast":"...","published":"...","title":"...","url":"..."}'
 ```
 
+When using individual flags, quote titles that contain spaces, as in
+`--title "First Episode"`. The command rejects extra arguments before sending
+a request.
+
 ## Up Next read retries
 
 Each operation shares one deadline across credential resolution, requests

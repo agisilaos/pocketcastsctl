@@ -1,8 +1,14 @@
 package main
 
 import (
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
+
+	"pocketcastsctl/internal/config"
 )
 
 func TestRunQueueAPIAddMissingUUID(t *testing.T) {
@@ -22,6 +28,41 @@ func TestRunQueueAPIAddInvalidEpisodeJSON(t *testing.T) {
 	}
 	if !strings.Contains(stderr, "invalid --episode-json") {
 		t.Fatalf("stderr missing invalid episode json message: %q", stderr)
+	}
+}
+
+func TestRunQueueAPIAddRejectsExtraArgumentsBeforeMutation(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CACHE_HOME", home)
+	t.Setenv(config.EnvConfigPath, filepath.Join(home, "config.json"))
+	t.Setenv(config.EnvAccessToken, "fixture")
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		requests.Add(1)
+		_, _ = w.Write([]byte(`{"result":"ok"}`))
+	}))
+	defer server.Close()
+	t.Setenv(config.EnvAPIBaseURL, server.URL)
+
+	const id = "11111111-1111-4111-8111-111111111111"
+	for _, tc := range []struct {
+		name string
+		args []string
+	}{
+		{"unquoted title", []string{"--uuid", id, "--title", "First", "Episode",
+			"--podcast", "22222222-2222-4222-8222-222222222222",
+			"--published", "2025-01-02T03:04:05Z", "--url", "https://example.invalid/fixture"}},
+		{"extra argument after JSON", []string{"--episode-json", `{"uuid":"` + id + `","title":"First Episode"}`, "extra"}},
+		{"argument after flag terminator", []string{"--uuid", id, "--", "extra"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			before := requests.Load()
+			code, stdout, stderr := runForTest(t, append([]string{"queue", "api", "add"}, tc.args...), "")
+			if n := requests.Load() - before; n != 0 || code != 2 || stdout != "" || !strings.Contains(stderr, "usage: pocketcastsctl queue api add") {
+				t.Fatalf("want usage error and zero requests, got requests=%d code=%d stdout=%q stderr=%q", n, code, stdout, stderr)
+			}
+		})
 	}
 }
 

@@ -25,6 +25,9 @@ func (cli invocation) runQueueAPIAdd(args []string, cfg config.Config, ctx conte
 	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
 		return code
 	}
+	if ok, code := cli.requireNoPositionalArgsOrExit(fs, "usage: "+usageText["queue api add"]); !ok {
+		return code
+	}
 
 	var ep pocketcasts.UpNextEpisode
 	if strings.TrimSpace(*episodeJSON) != "" {
