@@ -232,12 +232,17 @@ func TestRunAuthStatusConfiguredStillWarnsUnverified(t *testing.T) {
 }
 
 func TestRunAuthVerifyMissingAuth(t *testing.T) {
+	t.Setenv(config.EnvAccessToken, "")
+	t.Setenv(config.EnvConfigPath, filepath.Join(t.TempDir(), "config.json"))
 	code, stdout, stderr := runForTest(t, []string{"auth", "verify"}, "")
 	if code != 1 {
 		t.Fatalf("exit code = %d, want 1; stderr=%q", code, stderr)
 	}
 	if !strings.Contains(stdout, "auth verify: FAIL") {
 		t.Fatalf("stdout missing FAIL status: %q", stdout)
+	}
+	if !strings.Contains(stdout, "[FAIL] authorization: missing") || strings.Contains(stdout, "401") {
+		t.Fatalf("expected a missing credential report without an API rejection: %q", stdout)
 	}
 	if !strings.Contains(stdout, "next: pocketcastsctl auth login") {
 		t.Fatalf("stdout missing recovery command: %q", stdout)
