@@ -6,6 +6,8 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"os"
+	"os/signal"
 	"strings"
 	"time"
 
@@ -171,9 +173,9 @@ func (cli invocation) startLocalPlayback(ep pocketcasts.UpNextEpisode, startAt i
 }
 
 func (cli invocation) playLocalEpisode(ep pocketcasts.UpNextEpisode, startAt int, requireOffset bool) int {
-	snapshot, ok := cli.launchLocalEpisode(ep, startAt, requireOffset)
-	if !ok {
-		return 1
+	snapshot, code := cli.launchLocalEpisode(ep, startAt, requireOffset)
+	if code != 0 {
+		return code
 	}
 	title := strings.TrimSpace(ep.Title)
 	if title == "" {
@@ -187,22 +189,26 @@ func (cli invocation) playLocalEpisode(ep pocketcasts.UpNextEpisode, startAt int
 	return 0
 }
 
-func (cli invocation) launchLocalEpisode(ep pocketcasts.UpNextEpisode, startAt int, requireOffset bool) (localplayback.Snapshot, bool) {
+func (cli invocation) launchLocalEpisode(ep pocketcasts.UpNextEpisode, startAt int, requireOffset bool) (localplayback.Snapshot, int) {
 	audioURL := strings.TrimSpace(ep.URL)
 	if audioURL == "" {
 		fmt.Fprintln(cli.stderr, "local playback needs an audio URL but none was found in the Up Next response")
 		fmt.Fprintf(cli.stderr, "tip: run `%s` and share it; we may need another endpoint to resolve the audio URL\n", cli.cliCommand("queue api ls --raw"))
-		return localplayback.Snapshot{}, false
+		return localplayback.Snapshot{}, 1
 	}
 
 	controller, err := cli.newLocalPlaybackController()
 	if err != nil {
 		fmt.Fprintf(cli.stderr, "local play failed: %v\n", err)
-		return localplayback.Snapshot{}, false
+		return localplayback.Snapshot{}, 1
 	}
 
+	// Ctrl-C can cancel preparation. Once launched, let Start finish recording
+	// the detached player or rolling it back before the CLI exits.
+	interrupt, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
 	// mpv prepares immediately, but the afplay fallback may need to download first.
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	ctx, cancel := context.WithTimeout(interrupt, 2*time.Minute)
 	defer cancel()
 	snapshot, err := controller.Start(ctx, localplayback.StartRequest{
 		URL:                audioURL,
@@ -215,13 +221,17 @@ func (cli invocation) launchLocalEpisode(ep pocketcasts.UpNextEpisode, startAt i
 	if errors.Is(err, localplayback.ErrResumeRequiresMPV) {
 		fmt.Fprintf(cli.stderr, "local playback unchanged: continuing from %s requires mpv.\n", formatHMS(startAt))
 		fmt.Fprintln(cli.stderr, "Install mpv with `brew install mpv`, or use --from-start with local play or local pick to play from the beginning.")
-		return localplayback.Snapshot{}, false
+		return localplayback.Snapshot{}, 1
+	}
+	if errors.Is(err, context.Canceled) && interrupt.Err() != nil {
+		// A canceled HTTP request can include the media URL in its error.
+		return localplayback.Snapshot{}, 130
 	}
 	if err != nil {
 		fmt.Fprintf(cli.stderr, "local play failed: %v\n", err)
-		return localplayback.Snapshot{}, false
+		return localplayback.Snapshot{}, 1
 	}
-	return snapshot, true
+	return snapshot, 0
 }
 
 func (cli invocation) runLocalPause() int {

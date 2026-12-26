@@ -108,8 +108,8 @@ func (cli invocation) runContinue(args []string, cfg config.Config) int {
 		if !interactive {
 			return cli.playLocalEpisode(chosen.Episode, p.WholeSeconds(), true)
 		}
-		if _, ok := cli.launchLocalEpisode(chosen.Episode, p.WholeSeconds(), true); !ok {
-			return 1
+		if _, code := cli.launchLocalEpisode(chosen.Episode, p.WholeSeconds(), true); code != 0 {
+			return code
 		}
 		view.success(chosen, picked)
 		return 0
