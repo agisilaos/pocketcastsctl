@@ -160,18 +160,44 @@ pocketcastsctl continue
 pocketcastsctl continue --local
 ```
 
-With the optional alias, use `pc continue`. This checks live Up Next for
-episodes with saved progress, excluding known completions. A single match
-starts immediately. With several, choose the original queue number in a
-terminal or press Enter to cancel. The CLI checks the chosen episode and
-offset again before playback. Repeated entries share one choice. If the
-episode has moved, the CLI follows its UUID. If it has left the queue,
-finished, or lost its saved position, playback stops before launch.
-Partial responses and conflicting progress records also prevent launch.
+With the optional alias, use `pc continue`. The command checks live Up Next
+for unfinished episodes with saved progress. One match starts immediately.
+With several matches, enter the original queue number or press Enter to
+cancel silently (exit 0). Invalid input lets you try again.
 
-`--dry-run` lists the route and saved positions without starting a player.
-Without a terminal, multiple matches print choices to stderr and exit 2.
-No matches exit 1. Up Next doesn't report when you last listened, so the
+```text
+Continue listening · Web Player
+
+ 2. Building Better Developer Tools
+    Swift by Sundell · 38% played · 1h 13m left
+
+ 7. Designing for Everyone
+    Design Details · Just started · 1h 12m left
+
+Enter queue number (Enter to cancel) ›
+```
+
+Remaining time measures audio at normal speed, rounded to the nearest
+minute. “Just started” means less than a minute played. If duration is
+unknown, the picker shows elapsed time instead. Narrow terminals shorten
+titles and podcast names first. Set `NO_COLOR=1` to disable styling.
+
+The picker and interactive preview allow up to 500 ms for a batch lookup
+of missing podcast names. Immediate playback uses cached names only.
+Missing names never block playback.
+
+Repeated entries share one choice. After selection the CLI checks the
+episode and offset again, following the UUID if the episode moved. If it
+left the queue, finished or lost its saved position, choose again from
+the refreshed list, even if only one episode remains. Partial responses
+and conflicting progress records prevent launch.
+
+`--dry-run` shows the destination and exact saved positions without
+starting a player. Piped or redirected previews keep the compact format.
+Without an interactive terminal, multiple matches print choices to stderr
+and exit 2 unless previewing. No matches exit 1.
+
+Up Next doesn't report when you last listened, so the
 picker keeps queue order. Publication dates and time elapsed don't establish
 listening order. [Listening History](https://support.pocketcasts.com/knowledge-base/view-and-manage-listening-history-features-limitations-and-faqs/)
 is separate and limited on the web.

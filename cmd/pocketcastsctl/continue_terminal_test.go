@@ -1,0 +1,216 @@
+//go:build darwin || linux
+
+package main
+
+import (
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"pocketcastsctl/internal/config"
+)
+
+const previewOne = `{"episodes":[` + legoRow + `],"episodeSync":[{"uuid":"` + firstID + `","playedUpTo":4545,"duration":5565}]}`
+
+func TestContinueTerminalPreview(t *testing.T) {
+	// An inherited API override must never redirect fixture traffic.
+	t.Setenv(config.EnvAPIBaseURL, "http://127.0.0.1:1")
+	t.Setenv("NO_COLOR", "1")
+	queueFixture(t, previewOne, func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, acquired) })
+	code, out := terminalCommand(t, 80, "", "continue", "--dry-run")
+	if code != 0 || out != "Continue listening · Web Player (dry run)\n\n 1. LEGO\n    Acquired · 82% played · 17m left\n    Saved at 1:15:45\n" {
+		t.Fatalf("%d %q", code, out)
+	}
+}
+
+func TestContinueTerminalProgress(t *testing.T) {
+	t.Setenv("NO_COLOR", "1")
+	for _, tc := range []struct {
+		offset, duration int
+		want             string
+	}{
+		{28, 4353, "Just started · 1h 12m left"},
+		{59, 0, "Just started"},
+		{60, 10000, "<1% played · 2h 46m left"},
+		{2717, 7101, "38% played · 1h 13m left"},
+		{536, 19317, "3% played · 5h 13m left"},
+		{9999, 10000, "99% played · <1m left"},
+		{60, 7260, "<1% played · 2h left"},
+		{2700, 0, "45m played"},
+		{60, 1112, "5% played · 18m left"},
+		{60, 120, "50% played · 1m left"},
+	} {
+		t.Run(tc.want, func(t *testing.T) {
+			body := fmt.Sprintf(`{"episodes":[{"uuid":"%s","title":"One","playedUpTo":%d,"duration":%d}]}`, continueA, tc.offset, tc.duration)
+			continueFixture(t, body)
+			code, out := terminalCommand(t, 80, "", "continue", "--local", "--dry-run")
+			if code != 0 || !strings.Contains(out, "Continue listening · Local (dry run)\n\n 1. One\n    "+tc.want+"\n") {
+				t.Fatalf("%d %q", code, out)
+			}
+		})
+	}
+}
+
+func TestContinueTerminalWidthAndStyle(t *testing.T) {
+	t.Setenv("TERM", "xterm-256color")
+	t.Setenv("NO_COLOR", "1")
+	queueFixture(t, strings.Replace(previewOne, "LEGO", strings.Repeat("界", 24)+`\u001b[0m`, 1), func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, acquired) })
+	for _, tc := range []struct {
+		width uint16
+		want  string
+	}{{33, "    Acqu… · 82% played · 17m left"},
+		{28, "    82% played · 17m left"}} {
+		code, out := terminalCommand(t, tc.width, "", "continue", "--dry-run")
+		if code != 0 || !strings.Contains(out, "…\n"+tc.want+"\n") || strings.Contains(out, "\x1b") {
+			t.Errorf("%d %q", code, out)
+		}
+	}
+	t.Setenv("NO_COLOR", "")
+	_, out := terminalCommand(t, 100, "", "continue", "--dry-run")
+	for _, want := range []string{"\x1b[1m", "\x1b[2mAcquired", "\x1b[0m", "82% played"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q: %q", want, out)
+		}
+	}
+}
+
+func TestContinueTerminalRetryAndCancel(t *testing.T) {
+	t.Setenv("NO_COLOR", "1")
+	calls := continueFixture(t, continueMany)
+	code, out := terminalCommand(t, 80, "3\nx\n\n", "continue")
+	const prompt = "Enter queue number (Enter to cancel) › "
+	if code != 0 || calls.Load() != 1 || !strings.Contains(out, "Continue listening · Web Player\n\n 2. First\n    2m played\n\n 4. Second line\n    1h 11m played\n\n") || strings.Count(out, prompt) != 3 || strings.Count(out, "Choose one of 2 or 4.") != 2 || !strings.HasSuffix(out, prompt) {
+		t.Fatalf("%d %q", code, out)
+	}
+}
+
+func TestContinueTerminalRefresh(t *testing.T) {
+	t.Setenv("NO_COLOR", "1")
+	calls := continueFixture(t, continueMany, continueOne)
+	code, out := terminalSession(t, 80, "4\n1\n", []terminalReply{{"Refreshing unfinished episodes…", ""}, {"Enter queue number (Enter to cancel) › ", "\n"}}, "continue", "--local")
+	if code != 0 || calls.Load() != 2 || !strings.Contains(out, "This episode is no longer in progress.") || !strings.Contains(out, "Continue listening · Local\n\n 1. One\n    16% played · 8m left") || strings.Count(out, "Enter queue number") != 2 {
+		t.Fatalf("%d %q", code, out)
+	}
+}
+
+func TestContinueTerminalEmpty(t *testing.T) {
+	for _, refresh := range []bool{false, true} {
+		if refresh {
+			continueFixture(t, continueMany, `{"episodes":[]}`)
+		} else {
+			continueFixture(t, `{"episodes":[]}`)
+		}
+		code, out := terminalCommand(t, 80, "2\n", "continue")
+		if code != 1 || !strings.HasSuffix(out, "No unfinished episodes in Up Next.\n\nRun `pc queue` to find something to play.\n") {
+			t.Fatalf("%d %q", code, out)
+		}
+	}
+}
+
+func TestContinueTerminalSuccess(t *testing.T) {
+	t.Setenv("NO_COLOR", "1")
+	calls := continueFixture(t, continueMany, strings.Replace(continueOne, "95", "180", 1))
+	setupWebActionFakeOsa(t, `{"clicked":true,"clickedLabel":"Play"}`)
+	code, out := terminalCommand(t, 80, "2\n", "continue")
+	if code != 0 || calls.Load() != 2 || !strings.HasSuffix(out, "\nContinuing One · Web Player\n30% played · 7m left\n") || strings.Contains(out, "playing:") {
+		t.Fatalf("%d %q", code, out)
+	}
+}
+
+func TestContinueTerminalSingle(t *testing.T) {
+	t.Setenv("NO_COLOR", "1")
+	setupWebActionFakeOsa(t, `{"clicked":true,"clickedLabel":"Play"}`)
+	var calls atomic.Int32
+	queueFixture(t, previewOne, func(w http.ResponseWriter, r *http.Request) { calls.Add(1); io.WriteString(w, acquired) })
+	code, out := terminalCommand(t, 80, "", "continue")
+	if code != 0 || out != "Continuing LEGO · Web Player\n82% played · 17m left\n" || calls.Load() != 0 {
+		t.Fatalf("%d %q calls=%d", code, out, calls.Load())
+	}
+	terminalCommand(t, 80, "", "continue", "--dry-run")
+	code, out = terminalCommand(t, 80, "", "continue")
+	if code != 0 || out != "Continuing LEGO · Web Player\nAcquired · 82% played · 17m left\n" || calls.Load() != 1 {
+		t.Fatalf("%d %q calls=%d", code, out, calls.Load())
+	}
+}
+
+func TestContinueTerminalNarrowSuccess(t *testing.T) {
+	t.Setenv("NO_COLOR", "1")
+	continueFixture(t, continueOne)
+	setupWebActionFakeOsa(t, `{"clicked":true,"clickedLabel":"Play"}`)
+	code, out := terminalCommand(t, 24, "", "continue")
+	if code != 0 || !strings.Contains(out, "One") || !strings.Contains(out, "Web Player") {
+		t.Fatalf("%d %q", code, out)
+	}
+}
+
+func TestContinueSlowNamesStillOffersSelection(t *testing.T) {
+	t.Setenv("NO_COLOR", "1")
+	raw := `{"episodes":[` + legoRow + "," + otherRow + `],"episodeSync":[{"uuid":"` + firstID + `","playedUpTo":2},{"uuid":"` + secondID + `","playedUpTo":5}]}`
+	var calls atomic.Int32
+	queueFixture(t, raw, func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		io.Copy(io.Discard, r.Body)
+		select {
+		case <-r.Context().Done():
+		case <-time.After(2 * time.Second):
+			t.Error("name lookup exceeded budget")
+		}
+	})
+	code, out := terminalCommand(t, 80, "\n", "continue")
+	if calls.Load() != 1 || code != 0 || strings.Count(out, "Just started") != 2 || !strings.Contains(out, "Enter queue number") {
+		t.Fatalf("calls=%d exit=%d %q", calls.Load(), code, out)
+	}
+}
+
+func TestContinueTerminalFailureHasNoConfirmation(t *testing.T) {
+	continueFixture(t, continueOne)
+	for _, args := range [][]string{{"continue", "--local"}, {"continue", "--browser", "safari"}} {
+		code, out := terminalCommand(t, 80, "", args...)
+		if code != 1 || strings.Contains(out, "Continuing") || out == "" {
+			t.Fatalf("%v %d %q", args, code, out)
+		}
+	}
+}
+
+func TestContinueFractionalProgress(t *testing.T) {
+	t.Setenv("NO_COLOR", "1")
+	continueFixture(t, strings.Replace(continueOne, `95,"duration":600`, `60.9,"duration":120`, 1))
+	code, out := terminalCommand(t, 80, "", "continue", "--dry-run")
+	if code != 0 || !strings.Contains(out, "51% played · <1m left\n    Saved at 1:00\n") {
+		t.Fatalf("%d %q", code, out)
+	}
+	code, out, stderr := runForTest(t, []string{"continue", "--dry-run"}, "")
+	if code != 0 || stderr != "" || !strings.Contains(out, `"One"  [saved 1:00]`) {
+		t.Fatalf("%d %q %q", code, out, stderr)
+	}
+}
+
+func TestContinueNarrowProgress(t *testing.T) {
+	t.Setenv("NO_COLOR", "1")
+	continueFixture(t, strings.Replace(continueOne, `95,"duration":600`, `28,"duration":4353`, 1))
+	code, out := terminalCommand(t, 28, "", "continue", "--dry-run")
+	if code != 0 || !strings.Contains(out, " 1. One\n  Just started · 1h 12m left\n") {
+		t.Fatalf("%d %q", code, out)
+	}
+}
+
+func TestContinueInputDuringRedraw(t *testing.T) {
+	t.Setenv("NO_COLOR", "1")
+	// Exceed the PTY buffer so the redraw cannot finish before the first reply.
+	var rows []string
+	for i := 1; i <= 1000; i++ {
+		rows = append(rows, fmt.Sprintf(`{"uuid":"%08d-1111-4111-8111-111111111111","title":"Replacement %d","playedUpTo":62}`, i, i))
+	}
+	calls := continueFixture(t, continueMany, `{"episodes":[`+strings.Join(rows, ",")+`]}`)
+	code, out := terminalSession(t, 80, "4\n", []terminalReply{
+		{"Refreshing unfinished episodes…", "1\n"},
+		{"Enter queue number (Enter to cancel) › ", "\n"},
+	}, "continue", "--local")
+	if code != 0 || calls.Load() != 2 || !strings.Contains(out, "Replacement 1000") || strings.Count(out, "Enter queue number") != 2 {
+		t.Fatalf("exit %d, %d requests, output tail %q", code, calls.Load(), out[max(0, len(out)-240):])
+	}
+}

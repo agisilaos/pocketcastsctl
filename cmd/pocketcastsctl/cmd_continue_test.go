@@ -24,7 +24,7 @@ const continueMany = `{"episodes":[
  {"uuid":"` + continueB + `","title":"Second\nline","published":"2026-02-02"}],
  "episodeSync":[{"uuid":"` + continueB + `","playedUpTo":4250},{"uuid":"AAAA1111-1111-1111-1111-111111111111","playedUpTo":95}]}`
 
-func continueFixture(t *testing.T, body string) *atomic.Int32 {
+func continueFixture(t *testing.T, responses ...string) *atomic.Int32 {
 	t.Helper()
 	var calls atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -33,8 +33,8 @@ func continueFixture(t *testing.T, body string) *atomic.Int32 {
 			w.WriteHeader(404)
 			return
 		}
-		calls.Add(1)
-		fmt.Fprint(w, body)
+		call := int(calls.Add(1))
+		fmt.Fprint(w, responses[min(call, len(responses))-1])
 	}))
 	t.Cleanup(srv.Close)
 	t.Setenv(config.EnvConfigPath, filepath.Join(t.TempDir(), "config.json"))
@@ -121,14 +121,15 @@ func TestContinueValidatesBeforeFetching(t *testing.T) {
 func TestContinueRefreshByIdentity(t *testing.T) {
 	calls := continueFixture(t, continueOne)
 	client := pocketcasts.New(pocketcasts.Options{BaseURL: os.Getenv(config.EnvAPIBaseURL)})
-	row, progress, err := refreshContinueChoice(client, continueA)
-	if err != nil || row.QueueIndex != 0 || row.Episode.Title != "One" || progress[continueA] != 95 {
-		t.Fatal(row, progress, err)
+	rows, err := loadContinueCandidates(client)
+	row, found := continueByID(rows, continueA)
+	if err != nil || !found || row.QueueIndex != 0 || row.Episode.Title != "One" || row.progress.Offset != 95 {
+		t.Fatal(row, err)
 	}
-	if _, _, err := refreshContinueChoice(client, continueB); err == nil {
+	if _, found := continueByID(rows, continueB); found {
 		t.Fatal("removed episode selected")
 	}
-	if calls.Load() != 2 {
+	if calls.Load() != 1 {
 		t.Fatal(calls.Load())
 	}
 }
@@ -185,17 +186,18 @@ func TestContinueRefreshChangedQueue(t *testing.T) {
 			}))
 			defer srv.Close()
 			client := pocketcasts.New(pocketcasts.Options{BaseURL: srv.URL})
-			rows, _, err := loadContinueCandidates(client)
+			rows, err := loadContinueCandidates(client)
 			if err != nil || len(rows) != 2 || rows[0].QueueIndex != 1 {
 				t.Fatal(rows, err)
 			}
-			row, progress, err := refreshContinueChoice(client, rows[0].Episode.UUID)
+			fresh, err := loadContinueCandidates(client)
+			row, found := continueByID(fresh, rows[0].Episode.UUID)
 			if tc.want == 0 {
-				if err == nil || row.Episode.UUID != "" {
+				if found || row.Episode.UUID != "" || (tc.name == "conflicting") != (err != nil) {
 					t.Fatal("stale choice accepted", row)
 				}
-			} else if err != nil || row.QueueIndex != 0 || row.Episode.UUID != continueA || row.Episode.URL != "https://example.invalid/a" || progress[continueA] != tc.want {
-				t.Fatal(row, progress, err)
+			} else if err != nil || !found || row.QueueIndex != 0 || row.Episode.UUID != continueA || row.Episode.URL != "https://example.invalid/a" || row.progress.WholeSeconds() != tc.want {
+				t.Fatal(row, err)
 			}
 			if calls.Load() != 2 {
 				t.Fatal(calls.Load())

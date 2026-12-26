@@ -3,10 +3,12 @@ package main
 import (
 	"bufio"
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
+	"strconv"
 	"strings"
 
 	"pocketcastsctl/internal/authutil"
@@ -14,6 +16,13 @@ import (
 	"pocketcastsctl/internal/pocketcasts"
 	"pocketcastsctl/internal/upnextcache"
 )
+
+type continueCandidate struct {
+	queueOccurrence
+	progress pocketcasts.SavedProgress
+}
+
+var errNoUnfinished = errors.New("no unfinished episodes")
 
 func runContinue(args []string, cfg config.Config) int {
 	fs := flag.NewFlagSet("continue", flag.ContinueOnError)
@@ -42,13 +51,22 @@ func runContinue(args []string, cfg config.Config) int {
 	}
 
 	client, _ := newAuthenticatedClient(cfg)
-	rows, progress, err := loadContinueCandidates(client)
+	rows, err := loadContinueCandidates(client)
 	if err != nil {
 		return reportContinueError(err)
 	}
 	if len(rows) == 0 {
-		fmt.Fprintln(os.Stderr, "continue: no unfinished episodes with saved progress in Up Next")
-		return 1
+		return emptyContinue()
+	}
+	interactive := playbackTerminal()
+	picked := len(rows) > 1
+	var view continueView
+	if interactive {
+		view = newContinueView(client, rows, *local, *dry || picked)
+	}
+	if *dry && interactive {
+		view.list(os.Stdout, rows, true)
+		return 0
 	}
 	if *dry {
 		route := "Web Player"
@@ -56,13 +74,13 @@ func runContinue(args []string, cfg config.Config) int {
 			route = "local audio (requires mpv)"
 		}
 		fmt.Printf("dry-run: continue with %s\n", route)
-		printContinueRows(os.Stdout, rows, progress)
+		printContinueRows(os.Stdout, rows)
 		return 0
 	}
 	chosen := rows[0]
-	if len(rows) > 1 {
-		printContinueRows(os.Stderr, rows, progress)
-		if !playbackTerminal() {
+	if picked {
+		if !interactive {
+			printContinueRows(os.Stderr, rows)
 			command := "pocketcastsctl continue"
 			if *local {
 				command += " --local"
@@ -70,14 +88,14 @@ func runContinue(args []string, cfg config.Config) int {
 			fmt.Fprintf(os.Stderr, "continue: multiple unfinished episodes. Run %s in a terminal to choose one.\n", command)
 			return 2
 		}
-		fmt.Fprint(os.Stderr, "Queue position (blank to cancel): ")
-		chosen, err = readQueuePosition(rows, bufio.NewReader(os.Stdin))
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "continue: %v\n", err)
-			return 2
+
+		chosen, err = view.pick(client, rows)
+		if errors.Is(err, errPickerCanceled) {
+			return 0
 		}
-		// Recheck identity and offset after an unbounded wait for input.
-		chosen, progress, err = refreshContinueChoice(client, chosen.Episode.UUID)
+		if errors.Is(err, errNoUnfinished) {
+			return emptyContinue()
+		}
 		if err != nil {
 			return reportContinueError(err)
 		}
@@ -87,12 +105,59 @@ func runContinue(args []string, cfg config.Config) int {
 			fmt.Fprintln(os.Stderr, "continue: missing audio URL. Use the Web Player with pocketcastsctl continue.")
 			return 1
 		}
-		return playLocalEpisode(chosen.Episode, progress[chosen.Episode.UUID], true)
+		p := chosen.progress
+		if !interactive {
+			return playLocalEpisode(chosen.Episode, p.WholeSeconds(), true)
+		}
+		if _, ok := launchLocalEpisode(chosen.Episode, p.WholeSeconds(), true); !ok {
+			return 1
+		}
+		view.success(chosen, picked)
+		return 0
 	}
 	// Human selection time must not consume the browser operation budget.
 	playback, stop := context.WithTimeout(context.Background(), queueAPIOperationTimeout)
 	defer stop()
-	return playEpisodeInWebPlayer(playback, web.browser, web.browserApp, web.urlContains, *base, chosen.Episode)
+	if !interactive {
+		return playEpisodeInWebPlayer(playback, web.browser, web.browserApp, web.urlContains, *base, chosen.Episode)
+	}
+	code := startWebEpisode(playback, web.browser, web.browserApp, web.urlContains, *base, chosen.Episode)
+	if code == 0 {
+		view.success(chosen, picked)
+	}
+	return code
+}
+
+func (view continueView) pick(client *pocketcasts.Client, rows []continueCandidate) (continueCandidate, error) {
+	for refreshed := false; ; refreshed = true {
+		view.list(os.Stderr, rows, false)
+		// Only accept a fresh choice on a replacement list. Discard input queued
+		// during the fetch or redraw and never reuse the previous buffered reader.
+		if refreshed {
+			if err := flushPickerInput(int(os.Stdin.Fd())); err != nil {
+				return continueCandidate{}, fmt.Errorf("cannot safely refresh selection: %w", err)
+			}
+		}
+		selected, err := promptContinue(bufio.NewReader(os.Stdin), rows)
+		if err != nil {
+			return continueCandidate{}, err
+		}
+		// Revalidate after an unbounded wait. Never substitute a different episode,
+		// even if the refreshed list now has only one entry.
+		rows, err = loadContinueCandidates(client)
+		if err != nil {
+			return continueCandidate{}, err
+		}
+		chosen, found := continueByID(rows, selected.Episode.UUID)
+		if found {
+			return chosen, nil
+		}
+		fmt.Fprintln(os.Stderr, "This episode is no longer in progress.")
+		if len(rows) == 0 {
+			return continueCandidate{}, errNoUnfinished
+		}
+		fmt.Fprint(os.Stderr, "Refreshing unfinished episodes…\n\n")
+	}
 }
 
 func reportContinueError(err error) int {
@@ -103,51 +168,83 @@ func reportContinueError(err error) int {
 	return 1
 }
 
-func refreshContinueChoice(client *pocketcasts.Client, id string) (queueOccurrence, map[string]int, error) {
-	rows, progress, err := loadContinueCandidates(client)
-	if err != nil {
-		return queueOccurrence{}, nil, err
+func emptyContinue() int {
+	if playbackTerminal() {
+		fmt.Fprintln(os.Stderr, "No unfinished episodes in Up Next.\n\nRun `pc queue` to find something to play.")
+		return 1
 	}
-	for _, row := range rows {
-		if row.Episode.UUID == id {
-			return row, progress, nil
-		}
-	}
-	return queueOccurrence{}, nil, fmt.Errorf("selected episode is no longer in progress in Up Next")
+	fmt.Fprintln(os.Stderr, "continue: no unfinished episodes with saved progress in Up Next")
+	return 1
 }
 
-func loadContinueCandidates(client *pocketcasts.Client) ([]queueOccurrence, map[string]int, error) {
+func continueByID(rows []continueCandidate, id string) (continueCandidate, bool) {
+	for _, row := range rows {
+		if row.Episode.UUID == id {
+			return row, true
+		}
+	}
+	return continueCandidate{}, false
+}
+
+func loadContinueCandidates(client *pocketcasts.Client) ([]continueCandidate, error) {
 	ctx, cancel := context.WithTimeout(upnextcache.Live(context.Background()), queueAPIOperationTimeout)
 	defer cancel()
 	snapshot, err := fetchUpNextWithRetry(ctx, client, "0")
 	if err != nil {
-		return nil, nil, fmt.Errorf("failed to fetch queue: %w", err)
+		return nil, fmt.Errorf("failed to fetch queue: %w", err)
 	}
 	return continueCandidates(snapshot)
 }
 
 // Queue order is useful for selection but says nothing about listening recency.
-func continueCandidates(snapshot pocketcasts.UpNextSnapshot) ([]queueOccurrence, map[string]int, error) {
+func continueCandidates(snapshot pocketcasts.UpNextSnapshot) ([]continueCandidate, error) {
 	progress, err := snapshot.ContinueProgress()
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	var rows []queueOccurrence
-	seen := make(map[string]bool)
+	var rows []continueCandidate
+
 	for i, ep := range snapshot.Episodes {
 		ep.UUID = ep.EpisodeKey()
-		if seen[ep.UUID] || progress[ep.UUID] == 0 {
+		p, ok := progress[ep.UUID]
+		if !ok {
 			continue
 		}
-		rows = append(rows, queueOccurrence{Episode: ep, QueueIndex: i})
+		rows = append(rows, continueCandidate{queueOccurrence: queueOccurrence{Episode: ep, QueueIndex: i}, progress: p})
 		// Repeated occurrences share one saved position.
-		seen[ep.UUID] = true
+		delete(progress, ep.UUID)
 	}
-	return rows, progress, nil
+	return rows, nil
 }
 
-func printContinueRows(out io.Writer, rows []queueOccurrence, progress map[string]int) {
+func printContinueRows(out io.Writer, rows []continueCandidate) {
 	for _, row := range rows {
-		fmt.Fprintf(out, "%2d. %q  [saved %s]\n", row.QueueIndex+1, row.Episode.Title, formatHMS(progress[row.Episode.UUID]))
+		fmt.Fprintf(out, "%2d. %q  [saved %s]\n", row.queueNumber(), row.Episode.Title, formatHMS(row.progress.WholeSeconds()))
 	}
+}
+
+func promptContinue(in *bufio.Reader, rows []continueCandidate) (continueCandidate, error) {
+	for {
+		fmt.Fprint(os.Stderr, "\nEnter queue number (Enter to cancel) › ")
+		row, err := readQueuePosition(rows, in)
+		if !errors.Is(err, errInvalidPosition) {
+			return row, err
+		}
+		fmt.Fprintln(os.Stderr, continueChoices(rows))
+	}
+}
+
+func continueChoices(rows []continueCandidate) string {
+	if len(rows) > 8 {
+		return "Choose one of the displayed queue numbers."
+	}
+	positions := make([]string, len(rows))
+	for i, r := range rows {
+		positions[i] = strconv.Itoa(r.queueNumber())
+	}
+	last := len(rows) - 1
+	if last == 0 {
+		return "Choose queue number " + positions[0] + "."
+	}
+	return "Choose one of " + strings.Join(positions[:last], ", ") + " or " + positions[last] + "."
 }

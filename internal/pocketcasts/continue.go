@@ -5,10 +5,19 @@ import (
 	"math"
 )
 
+// SavedProgress contains the saved position and optional duration in seconds.
+type SavedProgress struct {
+	Offset   float64
+	Duration float64
+}
+
+// WholeSeconds preserves the playback and compact output contracts.
+func (p SavedProgress) WholeSeconds() int { return int(p.Offset) }
+
 // ContinueProgress returns unfinished offsets by normalized episode UUID.
 // Unlike the general display parser, automatic playback must not infer queue
 // membership or progress from arbitrary nested metadata.
-func (s UpNextSnapshot) ContinueProgress() (map[string]int, error) {
+func (s UpNextSnapshot) ContinueProgress() (map[string]SavedProgress, error) {
 	queue, err := s.checkedQueue()
 	if err != nil {
 		return nil, err
@@ -46,10 +55,10 @@ func (s UpNextSnapshot) ContinueProgress() (map[string]int, error) {
 			byID[id] = st
 		}
 	}
-	progress := make(map[string]int)
+	progress := make(map[string]SavedProgress)
 	for id, st := range byID {
 		if st.offset >= 1 && (st.status == 0 || st.status == 2) && (st.duration == 0 || st.offset < st.duration) {
-			progress[id] = int(st.offset)
+			progress[id] = SavedProgress{Offset: st.offset, Duration: st.duration}
 		}
 	}
 	return progress, nil

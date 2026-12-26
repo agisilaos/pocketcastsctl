@@ -1,0 +1,146 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"math"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/rivo/uniseg"
+	"golang.org/x/term"
+
+	"pocketcastsctl/internal/pocketcasts"
+)
+
+type continueView struct {
+	width  int
+	styled bool
+	route  string
+	names  map[string]string
+}
+
+func newContinueView(client *pocketcasts.Client, rows []continueCandidate, local, fetchNames bool) continueView {
+	v := continueView{route: "Web Player"}
+	v.width, _, _ = term.GetSize(int(os.Stdout.Fd()))
+	if v.width <= 0 {
+		v.width = 80
+	}
+	v.styled = os.Getenv("NO_COLOR") == "" && os.Getenv("TERM") != "" && os.Getenv("TERM") != "dumb"
+	if local {
+		v.route = "Local"
+	}
+	if !fetchNames {
+		// An empty batch only reads the scoped name cache.
+		v.names = client.PodcastNames(context.Background(), nil)
+		return v
+	}
+	episodes := make([]pocketcasts.UpNextEpisode, len(rows))
+	for i, r := range rows {
+		episodes[i] = r.Episode
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+	defer cancel()
+	v.names = client.PodcastNames(ctx, episodes)
+	return v
+}
+
+func (v continueView) list(w io.Writer, rows []continueCandidate, dry bool) {
+	heading := "Continue listening" + v.separator() + v.route
+	if dry {
+		heading += " (dry run)"
+	}
+	fmt.Fprintln(w, heading)
+	for _, r := range rows {
+		ep := r.Episode
+		p := r.progress
+		prefix := fmt.Sprintf("%2d. ", r.queueNumber())
+		indent := strings.Repeat(" ", len(prefix))
+		room := v.width - len(prefix)
+		title := queueFit(queueText(ep.Title, "(untitled)"), room)
+		fmt.Fprintf(w, "\n%s\n%s\n", v.bold(prefix+title), v.details(ep, p, indent))
+		if dry {
+			fmt.Fprintf(w, "%sSaved at %s\n", indent, formatHMS(p.WholeSeconds()))
+		}
+	}
+}
+
+func (v continueView) bold(s string) string {
+	if v.styled {
+		return "\x1b[1m" + s + "\x1b[0m"
+	}
+	return s
+}
+
+func (v continueView) dim(s string) string {
+	if v.styled {
+		return "\x1b[2m" + s + "\x1b[0m"
+	}
+	return s
+}
+
+func (v continueView) separator() string { return v.dim(" · ") }
+
+func (v continueView) details(ep pocketcasts.UpNextEpisode, p pocketcasts.SavedProgress, indent string) string {
+	text := progressText(p)
+	space := max(0, v.width-uniseg.StringWidth(text))
+	indent = indent[:min(len(indent), space)]
+	available := space - len(indent) - 3
+	text = strings.ReplaceAll(text, " · ", v.separator())
+	if name := v.names[ep.PodcastKey()]; name != "" && available >= 2 {
+		return indent + v.dim(queueFit(name, available)) + v.separator() + text
+	}
+	return indent + text
+}
+
+func progressText(p pocketcasts.SavedProgress) string {
+	elapsed := p.Offset
+	known := p.Duration > 0 && p.Duration <= math.MaxInt32
+	played := "Just started"
+	if p.Offset >= 60 {
+		if !known {
+			return compactTime(elapsed) + " played"
+		}
+		percent := 100 * elapsed / p.Duration
+		played = "<1% played"
+		if percent >= 1 {
+			played = fmt.Sprintf("%d%% played", min(99, int(math.Round(percent))))
+		}
+	}
+	if !known {
+		return played
+	}
+	return played + " · " + compactTime(p.Duration-elapsed) + " left"
+}
+
+func compactTime(seconds float64) string {
+	if seconds < 60 {
+		return "<1m"
+	}
+	minutes := int(math.Round(seconds / 60))
+	switch {
+	case minutes < 60:
+		return fmt.Sprintf("%dm", minutes)
+	case minutes%60 == 0:
+		return fmt.Sprintf("%dh", minutes/60)
+	default:
+		return fmt.Sprintf("%dh %dm", minutes/60, minutes%60)
+	}
+}
+
+func (v continueView) success(chosen continueCandidate, picked bool) {
+	ep, p := chosen.Episode, chosen.progress
+	if picked {
+		fmt.Println()
+	}
+	room := v.width - uniseg.StringWidth("Continuing  · "+v.route)
+	title := queueText(ep.Title, "(untitled)")
+	if room < 4 {
+		fmt.Printf("Continuing%s%s\n%s\n", v.separator(), v.route, v.bold(queueFit(title, v.width)))
+	} else {
+		fmt.Printf("Continuing %s%s%s\n", v.bold(queueFit(title, room)), v.separator(), v.route)
+	}
+	fmt.Println(v.details(ep, p, ""))
+}

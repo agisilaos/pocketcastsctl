@@ -30,7 +30,7 @@ func TestContinueProgress(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got, err := parseUpNextSnapshot([]byte(tc.raw)).ContinueProgress()
-			if (err != nil) != tc.fail || got[id] != tc.want {
+			if (err != nil) != tc.fail || got[id].WholeSeconds() != tc.want {
 				t.Fatal(got, err)
 			}
 		})
