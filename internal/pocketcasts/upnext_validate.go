@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-// A cache fill has already checked the response against the ordered UUIDs.
+// The direct reader or a cache fill checked the ordered UUIDs.
 // Retain those identities independently of the caller's episode slice.
 type queueMembership struct {
 	ids []string

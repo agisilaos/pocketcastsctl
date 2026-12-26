@@ -82,3 +82,22 @@ func BenchmarkUpNextLargeDescription(b *testing.B) {
 		parseUpNextSnapshot(raw)
 	}
 }
+
+func BenchmarkUpNextListing(b *testing.B) {
+	for _, n := range []int{100, 1000, 4000} {
+		b.Run(fmt.Sprint(n), func(b *testing.B) {
+			rows := make([]string, n)
+			for i := range rows {
+				rows[i] = fmt.Sprintf(`{"uuid":"%08x-4f63-42db-9684-e3b1b5fbac08","title":"Episode %d","url":"https://example.invalid/a.mp3","playedUpTo":45}`, i+1, i)
+			}
+			body := []byte(`{"up_next":{"episodes":[` + strings.Join(rows, ",") + `]}}`)
+			b.ReportAllocs()
+			for b.Loop() {
+				s := parseUpNextSnapshot(body)
+				if err := s.RequireCompleteQueue(); err != nil || len(s.Episodes) != n {
+					b.Fatalf("episodes=%d err=%v", len(s.Episodes), err)
+				}
+			}
+		})
+	}
+}

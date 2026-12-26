@@ -2,6 +2,7 @@ package pocketcasts
 
 import (
 	"bytes"
+	"slices"
 	"strings"
 	"unicode/utf8"
 )
@@ -10,9 +11,10 @@ import (
 // episodeSync arrays. Unsupported syntax or fields restart decoding from
 // the original bytes. Never return partial results from an unverified prefix.
 type queueReader struct {
-	rest     string
-	episodes []UpNextEpisode
-	progress map[string]EpisodeProgress
+	rest            string
+	episodes        []UpNextEpisode
+	progress        map[string]EpisodeProgress
+	needsValidation bool
 }
 
 func readQueue(raw []byte) (UpNextSnapshot, bool) {
@@ -51,7 +53,14 @@ func readQueue(raw []byte) (UpNextSnapshot, bool) {
 	if len(start) > 4096 && len(start)/4096 > len(r.episodes)+len(r.progress) {
 		r.detachStrings()
 	}
-	return UpNextSnapshot{raw: raw, Episodes: r.episodes, Progress: r.progress}, true
+	// The grammar admits one queue, only canonical row UUIDs and no
+	// escaped keys. The envelope and nested podcast objects already
+	// enforce unique fields. Only row key uniqueness needs tracking.
+	s := UpNextSnapshot{raw: raw, Episodes: r.episodes, Progress: r.progress}
+	if !r.needsValidation {
+		s.validated = validatedMembership(s.Episodes)
+	}
+	return s, true
 }
 
 func (r *queueReader) space() {
@@ -183,10 +192,22 @@ func (r *queueReader) rows(queue bool) bool {
 }
 
 func (r *queueReader) row() (ep UpNextEpisode, seconds int, ok bool) {
+	// Bound duplicate checks, including skipped metadata and sync rows.
+	// Wider or ambiguous rows still parse for diagnostics, but leave
+	// completeness to checkedQueue for the entire response.
+	var keys [8]string
+	seen := keys[:0]
 	for {
 		key, valid := r.key()
 		if !valid {
 			return ep, 0, false
+		}
+		if !r.needsValidation {
+			if len(seen) == cap(seen) || slices.Contains(seen, key) {
+				r.needsValidation = true
+			} else {
+				seen = append(seen, key)
+			}
 		}
 		switch key {
 		case "uuid":

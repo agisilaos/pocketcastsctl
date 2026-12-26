@@ -8,6 +8,41 @@ import (
 	"testing"
 )
 
+func TestUpNextListingReusesReaderValidation(t *testing.T) {
+	const row = `{"uuid":"94c87775-4f63-42db-9684-e3b1b5fbac08","title":"One","playedUpTo":45,"duration":600}`
+	raw := []byte(`{"up_next":{"episodes":[` + strings.Repeat(row+",", 99) + row + `]}}`)
+	s := parseUpNextSnapshot(raw)
+	if len(s.Episodes) != 100 {
+		t.Fatal("lost queue occurrences")
+	}
+	allocs := testing.AllocsPerRun(5, func() {
+		if err := s.RequireCompleteQueue(); err != nil {
+			t.Fatal(err)
+		}
+	})
+	t.Logf("validation after parsing: %.0f allocations", allocs)
+	if allocs > 1 {
+		t.Fatalf("listing rebuilt the parsed queue: %.0f allocations", allocs)
+	}
+}
+
+func TestUpNextListingRejectsDuplicateRowKeys(t *testing.T) {
+	const fields = `"uuid":"94c87775-4f63-42db-9684-e3b1b5fbac08","title":"One"`
+	for _, raw := range []string{
+		`[{` + fields + `,"title":"Two"}]`,
+		`[{` + fields + `,"ti\u0074le":"Two"}]`,
+		`[{` + fields + `,"extra":null,"extra":false}]`,
+		`[{` + fields + `,"a":1,"b":2,"c":3,"d":4,"e":5,"f":6,"g":7,"a":8}]`,
+		`[{` + fields + `,"podcast":{"uuid":"show","uuid":"show"}}]`,
+		`{"episodeSync":[{` + fields + `,"playedUpTo":0,"playedUpTo":5}],"episodes":[]}`,
+	} {
+		s := parseUpNextSnapshot([]byte(raw))
+		if s.ParseError != nil || s.RequireCompleteQueue() == nil {
+			t.Errorf("expected a readable but ambiguous queue: %s", raw)
+		}
+	}
+}
+
 func TestUpNextStringOwnership(t *testing.T) {
 	const id = "ABCdef00-4f63-42db-9684-e3b1b5fbac08"
 	raw := []byte(`{"up_next":{"episodes":[{"uuid":"` + id + `","title":"Café \"live\" 🎧","podcast":{"uuid":"show"},"published":"   ","url":"https:\/\/example.org","extra":true,"duration":600,"other":null}]},"episodeSync":[{"uuid":"` + id + `","playedUpTo":45}]}`)
@@ -157,6 +192,12 @@ func checkQueueReader(t *testing.T, raw []byte) {
 	}
 	if ok {
 		want := decodeQueue(before)
+		if got.validated != nil {
+			if err := want.RequireCompleteQueue(); err != nil {
+				t.Fatalf("direct reader validated an ambiguous queue: %v", err)
+			}
+			want.validated = validatedMembership(want.Episodes)
+		}
 		if !reflect.DeepEqual(got, want) {
 			t.Fatalf("direct=%#v decoded=%#v", got, want)
 		}

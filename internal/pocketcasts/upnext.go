@@ -48,7 +48,7 @@ type UpNextSnapshot struct {
 	ParseError error
 
 	// Keep the response private so callers cannot change the bytes behind
-	// a validated list. Only a cache fill supplies checked membership.
+	// a validated list. The reader or a cache fill can verify membership.
 	raw       []byte
 	validated *queueMembership
 }
@@ -129,7 +129,9 @@ func (c *Client) UpNextList(ctx context.Context, serverModified string) (UpNextS
 	}
 	snapshot := parseUpNextSnapshot(body)
 	if cached.State == upnextcache.Reserved && snapshot.RequireCompleteQueue() == nil {
-		snapshot.validated = validatedMembership(snapshot.Episodes)
+		if snapshot.validated == nil {
+			snapshot.validated = validatedMembership(snapshot.Episodes)
+		}
 		cached.Fill.Save(resp, body)
 	}
 	return snapshot, nil
