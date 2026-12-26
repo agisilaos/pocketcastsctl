@@ -189,6 +189,22 @@ func completionWords(words []string, quote func(string) string) string {
 	return strings.Join(quoted, " ")
 }
 
+// Local status accepts both formats with JSON taking precedence. Only
+// parsed options activate a conflict, never a free-form option value.
+var completionExclusions = []struct {
+	option string
+	hides  []string
+}{
+	{"--local", []string{"--browser", "--browser-app", "--url-contains", "--web-base"}},
+	{"--browser", []string{"--local"}},
+	{"--browser-app", []string{"--local"}},
+	{"--url-contains", []string{"--local"}},
+	{"--web-base", []string{"--local"}},
+	{"--json", []string{"--plain", "--raw"}},
+	{"--plain", []string{"--json", "--raw"}},
+	{"--raw", []string{"--json", "--plain"}},
+}
+
 // Both array-based shells use the same resolver. The small adapters below
 // handle their different word indexing and candidate-registration APIs.
 func renderArrayCompletion(tree completionCommand) string {
@@ -219,7 +235,8 @@ _pocketcastsctl_has_word() {
 _pocketcastsctl_candidates() {
   local cur="$1" command_path='' pending='' word option candidate prefix='' positional=0 flags_started=0 after_arguments=0 end_options=0
   shift
-  local -a children option_names value_options values choices
+  local active=' '
+  local -a children option_names value_options values choices excluded
   for word in "$@" ''; do
     children=() option_names=() value_options=() values=()
     case "$command_path" in
@@ -249,9 +266,16 @@ _pocketcastsctl_candidates() {
       option="${word%%=*}"
       [[ "$option" == --* ]] || option="-$option"
       _pocketcastsctl_has_word "$option" "${option_names[@]}" || return 0
-      if [[ "$word" != *=* ]] && _pocketcastsctl_has_word "$option" "${value_options[@]}"; then
-        pending="$option"
+      # The last assignment wins when a boolean option is repeated.
+      active="${active/ $option / }"
+      if _pocketcastsctl_has_word "$option" "${value_options[@]}"; then
+        [[ "$word" == *=* ]] || pending="$option"
+      else
+        case "$word" in
+          *=0|*=false|*=False|*=FALSE|*=f|*=F) continue ;;
+        esac
       fi
+      active+="$option "
       continue
     fi
     if [[ $after_arguments -eq 0 ]]; then return 0; fi
@@ -261,8 +285,14 @@ _pocketcastsctl_candidates() {
     pending="${cur%%=*}"; prefix="$pending="; cur="${cur#*=}"
     [[ "$pending" == --* ]] || pending="-$pending"
   fi
-  choices=("${children[@]}" "${option_names[@]}" "${values[@]}")
+  if [[ "$command_path" == 'local status' || "$command_path" == 'status --local' ]]; then active=' '; fi
+`)
+	for _, rule := range completionExclusions {
+		fmt.Fprintf(&b, "  if [[ \"$active\" == *' %s '* ]]; then excluded+=(%s); fi\n", rule.option, completionWords(rule.hides, completionQuote))
+	}
+	b.WriteString(`  choices=("${children[@]}" "${option_names[@]}" "${values[@]}")
   if [[ -n "$pending" ]]; then
+    _pocketcastsctl_has_word "$pending" "${excluded[@]}" && return 0
     choices=()
     case "$command_path|$pending" in
 `)
@@ -282,6 +312,7 @@ _pocketcastsctl_candidates() {
     choices=("${option_names[@]}" "${values[@]}")
   fi
   for candidate in "${choices[@]}"; do
+    _pocketcastsctl_has_word "$candidate" "${excluded[@]}" && continue
     [[ "$candidate" == "$cur"* ]] && printf '%s\n' "$prefix$candidate"
   done
   return 0
@@ -313,6 +344,7 @@ func renderFishCompletion(tree completionCommand) string {
     set -l option_names
     set -l value_options
     set -l values
+    set -l active
     set -l remaining (count $tokens)
     for word in $tokens ''
         set children
@@ -357,9 +389,17 @@ func renderFishCompletion(tree completionCommand) string {
                 set option "-$option"
             end
             contains -- "$option" $option_names; or return
-            if contains -- "$option" $value_options; and not string match -q '*=*' -- "$word"
-                set pending "$option"
+            if contains -- "$option" $value_options
+                if not string match -q '*=*' -- "$word"
+                    set pending "$option"
+                end
+            else if string match -qr -- '=(0|false|False|FALSE|f|F)$' "$word"
+                if contains -- "$option" $active
+                    set active (string match -v -- "$option" $active)
+                end
+                continue
             end
+            set -a active "$option"
             continue
         end
         if test $after_arguments -eq 0
@@ -376,8 +416,17 @@ func renderFishCompletion(tree completionCommand) string {
             set pending "-$pending"
         end
     end
-    set -l choices $children $option_names $values
+    set -l excluded
+    if contains -- "$command_path" 'local status' 'status --local'
+        set active
+    end
+`)
+	for _, rule := range completionExclusions {
+		fmt.Fprintf(&b, "    contains -- %s $active; and set -a excluded %s\n", completionFishQuote(rule.option), completionWords(rule.hides, completionFishQuote))
+	}
+	b.WriteString(`    set -l choices $children $option_names $values
     if test -n "$pending"
+        contains -- "$pending" $excluded; and return
         set choices
         switch "$command_path|$pending"
 `)
@@ -398,6 +447,7 @@ func renderFishCompletion(tree completionCommand) string {
     end
     set -l pattern (string escape --style=regex -- "$cur")
     for candidate in $choices
+        contains -- "$candidate" $excluded; and continue
         if string match -qr -- "^$pattern" "$candidate"
             printf '%s\n' "$prefix$candidate"
         end

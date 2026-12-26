@@ -156,6 +156,23 @@ func TestCompletionValuesAndScope(t *testing.T) {
 		cur   string
 		want  []string
 	}{
+		{"local status formats", []string{"local", "status", "--json"}, "--p", []string{"--plain"}},
+		{"local shortcut formats", []string{"status", "--local", "--plain"}, "--j", []string{"--json"}},
+		{"web status formats", []string{"status", "--json"}, "--p", nil},
+		{"conflict local continue", []string{"continue", "--local"}, "--b", nil},
+		{"conflict local URL", []string{"continue", "-local=true"}, "--u", nil},
+		{"conflict local web base", []string{"continue", "--local", "--dry-run"}, "--w", nil},
+		{"conflict browser continue", []string{"continue", "--browser", "chrome"}, "--l", nil},
+		{"conflict local assignment", []string{"continue", "--local"}, "--browser=c", nil},
+		{"conflict repeated local", []string{"continue", "--local", "--local=false"}, "--b", []string{"--browser", "--browser-app"}},
+		{"conflict repeated json", []string{"queue", "--json", "-json=0"}, "--p", []string{"--plain"}},
+		{"conflict app named false", []string{"continue", "--browser-app=false"}, "--l", nil},
+		{"conflict disabled local", []string{"continue", "--local=false"}, "--b", []string{"--browser", "--browser-app"}},
+		{"conflict queue shortcut", []string{"queue", "--json"}, "--p", nil},
+		{"conflict queue raw", []string{"queue", "api", "ls", "--raw"}, "--j", nil},
+		{"conflict queue plain", []string{"queue", "api", "ls", "--plain"}, "--r", nil},
+		{"conflict queue value", []string{"queue", "--search", "--json"}, "--p", []string{"--plain"}},
+		{"conflict disabled json", []string{"queue", "--json=false"}, "--p", []string{"--plain"}},
 		{"queue shortcut", []string{"queue"}, "--r", []string{"--raw"}},
 		{"browser shortcut", []string{"play", "3", "--browser"}, "c", []string{"chrome"}},
 		{"local shortcut", []string{"play", "--local", "3"}, "--f", []string{"--from-start"}},
