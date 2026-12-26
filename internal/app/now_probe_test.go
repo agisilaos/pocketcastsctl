@@ -52,6 +52,40 @@ func TestCollectNowSnapshotSharesOneRequest(t *testing.T) {
 	}
 }
 
+func TestCollectNowSnapshotRejectsAmbiguousOrMissingQueue(t *testing.T) {
+	t.Setenv(config.EnvAccessToken, "token")
+	t.Setenv(config.EnvConfigPath, filepath.Join(t.TempDir(), "config.json"))
+	const episode = `{"uuid":"94c87775-4f63-42db-9684-e3b1b5fbac08","title":"First"}`
+	for _, tc := range []struct{ name, body string }{
+		{"conflicting queues", `{"episodes":[` + episode + `],"up_next":{"episodes":[]}}`},
+		{"metadata only", `{"episodeSync":[` + episode + `]}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var calls atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				calls.Add(1)
+				_, _ = io.WriteString(w, tc.body)
+			}))
+			defer server.Close()
+
+			cfg := config.Config{APIBaseURL: server.URL, Browser: "unsupported-test-browser"}
+			snapshot := (Runtime{}).CollectNowSnapshot(context.Background(), cfg, NowOptions{VerifyAuth: true})
+			if snapshot.Auth.Status != "verified" || calls.Load() != 1 {
+				t.Errorf("auth=%+v calls=%d, want verified with one request", snapshot.Auth, calls.Load())
+			}
+			want := NowQueueStatus{Status: "unavailable", Error: "failed to parse queue"}
+			if snapshot.Queue != want {
+				t.Errorf("queue=%+v, want %+v", snapshot.Queue, want)
+			}
+			for _, action := range snapshot.Actions {
+				if strings.Contains(action, " pick ") {
+					t.Errorf("unexpected playback suggestion for unavailable queue: %s", action)
+				}
+			}
+		})
+	}
+}
+
 func TestNowProbeRetryBudget(t *testing.T) {
 	t.Setenv(config.EnvAccessToken, "token")
 	for _, verify := range []bool{false, true} {
