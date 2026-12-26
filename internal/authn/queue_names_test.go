@@ -62,7 +62,7 @@ func TestQueueNamesReuseListCredential(t *testing.T) {
 			writeSavedAuthConfig(t, path, server.URL, cfg.Auth, map[string]string{})
 			store := newMemoryStore()
 			store.credentials["active"] = Credentials{AccessToken: "original", RefreshToken: "refresh"}
-			client, _ := NewPocketCastsClient(cfg, ManagerOptions{Store: store, HTTP: server.Client(), Now: func() time.Time { return now }})
+			client, _ := NewPocketCastsClient(cfg, ManagerOptions{Store: store, Now: func() time.Time { return now }})
 			snapshot, err := client.UpNextList(t.Context(), "1")
 			if err != nil {
 				t.Fatal(err)

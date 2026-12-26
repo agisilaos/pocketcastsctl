@@ -92,8 +92,8 @@ func TestUpNextListSuccessAndError(t *testing.T) {
 		if err != nil {
 			t.Fatalf("UpNextList error: %v", err)
 		}
-		if string(snapshot.Raw) != `{"ok":true}` {
-			t.Fatalf("body = %q", string(snapshot.Raw))
+		if snapshot.RawResponse() != `{"ok":true}` {
+			t.Fatalf("body = %q", snapshot.RawResponse())
 		}
 	})
 

@@ -125,44 +125,52 @@ type terminalError struct{ error }
 func (e terminalError) Unwrap() error       { return e.error }
 func (terminalError) StopUpNextRetry() bool { return true }
 
-// The boolean reports entry into the refresh path, even if refresh failed.
-func (c *Client) do(req *http.Request) (*http.Response, bool, error) {
+type requestPath uint8
+
+const (
+	initialRequest requestPath = iota
+	// Entering the refresh path consumes the one replay opportunity even
+	// if the token exchange or construction of the replay fails.
+	refreshAttempted
+)
+
+func (c *Client) do(req *http.Request) (*http.Response, requestPath, error) {
 	// Keep the body factory private. Even with an Idempotency-Key header,
 	// the transport must not be able to rewind a possibly applied mutation.
 	body := req.GetBody
 	req.GetBody = nil
 	resp, err := c.send(req)
 	if err != nil || resp.StatusCode != http.StatusUnauthorized || c.tokenSource == nil || len(resp.Header.Values("Retry-After")) != 0 {
-		return resp, false, err
+		return resp, initialRequest, err
 	}
 	_, _ = io.Copy(io.Discard, resp.Body)
 	_ = resp.Body.Close()
 	if err := req.Context().Err(); err != nil {
-		return nil, true, err
+		return nil, refreshAttempted, err
 	}
 	token, err := c.tokenSource.ForceRefresh(req.Context())
 	if err != nil {
 		if errors.Is(err, ErrTokenNotRefreshable) {
-			return nil, true, NewHTTPError(http.StatusUnauthorized, "configured API credential was rejected and cannot be refreshed")
+			return nil, refreshAttempted, NewHTTPError(http.StatusUnauthorized, "configured API credential was rejected and cannot be refreshed")
 		}
-		return nil, true, fmt.Errorf("refresh API session after 401: %w", err)
+		return nil, refreshAttempted, fmt.Errorf("refresh API session after 401: %w", err)
 	}
 	if err := req.Context().Err(); err != nil {
-		return nil, true, err
+		return nil, refreshAttempted, err
 	}
 	retry := req.Clone(req.Context())
 	if req.Body != nil {
 		if body == nil {
-			return nil, true, errors.New("request body cannot be replayed")
+			return nil, refreshAttempted, errors.New("request body cannot be replayed")
 		}
 		retry.Body, err = body()
 		if err != nil {
-			return nil, true, fmt.Errorf("replay request after token refresh: %w", err)
+			return nil, refreshAttempted, fmt.Errorf("replay request after token refresh: %w", err)
 		}
 	}
 	retry.Header.Set("Authorization", "Bearer "+token)
 	resp, err = c.send(retry)
-	return resp, true, err
+	return resp, refreshAttempted, err
 }
 
 func cloneHeaderMap(in map[string]string) map[string]string {

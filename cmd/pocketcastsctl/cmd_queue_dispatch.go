@@ -159,7 +159,7 @@ func runQueueAPI(args []string, cfg config.Config, allowCachedListing bool) int 
 	switch args[0] {
 	case "ls":
 		if allowCachedListing {
-			ctx = upnextcache.ReadOnly(ctx, cfg)
+			ctx = upnextcache.ReadOnly(ctx, cfg, upnextcache.Listing)
 		}
 		return runQueueAPILS(args[1:], client, ctx, serverModified)
 	case "add":

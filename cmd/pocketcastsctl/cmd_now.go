@@ -98,7 +98,7 @@ func runNow(args []string, cfg config.Config) int {
 
 	ctx, cancel := context.WithTimeout(context.Background(), nowSnapshotTimeout)
 	if !*interactive && !*verifyAuth {
-		ctx = upnextcache.ReadOnly(ctx, cfg)
+		ctx = upnextcache.ReadOnly(ctx, cfg, upnextcache.Dashboard)
 	}
 	s := app.CollectNowSnapshot(ctx, cfg, opts)
 	cancel()

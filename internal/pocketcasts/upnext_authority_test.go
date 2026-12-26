@@ -37,7 +37,7 @@ func TestUpNextListRecognizedQueueIsAuthoritative(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if string(snapshot.Raw) != raw {
+			if snapshot.RawResponse() != raw {
 				t.Fatal("raw diagnostics changed")
 			}
 			if tt.invalid {

@@ -10,12 +10,19 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-func directory(create bool) *os.File {
+func currentRoot() cacheRoot {
 	root, err := os.UserCacheDir()
 	if err != nil || !filepath.IsAbs(root) {
+		return ""
+	}
+	return cacheRoot(filepath.Join(root, "pocketcastsctl-upnext-v1"))
+}
+
+func (root cacheRoot) directory(create bool) *os.File {
+	path := string(root)
+	if !filepath.IsAbs(path) {
 		return nil
 	}
-	path := filepath.Join(root, "pocketcastsctl-upnext-v1")
 	if create && os.MkdirAll(path, 0700) != nil {
 		return nil
 	}
@@ -40,8 +47,8 @@ func sameDirectory(dir *os.File) bool {
 	return err == nil && os.SameFile(pinned, named) && named.Mode().Perm() == 0700
 }
 
-func lookupFile(name string, decode func([]byte) []byte) ([]byte, *os.File) {
-	dir := directory(true)
+func (root cacheRoot) lookupFile(name string, decode func([]byte) []byte) ([]byte, *os.File) {
+	dir := root.directory(true)
 	if dir == nil {
 		return nil, nil
 	}
@@ -111,10 +118,8 @@ func privateFile(st unix.Stat_t) bool {
 	return st.Mode&unix.S_IFMT == unix.S_IFREG && st.Mode&07777 == 0600 && st.Nlink == 1 && st.Uid == uint32(os.Geteuid())
 }
 
-// Invalidate also fences off pending fills. A command with caching disabled
-// can still mutate the queue or revoke a session used by another process.
-func Invalidate() {
-	dir := directory(false)
+func (root cacheRoot) invalidateQueue() {
+	dir := root.directory(false)
 	if dir == nil {
 		return
 	}

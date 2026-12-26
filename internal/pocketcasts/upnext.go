@@ -15,22 +15,23 @@ import (
 // ErrIncompleteQueue marks a response that cannot establish queue positions.
 var ErrIncompleteQueue = errors.New("expected a complete response from Up Next")
 
-// UpNextSnapshot is one observation of Up Next. Episodes retains queue order
-// and repeated occurrences; Progress maps normalized episode UUIDs to played seconds.
-// ParseError distinguishes an unknown or invalid response from a recognized
-// empty queue. Raw remains available even when the response cannot be parsed.
-// Treat returned snapshots and their slices and maps as immutable, including
-// after copying. RequireCompleteQueue may reuse the original validation result.
+// UpNextSnapshot is one observation of Up Next. Episodes keeps repeated
+// occurrences in order. Progress is keyed by normalized episode UUID.
+// ParseError distinguishes an unreadable response from a known empty queue.
+// Treat the slices and maps as read-only, including after copying.
 type UpNextSnapshot struct {
 	Episodes   []UpNextEpisode
 	Progress   map[string]int
-	Raw        []byte
 	ParseError error
 
-	// A cache fill checks the same immutable snapshot the listing receives.
-	// This flag is never persisted or inherited by a later cache read.
-	validated bool
+	// Keep the response private so callers cannot change the bytes behind
+	// a validated list. Only a cache fill supplies checked membership.
+	raw       []byte
+	validated *queueMembership
 }
+
+// RawResponse returns the original response even if queue parsing failed.
+func (s UpNextSnapshot) RawResponse() string { return string(s.raw) }
 
 // EpisodeKey matches progress independently of the UUID spelling in output.
 func (ep UpNextEpisode) EpisodeKey() string { return uuidKey(ep.UUID) }
@@ -64,24 +65,19 @@ func (c *Client) UpNextList(ctx context.Context, serverModified string) (UpNextS
 	httpReq.Header.Set("Content-Type", "application/json")
 	httpReq.Header.Set("Accept", "application/json")
 
-	// A jar or custom transport may change account headers after lookup.
-	var cached []byte
-	var fill *upnextcache.Fill
-	if c.http.Jar == nil && c.http.Transport == nil {
-		cached, fill = upnextcache.Lookup(httpReq, serverModified)
-	}
-	if cached != nil {
+	cached := upnextcache.Lookup(c.http, httpReq, serverModified)
+	switch cached.State {
+	case upnextcache.Hit:
 		if err := ctx.Err(); err != nil {
 			return UpNextSnapshot{}, err
 		}
-		return parseUpNextSnapshot(cached), nil
+		return parseUpNextSnapshot(cached.Body), nil
+	case upnextcache.Reserved:
+		defer cached.Fill.Close()
 	}
-	if fill != nil {
-		defer fill.Close()
-	}
-	resp, refreshed, err := c.do(httpReq)
+	resp, path, err := c.do(httpReq)
 	failure := func(err error) error {
-		if refreshed {
+		if path == refreshAttempted {
 			return terminalError{err}
 		}
 		return err
@@ -106,12 +102,12 @@ func (c *Client) UpNextList(ctx context.Context, serverModified string) (UpNextS
 	// Only the list endpoint requires a full HTTP 200. A token exchange
 	// during a 401 replay has its own success and refresh rules.
 	if resp.StatusCode != http.StatusOK || len(resp.Header.Values("Content-Range")) != 0 || len(resp.Trailer.Values("Content-Range")) != 0 {
-		return UpNextSnapshot{Raw: body, ParseError: ErrIncompleteQueue}, nil
+		return UpNextSnapshot{raw: body, ParseError: ErrIncompleteQueue}, nil
 	}
 	snapshot := parseUpNextSnapshot(body)
-	if fill != nil && snapshot.RequireCompleteQueue() == nil {
-		snapshot.validated = true
-		fill.Save(resp, body)
+	if cached.State == upnextcache.Reserved && snapshot.RequireCompleteQueue() == nil {
+		snapshot.validated = validatedMembership(snapshot.Episodes)
+		cached.Fill.Save(resp, body)
 	}
 	return snapshot, nil
 }

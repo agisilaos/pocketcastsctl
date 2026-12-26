@@ -42,7 +42,7 @@ func TestDisplayCacheRequiresActiveSavedCredential(t *testing.T) {
 	check := func(want error, requests int32) {
 		t.Helper()
 		client, _ := NewPocketCastsClient(cfg, ManagerOptions{Store: store})
-		_, err := client.UpNextList(upnextcache.ReadOnly(context.Background(), cfg), "0")
+		_, err := client.UpNextList(upnextcache.ReadOnly(context.Background(), cfg, upnextcache.Dashboard), "0")
 		if !errors.Is(err, want) || calls.Load() != requests {
 			t.Fatalf("requests=%d, error=%v", calls.Load(), err)
 		}

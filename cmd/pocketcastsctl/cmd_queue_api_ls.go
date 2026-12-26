@@ -60,7 +60,7 @@ func runQueueAPILS(args []string, client *pocketcasts.Client, ctx context.Contex
 	}
 
 	if *raw {
-		fmt.Println(string(snapshot.Raw))
+		fmt.Println(snapshot.RawResponse())
 		return 0
 	}
 

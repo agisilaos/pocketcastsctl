@@ -84,7 +84,7 @@ func (c *Client) PodcastNames(ctx context.Context, episodes []UpNextEpisode) map
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
 	req.Header.Set("Content-Type", "application/octet-stream")
-	cache := upnextcache.NewNameCache(req, time.Now())
+	cache := upnextcache.NewNameCache(c.http, req)
 	names := cache.Lookup()
 	// Earlier cache entries may contain unnormalized or invisible titles.
 	for id, title := range names {
@@ -148,6 +148,7 @@ func decodeEpisodeName(row []byte) (episodePair, string, bool) {
 
 func decodePodcastNames(data []byte, pairs map[episodePair]bool) map[string]string {
 	found := make(map[string]string)
+	conflicted := make(map[string]bool)
 	ok := visitBytes(data, func(field protowire.Number, row []byte) bool {
 		if field != responseEpisodes {
 			return true
@@ -156,12 +157,14 @@ func decodePodcastNames(data []byte, pairs map[episodePair]bool) map[string]stri
 		if !valid {
 			return false
 		}
-		if !pairs[p] || title == "" {
+		if !pairs[p] || title == "" || conflicted[p.show] {
 			return true
 		}
 		// Keep a conflict marked even if another row repeats the first title.
 		if prev, seen := found[p.show]; seen && prev != title {
-			title = ""
+			conflicted[p.show] = true
+			delete(found, p.show)
+			return true
 		}
 		found[p.show] = title
 		return true
@@ -169,7 +172,6 @@ func decodePodcastNames(data []byte, pairs map[episodePair]bool) map[string]stri
 	if !ok {
 		return nil
 	}
-	maps.DeleteFunc(found, func(_ string, title string) bool { return title == "" })
 	return found
 }
 

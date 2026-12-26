@@ -12,7 +12,7 @@ func TestUpNextStringOwnership(t *testing.T) {
 	const id = "ABCdef00-4f63-42db-9684-e3b1b5fbac08"
 	raw := []byte(`{"up_next":{"episodes":[{"uuid":"` + id + `","title":"Café \"live\" 🎧","podcast":{"uuid":"show"},"published":"   ","url":"https:\/\/example.org","extra":true,"duration":600,"other":null}]},"episodeSync":[{"uuid":"` + id + `","playedUpTo":45}]}`)
 	got := parseUpNextSnapshot(raw)
-	clear(got.Raw)
+	clear(got.raw)
 	want := []UpNextEpisode{{UUID: id, Title: "Café \"live\" 🎧", Podcast: "show", URL: "https://example.org"}}
 	if got.ParseError != nil || !reflect.DeepEqual(got.Episodes, want) || got.Progress[strings.ToLower(id)] != 45 {
 		t.Fatalf("episodes=%#v progress=%v err=%v", got.Episodes, got.Progress, got.ParseError)
@@ -37,7 +37,7 @@ func TestUpNextRestartsWithoutPartialResults(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := parseUpNextSnapshot([]byte(tc.raw))
-			if got.ParseError == nil || errors.Is(got.ParseError, ErrUnknownUpNextShape) == tc.badJSON || got.Episodes != nil || string(got.Raw) != tc.raw {
+			if got.ParseError == nil || errors.Is(got.ParseError, ErrUnknownUpNextShape) == tc.badJSON || got.Episodes != nil || got.RawResponse() != tc.raw {
 				t.Fatalf("unexpected snapshot: %+v", got)
 			}
 			if tc.badJSON && got.Progress != nil || !tc.badJSON && got.Progress[id] != 23 {

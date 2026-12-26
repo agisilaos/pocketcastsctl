@@ -14,7 +14,6 @@ import (
 	"maps"
 	"net/http"
 	"os"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -25,50 +24,80 @@ import (
 )
 
 const (
-	lifetime  = 5 * time.Second
 	maxBody   = 2 << 20
 	listing   = "list"
 	dashboard = "now"
 )
 
+// Display identifies the exact read authorized for reuse. A zero value keeps
+// the request live, including when a parent context carried a display grant.
+type Display uint8
+
+const (
+	LiveOnly Display = iota
+	Listing
+	Dashboard
+)
+
+// Slot names are fixed. The request revision can veto a grant, never create it.
+func (d Display) slot(modified string) (string, bool) {
+	switch d {
+	case Dashboard:
+		return dashboard, modified == "0"
+	case Listing:
+		timestamp, err := strconv.ParseInt(modified, 10, 64)
+		return listing, err == nil && timestamp > 0
+	default:
+		return "", false
+	}
+}
+
 type permission struct{}
+type displayGrant struct {
+	policy  policy
+	display Display
+	scope   scope
+}
+
 type scope struct {
-	profile, source, session, account string
-	expires                           int64
+	source                    authutil.Source
+	profile, session, account string
+	expires                   int64
 }
 
 // ReadOnly is an explicit grant for one CLI display operation. The environment
 // alone never makes a client, a verification probe or a mutation cacheable.
-func ReadOnly(ctx context.Context, cfg config.Config) context.Context {
-	if os.Getenv("POCKETCASTS_UP_NEXT_CACHE") != "1" {
-		return ctx
+func ReadOnly(ctx context.Context, cfg config.Config, display Display) context.Context {
+	return systemPolicy().readOnly(ctx, cfg, display)
+}
+
+func (p policy) readOnly(ctx context.Context, cfg config.Config, display Display) context.Context {
+	if display == LiveOnly || !p.reuseDisplays || p.root == "" {
+		return Live(ctx)
 	}
-	profile, err := filepath.Abs(config.Path())
-	if err != nil {
-		return ctx
-	}
-	s := scope{profile: profile, source: "legacy"}
-	if authutil.NormalizeToken(os.Getenv(config.EnvAccessToken)) != "" {
-		s.source = "environment"
-	} else if cfg.Auth.SessionKey != "" {
-		s.source = "keychain"
+	s := scope{profile: p.profile, source: authutil.ConfiguredSource(cfg)}
+	switch s.source {
+	case authutil.SourceConflict:
+		return Live(ctx)
+	case authutil.SourceKeychain:
 		s.session = cfg.Auth.SessionKey
 		s.account = cfg.Auth.AccountID
 		s.expires = cfg.Auth.ExpiresAt
 	}
-	return context.WithValue(ctx, permission{}, s)
+	return context.WithValue(ctx, permission{}, displayGrant{policy: p, display: display, scope: s})
 }
 
 // Live prevents nested verification and raw reads from inheriting the
 // display permission while preserving cancellation and deadlines.
 func Live(ctx context.Context) context.Context {
-	if _, ok := ctx.Value(permission{}).(scope); !ok {
+	if g, _ := ctx.Value(permission{}).(displayGrant); g.display == LiveOnly {
 		return ctx
 	}
-	return context.WithValue(ctx, permission{}, struct{}{})
+	return context.WithValue(ctx, permission{}, displayGrant{display: LiveOnly})
 }
 
 type Fill struct {
+	now     func() time.Time
 	file    *os.File
 	box     cipher.AEAD
 	started time.Time
@@ -76,45 +105,66 @@ type Fill struct {
 	request *http.Request
 }
 
+type LookupState uint8
+
+const (
+	Bypass LookupState = iota
+	Hit
+	Reserved
+)
+
+// LookupResult holds a body on a hit or an owned file on a reservation.
+// Callers must close a reservation even when the network request fails.
+type LookupResult struct {
+	State LookupState
+	Body  []byte
+	Fill  *Fill
+}
+
 // Lookup runs after normal token resolution and proactive refresh. A miss
 // may reserve a new inode. Only that descriptor can receive the response:
 // a later miss or invalidation unlinks it even if the request is still in flight.
-func Lookup(req *http.Request, modified string) ([]byte, *Fill) {
-	s, ok := req.Context().Value(permission{}).(scope)
-	if !ok || req.Context().Err() != nil || !allowsReuse(req.Header, time.Now(), lifetime) {
-		return nil, nil
+func Lookup(client *http.Client, req *http.Request, modified string) LookupResult {
+	g, _ := req.Context().Value(permission{}).(displayGrant)
+	name, ok := g.display.slot(modified)
+	if !ok || !g.policy.allowsClient(client) || req.Context().Err() != nil {
+		return LookupResult{}
+	}
+	now := g.policy.now()
+	if !allowsReuse(req.Header, now, queueLifetime) {
+		return LookupResult{}
 	}
 	token := authutil.NormalizeToken(req.Header.Get("Authorization"))
 	if token == "" {
-		return nil, nil
+		return LookupResult{}
 	}
-	now := time.Now()
+	s := g.scope
 	if exp, known := authutil.TokenExpFromToken(token); known {
 		if exp <= now.Unix() {
-			return nil, nil
+			return LookupResult{}
 		}
 		s.expires = exp
 	}
 	if expired(s.expires, now) {
-		return nil, nil
-	}
-	// The dashboard requests a full list with revision zero. Never substitute
-	// a response to the CLI listing's timestamp-based request or vice versa.
-	name := listing
-	if modified == "0" {
-		name = dashboard
+		return LookupResult{}
 	}
 	box, err := newBox(token, s, req, name)
 	if err != nil {
-		return nil, nil
+		return LookupResult{}
 	}
-	data, file := lookupFile(name, func(data []byte) []byte {
-		return openSnapshot(box, data, time.Now(), s.expires)
+	data, file := g.policy.root.lookupFile(name, func(data []byte) []byte {
+		return openSnapshot(box, data, g.policy.now(), s.expires)
 	})
-	if file == nil {
-		return data, nil
+	if data != nil {
+		return LookupResult{State: Hit, Body: data}
 	}
-	return nil, &Fill{file: file, box: box, started: time.Now(), expires: s.expires, request: req.Clone(req.Context())}
+	if file == nil {
+		return LookupResult{}
+	}
+	return LookupResult{State: Reserved, Fill: &Fill{
+		file: file, box: box, now: g.policy.now, started: g.policy.now(),
+		expires: s.expires, request: req.Clone(req.Context()),
+	}}
 }
 
 // Bind both the credential and every response-affecting header. No token,
@@ -143,8 +193,8 @@ func openSnapshot(box cipher.AEAD, data []byte, now time.Time, exp int64) []byte
 	if err != nil || len(plain) <= 8 || expired(exp, now) {
 		return nil
 	}
-	age := now.Sub(time.Unix(0, int64(binary.BigEndian.Uint64(plain))))
-	if age < 0 || age >= lifetime {
+	started := time.Unix(0, int64(binary.BigEndian.Uint64(plain)))
+	if !fresh(started, now, queueLifetime) {
 		return nil
 	}
 	return plain[8:]
@@ -162,10 +212,11 @@ func (f *Fill) Save(resp *http.Response, body []byte) {
 		!maps.EqualFunc(req.Header, f.request.Header, slices.Equal[[]string]) {
 		return
 	}
+	now := f.now()
 	if resp.StatusCode != http.StatusOK || len(resp.Header.Values("Content-Range")) != 0 ||
-		len(resp.Trailer) != 0 || !allowsReuse(resp.Header, f.started, lifetime) || len(body) == 0 || len(body) > maxBody ||
+		len(resp.Trailer) != 0 || !allowsReuse(resp.Header, f.started, queueLifetime) || len(body) == 0 || len(body) > maxBody ||
 		(resp.ContentLength >= 0 && int64(len(body)) != resp.ContentLength) ||
-		f.request.Context().Err() != nil || time.Since(f.started) >= lifetime || expired(f.expires, time.Now()) {
+		f.request.Context().Err() != nil || !fresh(f.started, now, queueLifetime) || expired(f.expires, now) {
 		return
 	}
 	plain := make([]byte, 8, 8+len(body))

@@ -81,7 +81,7 @@ func TestReadSchedule(t *testing.T) {
 				})
 				client := pocketcasts.New(pocketcasts.Options{HTTP: &http.Client{Transport: rt}})
 				snapshot, calls, err := Fetch(ctx, client, "77", 3, 200*time.Millisecond)
-				if !slices.Equal(times, tc.want) || calls != len(times) || Status(err) != tc.status || (tc.status == 0 && (err != nil || snapshot.ParseError != nil || len(snapshot.Raw) == 0)) {
+				if !slices.Equal(times, tc.want) || calls != len(times) || Status(err) != tc.status || (tc.status == 0 && (err != nil || snapshot.ParseError != nil || len(snapshot.RawResponse()) == 0)) {
 					t.Fatalf("attempts=%v calls=%d err=%v parse=%v", times, calls, err, snapshot.ParseError)
 				}
 			})

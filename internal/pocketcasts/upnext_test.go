@@ -48,7 +48,7 @@ func TestUpNextListSnapshotAndRequest(t *testing.T) {
 		t.Fatalf("fetch error = %v, parse error = %v", err, snapshot.ParseError)
 	}
 	want := []UpNextEpisode{{UUID: id, Title: "First"}, {UUID: id, Title: "Again"}}
-	if !reflect.DeepEqual(snapshot.Episodes, want) || snapshot.Progress[id] != 95 || string(snapshot.Raw) != raw {
+	if !reflect.DeepEqual(snapshot.Episodes, want) || snapshot.Progress[id] != 95 || snapshot.RawResponse() != raw {
 		t.Fatalf("unexpected snapshot: %+v", snapshot)
 	}
 }
@@ -79,7 +79,7 @@ func TestUpNextListSeparatesParseAndRequestErrors(t *testing.T) {
 				if !errors.As(err, &statusErr) || statusErr.HTTPStatusCode() != tt.status {
 					t.Fatalf("error = %v, want HTTP %d", err, tt.status)
 				}
-				if snapshot.Raw != nil || snapshot.ParseError != nil {
+				if snapshot.raw != nil || snapshot.ParseError != nil {
 					t.Fatalf("request failure returned a response snapshot: %+v", snapshot)
 				}
 				return
@@ -90,8 +90,8 @@ func TestUpNextListSeparatesParseAndRequestErrors(t *testing.T) {
 			if (snapshot.ParseError != nil) != tt.wantParseError || errors.Is(snapshot.ParseError, ErrUnknownUpNextShape) != tt.wantUnknown {
 				t.Fatalf("parse error = %v", snapshot.ParseError)
 			}
-			if string(snapshot.Raw) != tt.raw {
-				t.Fatalf("raw response changed: %q", snapshot.Raw)
+			if snapshot.RawResponse() != tt.raw {
+				t.Fatalf("raw response changed: %q", snapshot.raw)
 			}
 		})
 	}

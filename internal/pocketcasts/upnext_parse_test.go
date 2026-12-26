@@ -131,8 +131,8 @@ func TestParseUpNextSnapshotEmptyAndUnknown(t *testing.T) {
 			} else if !errors.Is(snapshot.ParseError, ErrUnknownUpNextShape) {
 				t.Fatalf("parse error = %v, want unknown shape", snapshot.ParseError)
 			}
-			if !bytes.Equal(snapshot.Raw, raw) {
-				t.Fatalf("raw response changed: %q", snapshot.Raw)
+			if !bytes.Equal(snapshot.raw, raw) {
+				t.Fatalf("raw response changed: %q", snapshot.raw)
 			}
 		})
 	}
@@ -144,8 +144,8 @@ func TestParseUpNextSnapshotKeepsRawOnInvalidJSON(t *testing.T) {
 		if snapshot.ParseError == nil || errors.Is(snapshot.ParseError, ErrUnknownUpNextShape) {
 			t.Fatalf("raw %q: expected JSON parse error, got %v", raw, snapshot.ParseError)
 		}
-		if string(snapshot.Raw) != raw {
-			t.Fatalf("raw response changed: %q", snapshot.Raw)
+		if snapshot.RawResponse() != raw {
+			t.Fatalf("raw response changed: %q", snapshot.raw)
 		}
 	}
 }
@@ -193,7 +193,7 @@ func TestParseUpNextSnapshotTolerantArrayAndProgress(t *testing.T) {
 	if !reflect.DeepEqual(snapshot.Progress, map[string]int{a: 95, b: 12}) {
 		t.Fatalf("progress = %v", snapshot.Progress)
 	}
-	if !bytes.Equal(snapshot.Raw, raw) {
-		t.Fatalf("raw response changed: %q", snapshot.Raw)
+	if !bytes.Equal(snapshot.raw, raw) {
+		t.Fatalf("raw response changed: %q", snapshot.raw)
 	}
 }

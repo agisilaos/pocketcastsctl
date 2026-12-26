@@ -7,10 +7,35 @@ import (
 	"strings"
 )
 
+// A cache fill has already checked the response against the ordered UUIDs.
+// Retain those identities independently of the caller's episode slice.
+type queueMembership struct {
+	ids []string
+}
+
+func validatedMembership(episodes []UpNextEpisode) *queueMembership {
+	ids := make([]string, len(episodes))
+	for i, ep := range episodes {
+		ids[i] = ep.UUID
+	}
+	return &queueMembership{ids: ids}
+}
+
 // RequireCompleteQueue checks the response before presenting positions or
 // selecting an episode. Only continue requires strict progress validation.
 func (s UpNextSnapshot) RequireCompleteQueue() error {
-	if s.validated {
+	if s.ParseError != nil {
+		return s.ParseError
+	}
+	if membership := s.validated; membership != nil {
+		if len(membership.ids) != len(s.Episodes) {
+			return ErrIncompleteQueue
+		}
+		for i, id := range membership.ids {
+			if s.Episodes[i].UUID != id {
+				return ErrIncompleteQueue
+			}
+		}
 		return nil
 	}
 	_, err := s.checkedQueue()
@@ -24,10 +49,10 @@ func (s UpNextSnapshot) ListingDiagnostic() ([]byte, bool) {
 	if s.ParseError == nil || errors.Is(s.ParseError, ErrIncompleteQueue) {
 		return nil, false
 	}
-	if !json.Valid(s.Raw) {
-		return s.Raw, true
+	if !json.Valid(s.raw) {
+		return bytes.Clone(s.raw), true
 	}
-	dec := json.NewDecoder(bytes.NewReader(s.Raw))
+	dec := json.NewDecoder(bytes.NewReader(s.raw))
 	dec.UseNumber()
 	root, err := uniqueQueueValue(dec)
 	if err != nil {
@@ -49,7 +74,7 @@ func (s UpNextSnapshot) checkedQueue() (checkedQueue, error) {
 	if s.ParseError != nil {
 		return checkedQueue{}, s.ParseError
 	}
-	root, err := uniqueQueueValue(json.NewDecoder(bytes.NewReader(s.Raw)))
+	root, err := uniqueQueueValue(json.NewDecoder(bytes.NewReader(s.raw)))
 	if err != nil {
 		return checkedQueue{}, err
 	}

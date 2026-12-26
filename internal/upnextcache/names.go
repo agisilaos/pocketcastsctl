@@ -16,13 +16,9 @@ import (
 	"golang.org/x/sys/unix"
 
 	"pocketcastsctl/internal/authutil"
-	"pocketcastsctl/internal/config"
 )
 
-const (
-	nameSlot     = "podcast-names"
-	nameLifetime = 24 * time.Hour
-)
+const nameSlot = "podcast-names"
 
 type podcastName struct {
 	Title string
@@ -32,22 +28,30 @@ type podcastName struct {
 // NameCache binds encrypted show titles to the same credential, profile and
 // request headers as the batch. Queue changes do not expire show titles.
 type NameCache struct {
+	policy  policy
 	box     cipher.AEAD
 	started time.Time
 	ctx     context.Context
 }
 
-func NewNameCache(req *http.Request, now time.Time) NameCache {
-	token := authutil.NormalizeToken(req.Header.Get("Authorization"))
-	profile, err := filepath.Abs(config.Path())
-	if err != nil || token == "" || !allowsReuse(req.Header, now, nameLifetime) {
+func NewNameCache(client *http.Client, req *http.Request) NameCache {
+	return systemPolicy().newNameCache(client, req)
+}
+
+func (p policy) newNameCache(client *http.Client, req *http.Request) NameCache {
+	if !p.allowsClient(client) {
 		return NameCache{}
 	}
-	box, err := newBox(token, scope{profile: profile}, req, nameSlot)
+	now := p.now()
+	token := authutil.NormalizeToken(req.Header.Get("Authorization"))
+	if token == "" || !allowsReuse(req.Header, now, nameLifetime) {
+		return NameCache{}
+	}
+	box, err := newBox(token, scope{profile: p.profile}, req, nameSlot)
 	if err != nil {
 		return NameCache{}
 	}
-	return NameCache{box: box, started: now, ctx: req.Context()}
+	return NameCache{policy: p, box: box, started: now, ctx: req.Context()}
 }
 
 func (c NameCache) read(dir *os.File) (map[string]podcastName, error) {
@@ -70,7 +74,7 @@ func (c NameCache) Lookup() map[string]string {
 	if c.box == nil {
 		return names
 	}
-	dir := directory(false)
+	dir := c.policy.root.directory(false)
 	if dir == nil {
 		return names
 	}
@@ -80,7 +84,7 @@ func (c NameCache) Lookup() map[string]string {
 		return names
 	}
 	for id, entry := range entries {
-		if age := c.started.Sub(entry.Saved); age >= 0 && age < nameLifetime {
+		if fresh(entry.Saved, c.started, nameLifetime) {
 			names[id] = entry.Title
 		}
 	}
@@ -93,7 +97,7 @@ func (c NameCache) Merge(found map[string]string, h http.Header) {
 	if c.box == nil || len(found) == 0 || c.ctx.Err() != nil || !allowsReuse(h, c.started, nameLifetime) {
 		return
 	}
-	dir := lockNameDirectory(c.ctx)
+	dir := c.policy.root.lockNameDirectory(c.ctx)
 	if dir == nil {
 		return
 	}
@@ -104,7 +108,7 @@ func (c NameCache) Merge(found map[string]string, h http.Header) {
 	}
 	// A newer writer may have finished during the request. Only timestamps
 	// beyond the merge time indicate a clock correction.
-	mergedAt := time.Now()
+	mergedAt := c.policy.now()
 	for id, entry := range entries {
 		if entry.Saved.After(mergedAt) || c.started.Sub(entry.Saved) >= nameLifetime {
 			delete(entries, id)
@@ -124,8 +128,8 @@ func (c NameCache) Merge(found map[string]string, h http.Header) {
 
 // Bound contention to about 50 ms even if the caller has no deadline.
 // Closing the directory releases the lock.
-func lockNameDirectory(ctx context.Context) *os.File {
-	dir := directory(true)
+func (root cacheRoot) lockNameDirectory(ctx context.Context) *os.File {
+	dir := root.directory(true)
 	if dir == nil {
 		return nil
 	}

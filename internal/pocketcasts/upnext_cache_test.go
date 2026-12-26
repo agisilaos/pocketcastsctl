@@ -24,7 +24,7 @@ func displayContext(t *testing.T) context.Context {
 	t.Setenv("XDG_CACHE_HOME", home)
 	t.Setenv("POCKETCASTS_UP_NEXT_CACHE", "1")
 	t.Setenv(config.EnvAccessToken, "")
-	return upnextcache.ReadOnly(context.Background(), config.Config{})
+	return upnextcache.ReadOnly(context.Background(), config.Config{}, upnextcache.Dashboard)
 }
 
 func TestUpNextOnlyReusesExplicitLists(t *testing.T) {
@@ -48,7 +48,7 @@ func TestUpNextOnlyReusesExplicitLists(t *testing.T) {
 			client := New(Options{BaseURL: server.URL, TokenSource: &rotatingTokenSource{accessToken: "valid"}})
 			for range 2 {
 				s, err := client.UpNextList(ctx, "0")
-				if err != nil || string(s.Raw) != tc.body {
+				if err != nil || s.RawResponse() != tc.body {
 					t.Fatalf("raw response not preserved: %v", err)
 				}
 				if tc.name == "nested" && len(s.Episodes) != 2 {
@@ -143,5 +143,83 @@ func TestUpNextListingReusesFillValidation(t *testing.T) {
 	t.Logf("validation after fill: %.0f allocations", allocs)
 	if allocs > 1 {
 		t.Fatalf("listing rebuilt the queue after cache fill: %.0f allocations", allocs)
+	}
+}
+
+func TestFillValidationIsBoundToQueueMembership(t *testing.T) {
+	ctx := displayContext(t)
+	const body = `{"episodes":[{"uuid":"a1111111-1111-1111-1111-111111111111","title":"A"},{"uuid":"b2222222-2222-2222-2222-222222222222","title":"B"}]}`
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprint(w, body)
+	}))
+	defer server.Close()
+	client := New(Options{BaseURL: server.URL, TokenSource: &rotatingTokenSource{accessToken: "valid"}})
+	s, err := client.UpNextList(ctx, "0")
+	if err != nil || len(s.Episodes) != 2 || s.RequireCompleteQueue() != nil {
+		t.Fatalf("initial listing: %v, %v", err, s.ParseError)
+	}
+	changed := s
+	changed.Episodes = changed.Episodes[:1]
+	if changed.RequireCompleteQueue() == nil {
+		t.Error("shortened queue inherited validation")
+	}
+	changed = s
+	changed.Episodes = []UpNextEpisode{s.Episodes[1], s.Episodes[0]}
+	if changed.RequireCompleteQueue() == nil {
+		t.Error("reordered queue inherited validation")
+	}
+	changed = s
+	changed.ParseError = ErrIncompleteQueue
+	if changed.RequireCompleteQueue() == nil {
+		t.Error("parse failure inherited validation")
+	}
+	s.Episodes[0].UUID = s.Episodes[1].UUID
+	if s.RequireCompleteQueue() == nil {
+		t.Error("changed identity inherited validation")
+	}
+}
+
+type podcastAccountTransport string
+
+func (account podcastAccountTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	out := req.Clone(req.Context())
+	out.AddCookie(&http.Cookie{Name: "account", Value: string(account)})
+	return http.DefaultTransport.RoundTrip(out)
+}
+
+func TestPodcastNamesBypassMutableAccountHeaders(t *testing.T) {
+	const show = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+	const episode = "11111111-1111-4111-8111-111111111111"
+	for _, mode := range []string{"jar", "custom transport"} {
+		t.Run(mode, func(t *testing.T) {
+			ctx := displayContext(t)
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				cookie, err := r.Cookie("account")
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				// EpisodesResponse with uuid (1), podcast_uuid (11), podcast_title (12).
+				fmt.Fprintf(w, "\x12\x52\x0a\x24%s\x5a\x24%s\x62\x04%s", episode, show, cookie.Value)
+			}))
+			defer server.Close()
+			hc := &http.Client{}
+			if mode == "jar" {
+				hc.Jar, _ = cookiejar.New(nil)
+			}
+			client := New(Options{BaseURL: server.URL, HTTP: hc, Headers: map[string]string{"Authorization": "Bearer shared"}})
+			u, _ := url.Parse(server.URL)
+			for _, account := range []string{"Anna", "Beth"} {
+				if hc.Jar != nil {
+					hc.Jar.SetCookies(u, []*http.Cookie{{Name: "account", Value: account}})
+				} else {
+					hc.Transport = podcastAccountTransport(account)
+				}
+				got := client.PodcastNames(ctx, []UpNextEpisode{{Podcast: show, UUID: episode}})
+				if got[show] != account {
+					t.Fatalf("got %q for %s", got[show], account)
+				}
+			}
+		})
 	}
 }

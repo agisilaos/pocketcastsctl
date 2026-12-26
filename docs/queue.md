@@ -200,4 +200,9 @@ the CLI displays the returned names without saving them.
 Switching profiles, endpoints or credentials (including token refresh) can
 require a fresh lookup. Expired entries can remain on disk until replacement.
 
+Both caches bind their location and profile when the operation starts. A client
+with a cookie jar or custom transport bypasses both caches because its account
+headers can change after lookup. Queue invalidation clears listing and dashboard
+entries in the current cache directory, leaving podcast names intact.
+
 [All guides](../README.md#docs) · [Quick start](../README.md#quick-start)

@@ -31,7 +31,7 @@ func readQueue(raw []byte) (UpNextSnapshot, bool) {
 	} else if start[0] != '[' {
 		return UpNextSnapshot{}, false
 	}
-	// Snapshot strings must remain stable even if a caller edits Raw.
+	// Snapshot strings must remain stable independently of the input buffer.
 	r := queueReader{rest: string(start)}
 	var ok bool
 	if r.take('[') {
@@ -51,7 +51,7 @@ func readQueue(raw []byte) (UpNextSnapshot, bool) {
 	if len(start) > 4096 && len(start)/4096 > len(r.episodes)+len(r.progress) {
 		r.detachStrings()
 	}
-	return UpNextSnapshot{Raw: raw, Episodes: r.episodes, Progress: r.progress}, true
+	return UpNextSnapshot{raw: raw, Episodes: r.episodes, Progress: r.progress}, true
 }
 
 func (r *queueReader) space() {

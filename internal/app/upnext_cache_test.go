@@ -33,7 +33,7 @@ func TestVerificationIgnoresDisplayPermission(t *testing.T) {
 			}))
 			defer server.Close()
 			cfg := config.Config{APIBaseURL: server.URL}
-			ctx := upnextcache.ReadOnly(context.Background(), cfg)
+			ctx := upnextcache.ReadOnly(context.Background(), cfg, upnextcache.Dashboard)
 			for range 2 {
 				_, q := collectNowAPIStatus(ctx, cfg, NowOptions{}, authn.ManagerOptions{})
 				if q.Status != "empty" || calls.Load() != 1 {

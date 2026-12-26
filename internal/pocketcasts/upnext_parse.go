@@ -20,7 +20,7 @@ func parseUpNextSnapshot(raw []byte) UpNextSnapshot {
 // decodeQueue handles alternate schemas, malformed input, and JSON features
 // outside the direct reader. Keep encoding/json errors and the original bytes.
 func decodeQueue(raw []byte) UpNextSnapshot {
-	s := UpNextSnapshot{Raw: raw}
+	s := UpNextSnapshot{raw: raw}
 	var root any
 	if err := json.Unmarshal(raw, &root); err != nil {
 		s.ParseError = err
