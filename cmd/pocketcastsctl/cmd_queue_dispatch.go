@@ -137,7 +137,7 @@ func (cli invocation) runQueueAPI(args []string, cfg config.Config) int {
 	ctx := context.Background()
 	if args[0] != "play" && args[0] != "pick" && args[0] != "rm" {
 		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, queueAPIOperationTimeout)
+		ctx, cancel = cli.queueOperationContext(ctx)
 		defer cancel()
 	}
 

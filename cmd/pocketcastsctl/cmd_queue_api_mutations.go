@@ -104,7 +104,7 @@ func (cli invocation) runQueueAPIRemove(args []string, cfg config.Config, ctx co
 		}
 	}
 
-	mutationCtx, cancel := context.WithTimeout(ctx, queueAPIOperationTimeout)
+	mutationCtx, cancel := cli.queueOperationContext(ctx)
 	defer cancel()
 	body, err := client.UpNextRemove(mutationCtx, uuids, serverModified)
 	if err != nil {

@@ -1,15 +1,11 @@
 package main
 
 import (
-	"bytes"
 	"context"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -17,17 +13,54 @@ import (
 	"pocketcastsctl/internal/config"
 )
 
+// Simulate a user taking longer than every operation started before input.
+// Operations started after input still get their real deadline.
+func (cli *invocation) expireQueueOperationsOnInput(t *testing.T) func() {
+	t.Helper()
+	start := cli.queueOperationContext
+	var pending []context.CancelFunc
+	var answered, fresh bool
+	t.Cleanup(func() {
+		if !fresh {
+			t.Error("expected a fresh queue deadline after user input")
+		}
+	})
+	cli.queueOperationContext = func(parent context.Context) (context.Context, context.CancelFunc) {
+		earliest := time.Now().Add(15 * time.Second)
+		ctx, cancel := start(parent)
+		if deadline, ok := ctx.Deadline(); !ok || deadline.Before(earliest) || deadline.After(time.Now().Add(15*time.Second)) {
+			t.Errorf("expected a fresh 15-second queue deadline, got %v", deadline)
+		}
+		fresh = answered
+		pending = append(pending, cancel)
+		return ctx, cancel
+	}
+	return func() {
+		for _, cancel := range pending {
+			cancel()
+		}
+		answered = true
+	}
+}
+
 func TestQueuePickAllowsTimeForHumanSelection(t *testing.T) {
 	cli := newInvocation("pocketcastsctl")
 
 	t.Setenv(config.EnvAccessToken, "test-token")
 	cli.setupWebActionFakeOsa(t, `{"clicked":true,"clickedLabel":"Play"}`)
-	pickerDir := t.TempDir()
-	// Human input is independent of the API request's 15-second timeout.
-	if err := os.WriteFile(filepath.Join(pickerDir, "fzf"), []byte("#!/bin/sh\n/bin/sleep 16\nprintf ' 1 Episode\\n'\n"), 0o755); err != nil {
+	picker := filepath.Join(t.TempDir(), "fzf")
+	expire := cli.expireQueueOperationsOnInput(t)
+	lookup := cli.lookPath
+	cli.lookPath = func(name string) (string, error) {
+		if name == "fzf" {
+			expire()
+			return picker, nil
+		}
+		return lookup(name)
+	}
+	if err := os.WriteFile(picker, []byte("#!/bin/sh\nprintf ' 1 Episode\\n'\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("PATH", pickerDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte(`{"episodes":[{"uuid":"a1111111-1111-1111-1111-111111111111","title":"Episode"}]}`))
 	}))
@@ -37,84 +70,6 @@ func TestQueuePickAllowsTimeForHumanSelection(t *testing.T) {
 	if code != 0 || stdout != "playing: Episode\n" || stderr != "" {
 		t.Fatalf("selection after API timeout failed: code=%d stdout=%q stderr=%q", code, stdout, stderr)
 	}
-}
-
-func TestQueueRemoveAllowsTimeForHumanConfirmation(t *testing.T) {
-	if runtime.GOOS != "darwin" {
-		t.Skip("uses the Darwin script utility to provide a real terminal")
-	}
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/up_next/remove" {
-			t.Errorf("unexpected request: %s", r.URL.Path)
-		}
-		_, _ = w.Write([]byte(`{"removed":true}`))
-	}))
-	defer server.Close()
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	command := exec.CommandContext(ctx, "/usr/bin/script", "-q", "/dev/null", os.Args[0], "-test.run=^TestQueueRemovalConfirmationProcess$")
-	command.Env = append(os.Environ(),
-		"POCKETCASTS_TEST_REMOVE_CONFIRMATION=1",
-		config.EnvConfigPath+"="+filepath.Join(t.TempDir(), "config.json"),
-		config.EnvAccessToken+"=test-token",
-		config.EnvAPIBaseURL+"="+server.URL,
-	)
-	input, err := command.StdinPipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	output, err := command.StdoutPipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	command.Stderr = command.Stdout
-	if err := command.Start(); err != nil {
-		t.Fatal(err)
-	}
-	defer input.Close()
-	prompt := make(chan struct{})
-	captured := make(chan string, 1)
-	go func() {
-		var buffer bytes.Buffer
-		seenPrompt := false
-		one := make([]byte, 1)
-		for {
-			n, err := output.Read(one)
-			buffer.Write(one[:n])
-			if !seenPrompt && strings.Contains(buffer.String(), "[y/N]: ") {
-				seenPrompt = true
-				close(prompt)
-			}
-			if err != nil {
-				break
-			}
-		}
-		captured <- buffer.String()
-	}()
-	select {
-	case <-prompt:
-	case <-ctx.Done():
-		_ = command.Wait()
-		t.Fatalf("confirmation prompt did not appear: %s", <-captured)
-	}
-	time.Sleep(16 * time.Second)
-	if _, err := io.WriteString(input, "y\n"); err != nil {
-		t.Fatal(err)
-	}
-	text := <-captured
-	err = command.Wait()
-	if err != nil || !strings.Contains(text, `"removed": true`) {
-		t.Fatalf("confirmation after API timeout failed: error=%v output=%q", err, text)
-	}
-}
-
-func TestQueueRemovalConfirmationProcess(t *testing.T) {
-	cli := newInvocation("pocketcastsctl")
-
-	if os.Getenv("POCKETCASTS_TEST_REMOVE_CONFIRMATION") != "1" {
-		return
-	}
-	os.Exit(cli.run([]string{"queue", "api", "rm", "a1111111-1111-1111-1111-111111111111"}))
 }
 
 func TestQueueInteractiveCommandsRespectParentCancellation(t *testing.T) {

@@ -26,7 +26,7 @@ func (cli invocation) runQueueAPIPlay(args []string, cfg config.Config, ctx cont
 		return code
 	}
 
-	opCtx, cancel := context.WithTimeout(ctx, queueAPIOperationTimeout)
+	opCtx, cancel := cli.queueOperationContext(ctx)
 	defer cancel()
 	client, _ := cli.newAuthenticatedClient(cfg)
 	snapshot, err := fetchUpNextWithRetry(opCtx, client, "0")
@@ -65,7 +65,7 @@ func (cli invocation) runQueueAPIPlay(args []string, cfg config.Config, ctx cont
 	// Do not charge the time spent choosing against playback.
 	if prompted {
 		var stop context.CancelFunc
-		opCtx, stop = context.WithTimeout(ctx, queueAPIOperationTimeout)
+		opCtx, stop = cli.queueOperationContext(ctx)
 		defer stop()
 	}
 	return cli.playEpisodeInWebPlayer(opCtx, *browser, *browserApp, *urlContains, *webBase, target.Episode)
@@ -95,7 +95,7 @@ func (cli invocation) runQueueAPIPick(args []string, cfg config.Config, ctx cont
 		return 2
 	}
 
-	fetchCtx, fetchCancel := context.WithTimeout(ctx, queueAPIOperationTimeout)
+	fetchCtx, fetchCancel := cli.queueOperationContext(ctx)
 	client, _ := cli.newAuthenticatedClient(cfg)
 	snapshot, err := fetchUpNextWithRetry(fetchCtx, client, "0")
 	fetchCancel()
@@ -130,7 +130,7 @@ func (cli invocation) runQueueAPIPick(args []string, cfg config.Config, ctx cont
 		fmt.Fprintln(cli.stdout, chosen.Episode.UUID)
 		return 0
 	}
-	playCtx, playCancel := context.WithTimeout(ctx, queueAPIOperationTimeout)
+	playCtx, playCancel := cli.queueOperationContext(ctx)
 	defer playCancel()
 	return cli.playEpisodeInWebPlayer(playCtx, *browser, *browserApp, *urlContains, *webBase, chosen.Episode)
 }
