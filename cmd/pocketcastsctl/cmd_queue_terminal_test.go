@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/creack/pty"
 
@@ -18,6 +19,22 @@ import (
 )
 
 func terminalList(t *testing.T, width uint16, flags ...string) string {
+	t.Helper()
+	code, out := terminalCommand(t, width, "", append([]string{"queue", "api", "ls"}, flags...)...)
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, out)
+	}
+	return out
+}
+
+func terminalCommand(t *testing.T, width uint16, input string, args ...string) (int, string) {
+	t.Helper()
+	return terminalSession(t, width, input, nil, args...)
+}
+
+type terminalReply struct{ after, input string }
+
+func terminalSession(t *testing.T, width uint16, input string, replies []terminalReply, args ...string) (int, string) {
 	t.Helper()
 	master, slave, err := pty.Open()
 	if err != nil {
@@ -36,26 +53,53 @@ func terminalList(t *testing.T, width uint16, flags ...string) string {
 	}
 	done := make(chan result, 1)
 	go func() {
-		out, err := bufio.NewReader(master).ReadString('\x04')
-		done <- result{out, err}
+		reader := bufio.NewReader(master)
+		var output strings.Builder
+
+		for {
+			b, err := reader.ReadByte()
+			if err != nil {
+				done <- result{output.String(), err}
+				return
+			}
+			output.WriteByte(b)
+			if b == '\x04' {
+				done <- result{output.String(), nil}
+				return
+			}
+			if len(replies) > 0 && strings.HasSuffix(output.String(), replies[0].after) {
+				if _, err := master.WriteString(replies[0].input); err != nil {
+					done <- result{output.String(), err}
+					return
+				}
+				replies = replies[1:]
+			}
+		}
 	}()
-	prev := os.Stdout
-	defer func() { os.Stdout = prev }()
-	os.Stdout = slave
-	code := run(append([]string{"queue", "api", "ls"}, flags...))
+	in, outFile, errFile := os.Stdin, os.Stdout, os.Stderr
+	defer func() { os.Stdin, os.Stdout, os.Stderr = in, outFile, errFile }()
+	os.Stdin, os.Stdout, os.Stderr = slave, slave, slave
+	if _, err := master.WriteString(input); err != nil {
+		t.Fatal(err)
+	}
+	// A prompt change must fail this fixture instead of stalling the suite.
+	timeout := time.AfterFunc(12*time.Second, func() { master.WriteString("\n") })
+	defer timeout.Stop()
+	code := run(args)
+	timedOut := !timeout.Stop()
 	// Keep the slave open until all bytes have reached the master on macOS.
 	if _, err := slave.WriteString("\x04"); err != nil {
 		t.Fatal(err)
 	}
 	read := <-done
+	if timedOut {
+		t.Fatalf("terminal fixture timed out, output tail: %q", read.out[max(0, len(read.out)-240):])
+	}
 	if read.err != nil {
 		t.Fatal(read.err)
 	}
 	out := strings.TrimSuffix(read.out, "\x04")
-	if code != 0 {
-		t.Fatalf("exit %d: %s", code, out)
-	}
-	return strings.ReplaceAll(string(out), "\r\n", "\n")
+	return code, strings.ReplaceAll(string(out), "\r\n", "\n")
 }
 
 func queueFixture(t *testing.T, raw string, batch http.HandlerFunc) {
@@ -70,6 +114,7 @@ func queueFixture(t *testing.T, raw string, batch http.HandlerFunc) {
 	mux.HandleFunc("POST /user/episodes", batch)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
+	t.Setenv(config.EnvAPIBaseURL, srv.URL)
 	writeSmokeConfig(t, srv.URL)
 }
 
