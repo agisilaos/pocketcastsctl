@@ -14,7 +14,14 @@ func setupWebStatusFakeOsa(t *testing.T, output string) {
 	t.Helper()
 	dir := t.TempDir()
 	bin := filepath.Join(dir, "osascript")
-	script := "#!/bin/sh\nprintf '%s' \"$OSASCRIPT_OUT\"\n"
+	// The navigation script acknowledges the URL change separately from the
+	// click or status result the fixture is asked to return.
+	script := `#!/bin/sh
+case "$2" in
+  *'set URL of t to newURL'*) echo ok ;;
+  *) printf '%s' "$OSASCRIPT_OUT" ;;
+esac
+`
 	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
 		t.Fatalf("write fake osascript: %v", err)
 	}
