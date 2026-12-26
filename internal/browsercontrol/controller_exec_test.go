@@ -647,3 +647,28 @@ func TestDiaMissingNavigationIdentityStopsBeforeClick(t *testing.T) {
 		t.Fatalf("result=%s err=%v", out, err)
 	}
 }
+
+func TestPlayControlMissEvidence(t *testing.T) {
+	setupFakeOsa(t)
+	for _, tc := range []struct {
+		name, reply string
+		confirmed   bool
+	}{
+		{"not ready", `{"clicked":false,"clickedLabel":""}`, true},
+		{"conflicting flags", `{"clicked":true,"clicked":false,"clickedLabel":""}`, false},
+		{"case alias", `{"clicked":true,"Clicked":false,"clickedLabel":""}`, false},
+		{"absent label", `{"clicked":false}`, false},
+		{"null label", `{"clicked":false,"clickedLabel":null}`, false},
+		{"uncertain click", `{"clicked":true}`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("OSASCRIPT_OUT", tc.reply)
+			_, err := testController().Do(t.Context(), ActionPlay)
+			var miss interface{ ControlMissing() bool }
+			confirmed := errors.As(err, &miss) && miss.ControlMissing()
+			if err == nil || confirmed != tc.confirmed {
+				t.Fatalf("err=%v confirmed=%v", err, confirmed)
+			}
+		})
+	}
+}

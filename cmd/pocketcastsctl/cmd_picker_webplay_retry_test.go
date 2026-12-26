@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -13,38 +14,43 @@ import (
 
 func TestWebPlayerStartupRetriesOnlyMissingControls(t *testing.T) {
 	for _, tc := range []struct {
-		name, reply          string
-		wantCode, wantClicks int
+		name, reply string
+		wantCode    int
+		wantCalls   string
 	}{
-		{"not ready", `{"clicked":false,"clickedLabel":""}`, 0, 2},
-		{"conflicting flags", `{"clicked":true,"clicked":false,"clickedLabel":""}`, 1, 1},
-		{"case alias", `{"clicked":true,"Clicked":false,"clickedLabel":""}`, 1, 1},
-		{"absent label", `{"clicked":false}`, 1, 1},
-		{"null label", `{"clicked":false,"clickedLabel":null}`, 1, 1},
-		{"uncertain click", `{"clicked":true}`, 1, 1},
+		{"not ready", `{"clicked":false,"clickedLabel":""}`, 0, "NPP"},
+		{"conflicting flags", `{"clicked":true,"clicked":false,"clickedLabel":""}`, 1, "NP"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			setupWebActionFakeOsa(t, tc.reply)
+			previous := applicationAvailable
+			t.Cleanup(func() { applicationAvailable = previous })
+			applicationAvailable = func(app string) bool { return app == "Google Chrome" }
+			t.Setenv("FIRST_REPLY", tc.reply)
 			dir := t.TempDir()
 			t.Setenv("CALLS", filepath.Join(dir, "calls"))
-			t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+			t.Setenv("PATH", dir)
 			const script = `#!/bin/sh
 case "$5" in
- *clickedLabel*)
-  if [ -f "$CALLS" ]; then echo '{"clicked":true,"clickedLabel":"Play"}'; else echo "$OSASCRIPT_OUT"; fi
-  printf x >> "$CALLS";;
- *) echo ok;;
+ https://example.org/episode/episode)
+  printf N >> "$CALLS"
+  echo ok;;
+ *https://example.org/episode/episode*clickedLabel*)
+  [ "$6" = click ] || exit 1
+  printf P >> "$CALLS"
+  read -r calls < "$CALLS" || :
+  if [ "$calls" = NP ]; then printf '%s' "$FIRST_REPLY"; else echo '{"clicked":true,"clickedLabel":"Play"}'; fi;;
+ *) exit 1;;
 esac
 `
 			if err := os.WriteFile(filepath.Join(dir, "osascript"), []byte(script), 0700); err != nil {
 				t.Fatal(err)
 			}
-			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 			defer cancel()
 			code := playEpisodeInWebPlayer(ctx, "chrome", "", "example.org", "https://example.org", pocketcasts.UpNextEpisode{UUID: "episode", Title: "Test"})
 			calls, err := os.ReadFile(os.Getenv("CALLS"))
-			if err != nil || len(calls) != tc.wantClicks || code != tc.wantCode {
-				t.Fatalf("code=%d attempts=%d err=%v", code, len(calls), err)
+			if err != nil || string(calls) != tc.wantCalls || code != tc.wantCode || ctx.Err() != nil {
+				t.Fatalf("code=%d calls=%q (N=navigate, P=Play) err=%v context=%v", code, calls, err, ctx.Err())
 			}
 		})
 	}
@@ -67,7 +73,7 @@ case "$5" in
  *clickedLabel*)
    printf x >> "$CALLS"
    echo '{"clicked":true,"clickedLabel":"Play","before":"paused","after":"playing","documentID":"original"}';;
- *'const snapshot = '*) echo "$STATUS_REPLY";;
+ *'const snapshot = '*) printf s >> "$CALLS"; echo "$STATUS_REPLY";;
  *) echo ok;;
 esac
 `
@@ -78,7 +84,7 @@ esac
 			if err != nil {
 				t.Fatal(err)
 			}
-			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 			defer cancel()
 			if err := c.SetTabURL(ctx, "https://example.org/episode"); err != nil {
 				t.Fatal(err)
@@ -86,8 +92,8 @@ esac
 			if err := startPlayback(ctx, c); err == nil || ctx.Err() != nil {
 				t.Fatalf("unexpected result %v (%v)", err, ctx.Err())
 			}
-			if calls, err := os.ReadFile(os.Getenv("CALLS")); err != nil || string(calls) != "x" {
-				t.Fatalf("clicked %q: %v", calls, err)
+			if calls, err := os.ReadFile(os.Getenv("CALLS")); err != nil || !strings.HasPrefix(string(calls), "xs") || strings.Count(string(calls), "x") != 1 {
+				t.Fatalf("calls=%q (x=click, s=status): %v", calls, err)
 			}
 		})
 	}

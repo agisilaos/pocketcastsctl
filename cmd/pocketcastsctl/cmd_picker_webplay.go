@@ -48,16 +48,26 @@ func playEpisodeInWebPlayer(ctx context.Context, browser, browserApp, urlContain
 	return 0
 }
 
+func startPlayback(ctx context.Context, controller *browsercontrol.Controller) error {
+	return retryPlaybackStart(ctx, func(ctx context.Context) error {
+		_, err := controller.Do(ctx, browsercontrol.ActionPlay)
+		return err
+	})
+}
+
 // Retry only when the page confirms it did not click anything. A timeout,
 // malformed reply or failed state verification can follow a successful click.
-func startPlayback(ctx context.Context, controller *browsercontrol.Controller) error {
+func retryPlaybackStart(ctx context.Context, play func(context.Context) error) error {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	// Check frequently during initial rendering, then back off for slow pages.
 	start := time.Now()
 	var delay time.Duration
 	for {
-		_, err := controller.Do(ctx, browsercontrol.ActionPlay)
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		err := play(ctx)
 		var pending interface{ ControlMissing() bool }
 		if !errors.As(err, &pending) || !pending.ControlMissing() {
 			return err
