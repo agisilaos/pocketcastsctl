@@ -30,7 +30,7 @@ var usageText = map[string]string{
 	"queue ls":            "pocketcastsctl queue ls [--json|--plain] [--search q] [--limit N] [--browser <name>] [--browser-app <app>] [--url-contains needle]",
 	"queue api ls":        "pocketcastsctl queue api ls [--limit N] [--search q] [--json|--plain|--raw]",
 	"queue api add":       "pocketcastsctl queue api add (--uuid id --podcast id --title t --published rfc3339 --url audioUrl) | (--episode-json json) [--raw]",
-	"queue api rm":        "pocketcastsctl queue api rm [--dry-run] [--force|--no-input] [--raw] <episode-uuid...>",
+	"queue api rm":        "pocketcastsctl queue api rm [--dry-run] [--force] [--no-input] [--raw] <episode-uuid...>\n    Non-interactive removal requires --force. Use --dry-run to preview without confirmation.",
 	"queue api play":      "pocketcastsctl queue api play <index|uuid|title> [--search q] [--dry-run] [--browser <name>] [--browser-app <app>] [--url-contains needle] [--web-base url]",
 	"queue api pick":      "pocketcastsctl queue api pick [--search q] [--limit N] [--recent] [--unplayed|--in-progress] [--no-play] [--browser <name>] [--browser-app <app>] [--url-contains needle] [--web-base url]",
 	"queue api bump":      "pocketcastsctl queue api bump <index|uuid> [--dry-run] [--json|--raw]",
@@ -334,7 +334,7 @@ Command reference:
   pocketcastsctl queue ls [--json|--plain] [--search q] [--limit N] [--browser <name>] [--browser-app <app>] [--url-contains needle]
   pocketcastsctl queue api ls [--limit N] [--search q] [--json|--plain|--raw]
   pocketcastsctl queue api add (--uuid id --podcast id --title t --published rfc3339 --url audioUrl) | (--episode-json json) [--raw]
-  pocketcastsctl queue api rm [--dry-run] [--force|--no-input] [--raw] <episode-uuid...>
+  `+usageText["queue api rm"]+`
   pocketcastsctl queue api play <index|uuid|title> [--search q] [--dry-run] [--browser <name>] [--browser-app <app>] [--url-contains needle] [--web-base url]
   pocketcastsctl queue api pick [--search q] [--limit N] [--recent] [--unplayed|--in-progress] [--no-play] [--browser <name>] [--browser-app <app>] [--url-contains needle] [--web-base url]
   pocketcastsctl queue api bump <index|uuid> [--dry-run] [--json|--raw]

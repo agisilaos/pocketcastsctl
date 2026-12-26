@@ -64,7 +64,7 @@ func (cli invocation) runQueueAPIRemove(args []string, cfg config.Config, ctx co
 	raw := fs.Bool("raw", false, "output raw JSON response")
 	dryRun := fs.Bool("dry-run", false, "print the UUIDs that would be removed and exit")
 	force := fs.Bool("force", false, "skip interactive confirmation")
-	noInput := fs.Bool("no-input", false, "disable prompts (requires --force)")
+	noInput := fs.Bool("no-input", false, "disable prompts (requires --force unless --dry-run)")
 	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
 		return code
 	}

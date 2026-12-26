@@ -85,13 +85,19 @@ func TestRedactedConfig(t *testing.T) {
 	}
 }
 
-func TestRunHelpQueueAPILeaf(t *testing.T) {
-	code, stdout, stderr := runForTest(t, []string{"help", "queue", "api", "rm"}, "")
-	if code != 0 {
-		t.Fatalf("exit code = %d, want 0; stderr=%q", code, stderr)
+func TestQueueRemoveHelp(t *testing.T) {
+	const usage = "pocketcastsctl queue api rm [--dry-run] [--force] [--no-input] [--raw] <episode-uuid...>"
+	for _, command := range []string{"help", "help queue", "help queue api", "help queue api rm"} {
+		code, stdout, stderr := runForTest(t, strings.Fields(command), "")
+		if code != 0 || stderr != "" || !strings.Contains(stdout, usage) ||
+			!strings.Contains(stdout, "Non-interactive removal requires --force") ||
+			!strings.Contains(stdout, "Use --dry-run to preview") {
+			t.Errorf("%s: expected removal flags and confirmation guidance, exit %d, stderr %q", command, code, stderr)
+		}
 	}
-	if !strings.Contains(stdout, "pocketcastsctl queue api rm [--dry-run] [--force|--no-input]") {
-		t.Fatalf("stdout missing queue api rm usage: %q", stdout)
+	code, stdout, stderr := runForTest(t, strings.Fields("queue api rm --help"), "")
+	if code != 0 || stdout != "" || !strings.Contains(stderr, "requires --force unless --dry-run") {
+		t.Errorf("queue api rm --help: exit %d, stdout %q, stderr %q", code, stdout, stderr)
 	}
 }
 
@@ -116,12 +122,20 @@ func TestRunUnknownHelpTopic(t *testing.T) {
 }
 
 func TestRunQueueRemoveRequiresForceNonInteractive(t *testing.T) {
-	code, _, stderr := runForTest(t, []string{"queue", "api", "rm", "episode-1"}, "")
-	if code != 2 {
-		t.Fatalf("exit code = %d, want 2", code)
+	cli := newInvocation("pc")
+	requests := cli.continueFixture(t, continueOne)
+	for _, command := range []string{"queue api rm episode-1", "queue api rm --no-input episode-1"} {
+		code, stdout, stderr := cli.runForTest(t, strings.Fields(command), "")
+		if code != 2 || stdout != "" || !strings.Contains(stderr, "non-interactive mode requires --force") {
+			t.Errorf("%s: exit %d, stdout %q, stderr %q", command, code, stdout, stderr)
+		}
 	}
-	if !strings.Contains(stderr, "non-interactive mode requires --force") {
-		t.Fatalf("stderr missing safety message: %q", stderr)
+	code, stdout, stderr := cli.runForTest(t, strings.Fields("queue api rm --no-input --dry-run episode-1"), "")
+	if code != 0 || stdout != "episode-1\n" || stderr != "" {
+		t.Errorf("dry run: exit %d, stdout %q, stderr %q", code, stdout, stderr)
+	}
+	if requests.Load() != 0 {
+		t.Errorf("unexpected requests for rejected or previewed removal: %d", requests.Load())
 	}
 }
 
