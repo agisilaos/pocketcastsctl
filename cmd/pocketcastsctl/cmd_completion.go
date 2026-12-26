@@ -200,8 +200,14 @@ var completionExclusions = []struct {
 	{"--browser-app", []string{"--local"}},
 	{"--url-contains", []string{"--local"}},
 	{"--web-base", []string{"--local"}},
-	{"--json", []string{"--plain", "--raw"}},
-	{"--plain", []string{"--json", "--raw"}},
+	{"--quick", []string{"--full"}},
+	{"--full", []string{"--quick"}},
+	{"--unplayed", []string{"--in-progress"}},
+	{"--in-progress", []string{"--unplayed"}},
+	{"--watch", []string{"--interactive", "--json", "--plain"}},
+	{"--interactive", []string{"--watch", "--json", "--plain"}},
+	{"--json", []string{"--plain", "--raw", "--watch", "--interactive"}},
+	{"--plain", []string{"--json", "--raw", "--watch", "--interactive"}},
 	{"--raw", []string{"--json", "--plain"}},
 }
 

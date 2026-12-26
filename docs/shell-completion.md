@@ -46,6 +46,10 @@ Try pressing Tab after `pocketcastsctl queue api rm <episode-uuid> --d` (replace
 `<episode-uuid>` with a UUID), `pocketcastsctl config show --sa`, or
 `pocketcastsctl web login --browser c`.
 
+After `pocketcastsctl doctor --quick --f`, Tab should offer `--fix` and omit
+`--full`. Completion also hides incompatible `now` modes and picker filters.
+Regenerate the script and open a new shell after upgrading to pick up these changes.
+
 ## Optional pc alias
 
 After loading completions, check for an existing command with `type pc`.
