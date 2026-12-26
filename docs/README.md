@@ -33,7 +33,7 @@ For command syntax, start with [help](../cmd/pocketcastsctl/help.go),
 
 ### Playback and diagnostics
 
-- For the Web Player, start with [`web login`](../cmd/pocketcastsctl/cmd_web_login.go), [`web tabs`](../cmd/pocketcastsctl/cmd_auth_tabs.go) or [starting an episode](../cmd/pocketcastsctl/cmd_picker_webplay.go). The [browser controller](../internal/browsercontrol/controller.go) checks the navigation target before clicking Play.
+- For the Web Player, start with [`web login`](../cmd/pocketcastsctl/cmd_web_login.go), [`web tabs`](../cmd/pocketcastsctl/cmd_web_tabs.go) or [starting an episode](../cmd/pocketcastsctl/cmd_picker_webplay.go). The [browser controller](../internal/browsercontrol/controller.go) checks the navigation target before clicking Play.
 - For missing Web Player details, trace [browser read retries](../cmd/pocketcastsctl/cmd_retry.go) and [snapshot formatting](../cmd/pocketcastsctl/playback_output.go).
 - [Local commands](../cmd/pocketcastsctl/cmd_local.go) use the [playback controller](../internal/localplayback/controller.go) to manage the player and its saved identity. The [native audio worker](../internal/playerentry/entry.go) runs in a separate process.
 - [`now`](../cmd/pocketcastsctl/cmd_now.go) collects [Web Player, local and API results](../internal/app/now.go) concurrently. With `--verify-auth`, [one Up Next probe](../internal/app/upnext_probe.go) can verify the session even when the queue is unreadable. See [dashboard output](automation.md#session-and-dashboard-results).
