@@ -267,18 +267,18 @@ func (cli commandHost) printNowPlain(s app.NowSnapshot) {
 	fmt.Fprintf(cli.stdout, "generated_at\t%s\n", s.GeneratedAt.Format(time.RFC3339))
 	fmt.Fprintf(cli.stdout, "web_status\t%s\n", s.Web.State)
 	if strings.TrimSpace(s.Web.Error) != "" {
-		fmt.Fprintf(cli.stdout, "web_error\t%s\n", s.Web.Error)
+		fmt.Fprintf(cli.stdout, "web_error\t%s\n", plainQueueField(s.Web.Error))
 	}
 	cli.printPlaybackDetailsPlain("web_", s.Web.PlaybackDetails)
 	fmt.Fprintf(cli.stdout, "local_status\t%s\n", s.Local.Status)
 	if strings.TrimSpace(s.Local.Title) != "" {
-		fmt.Fprintf(cli.stdout, "local_title\t%s\n", s.Local.Title)
+		fmt.Fprintf(cli.stdout, "local_title\t%s\n", plainQueueField(s.Local.Title))
 	}
 	fmt.Fprintf(cli.stdout, "queue_status\t%s\n", s.Queue.Status)
 	fmt.Fprintf(cli.stdout, "queue_total\t%d\n", s.Queue.Total)
 	fmt.Fprintf(cli.stdout, "queue_in_progress\t%d\n", s.Queue.InProgressCount)
 	if strings.TrimSpace(s.Queue.NextTitle) != "" {
-		fmt.Fprintf(cli.stdout, "queue_next_title\t%s\n", s.Queue.NextTitle)
+		fmt.Fprintf(cli.stdout, "queue_next_title\t%s\n", plainQueueField(s.Queue.NextTitle))
 	}
 	fmt.Fprintf(cli.stdout, "auth_status\t%s\n", s.Auth.Status)
 	fmt.Fprintf(cli.stdout, "auth_present\t%v\n", s.Auth.AuthorizationExists)

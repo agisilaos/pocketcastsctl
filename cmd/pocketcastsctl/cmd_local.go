@@ -340,7 +340,7 @@ func (cli invocation) runLocalStatus(args []string) int {
 		}
 		if *plain {
 			fmt.Fprintf(cli.stdout, "status\tpaused\n")
-			fmt.Fprintf(cli.stdout, "title\t%s\n", strings.TrimSpace(snapshot.Title))
+			fmt.Fprintf(cli.stdout, "title\t%s\n", plainQueueField(strings.TrimSpace(snapshot.Title)))
 			return 0
 		}
 		fmt.Fprintf(cli.stdout, "paused: %s\n", strings.TrimSpace(snapshot.Title))
@@ -354,7 +354,7 @@ func (cli invocation) runLocalStatus(args []string) int {
 	}
 	if *plain {
 		fmt.Fprintf(cli.stdout, "status\tplaying\n")
-		fmt.Fprintf(cli.stdout, "title\t%s\n", strings.TrimSpace(snapshot.Title))
+		fmt.Fprintf(cli.stdout, "title\t%s\n", plainQueueField(strings.TrimSpace(snapshot.Title)))
 		return 0
 	}
 	fmt.Fprintf(cli.stdout, "playing: %s\n", strings.TrimSpace(snapshot.Title))
