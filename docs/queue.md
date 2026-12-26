@@ -85,7 +85,8 @@ The CLI exits 1 in these cases before printing positions or starting playback.
 
 Local playback and picker filters match episode IDs regardless of case. They
 ignore records with conflicting IDs and skip the resume point if positive
-offsets disagree for the same episode. Automatic `continue` rejects either
+offsets disagree for the same episode. Both `--unplayed` and `--in-progress`
+exclude episodes with disputed offsets. Automatic `continue` rejects either
 conflict.
 
 ## Remove episodes

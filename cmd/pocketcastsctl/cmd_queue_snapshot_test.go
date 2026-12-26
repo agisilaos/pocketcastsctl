@@ -233,18 +233,26 @@ func TestQueuePublishedUTF8(t *testing.T) {
 }
 
 func TestQueueConflictingOffsets(t *testing.T) {
+	const unplayed = "cccc3333-3333-3333-3333-333333333333"
 	for _, key := range []string{"uuid", "episode_uuid"} {
 		t.Run(key, func(t *testing.T) {
 			raw := `{"episodes":[{"uuid":"` + continueA + `","title":"One","playedUpTo":15},
-				{"uuid":"` + continueB + `","title":"Two","playedUpTo":30}],
+				{"uuid":"` + continueB + `","title":"Two","playedUpTo":30},
+				{"uuid":"` + unplayed + `","title":"Three","playedUpTo":0}],
 				"episodeSync":[{"` + key + `":"` + strings.ToUpper(continueA) + `","playedUpTo":75},
 				{"uuid":"` + continueA + `","playedUpTo":15}]}`
 			continueFixture(t, raw)
 			if code, out, stderr := runForTest(t, strings.Fields("play --local 1 --dry-run"), ""); code != 0 || out != "dry-run: would play local audio: One ("+continueA+")\n" {
 				t.Errorf("local play: %d %q %q", code, out, stderr)
 			}
-			if code, out, stderr := runForTest(t, strings.Fields("queue api pick --in-progress --no-play"), "1\n"); code != 0 || out != continueB+"\n" {
-				t.Errorf("pick: %d %q %q", code, out, stderr)
+			for flag, want := range map[string]string{"--in-progress": continueB, "--unplayed": unplayed} {
+				if code, out, stderr := runForTest(t, []string{"queue", "api", "pick", flag, "--no-play"}, "1\n"); code != 0 || out != want+"\n" {
+					t.Errorf("queue pick %s: %d %q %q", flag, code, out, stderr)
+				}
+				// Search only the disputed episode and cancel if prompted.
+				if code, _, stderr := runForTest(t, []string{"local", "pick", flag, "--search", "One"}, "\n"); code != 1 || !strings.Contains(stderr, "no episodes matched") {
+					t.Errorf("local pick %s: %d %q", flag, code, stderr)
+				}
 			}
 			if code, out, stderr := runForTest(t, strings.Fields("continue --dry-run"), ""); code != 1 || out != "" || !strings.Contains(stderr, "conflicting saved progress") {
 				t.Errorf("continue: %d %q %q", code, out, stderr)
