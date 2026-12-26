@@ -310,9 +310,9 @@ func (cli invocation) collectDoctorChecks(cfg config.Config, includeAPIValidatio
 		})
 	}
 
-	authManager := cli.newAuthManager(cfg)
+	authCheck := cli.appRuntime().NewAuthCheck(cfg)
 	authCtx, authCancel := context.WithTimeout(context.Background(), 5*time.Second)
-	authSession, authErr := authManager.Snapshot(authCtx)
+	authSession, authErr := authCheck.Snapshot(authCtx)
 	authCancel()
 	authConfigured := authErr == nil
 	if authConfigured && authSession.Source != authn.SourceLegacy {
@@ -346,7 +346,7 @@ func (cli invocation) collectDoctorChecks(cfg config.Config, includeAPIValidatio
 	}
 
 	if authConfigured && includeAPIValidation {
-		if err := cli.appRuntime().VerifyAuth(context.Background(), cfg); err != nil {
+		if err := authCheck.Verify(context.Background()); err != nil {
 			if authutil.IsUnauthorizedError(err) {
 				checks = append(checks, doctorCheck{
 					ID:      "auth_validation",

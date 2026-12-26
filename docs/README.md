@@ -21,6 +21,7 @@ For command syntax, start with [help](../cmd/pocketcastsctl/help.go),
 ### Setup and API sessions
 
 - [Setup](../cmd/pocketcastsctl/cmd_setup.go) and [Doctor](../cmd/pocketcastsctl/cmd_doctor.go) check the environment. [Config commands](../cmd/pocketcastsctl/cmd_config.go) manage saved settings.
+- Full Doctor uses [one session check](../internal/app/auth.go) for local credentials and immediate API verification. Setup checks again after prompts and configuration reloads so it can observe a replacement or logout.
 - [Auth commands](../cmd/pocketcastsctl/cmd_auth.go) use the [session manager](../internal/authn/manager.go) to resolve and refresh credentials. [Source selection](../internal/authutil/source.go) checks the environment, Keychain and legacy config in that order.
 - The [config writer](../internal/config/writer.go) coordinates writes across processes. Keychain and config changes can succeed separately. See [persistence errors](../internal/authn/persistence_error.go) and [what scripts receive](automation.md#partial-changes-to-a-saved-session).
 

@@ -21,6 +21,10 @@ type upNextProbeResult struct {
 }
 
 func probeUpNext(ctx context.Context, cfg config.Config, opts authn.ManagerOptions, policy upnextretry.Policy) upNextProbeResult {
+	return newAuthCheck(cfg, opts).probe(ctx, policy)
+}
+
+func (check AuthCheck) probe(ctx context.Context, policy upnextretry.Policy) upNextProbeResult {
 	ctx, cancel := policy.Begin(ctx)
 	defer cancel()
 	var result upNextProbeResult
@@ -29,8 +33,7 @@ func probeUpNext(ctx context.Context, cfg config.Config, opts authn.ManagerOptio
 		result.err = classifyUpNextError(err)
 		return result
 	}
-	client, manager := authn.NewPocketCastsClient(cfg, opts)
-	session, loadErr := manager.Snapshot(ctx)
+	session, loadErr := check.Snapshot(ctx)
 	if loadErr != nil {
 		if ctx.Err() != nil {
 			loadErr = ctx.Err()
@@ -40,12 +43,12 @@ func probeUpNext(ctx context.Context, cfg config.Config, opts authn.ManagerOptio
 		return result
 	}
 
-	snapshot, _, err := policy.Fetch(ctx, client, "0")
+	snapshot, _, err := policy.Fetch(ctx, check.client, "0")
 	result.snapshot = snapshot
 	result.err = classifyUpNextError(err)
 	// AccessToken or a 401 replay may have rotated the session. Snapshot reads
 	// the same manager's cached state, without another credential-store lookup.
-	session, loadErr = manager.Snapshot(ctx)
+	session, loadErr = check.Snapshot(ctx)
 	result.auth = authStatusFromSession(session, loadErr)
 	return result
 }

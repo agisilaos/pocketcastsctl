@@ -17,9 +17,10 @@ import (
 	"strconv"
 	"strings"
 	"sync/atomic"
-
-	"pocketcastsctl/internal/config"
 	"testing"
+
+	"pocketcastsctl/internal/authn"
+	"pocketcastsctl/internal/config"
 )
 
 func TestClassifyAuthValidationError(t *testing.T) {
@@ -104,6 +105,37 @@ func TestDoctorExplainAndSuggestionsUseDescriptors(t *testing.T) {
 				t.Fatalf("healthy check suggests repairs: %v", got)
 			}
 		})
+	}
+}
+
+func TestDoctorResolvesSavedSessionOncePerRun(t *testing.T) {
+	cli := newInvocation("pc")
+	store := cli.setupEnvironmentForTest(t, false, false)
+	t.Setenv(config.EnvAccessToken, "")
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		if r.URL.Path != "/up_next/list" || r.Header.Get("Authorization") != "Bearer current" {
+			t.Error("unexpected request or stale session")
+		}
+		fmt.Fprint(w, `{"episodes":[]}`)
+	}))
+	defer server.Close()
+	cfg := config.Default()
+	cfg.APIBaseURL = server.URL
+	cfg.Auth.SessionKey = "active"
+	writeEffectiveConfigForTest(t, cfg)
+
+	store.credentials["active"] = authn.Credentials{AccessToken: "first"}
+	code, out, stderr := cli.runForTest(t, []string{"doctor", "--quick", "--json"}, "")
+	if code != 0 || stderr != "" || strings.Contains(out, "auth_validation") || store.loads != 1 || requests.Load() != 0 {
+		t.Fatalf("quick doctor: exit %d, loads %d, requests %d", code, store.loads, requests.Load())
+	}
+
+	store.credentials["active"] = authn.Credentials{AccessToken: "current"}
+	code, out, stderr = cli.runForTest(t, []string{"doctor", "--full", "--json"}, "")
+	if code != 0 || stderr != "" || !strings.Contains(out, "API session verified") || store.loads != 2 || requests.Load() != 1 {
+		t.Fatalf("full doctor: exit %d, additional loads %d, requests %d", code, store.loads-1, requests.Load())
 	}
 }
 
