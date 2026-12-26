@@ -23,7 +23,9 @@ import (
 
 const nowSnapshotTimeout = 12 * time.Second
 
-func (cli invocation) runNow(args []string, cfg config.Config) int {
+var errWatchConfig = errors.New("cannot reload watch configuration")
+
+func (cli invocation) runNow(args []string, cfg config.Config, loadConfig configLoader) int {
 	cli.warnLegacyCredential(cfg)
 	fs := flag.NewFlagSet("now", flag.ContinueOnError)
 	fs.SetOutput(cli.stderr)
@@ -78,7 +80,21 @@ func (cli invocation) runNow(args []string, cfg config.Config) int {
 		// Let a second interrupt terminate even if stdout is blocked.
 		unregister := context.AfterFunc(ctx, stop)
 		defer unregister()
+		// Dispatch loaded the first snapshot's profile. Subsequent probes must
+		// observe logout without changing the selected browser or API endpoint.
+		first := true
 		err := watchNow(ctx, *interval, *maxUpdates, func(ctx context.Context) (app.NowSnapshot, error) {
+			if !first {
+				current, err := loadConfig()
+				if err != nil {
+					return app.NowSnapshot{}, fmt.Errorf("%w: %w", errWatchConfig, err)
+				}
+				if config.NormalizeAPIBaseURL(current.APIBaseURL) != config.NormalizeAPIBaseURL(cfg.APIBaseURL) {
+					return app.NowSnapshot{}, fmt.Errorf("%w: API base URL changed, restart watch", errWatchConfig)
+				}
+				cfg.Auth, cfg.APIHeaders = current.Auth, current.APIHeaders
+			}
+			first = false
 			return cli.appRuntime().CollectLiveNowSnapshot(ctx, cfg, opts)
 		}, func(s app.NowSnapshot) {
 			if cli.stdoutIsTTY() {
@@ -126,6 +142,9 @@ func watchNow(ctx context.Context, interval time.Duration, limit int, collect fu
 		cancel()
 		if err := ctx.Err(); err != nil {
 			return err
+		}
+		if errors.Is(apiErr, errWatchConfig) {
+			return apiErr
 		}
 		render(s)
 		if err := ctx.Err(); err != nil {

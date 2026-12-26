@@ -137,6 +137,8 @@ Recommended next actions:
 
 Watch mode starts immediately and fetches fresh data on every update. The interval (default 5 seconds) includes collection and rendering time. Slow updates skip missed intervals without overlapping or catching up. Watch leaves at least half an interval idle and waits at least one interval from the latest request, including a retry or authenticated replay. A shorter interval increases API traffic. After a queue failure, watch waits a full interval after rendering and honors longer `Retry-After` delays. An invalid or ambiguous delay, or one over 20 seconds, stops watch with an error before another request. Press Ctrl-C to cancel.
 
+Watch checks the saved API session before each update. After `auth logout`, the next update shows `MISSING` and skips the queue request unless an environment token is still active. Watch stops if it cannot read the profile or the API base URL changes. Restart it to use the new endpoint.
+
 Use `--max-updates N` to stop watch mode after N snapshots; `0` (the default) is unlimited.
 
 The combined API check has a six-second budget, including credential lookup and retries. Ordinary `now` makes one attempt; `now --verify-auth` allows two attempts and `auth verify` allows three. Verification retries HTTP 408, 429, and 5xx responses and recognized transient network errors, stopping when its deadline expires or the caller cancels. A 401 can trigger one token refresh and one authenticated replay. A failed refresh or replay ends the read, even for a transient error.

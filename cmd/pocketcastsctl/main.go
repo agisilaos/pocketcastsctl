@@ -81,7 +81,7 @@ func (cli invocation) dispatch(args []string, cfg config.Config, loadConfig conf
 	case "continue":
 		return cli.runContinue(args[1:], cfg)
 	case "now":
-		return cli.runNow(args[1:], cfg)
+		return cli.runNow(args[1:], cfg, loadConfig)
 	case "doctor":
 		return cli.runDoctor(args[1:], cfg)
 	case "auth":

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/http/httptrace"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"pocketcastsctl/internal/app"
+	"pocketcastsctl/internal/authn"
 	"pocketcastsctl/internal/config"
 	"pocketcastsctl/internal/retryafter"
 )
@@ -158,5 +160,66 @@ func TestWatchCancellationDuringFinalRender(t *testing.T) {
 	}, func(app.NowSnapshot) { cancel() })
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("lost interrupt: %v", err)
+	}
+}
+
+func TestNowWatchStopsUsingLegacyCredentialAfterLogout(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("PATH", home)
+	t.Setenv(config.EnvAccessToken, "")
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer test-token" {
+			t.Error("unexpected authorization on queue request")
+		}
+		if calls.Add(1) == 1 {
+			// Complete logout before releasing the first response so the next
+			// watch update must see the logged-out profile, regardless of timing.
+			if _, err := authn.Logout(r.Context(), config.Default(), nil); err != nil {
+				t.Errorf("logout: %v", err)
+			}
+		}
+		fmt.Fprint(w, `{"episodes":[]}`)
+	}))
+	defer srv.Close()
+	t.Setenv(config.EnvAPIBaseURL, srv.URL)
+	writeSmokeConfig(t, srv.URL)
+
+	code, out, stderr := runForTest(t, strings.Fields("now --watch --verify-auth --interval 1ms --max-updates 2"), "")
+	if n := calls.Load(); n != 1 {
+		t.Fatalf("got %d authenticated requests, want only the one before logout", n)
+	}
+	if code != 0 || !strings.Contains(out, "Auth   : VERIFIED | source legacy_config") || !strings.Contains(out, "Auth   : MISSING") {
+		t.Fatalf("code=%d output=%q error=%q", code, out, stderr)
+	}
+}
+
+func TestNowWatchStopsBeforeProbingWithUnsafeConfig(t *testing.T) {
+	for _, tc := range []struct{ name, profile, want string }{
+		{"invalid profile", "{", "cannot reload watch configuration"},
+		{"changed endpoint", `{"api_base_url":"http://127.0.0.1:1"}`, "API base URL changed"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home := t.TempDir()
+			t.Setenv("HOME", home)
+			t.Setenv("PATH", home)
+			t.Setenv(config.EnvAccessToken, "fixture")
+			t.Setenv(config.EnvAPIBaseURL, "")
+			var calls atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				calls.Add(1)
+				if err := os.WriteFile(config.Path(), []byte(tc.profile), 0o600); err != nil {
+					t.Errorf("replace profile: %v", err)
+				}
+				fmt.Fprint(w, `{"episodes":[]}`)
+			}))
+			defer srv.Close()
+			writeSmokeConfig(t, srv.URL)
+			code, out, stderr := runForTest(t, strings.Fields("now --watch --interval 1ms --max-updates 2"), "")
+			if code != 1 || calls.Load() != 1 || strings.Count(out, "POCKETCASTS NOW") != 1 || !strings.Contains(stderr, tc.want) {
+				t.Fatalf("code=%d requests=%d output=%q error=%q", code, calls.Load(), out, stderr)
+			}
+		})
 	}
 }

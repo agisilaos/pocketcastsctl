@@ -44,7 +44,7 @@ func TestNowVerifyAuthOutputUsesOneRequest(t *testing.T) {
 			if mode != "human" {
 				args = append(args, "--"+mode)
 			}
-			code, stdout, stderr := cli.runForTestWithRunner(t, args, "", func(cli invocation, args []string) int { return cli.runNow(args, cfg) })
+			code, stdout, stderr := cli.runForTestWithRunner(t, args, "", func(cli invocation, args []string) int { return cli.runNow(args, cfg, config.Load) })
 			if code != 0 || calls.Load() != 1 || stderr != "" {
 				t.Fatalf("code=%d calls=%d stderr=%q", code, calls.Load(), stderr)
 			}
