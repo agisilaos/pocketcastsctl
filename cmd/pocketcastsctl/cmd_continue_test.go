@@ -33,6 +33,10 @@ func continueFixture(t *testing.T, responses ...string) *atomic.Int32 {
 
 func continueQueueFixture(t *testing.T, respond func(http.ResponseWriter, int)) *atomic.Int32 {
 	t.Helper()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CACHE_HOME", home)
+	t.Setenv("POCKETCASTS_UP_NEXT_CACHE", "")
 	var calls atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != "POST" || r.URL.Path != "/up_next/list" {
@@ -44,7 +48,7 @@ func continueQueueFixture(t *testing.T, respond func(http.ResponseWriter, int)) 
 		respond(w, call)
 	}))
 	t.Cleanup(srv.Close)
-	t.Setenv(config.EnvConfigPath, filepath.Join(t.TempDir(), "config.json"))
+	t.Setenv(config.EnvConfigPath, filepath.Join(home, "config.json"))
 	t.Setenv(config.EnvAccessToken, "fixture")
 	t.Setenv(config.EnvAPIBaseURL, srv.URL)
 	t.Setenv("PATH", t.TempDir())
