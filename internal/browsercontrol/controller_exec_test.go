@@ -516,6 +516,8 @@ esac
 		{"play applied", "Play", ActionPlay, PlaybackStatePaused, PlaybackStatePlaying, false},
 		{"pause applied", "Pause", ActionPause, PlaybackStatePlaying, PlaybackStatePaused, false},
 		{"toggle applied", "Resume", ActionToggle, PlaybackStatePaused, PlaybackStateLoading, false},
+		{"play stays ended", "Play", ActionPlay, PlaybackStateTransition, PlaybackStateTransition, true},
+		{"toggle ends before starting", "Play", ActionToggle, PlaybackStatePaused, PlaybackStateTransition, true},
 		{"play ignored", "Play", ActionPlay, PlaybackStatePaused, PlaybackStatePaused, true},
 		{"pause ignored", "Pause", ActionPause, PlaybackStatePlaying, PlaybackStatePlaying, true},
 		{"toggle inconsistent label", "Play", ActionToggle, PlaybackStatePlaying, PlaybackStatePaused, true},

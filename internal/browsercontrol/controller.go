@@ -286,7 +286,8 @@ func playbackActionApplied(action Action, before, after PlaybackState) bool {
 }
 
 func playbackStarted(state PlaybackState) bool {
-	return state == PlaybackStatePlaying || state == PlaybackStateLoading || state == PlaybackStateTransition
+	// A transition can mean the previous episode has ended or no media is attached.
+	return state == PlaybackStatePlaying || state == PlaybackStateLoading
 }
 
 func (c *Controller) Status(ctx context.Context) (PlaybackSnapshot, error) {
