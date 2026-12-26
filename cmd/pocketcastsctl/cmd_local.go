@@ -74,6 +74,9 @@ func (cli invocation) runLocalPick(args []string, cfg config.Config) int {
 		fmt.Fprintf(cli.stderr, "failed to parse flags: %v\n", err)
 		return 2
 	}
+	if ok, code := cli.requireNoPositionalArgsOrExit(fs, "usage: "+usageText["local pick"]); !ok {
+		return code
+	}
 	if *unplayed && *inProgress {
 		fmt.Fprintln(cli.stderr, "local pick: use only one of --unplayed or --in-progress")
 		return 2

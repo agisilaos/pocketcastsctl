@@ -37,3 +37,35 @@ func TestLocalLifecycleArgumentsNeverActOnHelpOrInvalidInput(t *testing.T) {
 		}
 	}
 }
+
+func TestLocalPickRejectsExtraArgumentsBeforeFetchingOrPlaying(t *testing.T) {
+	for _, args := range [][]string{
+		{"local", "pick", "unexpected"},
+		{"local", "pick", "--search", "One", "extra", "--from-start"},
+		{"local", "pick", "--", "unexpected"},
+	} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			cli := newInvocation("pocketcastsctl")
+			requests := cli.continueFixture(t, continueOne)
+			dir := t.TempDir()
+			t.Setenv("PATH", dir)
+			marker := filepath.Join(dir, "started")
+			t.Setenv("PLAYER_MARKER", marker)
+			if err := os.WriteFile(filepath.Join(dir, "mpv"), []byte("#!/bin/sh\necho started > \"$PLAYER_MARKER\"\n"), 0o700); err != nil {
+				t.Fatal(err)
+			}
+
+			// A scripted selection must never turn invalid arguments into playback.
+			code, stdout, stderr := cli.runForTest(t, args, "1\n")
+			if code != 2 || stdout != "" || !strings.Contains(stderr, "usage: pocketcastsctl local pick") {
+				t.Errorf("want usage error, got code=%d stdout=%q stderr=%q", code, stdout, stderr)
+			}
+			if requests.Load() != 0 || strings.Contains(stderr, "Pick number") {
+				t.Errorf("invalid input reached the picker: requests=%d stderr=%q", requests.Load(), stderr)
+			}
+			if _, err := os.Stat(marker); !os.IsNotExist(err) {
+				t.Errorf("expected no player launch, marker stat error=%v", err)
+			}
+		})
+	}
+}
