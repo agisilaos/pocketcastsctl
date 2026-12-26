@@ -138,10 +138,10 @@ pocketcastsctl queue api add --episode-json '{"uuid":"...","podcast":"...","publ
 
 ## Up Next read retries
 
-The table shows upper bounds for builds from `main`. Each operation shares
-one deadline across credential resolution, requests and backoff. An earlier
-caller deadline takes precedence. A token refresh and its replay count as
-part of one list attempt.
+The table shows upper bounds for Up Next reads in builds from `main`.
+Each read shares one deadline across any credential lookup it needs,
+requests and backoff. An earlier caller deadline takes precedence.
+A token refresh and its replay count as part of one list attempt.
 
 | Up Next read | Time limit | Maximum list attempts | Initial backoff |
 | --- | ---: | ---: | ---: |
@@ -151,7 +151,9 @@ part of one list attempt.
 | `now --verify-auth` | 6 s | 2 | 150 ms |
 | `auth verify`, setup verification and doctor verification | 8 s | 3 | 200 ms |
 
-Individual HTTP requests can time out sooner.
+Full Doctor allows up to five seconds for its local credential check before
+the eight-second API verification window starts. Verification reuses that
+session. Individual HTTP requests can time out sooner.
 
 Up Next reads in `queue api` allow up to three attempts. A dropped connection gets one quick retry after 25 ms. If that fails, the final attempt retains the original recovery window. HTTP 408, 429, and 5xx responses use longer backoff. A valid `Retry-After` can extend the wait. If it is ambiguous or exceeds the remaining budget, the CLI returns the server error. A 401 with a `Retry-After` header stops without refreshing. Other permanent failures stop immediately, regardless of the diagnostic text. These retries never repeat a queue mutation or a playback action.
 
