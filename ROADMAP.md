@@ -1,49 +1,37 @@
 # Roadmap
 
-The delivery baseline and Rich Now Playing features have shipped. Current work
-focuses on reliability and completing live browser verification before claiming
-full playback-state parity.
+Keep playback reliable as browsers change and preserve the CLI’s scripting
+contracts across releases.
 
-## Shipped: v0.1.6 Delivery Baseline
+<a name="shipped-v016-delivery-baseline"></a>
+<a name="shipped-rich-now-playing-in-v017"></a>
 
-Released on 2026-08-24. See `CHANGELOG.md` for the release history.
+See the [changelog](CHANGELOG.md) for shipped milestones and the
+[README](README.md) for differences between the release and `main`.
 
-- Applied doctor fixes and queue reorder/cleanup commands.
-- Browserless API authentication and Keychain-backed session storage.
-- Portable release checks with version/changelog agreement before tagging.
+<a name="remaining-live-browser-verification"></a>
 
-## Shipped: Rich Now Playing in v0.1.7
+## Live browser verification
 
-Released on 2026-09-01. Implementation and synthetic test coverage do not replace
-the outstanding live browser checks below.
+Safari and Chrome passed the [August 2026 playback checks](docs/research/web-player-playback-snapshot-2026-08-22.md#follow-up-on-2026-08-24).
+Repeat them with the current browser adapters before claiming the same
+coverage today.
 
-- Web Player playback snapshots with available episode, podcast, position,
-  duration, and progress details.
-- Rich snapshots in `web status --json` and every `now` output mode.
-- `web status --details` with the existing one-token default preserved.
-- Successful partial snapshots and state-only fallback when metadata is missing.
-- Concurrent collection of independent `now` sources and watch refreshes without
-  overlapping cycles.
+- Record the CLI revision, browser versions and [Apple Events permissions](docs/playback.md#permissions-and-browser-behavior).
+- Check paused, loading and playing states, increasing progress, episode
+  transitions, no episode and background tabs in Safari and Chrome.
+- Confirm that missing metadata leaves a usable state-only snapshot and
+  that toggling playback acts on the active episode.
+- Check Dia status and scripted controls separately. The tested version
+  returned rich snapshots but ignored playback actions.
 
-## Remaining: Live Browser Verification
+<a name="ongoing-reliability-and-delivery"></a>
 
-The dated observations in
-`docs/research/web-player-playback-snapshot-2026-08-22.md` record partial Safari
-verification, a Chrome JavaScript-permission blocker, and Dia action limitations.
+## Reliability and delivery
 
-- Enable JavaScript from Apple Events and verify Chrome snapshots across playing,
-  paused, loading, transition, and no-episode states.
-- Verify episode-transition and no-episode states live in Safari as well as Chrome.
-- Confirm partial/unsupported metadata degrades to unknown or omitted details in
-  those live flows, and record the browser versions and observations.
-
-## Ongoing: Reliability and Delivery
-
-- Keep CLI help, docs, completion, and structured-output contracts synchronized.
-- Run focused regression tests, full unit tests, vet, formatting, docs, and help
-  snapshot checks before landing changes.
-- Keep macOS CI and portable release-check workflows green; use the stricter
-  versioned release gate when preparing the next release.
-
-For worktree setup, focused checks, and direct landing, see
-[the session workflow](docs/agents/sessions.md).
+- Keep CLI help, [snapshots](docs/development.md#help-snapshots), completion
+  and [structured output](docs/automation.md) in sync.
+- Run [focused checks](docs/development.md#focused-checks) and `make verify`
+  before landing changes. Follow the [session workflow](docs/agents/sessions.md).
+- Keep macOS CI and portable release checks passing. Use the
+  [versioned release gate](RELEASING.md) when preparing a release.

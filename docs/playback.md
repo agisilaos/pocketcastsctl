@@ -1,12 +1,32 @@
 # Playback
 
-> [v0.3.0 or a source build](../README.md#install) · [Upgrading from v0.2.0](../README.md#upgrading-from-v020)
+> This guide follows [`main`](../README.md#build-from-source). [v0.3.0 guide](https://github.com/agisilaos/pocketcastsctl/blob/v0.3.0/docs/playback.md) · [Upgrading from v0.2.0](../README.md#upgrading-from-v020)
 
 Use `local` to play audio on your Mac and `web` to control a browser tab. Both can play at once. [See the combined dashboard](#now-playing) to check each source.
 
 [Local playback](#local-playback) · [Web Player](#web-player) · [Now playing](#now-playing) · [Shortcuts](#everyday-shortcuts) · [Continue listening](#continue-listening)
 
 ## Local playback
+
+Install `mpv` to start at a saved Pocket Casts position (`playedUpTo`).
+
+```bash
+brew install mpv
+```
+
+If `local play` or `local pick` finds [one consistent saved position](queue.md#queue-safety)
+and `mpv` is missing, the behavior depends on your version.
+
+- **v0.3.0** can start the episode from the beginning with a fallback player.
+  Even without `mpv`, `pocketcastsctl local play 1 --dry-run` still shows
+  the saved position for the first episode.
+- **Builds from `main`** exit 1 and leave current playback unchanged. Add
+  `--from-start` to start over deliberately.
+
+With `mpv`, the displayed time is the requested position. The CLI cannot
+confirm where audio actually started. Use `local resume` to unpause an
+existing player. [`continue --local`](#continue-listening) requires `mpv`
+on both versions.
 
 ```bash
 pocketcastsctl local pick
@@ -19,18 +39,9 @@ pocketcastsctl local stop
 pocketcastsctl local status --json
 ```
 
-- `local play` and `local pick` ask `mpv` to start at saved progress (`playedUpTo`). The displayed time is the requested position. The CLI cannot confirm where audio actually started.
-- If an episode has saved progress and `mpv` is unavailable, the command exits with status 1 and leaves current playback unchanged. To start over explicitly, use `local play --from-start 3` or `local pick --from-start`.
-- Episodes without saved progress can still use AudioQueue or `afplay`. Use `local resume` to continue a paused player.
-- To install `mpv` on macOS:
-
-```bash
-brew install mpv
-```
-
 ### Players and streaming
 
-Local playback prefers `mpv` and uses Pocket Casts progress (`playedUpTo`) when available. With the system `afplay` and no `mpv`, the CLI can stream MP3, compatible M4A with AAC audio, and AAC-LC in ADTS frames through macOS Audio Queue Services. Fast-start files put playback metadata near the beginning. The native player appears as `audioqueue` in local status.
+Without `mpv`, the CLI can play from the beginning using the native player or `afplay`. When the system `afplay` is available, the native player can stream MP3, compatible M4A with AAC audio, and AAC-LC in ADTS frames through macOS Audio Queue Services. Fast-start files put playback metadata near the beginning. On `main`, [`local status`](automation.md#output-modes) identifies the native player as `audioqueue` while playing or paused.
 
 The player checks the opening bytes for generic or missing media types and primes the native decoder before replacing playback. Streaming uses a bounded buffer and needs a working connection during playback. A broken connection can end playback early.
 
@@ -46,15 +57,18 @@ The player runs independently of the command that starts it. Local lifecycle com
 
 Audio preparation may take up to two minutes when the `afplay` fallback must download media. Once preparation finishes, `local play` limits pre-launch lock acquisition and replacement work to five seconds.
 
-Ctrl-C can cancel playback before the player launches. If the player has already launched, the CLI finishes saving its state or stops it before returning. Use `local status` to check and `local stop` to end playback.
+On `main`, Ctrl-C can cancel playback before the player launches. If the player has already launched, the CLI finishes saving its state or stops it before returning. Use `local status` to check and `local stop` to end playback.
 
-The default profile keeps its existing `state.json`. If you use a custom
-[`POCKETCASTS_CONFIG` path](configuration.md#environment-overrides), **stop
-local playback with your previous CLI before upgrading**. Each custom profile
-now stores its playback record and lock under
-`.pocketcastsctl-state/<profile filename>/` beside the config file. Use the
-same profile to control that player. The CLI leaves an old sibling
-`state.json` alone because it could belong to another application.
+**If you set [`POCKETCASTS_CONFIG`](configuration.md#environment-overrides),
+run `pocketcastsctl local stop` with the old CLI and the same profile before
+switching builds.** The default profile keeps its existing `state.json`.
+
+- v0.3.0 uses a shared `state.json` beside the config file.
+- Builds from `main` store each custom profile’s playback record and lock
+  under `.pocketcastsctl-state/<profile filename>/` beside the config file.
+  Use the same profile to control that player. The CLI ignores the old
+  sibling `state.json` because it could belong to another application.
+
 If a custom profile occupies the default playback file, move that profile
 and update `POCKETCASTS_CONFIG` before using default playback. The CLI
 preserves unrecognized, unversioned JSON documents at the state path.
@@ -79,7 +93,7 @@ pocketcastsctl web next
 
 ### Status and browser selection
 
-`web status --json` adds available `episode_title`, `podcast_title`, `position_seconds`, `duration_seconds`, and `progress_percent` fields alongside the existing `state`. State is derived from the primary Web Player audio element—not unrelated page-level Play buttons—and can be `playing`, `paused`, `loading`, `transition`, `no_episode`, or `unknown`. Missing metadata is omitted from JSON and shown as `unknown` in detailed human/plain output; a snapshot with state only remains successful.
+`web status --json` adds available `episode_title`, `podcast_title`, `position_seconds`, `duration_seconds`, and `progress_percent` fields alongside the existing `state`. The CLI reads the primary Web Player audio element. The state can be `playing`, `paused`, `loading`, `transition`, `no_episode`, or `unknown`. Missing metadata is omitted from JSON and shown as `unknown` in detailed human/plain output; a snapshot with state only remains successful.
 
 Web Player flags:
 
@@ -125,7 +139,7 @@ Podcast : Software Design Notes
 Progress: 18:42 / 52:10 (35.9%)
 Local  : STOPPED
 Queue  : READY (4 items, 1 in progress) | next: Ep. 6 – On Being God
-Auth   : CONFIGURED
+Auth   : CONFIGURED | source environment
 ------------------------------------------------------------------------
 Recommended next actions:
   1. pocketcastsctl web toggle
@@ -137,11 +151,11 @@ Recommended next actions:
 
 Watch mode starts immediately and fetches fresh data on every update. The interval (default 5 seconds) includes collection and rendering time. Slow updates skip missed intervals without overlapping or catching up. Watch leaves at least half an interval idle and waits at least one interval from the latest request, including a retry or authenticated replay. A shorter interval increases API traffic. After a queue failure, watch waits a full interval after rendering and honors longer `Retry-After` delays. An invalid or ambiguous delay, or one over 20 seconds, stops watch with an error before another request. Press Ctrl-C to cancel.
 
-Watch checks the saved API session before each update. After `auth logout`, the next update shows `MISSING` and skips the queue request unless an environment token is still active. Watch stops if it cannot read the profile or the API base URL changes. Restart it to use the new endpoint.
+On v0.3.0, restart watch after logout or a change of account. Builds from `main` check the saved API session before each update. After `auth logout`, the next update shows `MISSING` and skips the queue request unless an environment token is still active. Watch stops if it cannot read the profile or the API base URL changes. Restart it to use the new endpoint.
 
 Use `--max-updates N` to stop watch mode after N snapshots; `0` (the default) is unlimited.
 
-The combined API check has a six-second budget, including credential lookup and retries. Ordinary `now` makes one attempt; `now --verify-auth` allows two attempts and `auth verify` allows three. Verification retries HTTP 408, 429, and 5xx responses and recognized transient network errors, stopping when its deadline expires or the caller cancels. A 401 can trigger one token refresh and one authenticated replay. A failed refresh or replay ends the read, even for a transient error.
+`now` and `now --verify-auth` each have six seconds for the combined API check, including credential lookup and retries. See [Up Next read retries](queue.md#up-next-read-retries) for attempt limits. Verification retries HTTP 408, 429, and 5xx responses and recognized transient network errors, stopping when its deadline expires or the caller cancels. A 401 can trigger one token refresh and one authenticated replay. A failed refresh or replay ends the read, even for a transient error.
 
 ## Everyday shortcuts
 

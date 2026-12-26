@@ -2,19 +2,20 @@
 
 Browse your Pocket Casts queue, continue listening where you left off, and control playback on your Mac or in the Web Player.
 
-Sign in to the CLI to read Up Next. Browser playback also requires a separate Web Player sign-in.
+Sign in to the CLI to read Up Next. To play episodes in the Web Player, sign in there separately.
 
-[Install](#install) · [Quick start](#quick-start) · [Continue listening](#continue-listening) · [Commands](#everyday-commands) · [Upgrading](#upgrading-from-v020) · [Docs](#docs)
+[Install](#install) · [Quick start](#quick-start) · [Continue listening](#continue-listening) · [Commands](#everyday-commands) · [Coming next](#coming-next) · [Upgrading](#upgrading-from-v020) · [Docs](#docs)
 
-> **Version guide** — The shortcuts below require v0.3.0 or a [build from `main`](#build-from-source). If Homebrew installs v0.2.0, follow the [v0.2.0 instructions](https://github.com/agisilaos/pocketcastsctl/tree/v0.2.0#readme).
+The examples use [v0.3.0](https://github.com/agisilaos/pocketcastsctl/tree/v0.3.0#readme). Changes available only in [builds from `main`](#build-from-source) are marked below. For an older installation, see the [v0.2.0 instructions](https://github.com/agisilaos/pocketcastsctl/tree/v0.2.0#readme).
 
 ## Install
 
 ### Homebrew
 
 ```sh
-brew install agisilaos/tap/pocketcastsctl
-pocketcastsctl version
+brew install \
+  agisilaos/tap/pocketcastsctl &&
+  pocketcastsctl version
 ```
 
 You can also download a macOS binary from [GitHub Releases](https://github.com/agisilaos/pocketcastsctl/releases).
@@ -24,12 +25,12 @@ You can also download a macOS binary from [GitHub Releases](https://github.com/a
 <details>
 <summary>Build from source with Go 1.27.5</summary>
 
-Build from `main` to try changes before they reach Homebrew.
+Build from `main` to try [upcoming changes](#coming-next). If you set `POCKETCASTS_CONFIG`, [stop local playback with your current CLI](docs/playback.md#process-management-and-upgrades) before switching builds.
 
 ```bash
-git clone https://github.com/agisilaos/pocketcastsctl.git
-cd pocketcastsctl
-go install ./cmd/pocketcastsctl
+git clone https://github.com/agisilaos/pocketcastsctl.git &&
+  cd ./pocketcastsctl &&
+  go install ./cmd/pocketcastsctl
 ```
 
 Add the directory printed by `go env GOBIN` to your `PATH`. If it’s empty, use `$(go env GOPATH)/bin`. Run `command -v pocketcastsctl` to check the path.
@@ -64,7 +65,7 @@ Choose one player. Both examples start the first episode in your current queue. 
 
 **Play on your Mac**
 
-If an episode has saved progress, [install `mpv`](docs/playback.md#local-playback) to continue or add `--from-start` to start over. Without `mpv`, the CLI leaves playback unchanged until you choose to start over.
+[Install `mpv`](docs/playback.md#local-playback) to start at a saved position. Without it, **v0.3.0 can restart the episode from the beginning**. For the same episode, `main` leaves playback unchanged unless you add `--from-start`.
 
 ```sh
 pocketcastsctl play --local 1
@@ -278,6 +279,15 @@ pocketcastsctl help queue
 pocketcastsctl help local
 ```
 
+## Coming next
+
+Here are some of the changes on `main` since v0.3.0. The [guides](#docs) cover the details for each command.
+
+- **Before switching builds**, stop local playback with your old CLI if you use a [custom config path](docs/playback.md#process-management-and-upgrades). Each custom profile now has its own playback state.
+- [`local play` and `local pick`](docs/playback.md#local-playback) require `mpv` or an explicit `--from-start` for episodes with a saved position. [Watch mode](docs/playback.md#watch-intervals-and-retries) checks for session changes between updates.
+- [Automation](docs/automation.md#session-and-dashboard-results) can distinguish a failed credential lookup from a missing session and [report partial changes to a saved session](docs/automation.md#partial-changes-to-a-saved-session).
+- [HAR redaction](docs/troubleshooting.md#har-diagnostics) also removes page titles. On v0.3.0, check those titles yourself before sharing a copy.
+
 ## Upgrading from v0.2.0
 
 Check `pocketcastsctl version` before updating scripts for v0.3.0.
@@ -324,6 +334,7 @@ The Makefile calls `scripts/changelog-context.sh`, `scripts/release-check.sh` an
 | Enable autocomplete in Zsh, Bash or Fish | [Shell completion](docs/shell-completion.md) |
 | Diagnose problems | [Troubleshooting](docs/troubleshooting.md) |
 | Inspect or redact a browser capture | [HAR diagnostics](docs/troubleshooting.md#har-diagnostics) |
+| Find the code behind a command | [Architecture and decisions](docs/README.md) |
 | Build, test or contribute | [Development](docs/development.md) |
 
 <a name="roadmap"></a>

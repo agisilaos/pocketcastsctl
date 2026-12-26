@@ -1,6 +1,6 @@
 # Authentication
 
-> [v0.3.0 or a source build](../README.md#install) · [Upgrading from v0.2.0](../README.md#upgrading-from-v020)
+> This guide follows [`main`](../README.md#build-from-source). [v0.3.0 guide](https://github.com/agisilaos/pocketcastsctl/blob/v0.3.0/docs/authentication.md) · [Upgrading from v0.2.0](../README.md#upgrading-from-v020)
 
 Use an API session to read Up Next or start local playback. To control a browser tab, [sign in to the Web Player](playback.md#web-player) separately.
 
@@ -41,12 +41,19 @@ pocketcastsctl auth logout
 Access tokens refresh proactively near expiry and once after a `401`. A process-only `POCKETCASTS_ACCESS_TOKEN` overrides Keychain and legacy credentials; it is never stored or refreshed. While that override is present, terminal login and browser import refuse to save a replacement—even with `--force`—because the replacement could not become active; unset the variable first. The dormant saved session and legacy credential remain unchanged on refusal. If the configured Keychain session is unavailable, the command fails explicitly instead of silently falling back to a plaintext legacy token.
 
 Concurrent authentication commands serialize credential and session-metadata
-writes. Refresh checks both stored tokens before exchange and before saving.
-If it detects logout or replacement, the command discards its cached credentials
-and stops. A conflicting account ID also stops refresh. Cleanup of a cancelled
-installation can take up to three additional seconds. See
-[the auth persistence decision](adr/0005-serialize-saved-api-session-writes.md)
-for lock ownership and partial-success behavior.
+writes. Refresh checks both stored tokens before exchange and again before
+saving. A logout, session replacement or conflicting account ID stops the
+refresh. Cleanup of a cancelled installation can take up to three additional
+seconds.
+
+On v0.3.0, the lock covers auth commands only. Builds from `main` extend the
+same protection to config initialization and browser preference changes.
+
+If saving or removing a session fails, run `pocketcastsctl auth status` before
+retrying. Some changes may already have taken effect. See
+[partial changes to a saved session](automation.md#partial-changes-to-a-saved-session)
+for script output and [the persistence decision](adr/0005-serialize-saved-api-session-writes.md)
+for how the CLI coordinates writes.
 
 Use `auth import-browser --browser <name>` instead of
 `auth sync`, `web tabs` instead of `auth tabs`, and `auth logout` instead of

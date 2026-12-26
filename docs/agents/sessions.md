@@ -51,7 +51,7 @@ public help and docs before consulting implementation or internal tests.
 For a bug, make a focused regression test fail for the expected reason.
 If a test is impractical, record a repeatable reproduction. Make the smallest
 authorized change, rerun the same check and run the relevant
-[nearby tests](../README.md#testing-notes). For a CLI change, run the actual
+[nearby tests](../development.md#focused-checks). For a CLI change, run the actual
 command and check stdout, stderr, exit status and the resulting state.
 Check interactive behavior in a terminal. A preview proves only the preview.
 

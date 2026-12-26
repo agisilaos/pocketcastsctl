@@ -1,6 +1,6 @@
 # Up Next
 
-> [v0.3.0 or a source build](../README.md#install) · [Upgrading from v0.2.0](../README.md#upgrading-from-v020)
+> This guide follows [`main`](../README.md#build-from-source). [v0.3.0 guide](https://github.com/agisilaos/pocketcastsctl/blob/v0.3.0/docs/queue.md) · [Upgrading from v0.2.0](../README.md#upgrading-from-v020)
 
 Browse, search and manage your Pocket Casts queue.
 
@@ -43,14 +43,14 @@ Use `--search` for a title and choose at most one output format, `--json` or `--
 
 ## Choose an episode interactively
 
-The interactive picker uses `fzf` when available (nice arrow-key selector). If `fzf` is unavailable or fails, it falls back to a simple numbered prompt. Pressing Escape or Ctrl-C in `fzf` cancels the command without opening the fallback prompt.
+Use the arrow keys to select an episode in `fzf`. If `fzf` is unavailable or fails, the CLI falls back to a numbered prompt. Pressing Escape or Ctrl-C in `fzf` cancels the command without opening the fallback prompt.
 
-Both pickers display each episode on one line, even when its title contains
-line breaks. With `queue api pick --no-play`, stdout contains only the selected
-UUID. The fallback menu and prompt go to stderr.
+With `queue api pick --no-play`, stdout contains only the selected UUID.
+The fallback menu and prompt go to stderr. On `main`, both pickers keep
+each episode on one line even when its title contains line breaks.
 
-Time spent choosing an episode or confirming removal does not consume the
-following operation's 15-second budget.
+On both v0.3.0 and `main`, time spent choosing an episode or confirming
+removal does not count against the [next operation’s time limit](#up-next-read-retries).
 
 Picker filters:
 
@@ -78,9 +78,10 @@ For these three commands, use `--dry-run --json` for a machine-readable preview.
 Previews and no-op checks require a complete, direct queue response. Custom API base URLs can include a path prefix. Up Next requests reject redirects and base URLs with queries or fragments because they can route a POST to the wrong endpoint.
 
 Numeric selectors address a specific queue occurrence. A UUID selector addresses
-the first occurrence of that episode. The `dedupe` preview compares UUIDs
-case-insensitively, keeps the first occurrence and lists later occurrences
-using their original capitalization.
+the first occurrence of that episode. The `dedupe` preview keeps the first
+occurrence and lists later occurrences using their original capitalization.
+On v0.3.0, UUIDs that differ only by case can escape detection. Builds from
+`main` compare UUIDs case-insensitively.
 
 For a recognized empty queue, `queue api ls --json` prints `[]`, the plain listing prints no items, and `now` reports the queue as empty. Playback and reorder commands report a parse failure if they cannot read the queue.
 
@@ -100,6 +101,10 @@ ignore records with conflicting IDs. They distinguish three cases.
 - With one consistent positive position, it matches `--in-progress` and local playback can resume there.
 - When positive positions disagree, neither filter includes the episode. Local playback starts from the beginning.
 
+For conflicting offsets within a single record, v0.3.0 can use the first
+value it reads. Builds from `main` check for disagreements between positive
+saved offsets in the same record.
+
 Automatic `continue` rejects conflicting IDs or saved positions, including a
 zero position that disagrees with a positive one for the same episode.
 
@@ -108,6 +113,7 @@ zero position that disagrees with a positive one for the same episode.
 > [!WARNING]
 > Keep `--dry-run` for the preview. Check the episode before removing that flag.
 > `--force` skips confirmation and is required for non-interactive removal.
+> `--no-input` disables prompts. By itself it cannot authorize a removal.
 
 ```bash
 pocketcastsctl queue api rm --dry-run EPISODE_UUID
@@ -118,7 +124,11 @@ Replace `EPISODE_UUID` with a full UUID from `queue api ls --json`. In an intera
 ## Add an episode
 
 > [!WARNING]
-> This command changes Up Next immediately. Check the episode details before running it.
+> This command changes Up Next immediately. Check the episode details first.
+> When using individual flags, quote multiword titles, for example
+> `--title "First Episode"`. On v0.3.0 an unquoted title can be cut short and
+> sent to the server. Builds from `main` reject extra arguments before sending
+> the request.
 
 Supply the episode fields for “Play Next” with `--episode-json` using this template.
 
@@ -126,16 +136,12 @@ Supply the episode fields for “Play Next” with `--episode-json` using this t
 pocketcastsctl queue api add --episode-json '{"uuid":"...","podcast":"...","published":"...","title":"...","url":"..."}'
 ```
 
-When using individual flags, quote titles that contain spaces, as in
-`--title "First Episode"`. The command rejects extra arguments before sending
-a request.
-
 ## Up Next read retries
 
-Each operation shares one deadline across credential resolution, requests
-and backoff. An earlier caller deadline takes precedence. A token refresh and
-its replay count as part of one list attempt. Interactive commands give the
-next operation its own deadline after a prompt.
+The table shows upper bounds for builds from `main`. Each operation shares
+one deadline across credential resolution, requests and backoff. An earlier
+caller deadline takes precedence. A token refresh and its replay count as
+part of one list attempt.
 
 | Up Next read | Time limit | Maximum list attempts | Initial backoff |
 | --- | ---: | ---: | ---: |
@@ -145,7 +151,7 @@ next operation its own deadline after a prompt.
 | `now --verify-auth` | 6 s | 2 | 150 ms |
 | `auth verify`, setup verification and doctor verification | 8 s | 3 | 200 ms |
 
-These are upper bounds. Individual HTTP requests can time out sooner.
+Individual HTTP requests can time out sooner.
 
 Up Next reads in `queue api` allow up to three attempts. A dropped connection gets one quick retry after 25 ms. If that fails, the final attempt retains the original recovery window. HTTP 408, 429, and 5xx responses use longer backoff. A valid `Retry-After` can extend the wait. If it is ambiguous or exceeds the remaining budget, the CLI returns the server error. A 401 with a `Retry-After` header stops without refreshing. Other permanent failures stop immediately, regardless of the diagnostic text. These retries never repeat a queue mutation or a playback action.
 

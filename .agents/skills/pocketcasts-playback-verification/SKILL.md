@@ -76,7 +76,7 @@ go test -count=1 -v ./cmd/pocketcastsctl -run '^Test(CLISmokeQueueAPIPlayDryRun|
 
 For command changes, check stdout, stderr, status and resulting fixture state.
 Dry runs prove selection and planning. For actual output or codec changes,
-use the [opt-in audio fixtures](../../../docs/README.md#testing-notes) only
+use the [opt-in audio fixtures](../../../docs/development.md#audio-fixtures) only
 when audible playback is authorized and an output device is available. Use
 synthetic media outside the checkout. Verify pause, resume, natural completion
 and cleanup. Treat live browser access, Keychain writes and account changes
