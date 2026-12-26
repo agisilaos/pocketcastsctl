@@ -43,6 +43,10 @@ func (cli invocation) runNow(args []string, cfg config.Config, loadConfig config
 		fmt.Fprintf(cli.stderr, "failed to parse flags: %v\n", err)
 		return 2
 	}
+	if *jsonOut && *plain {
+		fmt.Fprintln(cli.stderr, "now: use only one of --json or --plain")
+		return 2
+	}
 	if fs.NArg() != 0 {
 		fmt.Fprintln(cli.stderr, "usage: pocketcastsctl now [--watch] [--interactive] [--interval 5s] [--max-updates N] [--verify-auth] [--json|--plain]")
 		return 2

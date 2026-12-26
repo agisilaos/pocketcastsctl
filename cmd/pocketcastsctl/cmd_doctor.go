@@ -35,6 +35,10 @@ func (cli invocation) runDoctor(args []string, cfg config.Config) int {
 		fmt.Fprintf(cli.stderr, "failed to parse flags: %v\n", err)
 		return 2
 	}
+	if *jsonOut && *plain {
+		fmt.Fprintln(cli.stderr, "doctor: use only one of --json or --plain")
+		return 2
+	}
 	if *quick && *full {
 		fmt.Fprintln(cli.stderr, "doctor: use only one of --quick or --full")
 		return 2
