@@ -64,7 +64,7 @@ Choose one player. Both examples start the first episode in your current queue. 
 
 **Play on your Mac**
 
-Built-in playback starts from the beginning. To start at your saved position, [install `mpv`](docs/playback.md#local-playback) first.
+If an episode has saved progress, [install `mpv`](docs/playback.md#local-playback) to continue or add `--from-start` to start over. Without `mpv`, the CLI leaves playback unchanged until you choose to start over.
 
 ```sh
 pocketcastsctl play --local 1

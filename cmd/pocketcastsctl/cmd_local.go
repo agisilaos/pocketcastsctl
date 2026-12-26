@@ -64,7 +64,7 @@ func runLocalPick(args []string, cfg config.Config) int {
 	recent := fs.Bool("recent", false, "sort candidate episodes by published date (newest first)")
 	unplayed := fs.Bool("unplayed", false, "show only episodes with no saved progress")
 	inProgress := fs.Bool("in-progress", false, "show only episodes with saved progress")
-	fromStart := fs.Bool("from-start", false, "start from beginning instead of Pocket Casts progress")
+	fromStart := fs.Bool("from-start", false, "start from the beginning even with saved progress (continuing requires mpv)")
 	if err := parseCommandFlags(fs, args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
@@ -116,7 +116,7 @@ func runLocalPick(args []string, cfg config.Config) int {
 func runLocalPlay(args []string, cfg config.Config) int {
 	fs := flag.NewFlagSet("local play", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
-	fromStart := fs.Bool("from-start", false, "start from beginning instead of Pocket Casts progress")
+	fromStart := fs.Bool("from-start", false, "start from the beginning even with saved progress (continuing requires mpv)")
 	dryRun := fs.Bool("dry-run", false, "resolve target episode and print planned action without starting playback")
 	if err := parseCommandFlags(fs, args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -163,7 +163,7 @@ func runLocalPlay(args []string, cfg config.Config) int {
 			title = "(untitled)"
 		}
 		if startAt > 0 {
-			fmt.Printf("dry-run: would play local audio: %s (%s) [from %s]\n", title, target.Episode.UUID, formatHMS(startAt))
+			fmt.Printf("dry-run: would play local audio: %s (%s) [from %s] (requires mpv)\n", title, target.Episode.UUID, formatHMS(startAt))
 		} else {
 			fmt.Printf("dry-run: would play local audio: %s (%s)\n", title, target.Episode.UUID)
 		}
@@ -173,7 +173,7 @@ func runLocalPlay(args []string, cfg config.Config) int {
 }
 
 func startLocalPlayback(ep pocketcasts.UpNextEpisode, startAt int) int {
-	return playLocalEpisode(ep, startAt, false)
+	return playLocalEpisode(ep, startAt, startAt > 0)
 }
 
 func playLocalEpisode(ep pocketcasts.UpNextEpisode, startAt int, requireOffset bool) int {
@@ -185,13 +185,8 @@ func playLocalEpisode(ep pocketcasts.UpNextEpisode, startAt int, requireOffset b
 	if title == "" {
 		title = "(untitled)"
 	}
-	if startAt > 0 {
-		if snapshot.StartOffsetApplied {
-			fmt.Printf("playing (local): %s [from %s]\n", title, formatHMS(startAt))
-		} else {
-			fmt.Printf("playing (local): %s [requested from %s]\n", title, formatHMS(startAt))
-			fmt.Fprintf(os.Stderr, "tip: player %q cannot seek on start; install mpv to start from saved progress\n", snapshot.Player)
-		}
+	if snapshot.StartOffsetApplied {
+		fmt.Printf("playing (local): %s [mpv start requested at %s]\n", title, formatHMS(startAt))
 		return 0
 	}
 	fmt.Printf("playing (local): %s\n", title)
@@ -223,6 +218,11 @@ func launchLocalEpisode(ep pocketcasts.UpNextEpisode, startAt int, requireOffset
 		RequireStartOffset: requireOffset,
 	})
 	printLocalPlaybackWarnings("local play", snapshot.Warnings)
+	if errors.Is(err, localplayback.ErrResumeRequiresMPV) {
+		fmt.Fprintf(os.Stderr, "local playback unchanged: continuing from %s requires mpv.\n", formatHMS(startAt))
+		fmt.Fprintln(os.Stderr, "Install mpv with `brew install mpv`, or use --from-start with local play or local pick to play from the beginning.")
+		return localplayback.Snapshot{}, false
+	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "local play failed: %v\n", err)
 		return localplayback.Snapshot{}, false

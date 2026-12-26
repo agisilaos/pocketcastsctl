@@ -19,11 +19,10 @@ pocketcastsctl local stop
 pocketcastsctl local status --json
 ```
 
-Resume/start-offset behavior:
-
-- `mpv` supports starting at saved progress (`playedUpTo`).
-- Native streams and `afplay` start from the beginning. Pause and resume work during playback.
-- If you want reliable resume-from-progress, install `mpv`:
+- `local play` and `local pick` ask `mpv` to start at saved progress (`playedUpTo`). The displayed time is the requested position. The CLI cannot confirm where audio actually started.
+- If an episode has saved progress and `mpv` is unavailable, the command exits with status 1 and leaves current playback unchanged. To start over explicitly, use `local play --from-start 3` or `local pick --from-start`.
+- Episodes without saved progress can still use AudioQueue or `afplay`. Use `local resume` to continue a paused player.
+- To install `mpv` on macOS:
 
 ```bash
 brew install mpv

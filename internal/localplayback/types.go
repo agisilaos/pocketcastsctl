@@ -7,6 +7,7 @@ import (
 
 // Stable errors let CLI and App callers map lifecycle outcomes without parsing text.
 var (
+	ErrResumeRequiresMPV   = errors.New("continuing from saved progress requires mpv (brew install mpv)")
 	ErrNoPlayback          = errors.New("no managed local playback")
 	ErrUnsupportedPlatform = errors.New("local playback is unsupported on this platform")
 	ErrIncompatibleState   = errors.New("incompatible local playback state")

@@ -50,7 +50,7 @@ func (darwinProcessBackend) Prepare(ctx context.Context, request StartRequest, r
 	}
 
 	if request.RequireStartOffset {
-		return preparedPlayback{}, errors.New("continuing from saved progress requires mpv (brew install mpv)")
+		return preparedPlayback{}, ErrResumeRequiresMPV
 	}
 	executable, err := exec.LookPath("afplay")
 	if err != nil {

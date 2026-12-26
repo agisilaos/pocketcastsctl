@@ -203,7 +203,7 @@ func TestQueueIgnoresAmbiguousProgress(t *testing.T) {
 	continueFixture(t, raw)
 	for _, tc := range []struct{ cmd, want string }{
 		{"play --local 1 --dry-run", "dry-run: would play local audio: One (" + continueA + ")\n"},
-		{"play --local 2 --dry-run", "dry-run: would play local audio: Two (" + continueB + ") [from 0:30]\n"},
+		{"play --local 2 --dry-run", "dry-run: would play local audio: Two (" + continueB + ") [from 0:30] (requires mpv)\n"},
 		{"queue api pick --in-progress --no-play", continueB + "\n"},
 		{"queue --raw", raw + "\n"},
 	} {
@@ -225,7 +225,7 @@ func TestQueueProgressUUIDSpelling(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			continueFixture(t, `{"episodes":[{"uuid":"`+tc.row+`","title":"One"},{"uuid":"`+continueB+`","title":"Two"}],"episodeSync":[{`+tc.sync+`,"playedUpTo":75}]}`)
 			for _, check := range []struct{ cmd, want string }{
-				{"play --local 1 --dry-run", "dry-run: would play local audio: One (" + tc.row + ") [from 1:15]\n"},
+				{"play --local 1 --dry-run", "dry-run: would play local audio: One (" + tc.row + ") [from 1:15] (requires mpv)\n"},
 				{"queue api pick --in-progress --no-play", tc.row + "\n"},
 				{"queue api pick --unplayed --no-play", continueB + "\n"},
 			} {
