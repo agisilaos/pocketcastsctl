@@ -136,5 +136,9 @@ func isRetryableTransientError(err error) bool {
 }
 
 func printAuthRecoveryHint() {
+	if environmentTokenActive() {
+		fmt.Fprintln(os.Stderr, "next:", rejectedEnvironmentHint)
+		return
+	}
 	fmt.Fprintln(os.Stderr, "next: run `pocketcastsctl auth login` or import a fresh browser session")
 }

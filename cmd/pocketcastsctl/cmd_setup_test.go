@@ -180,6 +180,26 @@ func TestSetupReportOutcomes(t *testing.T) {
 	}
 }
 
+func TestRejectedEnvironmentTokenRecovery(t *testing.T) {
+	setupEnvironmentForTest(t, false, false)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	defer server.Close()
+	configureAPIBaseURLForTest(t, server.URL)
+	for _, command := range []string{"setup", "setup --json", "setup verify --plain", "auth verify", "queue api ls", "doctor --full --fix"} {
+		t.Run(command, func(t *testing.T) {
+			code, stdout, stderr := runForTest(t, strings.Fields(command), "")
+			output := stdout + stderr
+			if code != 1 || !strings.Contains(output, "Replace or unset POCKETCASTS_ACCESS_TOKEN") ||
+				strings.Contains(output, "auth login") || strings.Contains(output, "import-browser") ||
+				strings.Contains(output, "synthetic-setup-token") {
+				t.Fatalf("exit=%d output=%q", code, output)
+			}
+		})
+	}
+}
+
 func TestSetupAuthFailureOutcome(t *testing.T) {
 	for _, tt := range []struct {
 		name, input, message, hint string

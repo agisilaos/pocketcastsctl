@@ -52,7 +52,9 @@ On `main` after v0.2.0, use `auth import-browser --browser <name>` instead of
 
 ## Recover from a rejected session
 
-If `queue api` commands still return `401 Unauthorized` after their automatic refresh retry, create or import a fresh session:
+If you set `POCKETCASTS_ACCESS_TOKEN`, replace or unset it first. Run `pocketcastsctl auth verify --json` to check the active session. Login and browser import cannot replace an environment token.
+
+If a saved session still returns `401 Unauthorized` after automatic refresh, sign in again or import a fresh session.
 
 ```bash
 pocketcastsctl auth login

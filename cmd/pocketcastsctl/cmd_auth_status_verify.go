@@ -235,6 +235,10 @@ func runAuthVerify(args []string, cfg config.Config) int {
 	case app.KindUnauthorized:
 		fmt.Println("auth verify: FAIL")
 		fmt.Println("[FAIL] authorization: rejected by API (401 Unauthorized)")
+		if environmentTokenActive() {
+			fmt.Println("next:", rejectedEnvironmentHint)
+			return 1
+		}
 		fmt.Println("next: pocketcastsctl auth login")
 		fmt.Println("next: pocketcastsctl auth import-browser --browser dia")
 		return 1

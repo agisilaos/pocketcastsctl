@@ -111,7 +111,7 @@ func TestDoctorAuthValidationGuidance(t *testing.T) {
 		code   string
 		want   []string
 	}{
-		{http.StatusUnauthorized, "doctor.auth.invalid", []string{cliCommand("auth login"), cliCommand("auth import-browser --browser dia")}},
+		{http.StatusUnauthorized, "doctor.auth.invalid", []string{cliCommand("auth verify --json")}},
 		{http.StatusServiceUnavailable, "doctor.auth.api.unavailable", []string{cliCommand("queue api ls --raw")}},
 		{http.StatusBadRequest, "doctor.auth.unverified", []string{cliCommand("auth verify")}},
 	} {

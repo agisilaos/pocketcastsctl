@@ -25,6 +25,12 @@ const sessionReplacementForceHelp = "skip account confirmation for a saved API s
 
 var errEnvironmentOverrideActive = errors.New(config.EnvAccessToken + " is the active credential source; unset it before replacing the API session (--force cannot override an environment credential)")
 
+const rejectedEnvironmentHint = "Replace or unset " + config.EnvAccessToken + ", then run `pocketcastsctl auth verify --json`."
+
+func environmentTokenActive() bool {
+	return authutil.NormalizeToken(os.Getenv(config.EnvAccessToken)) != ""
+}
+
 type authOutputMode uint8
 
 const (
@@ -66,7 +72,7 @@ func newAuthManager(cfg config.Config) *authn.Manager {
 }
 
 func warnLegacyCredential(cfg config.Config) {
-	if strings.TrimSpace(os.Getenv(config.EnvAccessToken)) != "" || strings.TrimSpace(cfg.Auth.SessionKey) != "" {
+	if environmentTokenActive() || strings.TrimSpace(cfg.Auth.SessionKey) != "" {
 		return
 	}
 	if authutil.HasAuthorizationHeader(cfg.APIHeaders) {

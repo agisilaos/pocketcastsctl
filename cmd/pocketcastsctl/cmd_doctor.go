@@ -336,7 +336,7 @@ func collectDoctorChecks(cfg config.Config, includeAPIValidation bool) ([]doctor
 					ID:      "auth_validation",
 					Status:  "fail",
 					Code:    "doctor.auth.invalid",
-					Message: "stored auth is rejected (401 Unauthorized)",
+					Message: "API session rejected (401 Unauthorized)",
 				})
 			} else {
 				code, msg := classifyAuthValidationError(err)
@@ -351,7 +351,7 @@ func collectDoctorChecks(cfg config.Config, includeAPIValidation bool) ([]doctor
 			checks = append(checks, doctorCheck{
 				ID:      "auth_validation",
 				Status:  "ok",
-				Message: "stored auth accepted by API",
+				Message: "API session verified",
 			})
 		}
 	}
@@ -542,6 +542,12 @@ func doctorCodeCatalogForBrowser(fallbackBrowser string, target browserTarget) d
 		browserCommands = []string{cliCommand("config set browser " + fallbackBrowser)}
 		browserHint = fmt.Sprintf("run `%s`", browserCommands[0])
 	}
+	rejectedHint := fmt.Sprintf("run `%s` or import a fresh browser session", cliCommand("auth login"))
+	rejectedCommands := []string{cliCommand("auth login"), cliCommand("auth import-browser --browser dia")}
+	if environmentTokenActive() {
+		rejectedHint = rejectedEnvironmentHint
+		rejectedCommands = []string{cliCommand("auth verify --json")}
+	}
 	return doctorCatalog{
 		"doctor.macos.automation.missing": {
 			Title:       "AppleScript unavailable",
@@ -593,8 +599,8 @@ func doctorCodeCatalogForBrowser(fallbackBrowser string, target browserTarget) d
 		"doctor.auth.invalid": {
 			Title:       "API session rejected",
 			Description: "The API returned 401 after the active session was refreshed or could not be refreshed.",
-			Hint:        fmt.Sprintf("run `%s` or import a fresh browser session", cliCommand("auth login")),
-			Commands:    []string{cliCommand("auth login"), cliCommand("auth import-browser --browser dia")},
+			Hint:        rejectedHint,
+			Commands:    rejectedCommands,
 		},
 		"doctor.auth.unverified": {
 			Title:       "Auth not verified",

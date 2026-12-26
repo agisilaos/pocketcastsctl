@@ -258,6 +258,8 @@ func setupStepVerify(cfg config.Config) setupOutcome {
 		hint := "run `pocketcastsctl auth login` or import a browser session"
 		if app.KindOf(err) == app.KindTransient {
 			hint = "retry `pocketcastsctl auth verify` after checking network"
+		} else if app.KindOf(err) == app.KindUnauthorized && environmentTokenActive() {
+			hint = rejectedEnvironmentHint
 		}
 		return setupOutcome{step: setupStep{
 			ID:      "verify",
