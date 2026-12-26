@@ -69,16 +69,12 @@ func (cli invocation) runNow(args []string, cfg config.Config, loadConfig config
 	}
 
 	render := func(s app.NowSnapshot) {
-		switch {
-		case *jsonOut:
-			_ = cli.printJSON(s)
-		case *plain:
+		if *plain {
 			cli.printNowPlain(s)
-			printNowWarnings(cli.stderr, s.Warnings)
-		default:
+		} else {
 			cli.printNowHuman(s, cfg)
-			printNowWarnings(cli.stderr, s.Warnings)
 		}
+		printNowWarnings(cli.stderr, s.Warnings)
 	}
 
 	opts := app.NowOptions{VerifyAuth: *verifyAuth}
@@ -126,6 +122,9 @@ func (cli invocation) runNow(args []string, cfg config.Config, loadConfig config
 	}
 	s := cli.appRuntime().CollectNowSnapshot(ctx, cfg, opts)
 	cancel()
+	if *jsonOut {
+		return cli.renderJSON("now", s)
+	}
 	render(s)
 	if *interactive {
 		return cli.runNowInteractive(s.SuggestedCommands())

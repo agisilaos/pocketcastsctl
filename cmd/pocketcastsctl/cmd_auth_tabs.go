@@ -54,23 +54,14 @@ func (cli invocation) runWebTabs(args []string, cfg config.Config) int {
 		target.printFailure(cli.stderr, "web tabs", err)
 		return 1
 	}
-	if len(urls) == 0 {
-		if *jsonOut {
-			fmt.Fprintln(cli.stdout, "[]")
-			return 0
-		}
-		if *plain {
-			return 0
-		}
-		fmt.Fprintln(cli.stdout, "(no tabs found)")
-		return 0
-	}
 	if *jsonOut {
-		if err := cli.printJSON(urls); err != nil {
-			cli.errf("failed to render web tabs JSON: %v\n", err)
-			return 1
+		if urls == nil {
+			urls = []string{}
 		}
-		return 0
+		return cli.renderJSON("web tabs", urls)
+	}
+	if len(urls) == 0 && !*plain {
+		fmt.Fprintln(cli.stdout, "(no tabs found)")
 	}
 	for _, u := range urls {
 		fmt.Fprintln(cli.stdout, u)

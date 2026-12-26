@@ -93,7 +93,11 @@ func (cli invocation) runDoctor(args []string, cfg config.Config) int {
 			out["applied_fixes"] = appliedFixes
 		}
 		if err := cli.printJSON(out); err != nil {
-			cli.errf("failed to render doctor JSON: %v\n", err)
+			if len(appliedFixes) > 0 {
+				cli.errf("doctor: failed to write JSON after attempting repairs: %v. Check config show --saved before retrying.\n", err)
+			} else {
+				cli.errf("doctor: failed to write JSON: %v\n", err)
+			}
 			return 1
 		}
 		if failCount > 0 || hasFailedDoctorFix(appliedFixes) {
@@ -509,11 +513,7 @@ func (cli invocation) runDoctorExplain(args []string) int {
 			"description": entry.Description,
 			"fix":         entry.Hint,
 		}
-		if err := cli.printJSON(out); err != nil {
-			cli.errf("failed to render doctor explain JSON: %v\n", err)
-			return 1
-		}
-		return 0
+		return cli.renderJSON("doctor explain", out)
 	}
 	fmt.Fprintf(cli.stdout, "code: %s\n", code)
 	fmt.Fprintf(cli.stdout, "title: %s\n", entry.Title)

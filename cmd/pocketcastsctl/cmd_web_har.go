@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -165,8 +164,7 @@ func (cli invocation) runWebStatus(args []string, cfg config.Config) int {
 		return 1
 	}
 	if *jsonOut {
-		_ = cli.printJSON(st)
-		return 0
+		return cli.renderJSON("web status", st)
 	}
 	if *plain {
 		if *details {
@@ -242,9 +240,7 @@ func (cli invocation) runHARSummarize(args []string) int {
 	}
 
 	if *jsonOut {
-		b, _ := json.MarshalIndent(sum, "", "  ")
-		fmt.Fprintln(cli.stdout, string(b))
-		return 0
+		return cli.renderJSON("har summarize", sum)
 	}
 	fmt.Fprint(cli.stdout, har.FormatSummaryText(sum))
 	return 0
@@ -295,9 +291,7 @@ func (cli invocation) runHARGraphQL(args []string) int {
 		return 1
 	}
 	if *jsonOut {
-		b, _ := json.MarshalIndent(sum, "", "  ")
-		fmt.Fprintln(cli.stdout, string(b))
-		return 0
+		return cli.renderJSON("har graphql", sum)
 	}
 	fmt.Fprint(cli.stdout, har.FormatGraphQLOpsText(sum))
 	return 0

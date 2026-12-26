@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 )
 
 func (cli commandHost) outln(a ...any) {
@@ -26,23 +27,35 @@ func (cli commandHost) printJSON(v any) error {
 	if err != nil {
 		return err
 	}
-	cli.outln(string(b))
-	return nil
+	return cli.writeLine(string(b))
 }
 
-func (cli commandHost) printRawOrPrettyJSON(body []byte, raw bool) {
+func (cli commandHost) writeLine(line string) error {
+	n, err := fmt.Fprintln(cli.stdout, line)
+	if err == nil && n != len(line)+1 {
+		return io.ErrShortWrite
+	}
+	return err
+}
+
+func (cli commandHost) renderJSON(command string, v any) int {
+	if err := cli.printJSON(v); err != nil {
+		cli.errf("%s: failed to write JSON: %v\n", command, err)
+		return 1
+	}
+	return 0
+}
+
+func (cli commandHost) printRawOrPrettyJSON(body []byte, raw bool) error {
 	if raw {
-		cli.outln(string(body))
-		return
+		return cli.writeLine(string(body))
 	}
 	if len(body) == 0 {
-		cli.outln("ok")
-		return
+		return cli.writeLine("ok")
 	}
 	var v any
 	if err := json.Unmarshal(body, &v); err != nil {
-		cli.outln(string(body))
-		return
+		return cli.writeLine(string(body))
 	}
-	_ = cli.printJSON(v)
+	return cli.printJSON(v)
 }

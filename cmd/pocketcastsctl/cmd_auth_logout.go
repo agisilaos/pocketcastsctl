@@ -41,8 +41,11 @@ func (cli invocation) runAuthLogout(args []string, cfg config.Config) int {
 		if warning != "" {
 			result["warning"] = warning
 		}
-		_ = cli.printJSON(result)
-		return 0
+		code := cli.renderAuthSuccessJSON("auth logout", result)
+		if code != 0 && warning != "" {
+			cli.errln("warning:", warning)
+		}
+		return code
 	case authOutputPlain:
 		fmt.Fprintln(cli.stdout, "status\tok")
 		fmt.Fprintln(cli.stdout, "command\tauth logout")

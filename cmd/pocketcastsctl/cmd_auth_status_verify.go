@@ -91,11 +91,7 @@ func (cli invocation) runAuthStatus(args []string, cfg config.Config) int {
 
 	switch mode {
 	case authOutputJSON:
-		if err := cli.printJSON(status); err != nil {
-			cli.errf("failed to render auth status JSON: %v\n", err)
-			return 1
-		}
-		return 0
+		return cli.renderJSON("auth status", status)
 	case authOutputPlain:
 		keys := []string{
 			"config_path",
@@ -206,8 +202,12 @@ func (cli invocation) runAuthVerify(args []string, cfg config.Config) int {
 
 	switch mode {
 	case authOutputJSON:
-		if err := cli.printJSON(status); err != nil {
-			cli.errf("failed to render auth verify JSON: %v\n", err)
+		if writeErr := cli.printJSON(status); writeErr != nil {
+			if outcome, ok := status["persistence_outcome"]; ok {
+				cli.errf("auth verify: %s, failed to write JSON: %v. %s\n", outcome, writeErr, authOutputRecoveryHint)
+			} else {
+				cli.errf("auth verify: failed to write JSON: %v\n", writeErr)
+			}
 			return 1
 		}
 		if err != nil {

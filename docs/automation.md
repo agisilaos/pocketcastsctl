@@ -116,6 +116,16 @@ pocketcastsctl queue api ls --json |
 
 ## Arguments and exit codes
 
+In builds from `main`, if stdout returns an error or a short write for JSON
+or a raw queue response, the CLI reports the failure on stderr and exits 1.
+An auth usage error keeps exit status 2. If a downstream program closes a
+pipe, `SIGPIPE` can terminate the CLI before it prints a diagnostic.
+
+On v0.3.0, some commands can exit 0 even when output is missing or incomplete.
+Check the exit status and validate the JSON before using it. A change can
+succeed even if its output fails. Before retrying, check `pocketcastsctl queue`,
+`pocketcastsctl auth status` or `pocketcastsctl config show --saved` as appropriate.
+
 `help` topics must match a complete command topic, such as `help auth login`
 or `help queue api rm`. Unknown topics and extra trailing words return exit
 status 2, with a diagnostic on stderr and root help on stdout.

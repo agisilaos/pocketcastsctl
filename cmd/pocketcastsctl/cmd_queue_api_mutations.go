@@ -55,8 +55,7 @@ func (cli invocation) runQueueAPIAdd(args []string, cfg config.Config, ctx conte
 		fmt.Fprintf(cli.stderr, "queue api add failed: %v\n", err)
 		return 1
 	}
-	cli.printRawOrPrettyJSON(body, *raw)
-	return 0
+	return cli.renderQueueMutation("queue api add", body, *raw)
 }
 
 func (cli invocation) runQueueAPIRemove(args []string, cfg config.Config, ctx context.Context, serverModified string) int {
@@ -112,6 +111,13 @@ func (cli invocation) runQueueAPIRemove(args []string, cfg config.Config, ctx co
 		fmt.Fprintf(cli.stderr, "queue api rm failed: %v\n", err)
 		return 1
 	}
-	cli.printRawOrPrettyJSON(body, *raw)
+	return cli.renderQueueMutation("queue api rm", body, *raw)
+}
+
+func (cli commandHost) renderQueueMutation(command string, body []byte, raw bool) int {
+	if err := cli.printRawOrPrettyJSON(body, raw); err != nil {
+		cli.errf("%s: request succeeded, but writing the response failed: %v. Check Up Next before retrying.\n", command, err)
+		return 1
+	}
 	return 0
 }

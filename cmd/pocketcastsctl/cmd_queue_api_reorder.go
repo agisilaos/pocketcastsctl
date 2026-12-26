@@ -179,11 +179,7 @@ func (cli commandHost) printQueueReorderPlan(action string, current, target []po
 			"title":         summary.Title,
 			"removed_uuids": summary.Removed,
 		}
-		if err := cli.printJSON(out); err != nil {
-			cli.errf("failed to render JSON: %v\n", err)
-			return 1
-		}
-		return 0
+		return cli.renderJSON("queue api "+action, out)
 	}
 
 	outf := cli.outprintf
@@ -211,11 +207,7 @@ func (cli commandHost) printQueueReorderNoop(action string, jsonOut bool) int {
 			"changed": false,
 			"status":  "no-op",
 		}
-		if err := cli.printJSON(out); err != nil {
-			cli.errf("failed to render JSON: %v\n", err)
-			return 1
-		}
-		return 0
+		return cli.renderJSON("queue api "+action, out)
 	}
 	cli.outprintf("queue api %s: no changes needed\n", action)
 	return 0

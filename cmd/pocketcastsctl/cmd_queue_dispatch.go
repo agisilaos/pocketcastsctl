@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"flag"
 	"fmt"
 	"strconv"
@@ -105,9 +104,7 @@ func (cli invocation) runQueue(args []string, cfg config.Config) int {
 	}
 
 	if *jsonOut {
-		b, _ := json.MarshalIndent(rows, "", "  ")
-		fmt.Fprintln(cli.stdout, string(b))
-		return 0
+		return cli.renderJSON("queue ls", rows)
 	}
 
 	for _, it := range rows {

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -95,9 +94,7 @@ func (cli invocation) runConfigShow(args []string) int {
 		}
 		outCfg := redactedSavedConfig(cfg, *reveal)
 		if *jsonOut {
-			b, _ := json.MarshalIndent(outCfg, "", "  ")
-			fmt.Fprintln(cli.stdout, string(b))
-			return 0
+			return cli.renderJSON("config show", outCfg)
 		}
 		cli.printSavedConfig(outCfg)
 		return 0
@@ -110,9 +107,7 @@ func (cli invocation) runConfigShow(args []string) int {
 	}
 	outCfg := redactedConfig(cfg, *reveal)
 	if *jsonOut {
-		b, _ := json.MarshalIndent(outCfg, "", "  ")
-		fmt.Fprintln(cli.stdout, string(b))
-		return 0
+		return cli.renderJSON("config show", outCfg)
 	}
 	cli.printEffectiveConfig(outCfg)
 	return 0

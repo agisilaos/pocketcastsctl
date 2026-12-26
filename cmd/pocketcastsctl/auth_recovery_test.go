@@ -96,9 +96,27 @@ func TestAuthVerifyReportsPartialRefresh(t *testing.T) {
 	cfg := config.Default()
 	cfg.APIBaseURL = server.URL
 	cfg.Auth = config.AuthConfig{SessionKey: "active", ExpiresAt: 1}
-	for _, mode := range []string{"--json", "--plain"} {
+	reset := func() {
 		writeEffectiveConfigForTest(t, cfg)
 		store.credentials["active"] = authn.Credentials{AccessToken: "old-secret", RefreshToken: "old-refresh-secret"}
+	}
+	for _, command := range []string{"verify", "refresh"} {
+		reset()
+		diag := checkJSONWriteFailure(t, cli, []string{"auth", command, "--json"}, 1)
+		if !strings.Contains(diag, "refresh_metadata_failed") || strings.Contains(diag, "-secret") {
+			t.Errorf("auth %s lost partial refresh or exposed a credential: %q", command, diag)
+		}
+		if !strings.Contains(diag, "Check auth status") {
+			t.Errorf("auth %s missing recovery hint: %q", command, diag)
+		}
+	}
+	reset()
+	diag := checkJSONWriteFailure(t, cli, []string{"setup", "verify", "--json"}, 1)
+	if !strings.Contains(diag, "Check auth status") || strings.Contains(diag, "-secret") {
+		t.Errorf("missing or unsafe setup verification hint: %q", diag)
+	}
+	for _, mode := range []string{"--json", "--plain"} {
+		reset()
 		code, out, stderr := cli.runForTest(t, []string{"auth", "verify", mode}, "")
 		if code != 1 || stderr != "" || strings.Contains(out, "-secret") || store.credentials["active"].AccessToken != "new-secret" {
 			t.Fatalf("%s: unexpected output, exit code or credential state", mode)

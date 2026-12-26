@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"flag"
 	"fmt"
 	"strconv"
@@ -61,7 +60,10 @@ func (cli invocation) runQueueAPILS(args []string, cfg config.Config, ctx contex
 	}
 
 	if *raw {
-		fmt.Fprintln(cli.stdout, snapshot.RawResponse())
+		if err := cli.writeLine(snapshot.RawResponse()); err != nil {
+			cli.errf("queue api ls: failed to write raw response: %v\n", err)
+			return 1
+		}
 		return 0
 	}
 
@@ -109,9 +111,7 @@ func (cli invocation) runQueueAPILS(args []string, cfg config.Config, ctx contex
 			episodes[i] = row.Episode
 		}
 		if *jsonOut {
-			b, _ := json.MarshalIndent(episodes, "", "  ")
-			fmt.Fprintln(cli.stdout, string(b))
-			return 0
+			return cli.renderJSON("queue api ls", episodes)
 		}
 		names = client.PodcastNames(ctx, episodes)
 		rows = make([]terminalQueueRow, 0, len(occurrences))

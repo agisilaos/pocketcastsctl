@@ -369,7 +369,14 @@ func (cli invocation) setupStepVerify(cfg config.Config) setupOutcome {
 func (cli commandHost) renderSetupOutput(report setupReport, opts setupOptions, exitCode int) int {
 	if opts.jsonOut {
 		if err := cli.printJSON(report); err != nil {
-			cli.errf("failed to render setup JSON: %v\n", err)
+			cli.errf("setup: failed to write JSON: %v\n", err)
+			// Verification can refresh saved credentials before output fails.
+			for _, step := range report.Steps {
+				if step.ID == "verify" {
+					cli.errln(authOutputRecoveryHint)
+					break
+				}
+			}
 			return 1
 		}
 		return exitCode

@@ -25,6 +25,7 @@ var errEnvironmentOverrideActive = errors.New(config.EnvAccessToken + " is the a
 const rejectedEnvironmentHint = app.RejectedEnvironmentHint
 const keychainRecoveryHint = "restore Keychain access or run `pocketcastsctl auth logout` before retrying"
 
+const authOutputRecoveryHint = "Check auth status before retrying."
 const credentialRetryHint = "retry `pocketcastsctl auth status`"
 const headerConflictHint = "keep only one Authorization value in api_headers or remove the legacy headers"
 
@@ -175,7 +176,13 @@ func (cli commandHost) renderAuthCommandError(command, code string, err error, m
 		if applied {
 			result["persistence_outcome"] = partial.Outcome
 		}
-		_ = cli.printJSON(result)
+		if writeErr := cli.printJSON(result); writeErr != nil {
+			if applied {
+				cli.errf("%s: %s (%s), failed to write JSON: %v. %s\n", command, code, partial.Outcome, writeErr, authOutputRecoveryHint)
+			} else {
+				cli.errf("%s: %s, failed to write JSON: %v\n", command, code, writeErr)
+			}
+		}
 		return exitCode
 	case authOutputPlain:
 		fmt.Fprintln(cli.stdout, "status\terror")
@@ -190,6 +197,14 @@ func (cli commandHost) renderAuthCommandError(command, code string, err error, m
 		fmt.Fprintf(cli.stderr, "%s: %s\n", command, message)
 		return exitCode
 	}
+}
+
+func (cli commandHost) renderAuthSuccessJSON(command string, result map[string]any) int {
+	if err := cli.printJSON(result); err != nil {
+		cli.errf("%s succeeded, but writing JSON failed: %v. %s\n", command, err, authOutputRecoveryHint)
+		return 1
+	}
+	return 0
 }
 
 func (cli commandHost) renderAuthSuccess(command string, session authn.SessionMetadata, source, profile string, mode authOutputMode) int {
@@ -213,10 +228,7 @@ func (cli commandHost) renderAuthSuccess(command string, session authn.SessionMe
 		if profile != "" {
 			result["profile"] = profile
 		}
-		if err := cli.printJSON(result); err != nil {
-			return cli.renderAuthCommandError(command, "auth.output", err, authOutputHuman, 1)
-		}
-		return 0
+		return cli.renderAuthSuccessJSON(command, result)
 	case authOutputPlain:
 		fmt.Fprintln(cli.stdout, "status\tok")
 		fmt.Fprintf(cli.stdout, "command\t%s\n", command)

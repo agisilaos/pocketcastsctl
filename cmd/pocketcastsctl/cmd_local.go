@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -315,28 +314,21 @@ func (cli invocation) runLocalStatus(args []string) int {
 		fmt.Fprintf(cli.stderr, "local status: %v\n", err)
 		return 1
 	}
-	status := map[string]any{
-		"status": string(snapshot.Status),
+	title := strings.TrimSpace(snapshot.Title)
+	if *jsonOut {
+		status := map[string]any{"status": string(snapshot.Status)}
+		if snapshot.Status != localplayback.StatusStopped {
+			status["title"] = title
+			status["player"] = snapshot.Player
+		}
+		return cli.renderJSON("local status", status)
 	}
 	if snapshot.Status == localplayback.StatusStopped {
-		if *jsonOut {
-			b, _ := json.MarshalIndent(status, "", "  ")
-			fmt.Fprintln(cli.stdout, string(b))
-			return 0
-		}
 		if *plain {
 			fmt.Fprintln(cli.stdout, "status\tstopped")
 			return 0
 		}
 		fmt.Fprintln(cli.stdout, "stopped")
-		return 0
-	}
-	title := strings.TrimSpace(snapshot.Title)
-	if *jsonOut {
-		status["title"] = title
-		status["player"] = snapshot.Player
-		b, _ := json.MarshalIndent(status, "", "  ")
-		fmt.Fprintln(cli.stdout, string(b))
 		return 0
 	}
 	if *plain {
