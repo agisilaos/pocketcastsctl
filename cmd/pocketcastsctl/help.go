@@ -110,7 +110,7 @@ var helpTopics = map[string]func(){
 	"config path":         usageHelp("config path"),
 	"config show":         usageHelp("config show"),
 	"config set":          usageHelp("config set"),
-	"auth login":          usageHelp("auth login"),
+	"auth login":          func() { fmt.Print(authLoginHelpText()) },
 	"auth import-browser": usageHelp("auth import-browser"),
 	"auth refresh":        usageHelp("auth refresh"),
 	"auth status":         usageHelp("auth status"),
@@ -266,6 +266,7 @@ func printRootHelp() {
 pocketcastsctl controls Pocket Casts playback and queue workflows from macOS.
 
 Start here:
+  pocketcastsctl setup
   pocketcastsctl now
   pocketcastsctl doctor
   pocketcastsctl help setup
@@ -303,9 +304,10 @@ Common tasks:
   pocketcastsctl web toggle
   pocketcastsctl web next
 
-  Browse and play queue:
+  Browse Up Next, then choose a listed episode:
   pocketcastsctl queue api ls
-  pocketcastsctl queue api play 1
+  pocketcastsctl local play 1           (on this Mac)
+  pocketcastsctl queue api play 1       (Web Player)
 
 Command reference:
   pocketcastsctl --version
@@ -356,20 +358,47 @@ Deprecated shortcut:
 }
 
 func printSetupHelp() {
-	fmt.Print(strings.TrimSpace(`
-Usage:
+	fmt.Print(setupHelpText)
+}
+
+const setupHelpText = `Usage:
   pocketcastsctl setup [run|check|auth|verify] [--json|--plain] [--no-input]
-  pocketcastsctl setup run [--json|--plain] [--no-input]
-  pocketcastsctl setup check [--json|--plain] [--no-input]
-  pocketcastsctl setup auth [--json|--plain] [--no-input]
-  pocketcastsctl setup verify [--json|--plain] [--no-input]
-  pocketcastsctl help setup
 
 Recommended first-run flow:
-  1. pocketcastsctl setup
-  2. pocketcastsctl queue api ls
-  3. pocketcastsctl queue api play 1
-`) + "\n")
+  1. pocketcastsctl setup          Sign in or import a session in a terminal.
+  2. pocketcastsctl queue api ls   Choose a number from Up Next.
+  3. If item 1 is listed, choose a player:
+     pocketcastsctl local play 1       On this Mac
+     pocketcastsctl queue api play 1   In a signed-in Web Player tab
+
+  If Up Next is empty, add an episode in Pocket Casts and list it again.
+  Importing a session leaves your Web Player browser setting unchanged.
+
+Modes:
+  run      Sign in and verify the API session (default). Web Player optional.
+  check    Check the environment, including Web Player requirements.
+  auth     Configure sign-in without the final verification step.
+  verify   Check whether the API accepts the active session.
+
+Automation:
+  --json, --plain and --no-input disable prompts. Skipped sign-in exits 0.
+  Check api_verified in run or verify reports, then check Up Next separately.
+  For unattended sign-in, see pocketcastsctl help auth login.
+`
+
+func authLoginHelpText() string {
+	return "Usage:\n  " + usageText["auth login"] + "\n" + `
+In a terminal, run pocketcastsctl auth login for a hidden password prompt.
+For unattended sign-in, pipe a password from a secret manager. For example,
+with 1Password, replace the item reference and email address below:
+  op read 'op://Private/Pocket Casts/password' |
+    pocketcastsctl auth login --email person@example.com --password-stdin
+
+Or import an existing signed-in browser session:
+  pocketcastsctl auth import-browser --browser safari --no-input
+
+Check the active session with pocketcastsctl auth verify --json.
+`
 }
 
 func printNowHelp() {

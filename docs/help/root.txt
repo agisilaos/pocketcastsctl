@@ -1,6 +1,7 @@
 pocketcastsctl controls Pocket Casts playback and queue workflows from macOS.
 
 Start here:
+  pocketcastsctl setup
   pocketcastsctl now
   pocketcastsctl doctor
   pocketcastsctl help setup
@@ -38,9 +39,10 @@ Common tasks:
   pocketcastsctl web toggle
   pocketcastsctl web next
 
-  Browse and play queue:
+  Browse Up Next, then choose a listed episode:
   pocketcastsctl queue api ls
-  pocketcastsctl queue api play 1
+  pocketcastsctl local play 1           (on this Mac)
+  pocketcastsctl queue api play 1       (Web Player)
 
 Command reference:
   pocketcastsctl --version

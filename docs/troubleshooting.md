@@ -21,14 +21,17 @@ pocketcastsctl doctor explain doctor.auth.invalid
 pocketcastsctl doctor explain doctor.auth.session_missing --json
 ```
 
-Transient API or network warnings suggest retrying verification or inspecting the API response; they do not imply that the API session is invalid. A rejected session suggests login or browser session import. Legacy plaintext credentials retain migration guidance to a saved API session.
+For transient API or network warnings, check connectivity and retry verification. If the API rejects an environment token, replace or unset `POCKETCASTS_ACCESS_TOKEN` before verifying again. For a rejected saved session, [sign in or import a fresh session](authentication.md#sign-in).
 
 `doctor --fix` only prints guidance. Adding `--apply` can create a missing default config with `config init`; it does not log in, import credentials, change browsers, or install tools. Check statuses describe the state before repairs; applied repair failures also make the command exit unsuccessfully. Rerun Doctor to check the resulting state.
 
 ## Setup
 
-`doctor` reports browser automation and API-session health separately and suggests next actions.
-`setup` is the guided onboarding command ([older aliases](automation.md#compatibility-aliases) are deprecated).
+`setup` guides you through sign-in and API session verification. [Older aliases](automation.md#compatibility-aliases) are deprecated.
+
+**On v0.2.0**, if setup stops before sign-in, run `pocketcastsctl doctor --quick`. If Chrome is missing and Safari is installed, run `POCKETCASTS_BROWSER=safari pocketcastsctl setup` to select Safari for this command only.
+
+**On main after v0.2.0**, full setup warns about a missing browser, unavailable AppleScript or disabled Dia JavaScript and continues to sign-in. If the session verifies, this changes the exit code from 1 to 0 for those failures. `setup check` and `doctor` still fail on those conditions. Invalid settings and a failed browser import still block setup. Importing a session never selects a playback browser.
 
 Setup modes:
 
@@ -36,14 +39,15 @@ Setup modes:
 pocketcastsctl setup                 # full guided flow (interactive on TTY)
 pocketcastsctl setup run --json      # non-interactive report; never prompts
 pocketcastsctl setup check --plain   # quick readiness checks only
-pocketcastsctl setup auth --no-input # prints exact auth follow-up commands
+pocketcastsctl setup auth --no-input # show sign-in guidance if needed
 pocketcastsctl setup verify --json   # verify-only machine output
 ```
 
 Setup reports use `warn` if any step warns or authentication is skipped, and
 `fail` if a step fails. Warnings and skipped authentication still exit successfully;
 blocking checks, verification failures, and config reload failures exit with code 1.
-Authentication failures retain their underlying command's exit code.
+Authentication failures retain their underlying command's exit code. Use the
+[verification result](automation.md#check-setup) to decide whether to read Up Next.
 
 ## Configuration errors
 

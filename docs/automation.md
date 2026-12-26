@@ -1,6 +1,6 @@
 # Automation
 
-[Output modes](#output-modes) · [Queue output](#queue-output) · [Exit codes](#arguments-and-exit-codes) · [Compatibility aliases](#compatibility-aliases) · [Removed aliases](#removed-aliases)
+[Output modes](#output-modes) · [Check setup](#check-setup) · [Queue output](#queue-output) · [Exit codes](#arguments-and-exit-codes) · [Compatibility aliases](#compatibility-aliases) · [Removed aliases](#removed-aliases)
 
 ## Output modes
 
@@ -27,6 +27,31 @@
 | `auth logout` | logout result/warning | status fields | structured result/warning |
 | `web status` | single state line; `--details` adds snapshot rows | single state line; `--details` adds key/value rows | playback snapshot object |
 | `local status` | human status line | key/value lines | `{ "status": ... }` |
+
+## Check setup
+
+On `main` after v0.2.0, `setup`, `setup run` and `setup verify` include `api_verified` in JSON and plain reports. It is true only when this invocation verified the API session. Skipped sign-in, a blocked check or failed verification gives false. Inspect `steps` for the reason. The `check` and `auth` subcommands omit this field.
+
+In Bash, use `pipefail` so command failures stop the check. A malformed config file exits 1 before setup can write a report. Both skipped sign-in and a verified session with warnings can return `warn` and exit 0.
+
+```bash
+set -o pipefail
+pocketcastsctl setup --json | jq -e '.api_verified == true' >/dev/null || exit 1
+```
+
+For scripts that also support v0.2.0, use the following check. It verifies the session once, then checks the response shape before printing the episode count. Stop before choosing an episode if the count is zero.
+
+```bash
+set -o pipefail
+pocketcastsctl auth verify --json | jq -e '.verified == true' >/dev/null || exit 1
+rows=$(pocketcastsctl queue api ls --json) || exit 1
+printf '%s\n' "$rows" | jq -se '
+  if length == 1 and (.[0] | type) == "array"
+  then .[0] | length
+  else error("Unexpected queue response") end'
+```
+
+On `main`, full setup can succeed when only Web Player automation is unavailable. Use `setup check` or `doctor` for strict [browser diagnostics](troubleshooting.md#setup). After verification, the full report suggests only `pocketcastsctl queue api ls`. Treat `next` as guidance and avoid executing its strings automatically.
 
 ## Queue output
 

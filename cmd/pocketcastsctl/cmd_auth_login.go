@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"flag"
@@ -17,6 +18,10 @@ import (
 func runAuthLogin(args []string, cfg config.Config) int {
 	fs := flag.NewFlagSet("auth login", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
+	fs.Usage = func() {
+		fmt.Fprintln(fs.Output(), authLoginHelpText())
+		fs.PrintDefaults()
+	}
 	email := fs.String("email", "", "Pocket Casts account email")
 	passwordStdin := fs.Bool("password-stdin", false, "read the password from stdin")
 	force := fs.Bool("force", false, sessionReplacementForceHelp)
@@ -51,12 +56,11 @@ func runAuthLogin(args []string, cfg config.Config) int {
 	}
 
 	if loginEmail == "" {
-		fmt.Fprint(os.Stderr, "Pocket Casts email: ")
-		_, _ = fmt.Fscanln(os.Stdin, &loginEmail)
-		loginEmail = strings.ToLower(strings.TrimSpace(loginEmail))
-	}
-	if loginEmail == "" {
-		return renderAuthCommandError("auth login", "auth.input.email_missing", errors.New("email is required; pass --email in non-interactive mode"), mode, 2)
+		var ok bool
+		loginEmail, ok = promptLoginEmail()
+		if !ok {
+			return renderAuthCommandError("auth login", "auth.input.email_missing", errors.New("sign-in canceled"), mode, 2)
+		}
 	}
 
 	var password string
@@ -66,7 +70,7 @@ func runAuthLogin(args []string, cfg config.Config) int {
 		err = readErr
 		password = strings.TrimRight(string(raw), "\r\n")
 	} else if interactive {
-		password, err = promptSecret("Pocket Casts password: ")
+		password, err = promptSecret("Pocket Casts password (hidden): ")
 	}
 	if err != nil {
 		return renderAuthCommandError("auth login", "auth.input.password_read", err, mode, 1)
@@ -90,4 +94,13 @@ func runAuthLogin(args []string, cfg config.Config) int {
 		return renderAuthCommandError("auth login", "auth.session.install_failed", err, mode, 1)
 	}
 	return renderAuthSuccess("auth login", candidate.Metadata(), "", "", mode)
+}
+
+func promptLoginEmail() (string, bool) {
+	return promptSignIn(bufio.NewReader(os.Stdin), "Pocket Casts email: ",
+		"Enter your Pocket Casts email, for example name@example.com.", func(email string) bool {
+			local, domain, ok := strings.Cut(email, "@")
+			return ok && local != "" && domain != "" && !strings.Contains(domain, "@") &&
+				!strings.ContainsAny(email, " \t\r")
+		})
 }

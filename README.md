@@ -36,11 +36,13 @@ Add the directory printed by `go env GOBIN` to your `PATH`. If it’s empty, use
 
 ### Quick start
 
-On first use, follow the prompts to sign in and choose a browser. The CLI saves session tokens in macOS Keychain. If you already signed in to the CLI, skip to the queue.
+On first use, sign in with your Pocket Casts email and password or [import a signed-in session](docs/authentication.md#sign-in) from Chrome, Dia or Safari. The CLI saves session tokens in macOS Keychain. Importing leaves your Web Player browser setting unchanged. If you already signed in to the CLI, skip to the queue.
 
 ```sh
 pocketcastsctl setup
 ```
+
+You can leave the Web Player closed for Up Next and local playback. If v0.2.0 stops before sign-in because Chrome is missing, [see the Safari workaround](docs/troubleshooting.md#setup). For scripts, [check the API session](docs/automation.md#check-setup) without prompting.
 
 List your Up Next queue without starting playback.
 

@@ -36,6 +36,56 @@ func setupEnvironmentForTest(t *testing.T, warning, blocking bool) {
 	t.Cleanup(func() { applicationAvailable = previous })
 }
 
+func TestSetupWithoutWebPlayer(t *testing.T) {
+	setupEnvironmentForTest(t, false, false)
+	applicationAvailable = func(name string) bool { return name == "Safari" }
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"episodes":[]}`)
+	}))
+	defer server.Close()
+	configureAPIBaseURLForTest(t, server.URL)
+
+	if code, _, _ := runForTest(t, []string{"doctor", "--quick"}, ""); code != 1 {
+		t.Errorf("doctor should still report missing Chrome, exit=%d", code)
+	}
+	if code, output, _ := runForTest(t, []string{"setup", "check", "--json"}, ""); code != 1 ||
+		!strings.Contains(output, "Chrome") || !strings.Contains(output, "Web Player") ||
+		!strings.Contains(output, "pocketcastsctl setup --json") {
+		t.Errorf("strict check should explain browser failure and local alternative, exit=%d output=%s", code, output)
+	}
+	code, stdout, stderr := runForTest(t, []string{"setup", "--json"}, "")
+	var report setupReport
+	if err := json.Unmarshal([]byte(stdout), &report); err != nil || code != 0 || report.Status != "warn" ||
+		len(report.Steps) != 4 || report.Steps[3].ID != "ready" ||
+		!strings.Contains(report.Steps[0].Message, "Chrome") || !strings.Contains(report.Steps[0].Message, "Web Player") {
+		t.Fatalf("exit=%d stdout=%s stderr=%q", code, stdout, stderr)
+	}
+	cfg, err := config.Load()
+	if err != nil || cfg.Browser != "chrome" {
+		t.Fatalf("setup changed the playback browser to %q, err=%v", cfg.Browser, err)
+	}
+	t.Setenv(config.EnvAccessToken, "")
+	code, _, stderr = runForTest(t, []string{"setup"}, "")
+	if code != 0 || !strings.Contains(stderr, "Chrome") || !strings.Contains(stderr, "Web Player") ||
+		!strings.Contains(stderr, "step 2/4") {
+		t.Fatalf("signed out: exit=%d stderr=%q", code, stderr)
+	}
+}
+
+func TestSetupCheckGuidance(t *testing.T) {
+	setupEnvironmentForTest(t, true, false)
+	cfg := config.Default()
+	result := setupStepCheck(cfg, "run")
+	if result.step.Status != "warn" || !strings.Contains(result.step.Message, "fzf") ||
+		!strings.Contains(result.step.Message, "default settings") {
+		t.Errorf("unexplained optional warnings: %+v", result)
+	}
+	cfg.URLContains = ""
+	if result := setupStepCheck(cfg, "run"); result.exitCode != 1 || !strings.Contains(result.step.Message, "url-contains") {
+		t.Errorf("invalid browser configuration should block setup: %+v", result)
+	}
+}
+
 func TestSetupReportOutcomes(t *testing.T) {
 	tests := []struct {
 		name         string
@@ -48,16 +98,19 @@ func TestSetupReportOutcomes(t *testing.T) {
 		apiStatus    int
 		wantCode     int
 		wantStatus   string
+		wantVerified bool
 		wantSteps    []string
 		wantNext     bool
 		wantRequests bool
 	}{
-		{name: "all success", command: "run", apiStatus: 200, wantStatus: "ok", wantSteps: []string{"check:ok", "auth:ok", "verify:ok", "ready:ok"}, wantNext: true, wantRequests: true},
-		{name: "warning survives ready", command: "run", warning: true, apiStatus: 200, wantStatus: "warn", wantSteps: []string{"check:warn", "auth:ok", "verify:ok", "ready:ok"}, wantNext: true, wantRequests: true},
+		{name: "all success", command: "run", apiStatus: 200, wantVerified: true, wantStatus: "ok", wantSteps: []string{"check:ok", "auth:ok", "verify:ok", "ready:ok"}, wantNext: true, wantRequests: true},
+		{name: "warning survives ready", command: "run", warning: true, apiStatus: 200, wantVerified: true, wantStatus: "warn", wantSteps: []string{"check:warn", "auth:ok", "verify:ok", "ready:ok"}, wantNext: true, wantRequests: true},
+		{name: "verify accepted", command: "verify", apiStatus: 200, wantVerified: true, wantStatus: "ok", wantSteps: []string{"verify:ok"}, wantRequests: true},
 		{name: "warning only check", command: "check", warning: true, wantStatus: "warn", wantSteps: []string{"check:warn"}},
 		{name: "missing auth run", command: "run", missingAuth: true, wantStatus: "warn", wantSteps: []string{"check:warn", "auth:skip"}, wantNext: true},
 		{name: "skipped auth", command: "auth", missingAuth: true, wantStatus: "warn", wantSteps: []string{"auth:skip"}, wantNext: true},
-		{name: "blocking check", command: "run", blocking: true, wantCode: 1, wantStatus: "fail", wantSteps: []string{"check:fail"}},
+		{name: "missing osascript", command: "run", blocking: true, apiStatus: 200, wantVerified: true, wantStatus: "warn", wantSteps: []string{"check:warn", "auth:ok", "verify:ok", "ready:ok"}, wantNext: true, wantRequests: true},
+		{name: "blocking check", command: "check", blocking: true, wantCode: 1, wantStatus: "fail", wantSteps: []string{"check:fail"}},
 		{name: "verify rejected after warning", command: "run", warning: true, apiStatus: 401, wantCode: 1, wantStatus: "fail", wantSteps: []string{"check:warn", "auth:ok", "verify:fail"}, wantRequests: true},
 		{name: "verify missing auth", command: "verify", missingAuth: true, wantCode: 1, wantStatus: "fail", wantSteps: []string{"verify:fail"}},
 		{name: "verify transient", command: "verify", apiStatus: 503, wantCode: 1, wantStatus: "fail", wantSteps: []string{"verify:fail"}, wantRequests: true},
@@ -118,20 +171,37 @@ func TestSetupReportOutcomes(t *testing.T) {
 				if code != tt.wantCode || (requests > 0) != tt.wantRequests {
 					t.Fatalf("code=%d requests=%d stdout=%q stderr=%q", code, requests, stdout, stderr)
 				}
-				if (loadCalls == 1) != (tt.command == "run" && !tt.blocking) {
+				if (loadCalls == 1) != (tt.command == "run") {
 					t.Fatalf("reload calls=%d", loadCalls)
 				}
 				if mode == "human" {
-					if (strings.Contains(stdout, "next:")) != tt.wantNext || (strings.Contains(stderr, "setup: ") && strings.Contains(stderr, "next:")) != (tt.wantCode != 0) {
+					if tt.wantVerified && (!strings.Contains(stdout, "API session verified.") || strings.Contains(stdout, "play 1")) {
+						t.Fatalf("unexpected verification summary: %q", stdout)
+					}
+					if tt.wantVerified && tt.command == "run" && !strings.Contains(stdout, "pocketcastsctl queue api ls") {
+						t.Fatalf("missing Up Next action: %q", stdout)
+					}
+					if tt.missingAuth && tt.wantCode == 0 && (!strings.Contains(stdout, "Setup incomplete") ||
+						!strings.Contains(stdout, "pocketcastsctl setup in a terminal") ||
+						!strings.Contains(stdout, "help auth login") || !strings.Contains(stdout, "auth verify --json")) {
+						t.Fatalf("missing sign-in guidance: %q", stdout)
+					}
+					if strings.Contains(stderr, "next:") != (tt.wantCode != 0) {
 						t.Fatalf("unexpected human recovery: stdout=%q stderr=%q", stdout, stderr)
 					}
-					if strings.Contains(stderr, "Choose an authentication method") {
+					if strings.Contains(stderr, "How would you like to sign in?") {
 						t.Fatal("no-input prompted for auth")
 					}
 					return
 				}
 				var report setupReport
+				var verified string
 				if mode == "json" {
+					var fields map[string]json.RawMessage
+					if err := json.Unmarshal([]byte(stdout), &fields); err != nil {
+						t.Fatal(err)
+					}
+					verified = string(fields["api_verified"])
 					if err := json.Unmarshal([]byte(stdout), &report); err != nil {
 						t.Fatalf("JSON: %v; stdout=%q", err, stdout)
 					}
@@ -144,15 +214,29 @@ func TestSetupReportOutcomes(t *testing.T) {
 						}
 						fields[key] = value
 					}
+					verified = fields["api_verified"]
 					report.Status, report.Error = fields["status"], fields["error"]
 					report.Command, report.Mode = fields["command"], fields["mode"]
 					for i := 1; fields[fmt.Sprintf("step_%d_id", i)] != ""; i++ {
 						prefix := fmt.Sprintf("step_%d_", i)
 						report.Steps = append(report.Steps, setupStep{ID: fields[prefix+"id"], Status: fields[prefix+"status"], Message: fields[prefix+"message"], Hint: fields[prefix+"hint"]})
 					}
-					if fields["next_1"] != "" {
-						report.Next = append(report.Next, fields["next_1"])
+					for i := 1; fields[fmt.Sprintf("next_%d", i)] != ""; i++ {
+						report.Next = append(report.Next, fields[fmt.Sprintf("next_%d", i)])
 					}
+				}
+				wantVerified := ""
+				if tt.command == "run" || tt.command == "verify" {
+					wantVerified = fmt.Sprint(tt.wantVerified)
+				}
+				if verified != wantVerified {
+					t.Fatalf("api_verified=%q, want %q", verified, wantVerified)
+				}
+				if tt.wantVerified && tt.command == "run" && !reflect.DeepEqual(report.Next, []string{"pocketcastsctl queue api ls"}) {
+					t.Fatalf("unexpected verified next steps: %v", report.Next)
+				}
+				if tt.missingAuth && tt.wantCode == 0 && (len(report.Next) != 2 || !strings.Contains(report.Next[0], "--password-stdin") || !strings.Contains(report.Next[1], "auth import-browser")) {
+					t.Fatalf("missing sign-in alternatives: %v", report.Next)
 				}
 				if report.Status != tt.wantStatus || report.Command != tt.command || report.Mode != "agentic" || (len(report.Next) > 0) != tt.wantNext {
 					t.Fatalf("unexpected report: %+v", report)
@@ -200,14 +284,50 @@ func TestRejectedEnvironmentTokenRecovery(t *testing.T) {
 	}
 }
 
+func TestSetupImportKeepsPlaybackBrowser(t *testing.T) {
+	setupEnvironmentForTest(t, false, false)
+	t.Setenv(config.EnvAccessToken, "")
+	useCommandBrowserReader(t, commandBrowserReader{
+		profiles: []string{"Default"},
+		values:   map[string][]string{"Default": {`{"accessToken":"imported-session","expiresIn":3600,"tokenType":"Bearer"}`}},
+	})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/up_next/list" || r.Header.Get("Authorization") != "Bearer imported-session" {
+			t.Error("expected queue verification with imported session")
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		fmt.Fprint(w, `{"episodes":[]}`)
+	}))
+	defer server.Close()
+	cfg := config.Default()
+	cfg.Browser, cfg.APIBaseURL = "safari", server.URL
+	writeEffectiveConfigForTest(t, cfg)
+	code, stdout, stderr := runForTestWithRunner(t, nil, "2\nfirefox\nchrome\n", func([]string) int {
+		return setupStepAuth(cfg, setupOptions{}).exitCode
+	})
+	if code != 0 || strings.Contains(stdout+stderr, "imported-session") {
+		t.Fatalf("browser import failed or exposed credentials, exit=%d", code)
+	}
+	saved, err := config.Load()
+	if err != nil || saved.Browser != "safari" || saved.Auth.Method != "browser-chrome" {
+		t.Fatalf("browser=%q method=%q err=%v", saved.Browser, saved.Auth.Method, err)
+	}
+	code, stdout, stderr = runForTest(t, []string{"queue", "api", "ls", "--json"}, "")
+	if code != 0 || strings.TrimSpace(stdout) != "[]" {
+		t.Fatalf("could not list with imported session, exit=%d stdout=%q stderr=%q", code, stdout, stderr)
+	}
+}
+
 func TestSetupAuthFailureOutcome(t *testing.T) {
 	for _, tt := range []struct {
 		name, input, message, hint string
 		wantCode                   int
 	}{
-		{name: "invalid method", input: "3\n", wantCode: 2, message: "invalid authentication method", hint: "choose 1 or 2"},
+		{name: "closed input", input: "", wantCode: 2, message: "sign-in canceled", hint: "run `pocketcastsctl setup` in a terminal"},
+		{name: "closed browser prompt", input: "2\n", wantCode: 2, message: "sign-in canceled", hint: "run `pocketcastsctl setup` in a terminal"},
 		{name: "terminal login fails", input: "1\n", wantCode: 2, message: "terminal login failed", hint: "run `pocketcastsctl auth login`"},
-		{name: "browser import fails", input: "2\nunsupported\n", wantCode: 2, message: "browser session import failed", hint: "run `pocketcastsctl auth import-browser --browser unsupported`"},
+		{name: "corrected choices", input: "3\n2\nfirefox\n\nSafari\n", wantCode: 1, message: "browser session import failed", hint: "run `pocketcastsctl auth import-browser --browser safari`"},
 		{name: "browser session missing", input: "2\nchrome\n", wantCode: 1, message: "browser session import failed", hint: "run `pocketcastsctl auth import-browser --browser chrome`"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -219,8 +339,14 @@ func TestSetupAuthFailureOutcome(t *testing.T) {
 				outcome = setupStepAuth(config.Default(), setupOptions{})
 				return outcome.exitCode
 			})
-			if code != tt.wantCode || stdout != "" || !strings.Contains(stderr, "Choose an authentication method") {
+			if code != tt.wantCode || stdout != "" || !strings.Contains(stderr, "How would you like to sign in?") ||
+				!strings.Contains(stderr, "signed-in session") {
 				t.Fatalf("code=%d stdout=%q stderr=%q", code, stdout, stderr)
+			}
+			if tt.name == "corrected choices" && (strings.Count(stderr, "Method [1]") != 2 ||
+				strings.Count(stderr, "Browser (chrome, dia or safari)") != 3 ||
+				!strings.Contains(stderr, "Choose 1 or 2") || strings.Contains(stderr, "--browser firefox")) {
+				t.Fatalf("invalid choice recovery: %q", stderr)
 			}
 			want := setupStep{ID: "auth", Status: "fail", Message: tt.message, Hint: tt.hint}
 			if outcome.step != want || len(outcome.next) != 0 {

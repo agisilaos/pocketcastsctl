@@ -84,6 +84,22 @@ func stdinIsTerminal() bool {
 	return term.IsTerminal(int(os.Stdin.Fd()))
 }
 
+func promptSignIn(reader *bufio.Reader, prompt, retry string, valid func(string) bool) (string, bool) {
+	for {
+		fmt.Fprint(os.Stderr, prompt)
+		line, err := reader.ReadString('\n')
+		if err != nil {
+			fmt.Fprintln(os.Stderr)
+			return "", false
+		}
+		choice := strings.ToLower(strings.TrimSpace(line))
+		if valid(choice) {
+			return choice, true
+		}
+		fmt.Fprintln(os.Stderr, retry)
+	}
+}
+
 func promptSecret(prompt string) (string, error) {
 	if !stdinIsTerminal() {
 		return "", fmt.Errorf("cannot prompt because stdin is not a terminal")

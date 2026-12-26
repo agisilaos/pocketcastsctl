@@ -573,8 +573,8 @@ func TestRunStartNoInputMissingAuth(t *testing.T) {
 	if !strings.Contains(stderr, "`start` is deprecated; use `pocketcastsctl setup`") {
 		t.Fatalf("stderr missing deprecation warning: %q", stderr)
 	}
-	if !strings.Contains(stdout, "pocketcastsctl auth login --email <address> --password-stdin") {
-		t.Fatalf("stdout missing exact auth command: %q", stdout)
+	if !strings.Contains(stdout, "pocketcastsctl help auth login") {
+		t.Fatalf("stdout missing sign-in help: %q", stdout)
 	}
 }
 

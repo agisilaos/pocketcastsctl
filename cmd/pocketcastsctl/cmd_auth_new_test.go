@@ -17,6 +17,28 @@ import (
 	"pocketcastsctl/internal/config"
 )
 
+func TestAuthLoginEmailPrompt(t *testing.T) {
+	for _, tt := range []struct {
+		input, email string
+		prompts      int
+	}{
+		{"\ndemo\nuser@\nDemo+tag@Example.invalid\n", "demo+tag@example.invalid", 4},
+		{"demo\n", "", 2},
+	} {
+		_, stdout, stderr := runForTestWithRunner(t, nil, tt.input, func([]string) int {
+			email, ok := promptLoginEmail()
+			if email != tt.email || ok != (tt.email != "") {
+				t.Errorf("email=%q ok=%v", email, ok)
+			}
+			return 0
+		})
+		if stdout != "" || strings.Count(stderr, "Pocket Casts email: ") != tt.prompts ||
+			!strings.Contains(stderr, "name@example.com") {
+			t.Errorf("unexpected email prompt stdout=%q stderr=%q", stdout, stderr)
+		}
+	}
+}
+
 type commandMemoryStore struct {
 	credentials map[string]authn.Credentials
 	loads       int

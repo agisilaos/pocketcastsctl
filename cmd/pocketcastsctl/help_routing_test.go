@@ -15,7 +15,7 @@ import (
 func TestHelpExactUsageTopics(t *testing.T) {
 	topics := []string{
 		"config init", "config path", "config show", "config set",
-		"auth login", "auth import-browser", "auth refresh",
+		"auth import-browser", "auth refresh",
 		"auth status", "auth verify", "auth logout",
 		"web login", "web tabs", "web play", "web pause", "web toggle", "web next", "web prev", "web status",
 		"queue ls", "queue api ls", "queue api add", "queue api rm", "queue api play",
@@ -119,6 +119,34 @@ Queue reordering (preview only)
 				t.Fatalf("code=%d stdout=%q stderr=%q; want stdout=%q", code, stdout, stderr, want)
 			}
 		})
+	}
+}
+
+func TestFirstRunHelp(t *testing.T) {
+	for _, tt := range []struct {
+		topic string
+		want  []string
+	}{
+		{"setup", []string{"pocketcastsctl queue api ls", "pocketcastsctl local play 1", "pocketcastsctl queue api play 1", "Web Player", "api_verified", "pocketcastsctl help auth login"}},
+		{"auth login", []string{"--password-stdin", "op read", "pocketcastsctl auth import-browser --browser safari", "pocketcastsctl auth verify --json"}},
+	} {
+		for _, command := range []string{"help " + tt.topic, tt.topic + " --help"} {
+			t.Run(command, func(t *testing.T) {
+				code, stdout, stderr := runForTest(t, strings.Fields(command), "")
+				text, other := stdout, stderr
+				if strings.HasSuffix(command, "--help") {
+					text, other = stderr, stdout
+				}
+				if code != 0 || other != "" || !strings.Contains(text, usageText[tt.topic]) {
+					t.Fatalf("exit=%d stdout=%q stderr=%q", code, stdout, stderr)
+				}
+				for _, want := range tt.want {
+					if !strings.Contains(text, want) {
+						t.Errorf("missing %q in %s", want, command)
+					}
+				}
+			})
+		}
 	}
 }
 

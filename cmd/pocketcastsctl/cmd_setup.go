@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"pocketcastsctl/internal/app"
+	"pocketcastsctl/internal/authn"
 	"pocketcastsctl/internal/config"
 )
 
@@ -22,12 +23,13 @@ type setupStep struct {
 }
 
 type setupReport struct {
-	Status  string      `json:"status"`
-	Mode    string      `json:"mode"`
-	Command string      `json:"command"`
-	Steps   []setupStep `json:"steps"`
-	Next    []string    `json:"next,omitempty"`
-	Error   string      `json:"error,omitempty"`
+	Status      string      `json:"status"`
+	Mode        string      `json:"mode"`
+	Command     string      `json:"command"`
+	APIVerified *bool       `json:"api_verified,omitempty"`
+	Steps       []setupStep `json:"steps"`
+	Next        []string    `json:"next,omitempty"`
+	Error       string      `json:"error,omitempty"`
 }
 
 // setupOutcome keeps a step's report data and exit policy together. Warnings and
@@ -60,6 +62,10 @@ func runSetup(args []string, cfg config.Config, loadConfig configLoader) int {
 
 	fs := flag.NewFlagSet("setup", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
+	fs.Usage = func() {
+		fmt.Fprintln(fs.Output(), setupHelpText+"\nFlags:")
+		fs.PrintDefaults()
+	}
 	jsonOut := fs.Bool("json", false, "output JSON onboarding report")
 	plainOut := fs.Bool("plain", false, "plain key/value output")
 	noInput := fs.Bool("no-input", false, "disable interactive prompts")
@@ -105,7 +111,11 @@ func runSetup(args []string, cfg config.Config, loadConfig configLoader) int {
 		// Derive aggregate fields only from the emitted steps. A later success
 		// cannot erase an earlier warning, skip, or failure.
 		report.Status = "ok"
+		verified := false
 		for _, step := range report.Steps {
+			if step.ID == "verify" {
+				verified = step.Status == "ok"
+			}
 			switch step.Status {
 			case "fail":
 				report.Status = "fail"
@@ -116,19 +126,22 @@ func runSetup(args []string, cfg config.Config, loadConfig configLoader) int {
 				}
 			}
 		}
+		if subcmd == "run" || subcmd == "verify" {
+			report.APIVerified = &verified
+		}
 		return renderSetupOutput(report, opts, code)
 	}
 
 	cfgNow := cfg
 	switch subcmd {
 	case "check":
-		return finish(addStep(setupStepCheck(cfgNow)))
+		return finish(addStep(setupStepCheck(cfgNow, subcmd)))
 	case "auth":
 		return finish(addStep(setupStepAuth(cfgNow, opts)))
 	case "verify":
 		return finish(addStep(setupStepVerify(cfgNow)))
 	case "run":
-		if code := addStep(setupStepCheck(cfgNow)); code != 0 {
+		if code := addStep(setupStepCheck(cfgNow, subcmd)); code != 0 {
 			return finish(code)
 		}
 		auth := setupStepAuth(cfgNow, opts)
@@ -164,7 +177,7 @@ func runSetup(args []string, cfg config.Config, loadConfig configLoader) int {
 		fmt.Fprintln(os.Stderr, "setup step 4/4: ready")
 		return finish(addStep(setupOutcome{
 			step: setupStep{ID: "ready", Status: "ok", Message: "setup complete"},
-			next: []string{"pocketcastsctl queue api ls", "pocketcastsctl queue api play 1"},
+			next: []string{"pocketcastsctl queue api ls"},
 		}))
 	default:
 		return finish(addStep(setupOutcome{
@@ -173,21 +186,61 @@ func runSetup(args []string, cfg config.Config, loadConfig configLoader) int {
 	}
 }
 
-func setupStepCheck(cfg config.Config) setupOutcome {
+func setupStepCheck(cfg config.Config, command string) setupOutcome {
 	fmt.Fprintln(os.Stderr, "setup step 1/4: run quick environment checks")
 	checks, _ := collectDoctorChecks(cfg, false)
-	_, warnCount, failCount := summarizeDoctorChecks(checks)
-	if failCount > 0 {
-		return setupOutcome{step: setupStep{
-			ID:      "check",
-			Status:  "fail",
-			Message: "environment has blocking issues",
-			Hint:    "run `pocketcastsctl doctor --full --fix`",
-		}, exitCode: 1}
+	// Only the guided flow can proceed without Web Player automation.
+	// Keep invalid settings and standalone diagnostics strict.
+	var webIssues, notices []string
+	var webFailed, noPlayer bool
+	for _, check := range checks {
+		if check.Status == "ok" {
+			continue
+		}
+		switch check.Code {
+		case "doctor.browser.app_missing", "doctor.macos.automation.missing",
+			"doctor.browser.dia_javascript_disabled", "doctor.browser.dia_not_running":
+			webIssues = append(webIssues, check.Message)
+			webFailed = webFailed || check.Status == "fail"
+		case "doctor.config.missing":
+			notices = append(notices, "Using default settings.")
+		case "doctor.picker.fzf_missing":
+			notices = append(notices, "Using the basic picker without fzf.")
+		case "doctor.auth.session_missing":
+			notices = append(notices, "Sign-in required.")
+		case "doctor.local_player.missing":
+			noPlayer = true
+			notices = append(notices, "Local playback requires mpv or afplay.")
+		default:
+			if check.Status == "fail" {
+				return setupOutcome{step: setupStep{
+					ID: "check", Status: "fail", Message: check.Message,
+					Hint: "run `pocketcastsctl doctor --full --fix`",
+				}, exitCode: 1}
+			}
+			notices = append(notices, check.Message+".")
+		}
 	}
-	if warnCount > 0 {
-		fmt.Fprintln(os.Stderr, "setup: quick checks passed with warnings")
-		return setupOutcome{step: setupStep{ID: "check", Status: "warn", Message: "quick checks passed with warnings"}}
+	if len(webIssues) > 0 {
+		message := "Web Player: " + strings.Join(webIssues, ", ") + "."
+		if webFailed && command == "check" {
+			return setupOutcome{step: setupStep{
+				ID: "check", Status: "fail", Message: message,
+				Hint: "For Up Next, run `pocketcastsctl setup --json` and check api_verified. For the Web Player, run `pocketcastsctl doctor --quick`.",
+			}, exitCode: 1}
+		}
+		if noPlayer {
+			message += " You can still use Up Next."
+		} else {
+			message += " You can still use Up Next and local playback."
+		}
+		notices = append([]string{message}, notices...)
+	}
+	if len(notices) > 0 {
+		message := strings.Join(notices, " ")
+		const hint = "run `pocketcastsctl doctor --quick` for details"
+		fmt.Fprintln(os.Stderr, "setup:", message)
+		return setupOutcome{step: setupStep{ID: "check", Status: "warn", Message: message, Hint: hint}}
 	}
 	fmt.Fprintln(os.Stderr, "setup: quick checks passed")
 	return setupOutcome{step: setupStep{ID: "check", Status: "ok", Message: "quick checks passed"}}
@@ -209,27 +262,30 @@ func setupStepAuth(cfg config.Config, opts setupOptions) setupOutcome {
 			"pocketcastsctl auth import-browser --browser <chrome|dia|safari> [--profile <name>]",
 		}}
 	}
-	fmt.Fprintln(os.Stderr, "Choose an authentication method:")
-	fmt.Fprintln(os.Stderr, "  1. Log in with Pocket Casts email and password")
-	fmt.Fprintln(os.Stderr, "  2. Import an existing Chrome, Dia, or Safari session")
-	fmt.Fprint(os.Stderr, "Method [1]: ")
+	fmt.Fprintln(os.Stderr, "How would you like to sign in?")
+	fmt.Fprintln(os.Stderr, "  1. Use your Pocket Casts email and password")
+	fmt.Fprintln(os.Stderr, "  2. Import a signed-in session from Chrome, Dia or Safari")
+	canceled := setupOutcome{step: setupStep{
+		ID: "auth", Status: "fail", Message: "sign-in canceled",
+		Hint: "run `pocketcastsctl setup` in a terminal",
+	}, exitCode: 2}
 	reader := bufio.NewReader(os.Stdin)
-	line, _ := reader.ReadString('\n')
-	answer := strings.TrimSpace(line)
+	answer, ok := promptSignIn(reader, "Method [1]: ", "Choose 1 or 2.", func(s string) bool {
+		return s == "" || s == "1" || s == "2"
+	})
+	if !ok {
+		return canceled
+	}
 	if answer == "" || answer == "1" {
 		if code := runAuthLogin(nil, cfg); code != 0 {
 			return setupOutcome{step: setupStep{ID: "auth", Status: "fail", Message: "terminal login failed", Hint: "run `pocketcastsctl auth login`"}, exitCode: code}
 		}
 		return setupOutcome{step: setupStep{ID: "auth", Status: "ok", Message: "terminal login complete"}}
 	}
-	if answer != "2" {
-		return setupOutcome{step: setupStep{ID: "auth", Status: "fail", Message: "invalid authentication method", Hint: "choose 1 or 2"}, exitCode: 2}
-	}
-	fmt.Fprint(os.Stderr, "Browser [dia]: ")
-	browserLine, _ := reader.ReadString('\n')
-	browser := strings.ToLower(strings.TrimSpace(browserLine))
-	if browser == "" {
-		browser = "dia"
+	browser, ok := promptSignIn(reader, "Browser (chrome, dia or safari): ",
+		"Choose chrome, dia or safari to import a session.", authn.SupportedBrowser)
+	if !ok {
+		return canceled
 	}
 	if code := runAuthImportBrowser([]string{"--browser", browser}, cfg); code != 0 {
 		return setupOutcome{step: setupStep{
@@ -283,6 +339,9 @@ func renderSetupOutput(report setupReport, opts setupOptions, exitCode int) int 
 		fmt.Printf("status\t%s\n", report.Status)
 		fmt.Printf("mode\t%s\n", report.Mode)
 		fmt.Printf("command\t%s\n", report.Command)
+		if report.APIVerified != nil {
+			fmt.Printf("api_verified\t%t\n", *report.APIVerified)
+		}
 		for i, step := range report.Steps {
 			fmt.Printf("step_%d_id\t%s\n", i+1, step.ID)
 			fmt.Printf("step_%d_status\t%s\n", i+1, step.Status)
@@ -300,8 +359,17 @@ func renderSetupOutput(report setupReport, opts setupOptions, exitCode int) int 
 		return exitCode
 	}
 	if exitCode == 0 {
+		if report.APIVerified != nil && *report.APIVerified {
+			fmt.Println("API session verified.")
+		} else if report.Command == "run" || (report.Command == "auth" && len(report.Next) > 0) {
+			fmt.Println("Setup incomplete. Sign-in is required.")
+			fmt.Println("Run pocketcastsctl setup in a terminal.")
+			fmt.Println("For unattended sign-in, see pocketcastsctl help auth login.")
+			fmt.Println("Check the session with pocketcastsctl auth verify --json.")
+			return 0
+		}
 		for _, n := range report.Next {
-			fmt.Println("next:", n)
+			fmt.Println("Next:", n)
 		}
 	} else {
 		fmt.Fprintf(os.Stderr, "setup: %s\n", strings.TrimSpace(report.Error))
