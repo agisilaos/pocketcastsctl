@@ -106,6 +106,24 @@ func testController() *Controller {
 	}
 }
 
+func TestControllerQueueListReturnsLinksBeyondFirstHundred(t *testing.T) {
+	setupJXAFakeOsa(t)
+	t.Setenv("MOCK_BROWSER_JS", `
+var document = {querySelectorAll: function() {
+  return Array.from({length:101}, function(_, i) {
+    return {href:"/episode/"+(i+1), textContent:"Episode "+(i+1),
+            checkVisibility:function(){return true;}};
+  });
+}};`)
+	items, err := testController().QueueList(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 101 || items[100].Title != "Episode 101" || items[100].Href != "/episode/101" {
+		t.Fatalf("got %d links, expected all 101 in page order ending in Episode 101", len(items))
+	}
+}
+
 func TestControllerStatusAndQueueList(t *testing.T) {
 	setupFakeOsa(t)
 	c := testController()

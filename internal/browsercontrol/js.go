@@ -155,7 +155,6 @@ func jsQueueList() string {
     if (!href || seen.has(key)) continue;
     seen.add(key);
     items.push({title, href});
-    if (items.length >= 100) break;
   }
   return JSON.stringify(items);
 })()`
