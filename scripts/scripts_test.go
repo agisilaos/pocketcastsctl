@@ -148,6 +148,31 @@ func TestHelpSnapshots(t *testing.T) {
 		mustRun(t, repo, "bash", "scripts/update-help.sh", "--check")
 	})
 
+	t.Run("registered symlink", func(t *testing.T) {
+		repo := setupHelpSnapshotsRepo(t)
+		scratch := filepath.Join(repo, "snapshots")
+		target := filepath.Join(repo, "notes.txt")
+		mustWriteFile(t, target, "KEEP THIS FILE\n")
+		mustWriteFile(t, filepath.Join(scratch, "root.txt"), "OLD HELP\n")
+		link := filepath.Join(scratch, "setup.txt")
+		if err := os.Symlink(target, link); err != nil {
+			t.Fatal(err)
+		}
+		for _, mode := range [][]string{{"--check"}, {}} {
+			args := append([]string{"scripts/update-help.sh", "--out-dir", scratch}, mode...)
+			out, err := runCmd(repo, "bash", args...)
+			if err == nil || !strings.Contains(out, "help snapshot is a symlink:") {
+				t.Errorf("expected a symlink error for %v: %v\n%s", mode, err, out)
+			}
+			if got := mustReadFile(t, target); got != "KEEP THIS FILE\n" {
+				t.Errorf("symlink target changed: %q", got)
+			}
+			if got := mustReadFile(t, filepath.Join(scratch, "root.txt")); got != "OLD HELP\n" {
+				t.Errorf("earlier snapshot changed: %q", got)
+			}
+		}
+	})
+
 	for _, file := range []string{"extra.txt", ".hidden"} {
 		t.Run("unregistered "+file, func(t *testing.T) {
 			repo := setupHelpSnapshotsRepo(t)

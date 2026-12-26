@@ -70,6 +70,7 @@ for path in "${OUT_DIR}"/* "${OUT_DIR}"/.[!.]* "${OUT_DIR}"/..?*; do
     [[ "${path##*/}" != "${file}" ]] || registered=1
   done
   [[ "${registered}" -eq 1 ]] || die "unregistered help snapshot: ${path}; add it to scripts/help-snapshots.txt or remove it"
+  [[ ! -L "${path}" ]] || die "help snapshot is a symlink: ${path}"
   [[ -f "${path}" ]] || die "help snapshot is not a file: ${path}"
 done
 
@@ -102,7 +103,9 @@ if [[ ${check} -eq 1 ]]; then
 else
   mkdir -p "${OUT_DIR}"
   for file in "${files[@]}"; do
-    cp "${work}/${file}" "${OUT_DIR}/${file}"
+    # Replace the directory entry instead of writing through a link
+    # introduced while the help binary was building.
+    mv -f "${work}/${file}" "${OUT_DIR}/"
   done
   echo "Updated help snapshots in ${OUT_DIR}"
 fi
