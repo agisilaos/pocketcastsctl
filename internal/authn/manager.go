@@ -168,6 +168,8 @@ func (m *Manager) token(ctx context.Context, access sessionAccess) (string, erro
 		if access == refreshRequired {
 			return "", fmt.Errorf("%w: %s credentials", pocketcasts.ErrTokenNotRefreshable, m.resolution.source)
 		}
+	} else if access == refreshRequired && m.resolution.session.RefreshToken == "" {
+		return "", fmt.Errorf("%w: active API session has no refresh token", pocketcasts.ErrTokenNotRefreshable)
 	} else if access == refreshRequired || m.resolution.session.refreshDue(m.opts.Now) {
 		api := NewAPI(m.cfg.APIBaseURL, m.opts.HTTP)
 		api.Now = m.opts.Now

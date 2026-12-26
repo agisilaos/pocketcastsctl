@@ -16,6 +16,7 @@ import (
 	"github.com/steipete/sweetcookie"
 
 	"pocketcastsctl/internal/config"
+	"pocketcastsctl/internal/pocketcasts"
 )
 
 type memoryStore struct {
@@ -220,6 +221,32 @@ func TestManagerProactivelyRefreshesAndPersistsRotation(t *testing.T) {
 	}
 	if _, err := os.Stat(configPath); err != nil {
 		t.Fatalf("refreshed metadata was not saved: %v", err)
+	}
+}
+
+func TestSavedAccessOnlyRejectionRetainsUnauthorizedStatus(t *testing.T) {
+	t.Setenv(config.EnvAccessToken, "")
+	t.Setenv(config.EnvAPIBaseURL, "")
+	t.Setenv(config.EnvConfigPath, filepath.Join(t.TempDir(), "config.json"))
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/up_next/list" {
+			t.Errorf("unexpected refresh request: %s", r.URL.Path)
+		}
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	defer server.Close()
+	writeSavedAuthConfig(t, config.Path(), server.URL, config.AuthConfig{SessionKey: "active"}, nil)
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := newMemoryStore()
+	store.credentials["active"] = Credentials{AccessToken: "fixture"}
+	client, _ := NewPocketCastsClient(cfg, ManagerOptions{Store: store, HTTP: server.Client()})
+	_, err = client.UpNextList(context.Background(), "0")
+	var rejection *pocketcasts.HTTPError
+	if !errors.As(err, &rejection) || rejection.Status != http.StatusUnauthorized || store.saves != 0 {
+		t.Fatalf("want HTTP 401 without credential writes, got error=%v saves=%d", err, store.saves)
 	}
 }
 
