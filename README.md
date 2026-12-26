@@ -129,7 +129,7 @@ The [shortcuts](docs/playback.md#everyday-shortcuts) `play`, `pause` and `status
 
 ### Optional pc alias
 
-In Zsh, load [completions](docs/shell-completion.md#zsh) first if you use them. Then load the generated `pc` function for this session. It leaves an existing `pc` command alone.
+In Zsh, load [completions](docs/shell-completion.md#zsh) first if you use them. Check for an existing command with `type pc`. If the name is free, load the generated function for this session.
 
 ```zsh
 eval "$(pocketcastsctl alias zsh)"
@@ -287,7 +287,7 @@ Check `pocketcastsctl version` before updating scripts for v0.3.0.
 | Seven aliases were removed | [Replace old commands](docs/automation.md#removed-aliases) in scripts and shell aliases. |
 | Filtered results keep their queue positions | Use `index:N` for a displayed position or `id:UUID` for a [specific episode](docs/queue.md#select-an-episode-by-title-or-id). Ambiguous selectors exit 2. |
 | [Queue JSON](docs/automation.md#queue-output) is stricter | Check the exit status. An unreadable queue exits 1 with empty stdout. An empty queue returns `[]` and exits 0. |
-| [Web Player listings](docs/queue.md#read-the-web-player-tab) reject conflicting flags | Choose either `--plain` or `--json` for `queue ls`. |
+| [Web Player listings](docs/queue.md#read-the-web-player-tab) reject extra arguments and conflicting formats | Use `queue ls --search "Design"` for a title. Choose at most one of `--plain` and `--json`. Invalid arguments exit 2. |
 | Setup can succeed with browser warnings | Check [`api_verified`](docs/automation.md#check-setup) for API access and [`doctor`](docs/troubleshooting.md#setup) for browser readiness. |
 
 ## Release
