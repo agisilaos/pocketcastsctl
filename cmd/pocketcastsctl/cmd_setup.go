@@ -20,6 +20,8 @@ type setupStep struct {
 	Status  string `json:"status"`
 	Message string `json:"message"`
 	Hint    string `json:"hint,omitempty"`
+
+	errorPrinted bool // The interactive command already printed the specific error.
 }
 
 type setupReport struct {
@@ -277,25 +279,48 @@ func setupStepAuth(cfg config.Config, opts setupOptions) setupOutcome {
 		return canceled
 	}
 	if answer == "" || answer == "1" {
-		if code := runAuthLogin(nil, cfg); code != 0 {
-			return setupOutcome{step: setupStep{ID: "auth", Status: "fail", Message: "terminal login failed", Hint: "run `pocketcastsctl auth login`"}, exitCode: code}
-		}
-		return setupOutcome{step: setupStep{ID: "auth", Status: "ok", Message: "terminal login complete"}}
+		return setupEmailLogin(cfg, "")
 	}
 	browser, ok := promptSignIn(reader, "Browser (chrome, dia or safari): ",
 		"Choose chrome, dia or safari to import a session.", authn.SupportedBrowser)
 	if !ok {
 		return canceled
 	}
-	if code := runAuthImportBrowser([]string{"--browser", browser}, cfg); code != 0 {
+	code, browserFailure := runAuthImportBrowserWithOptions(cfg, authImportBrowserOptions{browser: browser})
+	if code != 0 {
+		retry := fmt.Sprintf("`pocketcastsctl auth import-browser --browser %s`", browser)
+		if browserFailure && offerEmailLogin(reader) {
+			return setupEmailLogin(cfg, retry)
+		}
 		return setupOutcome{step: setupStep{
 			ID:      "auth",
 			Status:  "fail",
 			Message: "browser session import failed",
-			Hint:    fmt.Sprintf("run `pocketcastsctl auth import-browser --browser %s`", browser),
+			Hint:    "run " + retry,
 		}, exitCode: code}
 	}
 	return setupOutcome{step: setupStep{ID: "auth", Status: "ok", Message: "browser session imported"}}
+}
+
+func offerEmailLogin(reader *bufio.Reader) bool {
+	answer, ok := promptSignIn(reader, "Sign in with email and password instead? [y/N]: ",
+		"Choose yes or no.", func(s string) bool {
+			return s == "" || s == "y" || s == "yes" || s == "n" || s == "no"
+		})
+	return ok && (answer == "y" || answer == "yes")
+}
+
+func setupEmailLogin(cfg config.Config, browserRetry string) setupOutcome {
+	if code := runAuthLogin(nil, cfg); code != 0 {
+		hint := "run `pocketcastsctl auth login`"
+		if browserRetry != "" {
+			hint += " or retry " + browserRetry
+		}
+		return setupOutcome{step: setupStep{
+			ID: "auth", Status: "fail", Message: "terminal login failed", Hint: hint, errorPrinted: true,
+		}, exitCode: code}
+	}
+	return setupOutcome{step: setupStep{ID: "auth", Status: "ok", Message: "terminal login complete"}}
 }
 
 func setupAuthConfigured(cfg config.Config) bool {
@@ -372,7 +397,9 @@ func renderSetupOutput(report setupReport, opts setupOptions, exitCode int) int 
 			fmt.Println("Next:", n)
 		}
 	} else {
-		fmt.Fprintf(os.Stderr, "setup: %s\n", strings.TrimSpace(report.Error))
+		if len(report.Steps) == 0 || !report.Steps[len(report.Steps)-1].errorPrinted {
+			fmt.Fprintf(os.Stderr, "setup: %s\n", strings.TrimSpace(report.Error))
+		}
 		lastHint := ""
 		for i := len(report.Steps) - 1; i >= 0; i-- {
 			if strings.TrimSpace(report.Steps[i].Hint) != "" {

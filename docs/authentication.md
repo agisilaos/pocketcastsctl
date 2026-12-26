@@ -4,7 +4,7 @@ Use an API session to read Up Next or start local playback. To control a browser
 
 ## Sign in
 
-Choose one sign-in method. The browser used for import can differ from your Web Player browser.
+Choose one sign-in method. The browser used for import can differ from your Web Player browser. If `pocketcastsctl setup` can’t find a valid browser session, enter `y` to switch to email and password without restarting setup.
 
 > [!WARNING]
 > Keep passwords out of command arguments and shell history. Use the hidden prompt or pipe a password from a secret manager with `--password-stdin`.

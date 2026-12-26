@@ -31,7 +31,9 @@ For transient API or network warnings, check connectivity and retry verification
 
 **On v0.2.0**, if setup stops before sign-in, run `pocketcastsctl doctor --quick`. If Chrome is missing and Safari is installed, run `POCKETCASTS_BROWSER=safari pocketcastsctl setup` to select Safari for this command only.
 
-**On main after v0.2.0**, full setup warns about a missing browser, unavailable AppleScript or disabled Dia JavaScript and continues to sign-in. If the session verifies, this changes the exit code from 1 to 0 for those failures. `setup check` and `doctor` still fail on those conditions. Invalid settings and a failed browser import still block setup. Importing a session never selects a playback browser.
+**On main after v0.2.0**, full setup warns about a missing browser, unavailable AppleScript or disabled Dia JavaScript and continues to sign-in. If the session verifies, this changes the exit code from 1 to 0 for those failures. `setup check` and `doctor` still fail on those conditions. Invalid settings still block setup. Importing a session never selects a playback browser.
+
+If interactive `setup` or `setup auth` can’t read or find a valid browser session, enter `y` to sign in with your Pocket Casts email and password in the same run. Press Return or enter `n` to stop and keep the browser retry instructions. The standalone `auth import-browser` command and unattended runs never offer this switch.
 
 Setup modes:
 

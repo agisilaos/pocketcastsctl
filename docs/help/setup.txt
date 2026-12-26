@@ -10,6 +10,7 @@ Recommended first-run flow:
 
   If Up Next is empty, add an episode in Pocket Casts and list it again.
   Importing a session leaves your Web Player browser setting unchanged.
+  If setup can't find a valid browser session, enter y to switch to email.
 
 Modes:
   run      Sign in and verify the API session (default). Web Player optional.

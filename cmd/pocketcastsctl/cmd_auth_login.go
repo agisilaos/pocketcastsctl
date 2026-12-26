@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"pocketcastsctl/internal/authn"
+	"pocketcastsctl/internal/authutil"
 	"pocketcastsctl/internal/config"
 )
 
@@ -85,6 +86,9 @@ func runAuthLogin(args []string, cfg config.Config) int {
 	candidate, err := api.Login(ctx, loginEmail, password)
 	password = ""
 	if err != nil {
+		if interactive && authutil.IsUnauthorizedError(err) {
+			err = errors.New("Pocket Casts rejected the email or password (HTTP 401).")
+		}
 		return renderAuthCommandError("auth login", "auth.login.failed", err, mode, 1)
 	}
 	if err := confirmSessionReplacement(current, candidate, *force, interactive); err != nil {

@@ -127,7 +127,7 @@ func TestFirstRunHelp(t *testing.T) {
 		topic string
 		want  []string
 	}{
-		{"setup", []string{"pocketcastsctl queue api ls", "pocketcastsctl local play 1", "pocketcastsctl queue api play 1", "Web Player", "api_verified", "pocketcastsctl help auth login"}},
+		{"setup", []string{"pocketcastsctl queue api ls", "pocketcastsctl local play 1", "pocketcastsctl queue api play 1", "Web Player", "api_verified", "pocketcastsctl help auth login", "switch to email"}},
 		{"auth login", []string{"--password-stdin", "op read", "pocketcastsctl auth import-browser --browser safari", "pocketcastsctl auth verify --json"}},
 	} {
 		for _, command := range []string{"help " + tt.topic, tt.topic + " --help"} {

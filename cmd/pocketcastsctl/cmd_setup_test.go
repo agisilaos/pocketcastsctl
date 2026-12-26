@@ -348,9 +348,9 @@ func TestSetupAuthFailureOutcome(t *testing.T) {
 				!strings.Contains(stderr, "Choose 1 or 2") || strings.Contains(stderr, "--browser firefox")) {
 				t.Fatalf("invalid choice recovery: %q", stderr)
 			}
-			want := setupStep{ID: "auth", Status: "fail", Message: tt.message, Hint: tt.hint}
-			if outcome.step != want || len(outcome.next) != 0 {
-				t.Fatalf("outcome=%+v, want step=%+v", outcome, want)
+			if outcome.step.ID != "auth" || outcome.step.Status != "fail" || len(outcome.next) != 0 ||
+				outcome.step.Message != tt.message || outcome.step.Hint != tt.hint {
+				t.Fatalf("outcome=%+v, want failure %q with hint %q", outcome, tt.message, tt.hint)
 			}
 		})
 	}

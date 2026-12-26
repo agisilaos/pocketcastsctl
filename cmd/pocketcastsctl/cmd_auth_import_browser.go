@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"strconv"
 	"strings"
@@ -42,33 +43,36 @@ func runAuthImportBrowser(args []string, cfg config.Config) int {
 	if fs.NArg() != 0 {
 		return renderAuthCommandError("auth import-browser", "auth.usage", errors.New("usage: pocketcastsctl auth import-browser --browser <chrome|dia|safari> [--profile name] [--force] [--no-input] [--json|--plain]"), mode, 2)
 	}
-	return runAuthImportBrowserWithOptions(cfg, authImportBrowserOptions{
+	code, _ = runAuthImportBrowserWithOptions(cfg, authImportBrowserOptions{
 		browser:    *browser,
 		profile:    *profile,
 		force:      *force,
 		noInput:    *noInput,
 		outputMode: mode,
 	})
+	return code
 }
 
-func runAuthImportBrowserWithOptions(cfg config.Config, options authImportBrowserOptions) int {
+// Only failures while finding or selecting a browser session can be resolved
+// by switching sign-in methods. Both methods share the same session store.
+func runAuthImportBrowserWithOptions(cfg config.Config, options authImportBrowserOptions) (exitCode int, browserFailure bool) {
 	browserName := strings.ToLower(strings.TrimSpace(options.browser))
 	if browserName == "" {
-		return renderAuthCommandError("auth import-browser", "auth.input.browser_missing", errors.New("--browser is required (choose chrome, dia, or safari)"), options.outputMode, 2)
+		return renderAuthCommandError("auth import-browser", "auth.input.browser_missing", errors.New("--browser is required (choose chrome, dia, or safari)"), options.outputMode, 2), false
 	}
 	if !authn.SupportedBrowser(browserName) {
-		return renderAuthCommandError("auth import-browser", "auth.input.browser_unsupported", fmt.Errorf("unsupported browser %q (choose chrome, dia, or safari)", browserName), options.outputMode, 2)
+		return renderAuthCommandError("auth import-browser", "auth.input.browser_unsupported", fmt.Errorf("unsupported browser %q (choose chrome, dia, or safari)", browserName), options.outputMode, 2), false
 	}
 	if browserName == "safari" && strings.TrimSpace(options.profile) != "" {
-		return renderAuthCommandError("auth import-browser", "auth.input.profile_unsupported", errors.New("Safari does not support --profile; omit the flag"), options.outputMode, 2)
+		return renderAuthCommandError("auth import-browser", "auth.input.profile_unsupported", errors.New("Safari does not support --profile; omit the flag"), options.outputMode, 2), false
 	}
 	if err := config.ValidateAuthUpdate(cfg.APIBaseURL); err != nil {
-		return renderAuthCommandError("auth import-browser", "auth.session.persist_blocked", err, options.outputMode, 1)
+		return renderAuthCommandError("auth import-browser", "auth.session.persist_blocked", err, options.outputMode, 1), false
 	}
 	interactive := !options.noInput && options.outputMode == authOutputHuman && stdinIsTerminal()
 	current, preflightErr := sessionReplacementPreflight(cfg)
 	if preflightErr != nil {
-		return renderSessionReplacementPreflightError("auth import-browser", preflightErr, options.outputMode)
+		return renderSessionReplacementPreflightError("auth import-browser", preflightErr, options.outputMode), false
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -76,7 +80,7 @@ func runAuthImportBrowserWithOptions(cfg config.Config, options authImportBrowse
 	api := authn.NewAPI(cfg.APIBaseURL, nil)
 	candidates, warnings, err := authn.BrowserCandidates(ctx, browserReaderFactory(), browserName, options.profile, time.Now())
 	if err != nil {
-		return renderAuthCommandError("auth import-browser", "auth.browser.read_failed", err, options.outputMode, 1)
+		return renderAuthCommandError("auth import-browser", "auth.browser.read_failed", err, options.outputMode, 1), true
 	}
 	valid, rejected := authn.ValidBrowserCandidates(ctx, api, candidates)
 	if len(valid) == 0 {
@@ -86,20 +90,20 @@ func runAuthImportBrowserWithOptions(cfg config.Config, options authImportBrowse
 		} else {
 			message += "; " + authn.BrowserRecoveryHint(browserName, warnings)
 		}
-		return renderAuthCommandError("auth import-browser", "auth.browser.session_missing", errors.New(message), options.outputMode, 1)
+		return renderAuthCommandError("auth import-browser", "auth.browser.session_missing", errors.New(message), options.outputMode, 1), true
 	}
 
 	selected, err := selectBrowserCandidate(valid, interactive)
 	if err != nil {
-		return renderAuthCommandError("auth import-browser", "auth.browser.profile_required", err, options.outputMode, 2)
+		return renderAuthCommandError("auth import-browser", "auth.browser.profile_required", err, options.outputMode, 2), !errors.Is(err, io.EOF)
 	}
 	if err := confirmSessionReplacement(current, selected.Session, options.force, interactive); err != nil {
-		return renderAuthCommandError("auth import-browser", "auth.account.replace_required", err, options.outputMode, 2)
+		return renderAuthCommandError("auth import-browser", "auth.account.replace_required", err, options.outputMode, 2), false
 	}
 	if _, err := installSession(ctx, cfg, api, selected.Session); err != nil {
-		return renderAuthCommandError("auth import-browser", "auth.session.install_failed", err, options.outputMode, 1)
+		return renderAuthCommandError("auth import-browser", "auth.session.install_failed", err, options.outputMode, 1), false
 	}
-	return renderAuthSuccess("auth import-browser", selected.Session.Metadata(), selected.Browser, authn.BrowserProfileName(selected.Profile), options.outputMode)
+	return renderAuthSuccess("auth import-browser", selected.Session.Metadata(), selected.Browser, authn.BrowserProfileName(selected.Profile), options.outputMode), false
 }
 
 func selectBrowserCandidate(candidates []authn.BrowserCandidate, interactive bool) (authn.BrowserCandidate, error) {
