@@ -189,6 +189,28 @@ func TestControllerStatusAndQueueList(t *testing.T) {
 	})
 }
 
+func TestControllerQueueListSkipsHiddenLinks(t *testing.T) {
+	setupJXAFakeOsa(t)
+	t.Setenv("MOCK_BROWSER_JS", `
+var getComputedStyle = function(a) { return {visibility:"visible", opacity:"1"}; };
+var document = {querySelectorAll: function() {
+  return [
+    {href:"/episode/1", textContent:"Hidden", hidden:true},
+    {href:"/episode/2", textContent:"Invisible", checkVisibility:function(){return false;}},
+    {href:"/episode/3", textContent:"No layout", getClientRects:function(){return [];}},
+    {href:"/episode/4", textContent:"Visible", checkVisibility:function(){return true;}},
+    {href:"/episode/5", textContent:"Also visible", getClientRects:function(){return [{}];}}
+  ];
+}};`)
+	items, err := testController().QueueList(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 2 || items[0].Title != "Visible" || items[1].Title != "Also visible" {
+		t.Fatalf("want only visible links in page order, got %+v", items)
+	}
+}
+
 func TestControllerStatusExtractsWebPlayerSnapshot(t *testing.T) {
 	setupJXAFakeOsa(t)
 	t.Setenv("MOCK_BROWSER_JS", `

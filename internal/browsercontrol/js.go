@@ -145,10 +145,20 @@ func jsQueueList() string {
 	// Best-effort: collect episode links currently visible in the page.
 	// This works when "Up Next" is visible, but may include other episode links too.
 	return `(function(){
+  function visible(a){
+    if (a.hidden) return false;
+    if (a.checkVisibility) {
+      return a.checkVisibility({checkOpacity:true, checkVisibilityCSS:true});
+    }
+    if (!a.getClientRects().length) return false;
+    const style = getComputedStyle(a);
+    return style.visibility === "visible" && style.opacity !== "0";
+  }
   const anchors = Array.from(document.querySelectorAll('a[href*="/episode/"]'));
   const seen = new Set();
   const items = [];
   for (const a of anchors){
+    if (!visible(a)) continue;
     const href = (a.href || a.getAttribute('href') || '').trim();
     const title = (a.textContent || '').replace(/\s+/g,' ').trim();
     const key = href + '|' + title;
