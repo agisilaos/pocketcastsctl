@@ -26,6 +26,7 @@ func TestDocsNavigation(t *testing.T) {
 	}
 	mustWriteFile(t, filepath.Join(repo, "RELEASING.md"), "# Release\n")
 	mustWriteFile(t, filepath.Join(repo, "scripts/check-help.sh"), "#!/bin/sh\nexit 0\n")
+	mustWriteFile(t, filepath.Join(repo, "extra/notes.md"), "# Notes\n")
 	const readme = `# Example
 ## Install
 ## Usage
@@ -51,6 +52,12 @@ scripts/changelog-context.sh scripts/release-check.sh scripts/release.sh RELEASI
 		{"cross page", "[jump](../README.md#unknown)", "../README.md#unknown"},
 		{"reference", "[jump][id]\n[id]: ../README.md#missing", "../README.md#missing"},
 		{"example heading", "~~~\n## Example\n~~~\n[jump](#example)", "#example"},
+		{"valid outside guides", "[jump](../extra/notes.md#notes)", ""},
+		{"case mismatch", "[jump](../readme.md#docs)", "../readme.md#docs"},
+		{"outside guides", "[jump](../extra/notes.md#absent)", "../extra/notes.md#absent"},
+		{"explicit and heading", `<a name="example"></a>
+## Example
+[jump](#example-1)`, "#example-1"},
 		{"legacy bookmark", "", "shell-completion"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

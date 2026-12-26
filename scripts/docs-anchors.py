@@ -17,8 +17,9 @@ BOOKMARKS = {"queue-safety", "shell-completion", "api-authentication", "har-diag
 def anchors(lines, source):
     """GitHub-style slugs for the hash headings used in this repository."""
     result = set()
+    explicit = set()
     for number, line in lines:
-        result.update(re.findall(r'<a\s+(?:name|id)=["\']([^"\']+)["\']', line, re.I))
+        explicit.update(re.findall(r'<a\s+(?:name|id)=["\']([^"\']+)["\']', line, re.I))
         # Inline code contributes its text to a heading, but cannot contain links.
         match = re.match(r"^ {0,3}#{1,6}\s+(.+)", source[number - 1])
         if not match:
@@ -31,7 +32,7 @@ def anchors(lines, source):
             suffix += 1
             slug = f"{base}-{suffix}"
         result.add(slug)
-    return result
+    return result | explicit
 
 
 def main():
@@ -58,7 +59,22 @@ def main():
 
     errors = []
     for page, number, target, dest, fragment in links:
-        if dest in index and fragment not in index[dest]:
+        if dest not in index:
+            if dest.suffix.lower() != ".md":
+                continue
+            # The shared gate checks existence and containment. Also require exact
+            # spelling on case-insensitive Macs, including parent directories.
+            current = root
+            for part in dest.relative_to(root).parts:
+                if current / part not in current.iterdir():
+                    break
+                current = current / part
+            if current != dest or not dest.is_file():
+                errors.append(f"{page.relative_to(root)}:{number}: invalid Markdown path: {target}")
+                continue
+            text = dest.read_text(encoding="utf-8")
+            index[dest] = anchors(shared["visible_lines"](text), text.splitlines())
+        if fragment not in index[dest]:
             errors.append(f"{page.relative_to(root)}:{number}: missing anchor: {target}")
     for bookmark in sorted(BOOKMARKS - index[root / "README.md"]):
         errors.append(f"README.md: missing legacy bookmark #{bookmark}")
