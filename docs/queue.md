@@ -1,5 +1,9 @@
 # Up Next
 
+Browse, search and manage your Pocket Casts queue.
+
+[Browse](#browse-the-queue) · [Pick an episode](#choose-an-episode-interactively) · [Play](#play-by-position) · [Queue safety](#queue-safety) · [Remove](#remove-episodes) · [Add](#add-an-episode)
+
 ## Browse the queue
 
 This path calls Pocket Casts’ private API (`up_next/list`, `up_next/play_next`, and `up_next/remove`) with the active API session.
@@ -86,17 +90,22 @@ conflict.
 
 ## Remove episodes
 
+> [!WARNING]
+> Keep `--dry-run` for the preview. Check the episode before removing that flag.
+> `--force` skips confirmation and is required for non-interactive removal.
+
 ```bash
 pocketcastsctl queue api rm --dry-run EPISODE_UUID
 ```
 
-By default, `queue api rm` prompts for confirmation on TTY. In non-interactive mode, you must pass `--force` (or use `--dry-run`).
-
-Replace `EPISODE_UUID` with a full UUID from `queue api ls --json`. Review the preview before removing `--dry-run`. Only use `--force` when you intend to skip confirmation.
+Replace `EPISODE_UUID` with a full UUID from `queue api ls --json`. In an interactive terminal, the CLI asks for confirmation by default.
 
 ## Add an episode
 
-Add “Play Next” (requires episode fields observed in HAR; easiest is `--episode-json`):
+> [!WARNING]
+> This command changes Up Next immediately. Check the episode details before running it.
+
+Supply the episode fields for “Play Next” with `--episode-json` using this template.
 
 ```bash
 pocketcastsctl queue api add --episode-json '{"uuid":"...","podcast":"...","published":"...","title":"...","url":"..."}'

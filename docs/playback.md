@@ -2,6 +2,8 @@
 
 Use `local` to play audio on your Mac and `web` to control a browser tab. Both can play at once. [See the combined dashboard](#now-playing) to check each source.
 
+[Local playback](#local-playback) · [Web Player](#web-player) · [Now playing](#now-playing) · [Shortcuts](#everyday-shortcuts) · [Continue listening](#continue-listening)
+
 ## Local playback
 
 ```bash

@@ -25,6 +25,7 @@ done
 
 echo "[docs-check] validating shared docs contract"
 python3 ./scripts/docs-contract-check.py
+python3 ./scripts/docs-anchors.py
 
 echo "[docs-check] validating help/docs snapshots"
 ./scripts/check-help.sh

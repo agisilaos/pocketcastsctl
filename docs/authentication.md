@@ -4,7 +4,10 @@ Use an API session to read Up Next or start local playback. To control a browser
 
 ## Sign in
 
-API authentication is independent from the browser configured for Web Player playback. Choose one of these first-run paths:
+Choose one sign-in method. The browser used for import can differ from your Web Player browser.
+
+> [!WARNING]
+> Keep passwords out of command arguments and shell history. Use the hidden prompt or pipe a password from a secret manager with `--password-stdin`.
 
 ```bash
 # Native Pocket Casts account: hidden password prompt, no browser interaction.

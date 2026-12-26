@@ -2,6 +2,8 @@
 
 Start with `pocketcastsctl doctor --quick`. If the API works but playback fails, check the [Web Player permissions](playback.md#permissions-and-browser-behavior). If Up Next fails, [verify your session](authentication.md#check-or-refresh-a-session).
 
+[Doctor](#doctor) · [Setup](#setup) · [Configuration errors](#configuration-errors) · [HAR diagnostics](#har-diagnostics)
+
 ## Doctor
 
 ```bash
@@ -49,7 +51,10 @@ Use `pocketcastsctl config path` to locate your file. [Check recovery options](c
 
 ## HAR diagnostics
 
-Inspect the original capture before creating a copy that is safer to share:
+> [!WARNING]
+> HAR files can contain tokens, cookies and private account information. Keep the original private. Redact a copy and review it before sharing.
+
+Run GraphQL analysis on the original capture before redaction removes the request bodies.
 
 ```bash
 pocketcastsctl har summarize capture.har
@@ -75,8 +80,6 @@ Summary hints use the same classification. Query text and variable values are ne
 response status, and timings. It removes request and response header, cookie,
 query, form, and body values, along with browser-specific HAR extension fields.
 Malformed captures fail without replacing an existing output file, and successful
-outputs are written atomically with owner-only (`0600`) permissions. Because body
-values are removed, run `har graphql` on the original capture first. Treat the
-original HAR as sensitive and review redacted files before sharing them.
+outputs are written atomically with owner-only (`0600`) permissions.
 
 [All guides](../README.md#docs) · [Quick start](../README.md#quick-start)

@@ -20,6 +20,8 @@ make release-check-ci  # runs the complete validation gate from a clean checkout
 
 Automatic PR and push validation runs `make release-check-ci` once, including all package and script tests, vet, docs/help, module metadata, formatting, changelog checks, and a version-stamped build. CI also runs the focused lifecycle race tests and snapshot benchmarks. The `release-check` workflow provides the same validation gate on manual dispatch. Use `make test-scripts` for focused script iteration; it is already included in the complete gate.
 
+Run `./scripts/docs-check.sh` after editing guides. It checks local files, links to Markdown headings, key README bookmarks and help snapshots offline. When moving a section, update incoming links and keep an explicit anchor for existing bookmarks.
+
 See the [code map](README.md#cli-command-layout), [focused tests](README.md#testing-notes) and [session workflow](agents/sessions.md).
 
 ## Help snapshots

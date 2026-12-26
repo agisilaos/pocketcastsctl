@@ -1,0 +1,69 @@
+package scripts_test
+
+import (
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+)
+
+func TestDocsNavigation(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("docs-check.sh requires macOS")
+	}
+	repo := t.TempDir()
+	for _, pattern := range []string{"docs*.py", "docs-check.sh", "cli-shared/*.py", "changelog-context.sh", "changelog-section.py"} {
+		files, err := filepath.Glob(pattern)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, file := range files {
+			mustCopyFile(t, file, filepath.Join(repo, "scripts", file))
+		}
+	}
+	for _, file := range []string{"CHANGELOG.md", "Makefile"} {
+		mustCopyFile(t, "../"+file, filepath.Join(repo, file))
+	}
+	mustWriteFile(t, filepath.Join(repo, "RELEASING.md"), "# Release\n")
+	mustWriteFile(t, filepath.Join(repo, "scripts/check-help.sh"), "#!/bin/sh\nexit 0\n")
+	const readme = `# Example
+## Install
+## Usage
+<a name="queue-safety"></a>
+<a name="shell-completion"></a>
+<a name="api-authentication"></a>
+<a name="har-diagnostics"></a>
+## Release
+make changelog-context VERSION=vX.Y.Z
+make release-check VERSION=vX.Y.Z
+make release-dry-run VERSION=vX.Y.Z
+make release VERSION=vX.Y.Z
+scripts/changelog-context.sh scripts/release-check.sh scripts/release.sh RELEASING.md
+## Docs
+[Guide](docs/guide.md#choose-an-episode)
+`
+	const guide = "# Choose an episode!\n## Play\n## Play\n[Second](#play-1) [Back](../README.md#queue-safety)\n"
+	for _, tc := range []struct{ name, extra, want string }{
+		{"valid", "[remote](https://example.invalid/#absent)\n`[sample](#absent)`\n~~~\n[example](#absent)\n~~~\n", ""},
+		{"deleted guide", "[missing](deleted.md)", "deleted.md"},
+		{"broken asset", "![demo](missing.gif)", "missing.gif"},
+		{"same page", "[jump](#unknown)", "#unknown"},
+		{"cross page", "[jump](../README.md#unknown)", "../README.md#unknown"},
+		{"reference", "[jump][id]\n[id]: ../README.md#missing", "../README.md#missing"},
+		{"example heading", "~~~\n## Example\n~~~\n[jump](#example)", "#example"},
+		{"legacy bookmark", "", "shell-completion"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			page := readme
+			if tc.name == "legacy bookmark" {
+				page = strings.Replace(page, `<a name="shell-completion"></a>`, "", 1)
+			}
+			mustWriteFile(t, filepath.Join(repo, "README.md"), page)
+			mustWriteFile(t, filepath.Join(repo, "docs/guide.md"), guide+tc.extra+"\n")
+			out, err := runCmd(repo, "bash", "scripts/docs-check.sh")
+			if (err == nil) != (tc.want == "") || !strings.Contains(out, tc.want) {
+				t.Fatalf("expected diagnostic %q, got %v\n%s", tc.want, err, out)
+			}
+		})
+	}
+}

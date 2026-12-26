@@ -1,5 +1,7 @@
 # Automation
 
+[Output modes](#output-modes) · [Queue output](#queue-output) · [Exit codes](#arguments-and-exit-codes) · [Removed aliases](#removed-aliases)
+
 ## Output modes
 
 - Primary command output is written to `stdout`.
