@@ -53,3 +53,5 @@ metadata failure behavior is covered in `../../internal/authn/authn_test.go` and
 are covered in `../../internal/authn/install_interruption_test.go`.
 Overlapping browser, init and auth writes are exercised in
 `../../internal/config/writer_concurrency_test.go`.
+The logout regression in `../../internal/config/logout_test.go` checks that a
+browser preference update cannot restore a removed legacy credential.

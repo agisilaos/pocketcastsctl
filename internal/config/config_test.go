@@ -533,3 +533,15 @@ func TestCustomStateFollowsVolumeNames(t *testing.T) {
 		})
 	}
 }
+
+// UpdateBrowserBeforeRename exercises a specific writer without changing
+// other callers, including the concurrent logout.
+func UpdateBrowserBeforeRename(update BrowserUpdate, before func()) (Config, error) {
+	writer := filesystemWriter()
+	rename := writer.rename
+	writer.rename = func(oldPath, newPath string) error {
+		before()
+		return rename(oldPath, newPath)
+	}
+	return writer.updateBrowser(update)
+}
