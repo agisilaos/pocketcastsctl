@@ -34,6 +34,16 @@ func queueOccurrences(eps []pocketcasts.UpNextEpisode) []queueOccurrence {
 	return occurrences
 }
 
+// Keep the wire spelling in JSON listings, but use clean IDs for picker
+// output, player URLs and local playback state.
+func playbackOccurrences(eps []pocketcasts.UpNextEpisode) []queueOccurrence {
+	rows := queueOccurrences(eps)
+	for i := range rows {
+		rows[i].Episode.UUID = strings.TrimSpace(rows[i].Episode.UUID)
+	}
+	return rows
+}
+
 // Use the smallest rune in each EqualFold class. Lowercasing alone
 // can hide a second match (for example, Greek σ and ς).
 func foldTitle(s string) string {

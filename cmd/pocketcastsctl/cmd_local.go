@@ -94,7 +94,7 @@ func (cli invocation) runLocalPick(args []string, cfg config.Config) int {
 	}
 	eps := snapshot.Episodes
 	progress := snapshot.Progress
-	candidates := applyQueueOccurrenceFilters(queueOccurrences(eps), progress, *search, *recent, *unplayed, *inProgress)
+	candidates := applyQueueOccurrenceFilters(playbackOccurrences(eps), progress, *search, *recent, *unplayed, *inProgress)
 	if *limit > 0 && *limit < len(candidates) {
 		candidates = candidates[:*limit]
 	}
@@ -146,7 +146,7 @@ func (cli invocation) runLocalPlay(args []string, cfg config.Config) int {
 		fmt.Fprintln(cli.stderr, "local play:", emptyUpNextMessage)
 		return 2
 	}
-	rows := queueOccurrences(snapshot.Episodes)
+	rows := playbackOccurrences(snapshot.Episodes)
 	target, _, err := cli.selectPlayback(rows, rows, fs.Arg(0), *dryRun)
 	if err != nil {
 		fmt.Fprintf(cli.stderr, "local play: %v\n", err)

@@ -41,7 +41,7 @@ func (cli invocation) runQueueAPIPlay(args []string, cfg config.Config, ctx cont
 		fmt.Fprintf(cli.stderr, "queue api play: failed to parse queue: %v\n", err)
 		return 1
 	}
-	queue := queueOccurrences(snapshot.Episodes)
+	queue := playbackOccurrences(snapshot.Episodes)
 	candidates := filterQueueOccurrences(queue, *search)
 	if len(candidates) == 0 {
 		fmt.Fprintln(cli.stderr, "queue api play: no episodes matched")
@@ -112,7 +112,7 @@ func (cli invocation) runQueueAPIPick(args []string, cfg config.Config, ctx cont
 	}
 	eps := snapshot.Episodes
 	progress := snapshot.Progress
-	candidates := applyQueueOccurrenceFilters(queueOccurrences(eps), progress, *search, *recent, *unplayed, *inProgress)
+	candidates := applyQueueOccurrenceFilters(playbackOccurrences(eps), progress, *search, *recent, *unplayed, *inProgress)
 	if *limit > 0 && *limit < len(candidates) {
 		candidates = candidates[:*limit]
 	}
