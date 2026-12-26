@@ -191,6 +191,9 @@ func TestShortcutBrowserIsolation(t *testing.T) {
 
 	t.Setenv(config.EnvConfigPath, filepath.Join(t.TempDir(), "config.json"))
 	state := []byte(`{"pid":1234}`)
+	if err := os.MkdirAll(filepath.Dir(config.StatePath()), 0700); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(config.StatePath(), state, 0600); err != nil {
 		t.Fatal(err)
 	}

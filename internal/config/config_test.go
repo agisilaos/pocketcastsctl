@@ -428,3 +428,108 @@ func TestAuthUpdateReturnsPublishedDocument(t *testing.T) {
 		})
 	}
 }
+
+func TestStatePathKeepsDefaultPlaybackAndSeparatesProfiles(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv(EnvConfigPath, "")
+	dir := Dir()
+	want := filepath.Join(dir, "state.json")
+	if got := StatePath(); got != want {
+		t.Fatalf("default state = %q, want %q", got, want)
+	}
+	t.Setenv(EnvConfigPath, Path())
+	if got := StatePath(); got != want {
+		t.Fatalf("explicit default state = %q, want %q", got, want)
+	}
+
+	t.Setenv(EnvConfigPath, filepath.Join(dir, "one.json"))
+	first := StatePath()
+	t.Setenv(EnvConfigPath, filepath.Join(dir, "two.json"))
+	second := StatePath()
+	if first == want || second == want || first == second {
+		t.Fatalf("profiles share playback state: default %q, first %q, second %q", want, first, second)
+	}
+}
+
+func TestStatePathAliases(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv(EnvConfigPath, "")
+	dir := Dir()
+	t.Setenv(EnvConfigPath, dir+"/./config.json")
+	if got := StatePath(); got != filepath.Join(dir, "state.json") {
+		t.Errorf("alias before config init chose %s", got)
+	}
+	t.Setenv(EnvConfigPath, "")
+	if err := Init(false); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(dir)
+	for _, name := range []string{"config.json", "Personal.json"} {
+		t.Run(name, func(t *testing.T) {
+			profile := filepath.Join(dir, name)
+			t.Setenv(EnvConfigPath, profile)
+			if name != "config.json" {
+				if err := Init(false); err != nil {
+					t.Fatal(err)
+				}
+			}
+			state := StatePath()
+			if err := os.MkdirAll(filepath.Dir(state), 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(state, []byte("existing"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			for _, alias := range []string{name, dir + "/./" + name, strings.ToUpper(name)} {
+				t.Setenv(EnvConfigPath, alias)
+				if _, err := os.Stat(alias); os.IsNotExist(err) {
+					if StatePath() == state {
+						t.Errorf("distinct profile %q shared state", alias)
+					}
+					continue
+				}
+				if data, err := os.ReadFile(StatePath()); err != nil || string(data) != "existing" {
+					t.Errorf("alias %q lost the playback record at %s: %v", alias, state, err)
+				}
+			}
+		})
+	}
+}
+
+func TestCustomStateFollowsVolumeNames(t *testing.T) {
+	for _, names := range [][2]string{{"Café.json", "Cafe\u0301.json"}, {"İ.json", "i.json"}, {"Σ.json", "ς.json"}} {
+		t.Run(names[0], func(t *testing.T) {
+			dir := t.TempDir()
+			var files [2]os.FileInfo
+			var paths [2]string
+			for i, name := range names {
+				profile := filepath.Join(dir, name)
+				if err := os.WriteFile(profile, []byte("{}"), 0600); err != nil {
+					t.Fatal(err)
+				}
+				stat, err := os.Stat(profile)
+				if err != nil {
+					t.Fatal(err)
+				}
+				files[i] = stat
+				t.Setenv(EnvConfigPath, profile)
+				paths[i] = StatePath()
+			}
+			if err := os.MkdirAll(filepath.Dir(paths[0]), 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(paths[0], []byte("playing"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			_, err := os.Stat(paths[1])
+			if err != nil && !os.IsNotExist(err) {
+				t.Fatal(err)
+			}
+			if (err == nil) != os.SameFile(files[0], files[1]) {
+				t.Fatalf("profile and playback identity disagree for %q", names)
+			}
+		})
+	}
+}

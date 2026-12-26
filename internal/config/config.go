@@ -53,9 +53,16 @@ func Path() string {
 	if p := os.Getenv(EnvConfigPath); p != "" {
 		return p
 	}
+	if path := defaultPath(); path != "" {
+		return path
+	}
+	return "pocketcastsctl-config.json"
+}
+
+func defaultPath() string {
 	dir, err := os.UserConfigDir()
 	if err != nil {
-		return "pocketcastsctl-config.json"
+		return ""
 	}
 	return filepath.Join(dir, "pocketcastsctl", "config.json")
 }
@@ -64,8 +71,38 @@ func Dir() string {
 	return filepath.Dir(Path())
 }
 
+// StatePath keeps the original playback record for the default profile.
+// A custom profile can live in a shared directory or itself be named
+// state.json. Scope both the record and its lock to the profile filename.
 func StatePath() string {
-	return filepath.Join(Dir(), "state.json")
+	profile := Path()
+	def := defaultPath()
+	if profile == def && def != "" {
+		return filepath.Join(filepath.Dir(def), "state.json")
+	}
+	dir, name := filepath.Split(profile)
+	if dir == "" {
+		dir = "." + string(os.PathSeparator)
+	}
+	if def != "" && matchesProfileName(dir, name, filepath.Base(def)) {
+		// Before first use, the directory may not exist yet. Never collapse
+		// ".." here because a preceding symlink can change its meaning.
+		if path, err := filepath.Abs(dir); err == nil && path == filepath.Dir(def) &&
+			!strings.Contains(filepath.ToSlash("/"+dir), "/../") {
+			return filepath.Join(path, "state.json")
+		}
+		parent, err := os.Stat(dir)
+		standard, defErr := os.Stat(filepath.Dir(def))
+		if err == nil && defErr == nil && os.SameFile(parent, standard) {
+			return filepath.Join(filepath.Dir(def), "state.json")
+		}
+	}
+	// Let the volume compare filenames, including case and Unicode aliases.
+	// A separate component leaves room for the lock even at NAME_MAX.
+	if name == ".." {
+		name = "." // Invalid profile paths must stay inside the state directory.
+	}
+	return dir + filepath.Join(".pocketcastsctl-state", name, "state.json")
 }
 
 func Load() (Config, error) {

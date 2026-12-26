@@ -59,6 +59,7 @@ func TestFileStateStoreClassifiesMigrationAndCompatibility(t *testing.T) {
 	}{
 		{name: "duplicate version", data: strings.Replace(valid, `"version": 1`, `"version": 3,"Version":1`, 1), kind: loadMalformed},
 		{name: "missing", kind: loadMissing},
+		{name: "profile with extra fields", data: `{"version":1,"auth":{},"pid":12}`, wantErr: ErrIncompatibleState},
 		{name: "legacy PID only", data: `{"pid":12}`, kind: loadLegacy},
 		{name: "malformed JSON", data: `{oops`, kind: loadMalformed},
 		{name: "unknown field", data: strings.Replace(valid, `"player": "mpv",`, `"player": "mpv", "extra": true,`, 1), kind: loadMalformed},

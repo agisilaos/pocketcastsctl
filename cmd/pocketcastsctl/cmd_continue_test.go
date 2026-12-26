@@ -233,6 +233,9 @@ func TestContinueMissingURLKeepsLocalState(t *testing.T) {
 	cli := newInvocation("pocketcastsctl")
 
 	cli.continueFixture(t, strings.Replace(continueOne, `,"url":"https://example.invalid/a"`, "", 1))
+	if err := os.MkdirAll(filepath.Dir(config.StatePath()), 0700); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(config.StatePath(), []byte("existing"), 0600); err != nil {
 		t.Fatal(err)
 	}

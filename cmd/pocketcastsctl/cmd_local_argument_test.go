@@ -15,6 +15,9 @@ func TestLocalLifecycleArgumentsNeverActOnHelpOrInvalidInput(t *testing.T) {
 			t.Run(action+"/"+argument, func(t *testing.T) {
 				t.Setenv(config.EnvConfigPath, filepath.Join(t.TempDir(), "config.json"))
 				original := []byte(`{"pid":1234}`)
+				if err := os.MkdirAll(filepath.Dir(config.StatePath()), 0700); err != nil {
+					t.Fatal(err)
+				}
 				if err := os.WriteFile(config.StatePath(), original, 0o600); err != nil {
 					t.Fatal(err)
 				}

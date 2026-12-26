@@ -46,7 +46,18 @@ The player runs independently of the command that starts it. Local lifecycle com
 
 Audio preparation may take up to two minutes when the `afplay` fallback must download media. Once preparation finishes, `local play` limits pre-launch lock acquisition and replacement work to five seconds; cancellation before launch prevents a new player from starting, while a player that has launched is either persisted or rolled back before the command returns.
 
-Existing version 1 records for `mpv` and `afplay` still work. Native streams use version 2 so older CLIs will refuse to manage them. Stop a native stream before downgrading.
+The default profile keeps its existing `state.json`. If you use a custom
+[`POCKETCASTS_CONFIG` path](configuration.md#environment-overrides), **stop
+local playback with your previous CLI before upgrading**. Each custom profile
+now stores its playback record and lock under
+`.pocketcastsctl-state/<profile filename>/` beside the config file. Use the
+same profile to control that player. The CLI leaves an old sibling
+`state.json` alone because it could belong to another application.
+If a custom profile occupies the default playback file, move that profile
+and update `POCKETCASTS_CONFIG` before using default playback. The CLI
+preserves unrecognized, unversioned JSON documents at the state path.
+
+Existing version 1 records for `mpv` and `afplay` still work in the default profile. Native streams use version 2 so older CLIs will refuse to manage them. Stop a native stream before downgrading.
 
 Legacy PID-only files do not contain a verifiable process identity. The first local command after upgrading discards that state without signaling its PID and prints a warning; a player started by an older version may continue until it exits. Downloaded `afplay` media is removed after stop or when a later lifecycle command reconciles naturally completed playback.
 

@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"path/filepath"
 	"time"
 
 	"golang.org/x/sys/unix"
@@ -21,7 +20,7 @@ func (lock *darwinFileLock) Acquire(ctx context.Context) (func() error, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, errors.Join(ErrLockTimeout, err)
 	}
-	if err := os.MkdirAll(filepath.Dir(lock.path), 0o755); err != nil {
+	if err := os.MkdirAll(playbackStateDir(lock.path), 0o755); err != nil {
 		return nil, err
 	}
 	file, err := os.OpenFile(lock.path, os.O_CREATE|os.O_RDWR|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0o600)

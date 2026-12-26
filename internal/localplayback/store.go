@@ -94,7 +94,7 @@ func (store fileStateStore) Load() (loadResult, error) {
 	}
 
 	// The common case needs only one strict decode. If that fails, read
-	// just the version. Preserve any unrecognized v2 or newer record,
+	// the metadata. Preserve any unrecognized v2 or newer record,
 	// including an unfamiliar player. Legacy records
 	// are never used as instructions to signal a process.
 	var decoded struct {
@@ -117,18 +117,40 @@ func (store fileStateStore) Load() (loadResult, error) {
 		}
 	}
 	var header struct {
-		Version int `json:"version"`
+		Version    json.RawMessage `json:"version"`
+		PID        json.RawMessage `json:"pid"`
+		Auth       json.RawMessage `json:"auth"`
+		Browser    json.RawMessage `json:"browser"`
+		BrowserApp json.RawMessage `json:"browser_app"`
+		URL        json.RawMessage `json:"url_contains"`
+		BaseURL    json.RawMessage `json:"api_base_url"`
+		Headers    json.RawMessage `json:"api_headers"`
 	}
 	if err := json.Unmarshal(data, &header); err != nil {
 		return loadResult{kind: loadMalformed}, nil
 	}
-	switch header.Version {
+	// A custom profile may occupy the default state path. Preserve it
+	// even if it has extra fields resembling a legacy playback record.
+	if header.Auth != nil || header.Browser != nil || header.BrowserApp != nil ||
+		header.URL != nil || header.BaseURL != nil || header.Headers != nil {
+		return loadResult{}, fmt.Errorf("%w: config at %s", ErrIncompatibleState, store.path)
+	}
+	var version int
+	if header.Version != nil && json.Unmarshal(header.Version, &version) != nil {
+		return loadResult{kind: loadMalformed}, nil
+	}
+	switch version {
 	case 0:
+		// Only a record with a PID is eligible for legacy cleanup.
+		var pid int
+		if json.Unmarshal(header.PID, &pid) != nil || pid <= 0 {
+			return loadResult{}, fmt.Errorf("%w: unrecognized file at %s", ErrIncompatibleState, store.path)
+		}
 		return loadResult{kind: loadLegacy}, nil
 	case stateSchemaVersion:
 		return loadResult{kind: loadMalformed}, nil
 	default:
-		return loadResult{}, fmt.Errorf("%w: schema version %d", ErrIncompatibleState, header.Version)
+		return loadResult{}, fmt.Errorf("%w: schema version %d", ErrIncompatibleState, version)
 	}
 }
 
@@ -144,11 +166,20 @@ func ensureJSONEOF(decoder *json.Decoder) error {
 	return err
 }
 
+// Preserve the kernel's traversal of symlinks before ".." in profile paths.
+func playbackStateDir(path string) string {
+	dir, _ := filepath.Split(path)
+	if dir == "" {
+		return "."
+	}
+	return dir
+}
+
 func (store fileStateStore) Save(record stateRecord) error {
 	if !record.valid() {
 		return errors.New("refusing to save invalid local playback state")
 	}
-	dir := filepath.Dir(store.path)
+	dir := playbackStateDir(store.path)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
