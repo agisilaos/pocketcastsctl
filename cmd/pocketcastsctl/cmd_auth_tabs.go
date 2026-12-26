@@ -17,7 +17,7 @@ func (cli invocation) runWebTabs(args []string, cfg config.Config) int {
 	browserApp := fs.String("browser-app", cfg.BrowserApp, `macOS application name (optional)`)
 	jsonOut := fs.Bool("json", false, "output JSON")
 	plain := fs.Bool("plain", false, "plain line-oriented output")
-	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
+	if ok, code := cli.parseWebFlagsOrExit(fs, args, browserApp); !ok {
 		return code
 	}
 	if ok, code := cli.requireNoPositionalArgsOrExit(fs, "usage: "+usageText["web tabs"]); !ok {

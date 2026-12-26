@@ -30,7 +30,7 @@ func (cli invocation) runContinue(args []string, cfg config.Config) int {
 	web := newWebControlFlags(cfg)
 	web.register(fs)
 	base := fs.String("web-base", "https://play.pocketcasts.com", "web player base URL")
-	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
+	if ok, code := cli.parseWebFlagsOrExit(fs, args, &web.browserApp); !ok {
 		return code
 	}
 	if ok, code := cli.requireNoPositionalArgsOrExit(fs, "usage: "+usageText["continue"]); !ok {

@@ -20,19 +20,7 @@ func (cli invocation) runWebLogin(args []string, cfg config.Config) int {
 		fmt.Fprintln(cli.stderr, "usage: pocketcastsctl web login [--browser name] [--browser-app app] [--url url]")
 		return 2
 	}
-	explicitBrowser := false
-	explicitBrowserApp := false
-	fs.Visit(func(f *flag.Flag) {
-		switch f.Name {
-		case "browser":
-			explicitBrowser = true
-		case "browser-app":
-			explicitBrowserApp = true
-		}
-	})
-	if explicitBrowser && !explicitBrowserApp {
-		*browserApp = ""
-	}
+	explicitBrowser, explicitBrowserApp := resolveBrowserFlags(fs, browserApp)
 	target := cli.newBrowserTarget(*browser, *browserApp, cfg.URLContains)
 	if err := target.Validate(); err != nil {
 		fmt.Fprintln(cli.stderr, "web login:", err)

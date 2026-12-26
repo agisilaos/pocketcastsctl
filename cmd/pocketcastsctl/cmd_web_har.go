@@ -67,13 +67,36 @@ func (cli invocation) webTarget(f webControlFlags) browserTarget {
 	return cli.newBrowserTarget(f.browser, f.browserApp, f.urlContains)
 }
 
+func (cli invocation) parseWebFlagsOrExit(fs *flag.FlagSet, args []string, app *string) (bool, int) {
+	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
+		return false, code
+	}
+	resolveBrowserFlags(fs, app)
+	return true, 0
+}
+
+func resolveBrowserFlags(fs *flag.FlagSet, appName *string) (browser, app bool) {
+	fs.Visit(func(f *flag.Flag) {
+		switch f.Name {
+		case "browser":
+			browser = true
+		case "browser-app":
+			app = true
+		}
+	})
+	if browser && !app {
+		*appName = ""
+	}
+	return browser, app
+}
+
 func (cli invocation) runWebPlaybackAction(action browsercontrol.Action, args []string, cfg config.Config) int {
 	command := "web " + string(action)
 	fs := flag.NewFlagSet(command, flag.ContinueOnError)
 	fs.SetOutput(cli.stderr)
 	controlFlags := newWebControlFlags(cfg)
 	controlFlags.register(fs)
-	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
+	if ok, code := cli.parseWebFlagsOrExit(fs, args, &controlFlags.browserApp); !ok {
 		return code
 	}
 	if ok, code := cli.requireNoPositionalArgsOrExit(fs, "usage: "+usageText[command]); !ok {
@@ -106,7 +129,7 @@ func (cli invocation) runWebStatus(args []string, cfg config.Config) int {
 	jsonOut := fs.Bool("json", false, "output JSON")
 	plain := fs.Bool("plain", false, "plain output")
 	details := fs.Bool("details", false, "show rich playback details")
-	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
+	if ok, code := cli.parseWebFlagsOrExit(fs, args, &controlFlags.browserApp); !ok {
 		return code
 	}
 	if ok, code := cli.requireNoPositionalArgsOrExit(fs, "usage: "+usageText[command]); !ok {

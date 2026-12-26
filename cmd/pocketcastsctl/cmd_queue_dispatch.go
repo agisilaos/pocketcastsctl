@@ -43,7 +43,7 @@ func (cli invocation) runQueue(args []string, cfg config.Config) int {
 	browser := fs.String("browser", cfg.Browser, `browser name`)
 	browserApp := fs.String("browser-app", cfg.BrowserApp, `macOS application name (optional)`)
 	urlContains := fs.String("url-contains", cfg.URLContains, `substring to match the Pocket Casts tab URL`)
-	if ok, code := cli.parseFlagsOrExit(fs, args[1:]); !ok {
+	if ok, code := cli.parseWebFlagsOrExit(fs, args[1:], browserApp); !ok {
 		return code
 	}
 

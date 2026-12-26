@@ -19,7 +19,7 @@ func (cli invocation) runQueueAPIPlay(args []string, cfg config.Config, ctx cont
 	webBase := fs.String("web-base", "https://play.pocketcasts.com", "web player base URL")
 	search := fs.String("search", "", "filter by title (use index:N for a displayed position, bare result numbers must be unambiguous)")
 	dryRun := fs.Bool("dry-run", false, "resolve target episode and print planned action without starting playback")
-	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
+	if ok, code := cli.parseWebFlagsOrExit(fs, args, browserApp); !ok {
 		return code
 	}
 	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 1, "usage: "+usageText["queue api play"]); !ok {
@@ -84,7 +84,7 @@ func (cli invocation) runQueueAPIPick(args []string, cfg config.Config, ctx cont
 	unplayed := fs.Bool("unplayed", false, "show only episodes with no saved progress")
 	inProgress := fs.Bool("in-progress", false, "show only episodes with saved progress")
 	noPlay := fs.Bool("no-play", false, "only print selected UUID (do not start playback)")
-	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
+	if ok, code := cli.parseWebFlagsOrExit(fs, args, browserApp); !ok {
 		return code
 	}
 	if ok, code := cli.requireNoPositionalArgsOrExit(fs, "usage: pocketcastsctl queue api pick [--search q] [--limit N] [--recent] [--unplayed|--in-progress] [--no-play] [--browser <name>] [--browser-app <app>] [--url-contains needle] [--web-base url]"); !ok {
