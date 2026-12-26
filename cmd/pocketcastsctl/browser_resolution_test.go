@@ -64,6 +64,7 @@ func TestBrowserResolutionLogin(t *testing.T) {
 	}{
 		{"alias", []string{"--browser", "Google-Chrome"}, "Google Chrome", "chrome", ""},
 		{"override", []string{"--browser", "google_chrome", "--browser-app", "Chrome Beta"}, "Chrome Beta", "chrome", "Chrome Beta"},
+		{"known override", []string{"--browser", "chromium", "--browser-app", "Safari"}, "Safari", "chromium", "Safari"},
 		{"custom", []string{"--browser", "Browser-X Beta"}, "Browser-X Beta", "Browser-X Beta", ""},
 		{"chromium", []string{"--browser", "Chromium", "--browser-app", "My Browser"}, "My Browser", "chromium", "My Browser"},
 		{"legacy", nil, "Google Chrome", "google-chrome", ""},

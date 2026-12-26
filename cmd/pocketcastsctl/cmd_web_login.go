@@ -4,6 +4,7 @@ import (
 	"flag"
 	"fmt"
 
+	"pocketcastsctl/internal/browsercontrol"
 	"pocketcastsctl/internal/config"
 )
 
@@ -46,7 +47,9 @@ func (cli invocation) runWebLogin(args []string, cfg config.Config) int {
 	if explicitBrowser || explicitBrowserApp {
 		update := config.BrowserUpdate{}
 		if explicitBrowser {
-			update.Browser = &target.Name
+			// The app override may select a different scripting target.
+			name := browsercontrol.ResolveBrowser(*browser, "").Name
+			update.Browser = &name
 			emptyApp := ""
 			update.BrowserApp = &emptyApp
 		}

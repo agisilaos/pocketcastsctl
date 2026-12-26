@@ -68,6 +68,13 @@ func ResolveBrowser(name, override string) Target {
 		}
 	}
 	if app := strings.TrimSpace(override); app != "" {
+		// A known application determines the scripting dictionary and
+		// playback checks even when the configured browser differs.
+		for _, b := range browsers {
+			if strings.EqualFold(app, b.AppName) {
+				return b
+			}
+		}
 		target.AppName = app
 	}
 	return target
