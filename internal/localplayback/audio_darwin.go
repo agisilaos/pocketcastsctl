@@ -93,6 +93,17 @@ const (
 
 var errAudio = errors.New("native audio playback failed")
 
+// Pause is independent of draining. The watchdog reads paused without
+// taking the transition lock, while drainPhase is only used under the lock.
+type drainPhase uint8
+
+const (
+	drainIdle drainPhase = iota
+	drainWaiting
+	drainComplete
+	drainFailed
+)
+
 // One parser and one queue per worker lifetime. The parser calls back
 // synchronously. Only the buffer return callback runs on another thread.
 type audioStream struct {
@@ -105,7 +116,7 @@ type audioStream struct {
 	free                           chan *queueSlot
 	failed                         chan struct{}
 	transition                     sync.Mutex
-	draining, finished             bool
+	phase                          drainPhase
 	data                           []byte
 	packets                        []audioPacket
 	invalid                        bool
@@ -334,15 +345,27 @@ func (s *audioStream) drainStep() (bool, error) {
 	if s.paused.Load() {
 		return false, nil
 	}
-	if !s.draining {
+	switch s.phase {
+	case drainComplete:
+		return true, nil
+	case drainFailed:
+		return false, errAudio
+	case drainIdle:
 		if s.api.stop(s.queue, 0) != 0 {
+			s.phase = drainFailed
 			return false, errAudio
 		}
-		s.draining = true
+		s.phase = drainWaiting
 	}
 	running, err := s.running()
-	s.finished = !running
-	return s.finished, err
+	if err != nil {
+		s.phase = drainFailed
+		return false, err
+	}
+	if !running {
+		s.phase = drainComplete
+	}
+	return s.phase == drainComplete, nil
 }
 
 func (s *audioStream) close() {
@@ -374,7 +397,7 @@ func (s *audioStream) controls(state *os.File) func() {
 func (s *audioStream) control(state *os.File, sig os.Signal) error {
 	s.transition.Lock()
 	defer s.transition.Unlock()
-	if s.finished {
+	if s.phase == drainComplete || s.phase == drainFailed {
 		return nil
 	}
 	switch sig {
@@ -398,7 +421,7 @@ func (s *audioStream) control(state *os.File, sig os.Signal) error {
 			if err := s.play(); err != nil {
 				return err
 			}
-			s.draining = false
+			s.phase = drainIdle
 			s.paused.Store(false)
 			return setStreamLock(state, runningByte, true)
 		}

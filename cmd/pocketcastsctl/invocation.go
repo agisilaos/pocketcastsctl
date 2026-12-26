@@ -4,6 +4,7 @@ import (
 	"pocketcastsctl/internal/app"
 	"pocketcastsctl/internal/authn"
 	"pocketcastsctl/internal/browsercontrol"
+	"pocketcastsctl/internal/playerentry"
 	"pocketcastsctl/internal/upnextcache"
 )
 
@@ -11,6 +12,7 @@ import (
 // action can narrow the execution mode without changing their caller.
 type invocation struct {
 	commandHost
+	worker playerentry.Worker
 	browserEnvironment
 	helpProbe              *flagHelpProbeState
 	listing                upnextcache.Display

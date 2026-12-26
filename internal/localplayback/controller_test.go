@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -68,19 +69,20 @@ func (lock *fakeLock) Acquire(ctx context.Context) (func() error, error) {
 }
 
 type fakeProcessBackend struct {
-	mu           sync.Mutex
-	nextPID      int
-	observations map[processIdentity]processObservation
-	prepareErr   error
-	launchErr    error
-	inspectErr   error
-	signalErrs   map[processSignal]error
-	launchHook   func()
-	signalHook   func(processSignal)
-	cacheFile    string
-	inspectCalls int
-	launchCalls  int
-	signals      []processSignal
+	mu             sync.Mutex
+	nextPID        int
+	observations   map[processIdentity]processObservation
+	prepareErr     error
+	launchErr      error
+	inspectErr     error
+	signalErrs     map[processSignal]error
+	launchHook     func()
+	signalHook     func(processSignal)
+	cacheFile      string
+	signalAttempts int
+	inspectCalls   int
+	launchCalls    int
+	signals        []processSignal
 }
 
 func newFakeProcessBackend() *fakeProcessBackend {
@@ -111,7 +113,7 @@ func (backend *fakeProcessBackend) Launch(preparedPlayback) (launchedPlayback, e
 	}
 	backend.nextPID++
 	identity := processIdentity{PID: backend.nextPID, BirthUnixMicros: int64(backend.nextPID) * 1000}
-	backend.observations[identity] = processObservation{Exists: true, Matches: true}
+	backend.observations[identity] = processRunning
 	if backend.launchHook != nil {
 		backend.launchHook()
 	}
@@ -123,38 +125,37 @@ func (backend *fakeProcessBackend) Inspect(identity processIdentity) (processObs
 	defer backend.mu.Unlock()
 	backend.inspectCalls++
 	if backend.inspectErr != nil {
-		return processObservation{}, backend.inspectErr
+		return processUnknown, backend.inspectErr
 	}
-	return backend.observations[identity], nil
+	obs, ok := backend.observations[identity]
+	if !ok {
+		return processGone, nil
+	}
+	return obs, nil
 }
 
 func (backend *fakeProcessBackend) streamPaused(_ string, id processIdentity) (bool, error) {
 	obs, err := backend.Inspect(id)
-	return obs.Paused, err
+	return obs == processPaused, err
 }
 
-func (backend *fakeProcessBackend) Signal(identity processIdentity, signal processSignal) error {
+func (backend *fakeProcessBackend) sendSignal(auth signalAuthorization) error {
 	backend.mu.Lock()
 	defer backend.mu.Unlock()
+	backend.signalAttempts++
+	identity, signal := auth.identity, auth.signal
 	observation := backend.observations[identity]
-	if !observation.Exists {
-		return errProcessGone
-	}
-	if !observation.Matches {
-		return errIdentityMismatch
-	}
 	if err := backend.signalErrs[signal]; err != nil {
 		return err
 	}
 	backend.signals = append(backend.signals, signal)
 	switch signal {
 	case signalPause:
-		observation.Paused = true
+		observation = processPaused
 	case signalResume:
-		observation.Paused = false
+		observation = processRunning
 	case signalTerminate, signalTerminateStream, signalKill:
-		observation.Exists = false
-		observation.Matches = false
+		observation = processGone
 	}
 	backend.observations[identity] = observation
 	if backend.signalHook != nil {
@@ -265,7 +266,7 @@ func TestStartDoesNotLaunchAfterCancellationDuringReplacement(t *testing.T) {
 	identity := processIdentity{PID: 42, BirthUnixMicros: 1000}
 	store := &fakeStateStore{result: loadResult{kind: loadCurrent, record: testStateRecord(identity)}}
 	processes := newFakeProcessBackend()
-	processes.observations[identity] = processObservation{Exists: true, Matches: true}
+	processes.observations[identity] = processRunning
 	ctx, cancel := context.WithCancel(context.Background())
 	processes.signalHook = func(signal processSignal) {
 		if signal == signalTerminate {
@@ -329,8 +330,8 @@ func TestSnapshotReconcilesStaleAndReusedPIDWithoutSignaling(t *testing.T) {
 		name        string
 		observation processObservation
 	}{
-		{name: "dead", observation: processObservation{}},
-		{name: "reused PID", observation: processObservation{Exists: true, Matches: false}},
+		{name: "dead", observation: processGone},
+		{name: "reused PID", observation: processReused},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			store := &fakeStateStore{result: loadResult{kind: loadCurrent, record: testStateRecord(identity)}}
@@ -356,7 +357,7 @@ func TestPauseResumeAndIdempotentStopUseObservedState(t *testing.T) {
 	identity := processIdentity{PID: 42, BirthUnixMicros: 1000}
 	store := &fakeStateStore{result: loadResult{kind: loadCurrent, record: testStateRecord(identity)}}
 	processes := newFakeProcessBackend()
-	processes.observations[identity] = processObservation{Exists: true, Matches: true}
+	processes.observations[identity] = processRunning
 	controller := newTestController(t, store, processes, &fakeLock{})
 
 	paused, err := controller.Pause(context.Background())
@@ -523,7 +524,7 @@ func TestSnapshotHotPathLoadsAndInspectsOnceWithoutMutation(t *testing.T) {
 	identity := processIdentity{PID: 42, BirthUnixMicros: 1000}
 	store := &fakeStateStore{result: loadResult{kind: loadCurrent, record: testStateRecord(identity)}}
 	processes := newFakeProcessBackend()
-	processes.observations[identity] = processObservation{Exists: true, Matches: true}
+	processes.observations[identity] = processRunning
 	lock := &fakeLock{}
 	controller := newTestController(t, store, processes, lock)
 
@@ -550,7 +551,7 @@ func TestSnapshotHotPathAllocationBudget(t *testing.T) {
 	identity := processIdentity{PID: 42, BirthUnixMicros: 1000}
 	activeStore := &fakeStateStore{result: loadResult{kind: loadCurrent, record: testStateRecord(identity)}}
 	processes := newFakeProcessBackend()
-	processes.observations[identity] = processObservation{Exists: true, Matches: true}
+	processes.observations[identity] = processRunning
 	active := newTestControllerForBenchmark(activeStore, processes)
 	if allocations := testing.AllocsPerRun(100, func() {
 		if _, err := active.Snapshot(context.Background()); err != nil {
@@ -576,7 +577,7 @@ func BenchmarkSnapshotActive(benchmark *testing.B) {
 	identity := processIdentity{PID: 42, BirthUnixMicros: 1000}
 	store := &fakeStateStore{result: loadResult{kind: loadCurrent, record: testStateRecord(identity)}}
 	processes := newFakeProcessBackend()
-	processes.observations[identity] = processObservation{Exists: true, Matches: true}
+	processes.observations[identity] = processRunning
 	controller := newTestControllerForBenchmark(store, processes)
 	benchmark.ReportAllocs()
 	for range benchmark.N {
@@ -604,7 +605,7 @@ type stagedFixture struct {
 }
 
 func (s *stagedFixture) Prepare(context.Context, StartRequest, runtimeOptions) (preparedPlayback, error) {
-	return preparedPlayback{player: "audioqueue", staged: s}, nil
+	return preparedPlayback{player: "audioqueue", staged: s, cacheFile: s.cacheFile}, nil
 }
 
 func (s *stagedFixture) begin() (launchedPlayback, error) {
@@ -657,7 +658,7 @@ func TestLostStagedWorkerPreservesExistingPlayback(t *testing.T) {
 	id := processIdentity{PID: 42, BirthUnixMicros: 100}
 	store := &fakeStateStore{result: loadResult{kind: loadCurrent, record: testStateRecord(id)}}
 	player := &stagedFixture{fakeProcessBackend: newFakeProcessBackend(), validateErr: ErrPostcondition}
-	player.observations[id] = processObservation{Exists: true, Matches: true}
+	player.observations[id] = processRunning
 	c := newTestController(t, store, player, &fakeLock{})
 	snap, err := c.Start(context.Background(), StartRequest{URL: "fixture"})
 	if !errors.Is(err, ErrPostcondition) || len(player.signals) != 0 || player.aborts != 1 || snap.Status != StatusPlaying || store.result.record.Process != id {
@@ -682,7 +683,7 @@ func TestResumeRequiresAudioConfirmation(t *testing.T) {
 		r.Version, r.Player = streamStateVersion, "audioqueue"
 		store := &fakeStateStore{result: loadResult{kind: loadCurrent, record: r}}
 		player := &resumeFixture{fakeProcessBackend: newFakeProcessBackend(), readyAt: ready}
-		player.observations[id] = processObservation{Exists: true, Matches: true, Paused: true}
+		player.observations[id] = processPaused
 		c := newTestController(t, store, player, &fakeLock{})
 		// Even a successful restart can exceed the process signal budget.
 		c.durations.nativeAck = 100 * time.Millisecond
@@ -711,7 +712,7 @@ func TestPausedStopRoutesByPlayer(t *testing.T) {
 			}
 			store := &fakeStateStore{result: loadResult{kind: loadCurrent, record: r}}
 			processes := newFakeProcessBackend()
-			processes.observations[id] = processObservation{Exists: true, Matches: true, Paused: true}
+			processes.observations[id] = processPaused
 			c := newTestController(t, store, processes, &fakeLock{})
 			for range 2 {
 				if stopped, err := c.Stop(context.Background()); err != nil || stopped.Status != StatusStopped {
@@ -731,7 +732,7 @@ func TestPausedStreamReplacementRequiresConfirmedExit(t *testing.T) {
 	r.Version, r.Player = streamStateVersion, "audioqueue"
 	store := &fakeStateStore{result: loadResult{kind: loadCurrent, record: r}}
 	processes := newFakeProcessBackend()
-	paused := processObservation{Exists: true, Matches: true, Paused: true}
+	paused := processPaused
 	processes.observations[id] = paused
 	// Simulate signal delivery succeeding while the process remains live.
 	processes.signalHook = func(processSignal) { processes.observations[id] = paused }
@@ -753,7 +754,7 @@ func TestFailedStopPreservesPausedSnapshot(t *testing.T) {
 	r.Version, r.Player = streamStateVersion, "audioqueue"
 	store := &fakeStateStore{result: loadResult{kind: loadCurrent, record: r}}
 	processes := newFakeProcessBackend()
-	processes.observations[id] = processObservation{Exists: true, Matches: true, Paused: true}
+	processes.observations[id] = processPaused
 	processes.signalErrs = map[processSignal]error{signalTerminateStream: os.ErrPermission, signalTerminate: os.ErrPermission}
 	c := newTestController(t, store, processes, &fakeLock{})
 	if snap, err := c.Stop(context.Background()); !errors.Is(err, os.ErrPermission) || snap.Status != StatusPaused || store.clears != 0 {
@@ -792,7 +793,7 @@ func TestStopChecksPauseAcknowledgement(t *testing.T) {
 				}
 				return false, tc.probeErr
 			}}
-			backend.observations[id] = processObservation{Exists: true, Matches: true, Paused: true}
+			backend.observations[id] = processPaused
 			c := newTestController(t, store, backend, &fakeLock{})
 			snap, err := c.Stop(ctx)
 			if !errors.Is(err, tc.wantErr) {
@@ -806,5 +807,189 @@ func TestStopChecksPauseAcknowledgement(t *testing.T) {
 				t.Fatalf("legacy stop: %+v signals=%v", snap, backend.signals)
 			}
 		})
+	}
+}
+
+func TestInspectionFailureIsNotEvidenceOfPlayback(t *testing.T) {
+	id := processIdentity{PID: 42, BirthUnixMicros: 1000}
+	store := &fakeStateStore{result: loadResult{kind: loadCurrent, record: testStateRecord(id)}}
+	processes := newFakeProcessBackend()
+	processes.inspectErr = errors.New("process inspection unavailable")
+	controller := newTestController(t, store, processes, &fakeLock{})
+	for _, inspect := range []func(context.Context) (Snapshot, error){controller.Snapshot, controller.Pause, controller.Resume, controller.Stop} {
+		snapshot, err := inspect(t.Context())
+		if !errors.Is(err, processes.inspectErr) || snapshot.Status != StatusUnknown {
+			t.Errorf("inspection returned %+v, %v; want unknown with inspection error", snapshot, err)
+		}
+	}
+	if store.clears != 0 || store.saves != 0 || len(processes.signals) != 0 {
+		t.Fatalf("clears=%d saves=%d signals=%v", store.clears, store.saves, processes.signals)
+	}
+}
+
+func TestCleanupPendingBlocksReplacement(t *testing.T) {
+	id := processIdentity{PID: 42, BirthUnixMicros: 1000}
+	store := &fakeStateStore{result: loadResult{kind: loadCurrent, record: testStateRecord(id)}, clearErr: errors.New("state is read-only")}
+	processes := newFakeProcessBackend()
+	controller := newTestController(t, store, processes, &fakeLock{})
+	snapshot, err := controller.Start(t.Context(), StartRequest{URL: "https://example.test/replacement"})
+	if !errors.Is(err, ErrPostcondition) || snapshot.Status != StatusStopped || len(snapshot.Warnings) != 1 || store.clears != 1 || store.saves != 0 || processes.launchCalls != 0 || len(processes.signals) != 0 {
+		t.Fatalf("Start = %+v, %v; clears=%d saves=%d launches=%d signals=%v", snapshot, err, store.clears, store.saves, processes.launchCalls, processes.signals)
+	}
+}
+
+func TestPausedLaunchCannotClaimPlaying(t *testing.T) {
+	store := &fakeStateStore{}
+	processes := newFakeProcessBackend()
+	processes.launchHook = func() {
+		for id := range processes.observations {
+			processes.observations[id] = processPaused
+		}
+	}
+	controller := newTestController(t, store, processes, &fakeLock{})
+	snapshot, err := controller.Start(t.Context(), StartRequest{URL: "https://example.test/paused"})
+	if !errors.Is(err, ErrPostcondition) || snapshot.Status == StatusPlaying || store.saves != 0 || len(processes.signals) != 1 || processes.signals[0] != signalTerminate {
+		t.Fatalf("Start = %+v, %v; saves=%d signals=%v, want rollback", snapshot, err, store.saves, processes.signals)
+	}
+}
+
+func TestUnknownProcessObservationPreservesRecord(t *testing.T) {
+	id := processIdentity{PID: 42, BirthUnixMicros: 1000}
+	for _, obs := range []processObservation{processUnknown, 255} {
+		store := &fakeStateStore{result: loadResult{kind: loadCurrent, record: testStateRecord(id)}}
+		processes := newFakeProcessBackend()
+		processes.observations[id] = obs
+		controller := newTestController(t, store, processes, &fakeLock{})
+		snapshot, err := controller.Start(t.Context(), StartRequest{URL: "https://example.test/replacement"})
+		if !errors.Is(err, ErrPostcondition) || snapshot.Status != StatusUnknown || store.clears != 0 || store.saves != 0 || processes.launchCalls != 0 || len(processes.signals) != 0 {
+			t.Fatalf("observation %d: Start = %+v, %v; clears=%d saves=%d launches=%d signals=%v", obs, snapshot, err, store.clears, store.saves, processes.launchCalls, processes.signals)
+		}
+	}
+}
+
+type handoffTestLock struct{ onUnlock func() }
+
+func (lock handoffTestLock) Acquire(context.Context) (func() error, error) {
+	return func() error { lock.onUnlock(); return nil }, nil
+}
+
+func TestAbortedHandoffReapsWorkerAndRemovesPreparedCache(t *testing.T) {
+	store := &fakeStateStore{saveErr: errors.New("publication failed")}
+	player := &stagedFixture{fakeProcessBackend: newFakeProcessBackend()}
+	abortsAtUnlock := 0
+	lock := handoffTestLock{onUnlock: func() { abortsAtUnlock = player.aborts }}
+	c := newTestController(t, store, player, lock)
+	player.cacheFile = filepath.Join(c.runtime.cacheDir, "pocketcastsctl-prepared.mp3")
+	if err := os.WriteFile(player.cacheFile, []byte("fixture"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := c.Start(t.Context(), StartRequest{URL: "fixture"})
+	if !errors.Is(err, store.saveErr) || abortsAtUnlock != 1 || player.aborts != 1 {
+		t.Fatalf("Start = %v; aborts before unlock=%d total=%d", err, abortsAtUnlock, player.aborts)
+	}
+	if _, err := os.Stat(player.cacheFile); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("aborted worker left prepared cache: stat error %v", err)
+	}
+}
+
+// A pause-lock report describes the instant of the probe. Change the
+// observation before dispatch to exercise the final authorization check.
+func TestStopChecksIdentityAfterPauseProbe(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		final      processObservation
+		inspectErr error
+		wantSignal processSignal
+		wantErr    error
+	}{
+		{"gone", processGone, nil, 0, nil},
+		{"reused", processReused, nil, 0, nil},
+		{"unknown", processUnknown, nil, 0, ErrPostcondition},
+		{"unverifiable", processPaused, os.ErrPermission, 0, os.ErrPermission},
+		{"resumed", processRunning, nil, signalTerminate, nil},
+		{"still paused", processPaused, nil, signalTerminateStream, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			id := processIdentity{PID: 42, BirthUnixMicros: 100}
+			record := testStateRecord(id)
+			record.Version, record.Player = streamStateVersion, "audioqueue"
+			store := &fakeStateStore{result: loadResult{kind: loadCurrent, record: record}}
+			processes := newFakeProcessBackend()
+			processes.observations[id] = processPaused
+			backend := pauseProbeBackend{processes, func() (bool, error) {
+				processes.observations[id] = tc.final
+				processes.inspectErr = tc.inspectErr
+				return true, nil
+			}}
+			c := newTestController(t, store, backend, &fakeLock{})
+			snapshot, err := c.Stop(t.Context())
+			if !errors.Is(err, tc.wantErr) {
+				t.Errorf("Stop = %v, want %v", err, tc.wantErr)
+			}
+			if tc.wantSignal == 0 && len(processes.signals) != 0 || tc.wantSignal != 0 && (len(processes.signals) != 1 || processes.signals[0] != tc.wantSignal) {
+				t.Errorf("signals=%v, want %v", processes.signals, tc.wantSignal)
+			}
+			if tc.wantErr != nil {
+				if store.clears != 0 || store.result.record.Process != id || snapshot.Status == StatusStopped {
+					t.Errorf("unverified stop cleared state: clears=%d snapshot=%+v", store.clears, snapshot)
+				}
+			} else if store.clears != 1 || snapshot.Status != StatusStopped {
+				t.Errorf("confirmed exit did not reconcile: clears=%d snapshot=%+v", store.clears, snapshot)
+			}
+		})
+	}
+}
+
+func TestSignalDispatchOutcomes(t *testing.T) {
+	id := processIdentity{PID: 42, BirthUnixMicros: 100}
+	for _, tc := range []struct {
+		name     string
+		observed processObservation
+		sendErr  error
+		want     signalDispatch
+		wantErr  error
+		attempts int
+	}{
+		{"unverified", processUnknown, nil, dispatchBlocked, ErrPostcondition, 0},
+		{"already gone", processGone, nil, dispatchGone, nil, 0},
+		{"reused", processReused, nil, dispatchReused, nil, 0},
+		{"gone after inspection", processRunning, syscall.ESRCH, dispatchVanished, nil, 1},
+		{"refused after inspection", processRunning, syscall.EPERM, dispatchFailed, syscall.EPERM, 1},
+		{"accepted", processRunning, nil, dispatchSent, nil, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			backend := newFakeProcessBackend()
+			backend.observations[id] = tc.observed
+			backend.signalErrs = map[processSignal]error{signalTerminate: tc.sendErr}
+			got, err := dispatchSignal(backend, id, signalTerminate)
+			if got != tc.want || !errors.Is(err, tc.wantErr) || backend.signalAttempts != tc.attempts {
+				t.Fatalf("dispatch=%v err=%v attempts=%d, want %v %v %d", got, err, backend.signalAttempts, tc.want, tc.wantErr, tc.attempts)
+			}
+		})
+	}
+}
+
+type gracePeriodBackend struct{ *fakeProcessBackend }
+
+func (b gracePeriodBackend) watchExit(processIdentity) (func(time.Duration), func()) {
+	// Lose inspection access after the last poll, just before escalation.
+	return nil, func() { b.inspectErr = os.ErrPermission }
+}
+
+func TestEscalationRechecksIdentityAfterGracePeriod(t *testing.T) {
+	id := processIdentity{PID: 42, BirthUnixMicros: 100}
+	store := &fakeStateStore{result: loadResult{kind: loadCurrent, record: testStateRecord(id)}}
+	backend := gracePeriodBackend{newFakeProcessBackend()}
+	backend.observations[id] = processRunning
+	backend.signalHook = func(processSignal) { backend.observations[id] = processRunning }
+	c := newTestController(t, store, backend, &fakeLock{})
+	c.durations.terminateGrace = 0
+
+	_, err := c.Start(t.Context(), StartRequest{URL: "fixture"})
+	if !errors.Is(err, os.ErrPermission) || backend.signalAttempts != 1 || len(backend.signals) != 1 || backend.signals[0] != signalTerminate {
+		t.Fatalf("Start = %v, signal attempts=%d, signals=%v", err, backend.signalAttempts, backend.signals)
+	}
+	if store.clears != 0 || store.result.record.Process != id || backend.launchCalls != 0 {
+		t.Fatalf("unverified escalation allowed cleanup or replacement: clears=%d launches=%d", store.clears, backend.launchCalls)
 	}
 }

@@ -14,8 +14,6 @@ import (
 	"time"
 
 	"golang.org/x/sys/unix"
-
-	"pocketcastsctl/internal/playerentry"
 )
 
 const (
@@ -35,7 +33,11 @@ func (darwinProcessBackend) Prepare(ctx context.Context, request StartRequest, r
 	if request.RequireStartOffset && request.StartAt <= 0 {
 		return preparedPlayback{}, errors.New("continuing requires positive saved progress")
 	}
-	if executable, _ := exec.LookPath("mpv"); executable != "" {
+	lookPath := runtime.lookPath
+	if lookPath == nil {
+		lookPath = exec.LookPath
+	}
+	if executable, err := lookPath("mpv"); err == nil && executable != "" {
 		args := []string{"--no-video", "--force-window=no", "--quiet"}
 		if request.StartAt > 0 {
 			args = append(args, fmt.Sprintf("--start=%d", request.StartAt))
@@ -52,11 +54,11 @@ func (darwinProcessBackend) Prepare(ctx context.Context, request StartRequest, r
 	if request.RequireStartOffset {
 		return preparedPlayback{}, ErrResumeRequiresMPV
 	}
-	executable, err := exec.LookPath("afplay")
-	if err != nil {
+	executable, err := lookPath("afplay")
+	if err != nil || executable == "" {
 		return preparedPlayback{}, errors.New("no supported player found (install mpv or ensure afplay exists)")
 	}
-	if playerentry.Enabled() && executable == "/usr/bin/afplay" {
+	if runtime.worker.Enabled() && executable == "/usr/bin/afplay" {
 		return prepareStream(ctx, urlString, runtime, executable)
 	}
 	cacheFile, err := downloadAudio(ctx, urlString, runtime.cacheDir, runtime.userAgent)
@@ -103,19 +105,20 @@ func (darwinProcessBackend) Inspect(identity processIdentity) (processObservatio
 	current, status, err := inspectDarwinProcess(identity.PID)
 	if err != nil {
 		if errors.Is(err, unix.ESRCH) || darwinProcessAbsent(identity.PID) {
-			return processObservation{}, nil
+			return processGone, nil
 		}
-		return processObservation{}, err
+		return processUnknown, err
 	}
 	if status == darwinProcessZombie {
-		return processObservation{}, nil
+		return processGone, nil
 	}
-	matches := current == identity
-	return processObservation{
-		Exists:  true,
-		Matches: matches,
-		Paused:  matches && status == darwinProcessStopped,
-	}, nil
+	if current != identity {
+		return processReused, nil
+	}
+	if status == darwinProcessStopped {
+		return processPaused, nil
+	}
+	return processRunning, nil
 }
 
 func darwinProcessAbsent(pid int) bool {
@@ -123,45 +126,25 @@ func darwinProcessAbsent(pid int) bool {
 	return errors.Is(err, unix.ESRCH)
 }
 
-func (backend darwinProcessBackend) Signal(identity processIdentity, signal processSignal) error {
-	observation, err := backend.Inspect(identity)
-	if err != nil {
-		return err
-	}
-	if !observation.Exists {
-		return errProcessGone
-	}
-	if !observation.Matches {
-		return errIdentityMismatch
-	}
-
+func (darwinProcessBackend) sendSignal(auth signalAuthorization) error {
 	var unixSignal syscall.Signal
-	switch signal {
+	switch auth.signal {
 	case signalPauseStream:
 		unixSignal = syscall.SIGUSR1
 	case signalPause:
 		unixSignal = syscall.SIGSTOP
 	case signalResume:
 		unixSignal = syscall.SIGCONT
-	case signalTerminate, signalTerminateStream:
+	case signalTerminate:
 		unixSignal = syscall.SIGTERM
+	case signalTerminateStream, signalKill:
 		// A suspended Go worker cannot handle SIGTERM. Never resume its
-		// audio to shut it down. Use the same observation that verified birth.
-		if signal == signalTerminateStream && observation.Paused {
-			unixSignal = syscall.SIGKILL
-		}
-	case signalKill:
+		// audio to shut it down.
 		unixSignal = syscall.SIGKILL
 	default:
 		return errors.New("unknown local playback signal")
 	}
-	if err := unix.Kill(identity.PID, unixSignal); err != nil {
-		if errors.Is(err, unix.ESRCH) {
-			return errProcessGone
-		}
-		return err
-	}
-	return nil
+	return unix.Kill(auth.identity.PID, unixSignal)
 }
 
 func inspectDarwinPID(pid int) (processIdentity, error) {

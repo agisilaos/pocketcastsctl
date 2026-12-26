@@ -15,13 +15,29 @@ import (
 	"testing"
 	"testing/iotest"
 	"time"
-
-	"pocketcastsctl/internal/playerentry"
 )
 
 func TestMain(m *testing.M) {
-	playerentry.Enable()
+	EnableWorker()
 	os.Exit(m.Run())
+}
+
+func TestWorkerSupportBelongsToController(t *testing.T) {
+	dir := t.TempDir()
+	opts := Options{StatePath: filepath.Join(dir, "state.json"), CacheDir: dir}
+	native := opts
+	native.Worker = EnableWorker()
+	withWorker, err := New(native)
+	if err != nil {
+		t.Fatal(err)
+	}
+	withoutWorker, err := New(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !withWorker.runtime.worker.Enabled() || withoutWorker.runtime.worker.Enabled() {
+		t.Fatal("controller did not preserve its own worker support")
+	}
 }
 
 func TestStreamPreparationRejectsIncompleteMedia(t *testing.T) {
@@ -171,7 +187,7 @@ func testNativePlaybackURL(t *testing.T, url string) {
 	t.Helper()
 	t.Setenv("PATH", "/usr/bin:/bin")
 	dir := t.TempDir()
-	c, err := New(Options{StatePath: filepath.Join(dir, "state.json"), CacheDir: dir})
+	c, err := New(Options{Worker: EnableWorker(), StatePath: filepath.Join(dir, "state.json"), CacheDir: dir})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -423,7 +439,7 @@ func TestNativeResumeDuringDrain(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer state.Close()
-		s := audioStream{draining: true, api: &audioAPI{}}
+		s := audioStream{phase: drainWaiting, api: &audioAPI{}}
 		s.paused.Store(true)
 		s.api.start = func(uintptr, uintptr) int32 { return 0 }
 		probes := 0
@@ -448,7 +464,7 @@ func TestNativeResumeDuringDrain(t *testing.T) {
 			if err == nil || !s.paused.Load() {
 				t.Fatal("failed restart accepted")
 			}
-		} else if err != nil || s.paused.Load() || s.draining || probes != 3 {
+		} else if err != nil || s.paused.Load() || s.phase != drainIdle || probes != 3 {
 			t.Fatalf("restart: %v probes=%d", err, probes)
 		}
 	}
@@ -632,5 +648,38 @@ func TestStreamDoesNotDrainAfterTruncation(t *testing.T) {
 		if !errors.Is(err, io.ErrUnexpectedEOF) || parsed {
 			t.Fatalf("size %d parsed %t err %v", size, parsed, err)
 		}
+	}
+}
+
+func TestNativeDrainNeedsConfirmedStop(t *testing.T) {
+	s := audioStream{api: &audioAPI{
+		stop:     func(uintptr, uint8) int32 { return 0 },
+		property: func(uintptr, uint32, *uint32, *uint32) int32 { return -1 },
+	}}
+	if done, err := s.drainStep(); err == nil || done || s.phase != drainFailed {
+		t.Fatalf("drainStep = %v, %v, want failed observation without completion", done, err)
+	}
+}
+
+func TestNativeDrainFinishesOnce(t *testing.T) {
+	stops, probes := 0, 0
+	s := audioStream{api: &audioAPI{
+		stop: func(uintptr, uint8) int32 { stops++; return 0 },
+		property: func(_ uintptr, _ uint32, running, _ *uint32) int32 {
+			probes++
+			if probes == 1 {
+				*running = 1
+			}
+			return 0
+		},
+	}}
+	for _, want := range []drainPhase{drainWaiting, drainComplete, drainComplete} {
+		done, err := s.drainStep()
+		if err != nil || done != (want == drainComplete) || s.phase != want {
+			t.Fatalf("drainStep = %v, %v, phase %d want %d", done, err, s.phase, want)
+		}
+	}
+	if stops != 1 || probes != 2 {
+		t.Fatalf("stops=%d probes=%d", stops, probes)
 	}
 }

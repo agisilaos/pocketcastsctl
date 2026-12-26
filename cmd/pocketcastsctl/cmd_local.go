@@ -350,6 +350,8 @@ func (cli invocation) runLocalStatus(args []string) int {
 
 func (cli invocation) newLocalPlaybackController() (*localplayback.Controller, error) {
 	return localplayback.New(localplayback.Options{
+		LookPath:  cli.lookPath,
+		Worker:    cli.worker,
 		StatePath: config.StatePath(),
 		UserAgent: "pocketcastsctl",
 	})

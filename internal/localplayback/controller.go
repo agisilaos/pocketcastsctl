@@ -72,6 +72,8 @@ func newController(options Options, dependencies controllerDependencies, cacheDi
 		lock:      dependencies.lock,
 		processes: dependencies.processes,
 		runtime: runtimeOptions{
+			lookPath:  options.LookPath,
+			worker:    options.Worker,
 			statePath: strings.TrimSpace(options.StatePath),
 			cacheDir:  cacheDir,
 			userAgent: strings.TrimSpace(options.UserAgent),
@@ -89,6 +91,16 @@ func (controller *Controller) Snapshot(ctx context.Context) (Snapshot, error) {
 	})
 }
 
+// Preparing a worker or cached file gives Start cleanup responsibility.
+// A launched worker must be committed or aborted under the lifecycle lock.
+type handoffState uint8
+
+const (
+	handoffPending handoffState = iota
+	handoffCommitted
+	handoffAborted
+)
+
 // Start prepares audio, replaces existing playback, and commits the new player.
 // The caller context applies until launch, with pre-launch lifecycle work capped
 // at five seconds after preparation. Once launched, the child is committed or
@@ -101,12 +113,17 @@ func (controller *Controller) Start(ctx context.Context, request StartRequest) (
 	if err != nil {
 		return Snapshot{Status: StatusStopped}, err
 	}
-	committed := false
+	handoff := handoffPending
 	defer func() {
-		if prepared.staged != nil {
+		if handoff == handoffCommitted {
+			return
+		}
+		// Aborting under the lock disposes only the worker. The prepared
+		// cache remains ours until the handoff commits.
+		if handoff == handoffPending && prepared.staged != nil {
 			err = errors.Join(err, prepared.staged.abort())
 		}
-		if !committed && prepared.cacheFile != "" {
+		if prepared.cacheFile != "" {
 			if cleanupErr := controller.removeOwnedCacheFile(prepared.cacheFile); cleanupErr != nil {
 				err = errors.Join(err, fmt.Errorf("clean prepared local playback cache: %w", cleanupErr))
 			}
@@ -126,15 +143,14 @@ func (controller *Controller) Start(ctx context.Context, request StartRequest) (
 			return previous, err
 		}
 		started, err := controller.launchLocked(request, prepared, previous.Warnings)
-		if prepared.staged != nil {
-			// Complete the handoff or reap the worker before releasing the
-			// writer lock, so the next start never races an unowned player.
-			if err != nil {
-				err = errors.Join(err, prepared.staged.abort())
-			}
-			prepared.staged = nil
+		if err == nil {
+			handoff = handoffCommitted
+		} else if prepared.staged != nil {
+			// Reap under the writer lock so a second start cannot race an
+			// unowned worker. Do not retry abort after releasing the lock.
+			err = errors.Join(err, prepared.staged.abort())
+			handoff = handoffAborted
 		}
-		committed = err == nil
 		return started, err
 	})
 }
@@ -144,7 +160,7 @@ func (controller *Controller) replaceLocked(ctx context.Context, staged stagedPl
 	if err != nil {
 		return old.snapshot, err
 	}
-	if old.reconciliationPending {
+	if old.disposition != playbackIdle && old.disposition != playbackActive {
 		return old.snapshot, fmt.Errorf("prepare existing local playback: %w", ErrPostcondition)
 	}
 	if staged != nil {
@@ -152,21 +168,20 @@ func (controller *Controller) replaceLocked(ctx context.Context, staged stagedPl
 			return old.snapshot, fmt.Errorf("validate staged player: %w", err)
 		}
 	}
-	if !old.active {
+	if old.disposition == playbackIdle {
 		return old.snapshot, nil
 	}
 	if err := ctx.Err(); err != nil {
 		return old.snapshot, err
 	}
-	stopped, cleared, err := controller.stopActiveLocked(ctx, old)
-	stopped.Warnings = append(old.snapshot.Warnings, stopped.Warnings...)
-	if err == nil && !cleared {
+	stopped, err := controller.stopActiveLocked(ctx, old)
+	if err == nil && stopped.disposition != playbackIdle {
 		err = ErrPostcondition
 	}
 	if err != nil {
-		return stopped, fmt.Errorf("replace existing local playback: %w", err)
+		return stopped.snapshot, fmt.Errorf("replace existing local playback: %w", err)
 	}
-	return stopped, nil
+	return stopped.snapshot, nil
 }
 
 func (controller *Controller) launchLocked(req StartRequest, prepared preparedPlayback, warnings []string) (Snapshot, error) {
@@ -189,8 +204,8 @@ func (controller *Controller) launchLocked(req StartRequest, prepared preparedPl
 		// Confirm process identity before publishing that acknowledgement.
 		record.Version = streamStateVersion
 		var obs processObservation
-		obs, err = controller.processes.Inspect(record.Process)
-		if err == nil && (!obs.Exists || !obs.Matches || obs.Paused) {
+		obs, err = controller.inspect(record.Process)
+		if err == nil && obs != processRunning {
 			err = ErrPostcondition
 		}
 	} else {
@@ -212,34 +227,38 @@ func (controller *Controller) launchLocked(req StartRequest, prepared preparedPl
 			return stopped, errors.Join(fmt.Errorf("confirm native playback: %w", err), controller.store.Clear())
 		}
 	}
-	snapshot := snapshotFromRecord(record, false, warnings)
+	snapshot := snapshotFromRecord(record, StatusPlaying, warnings)
 	snapshot.StartOffsetApplied = prepared.startOffsetApplied
 	return snapshot, nil
 }
 
 // Pause moves managed playback to the paused state.
 func (controller *Controller) Pause(ctx context.Context) (Snapshot, error) {
-	return controller.setPaused(ctx, true)
+	return controller.transitionTo(ctx, StatusPaused)
 }
 
 // Resume moves managed playback to the playing state.
 func (controller *Controller) Resume(ctx context.Context) (Snapshot, error) {
-	return controller.setPaused(ctx, false)
+	return controller.transitionTo(ctx, StatusPlaying)
 }
 
-func (controller *Controller) setPaused(ctx context.Context, paused bool) (Snapshot, error) {
-	operation := "pause"
-	signal := signalPause
-	if !paused {
-		operation = "resume"
-		signal = signalResume
+func (controller *Controller) transitionTo(ctx context.Context, target Status) (Snapshot, error) {
+	var operation string
+	var signal processSignal
+	switch target {
+	case StatusPaused:
+		operation, signal = "pause", signalPause
+	case StatusPlaying:
+		operation, signal = "resume", signalResume
+	default:
+		return Snapshot{Status: StatusUnknown}, ErrPostcondition
 	}
 	return controller.withLock(ctx, func() (Snapshot, error) {
 		current, err := controller.observeLocked()
 		if err != nil {
 			return current.snapshot, err
 		}
-		if !current.active {
+		if current.disposition != playbackActive {
 			return current.snapshot, ErrNoPlayback
 		}
 		// An earlier resume may have been interrupted after SIGCONT.
@@ -248,33 +267,34 @@ func (controller *Controller) setPaused(ctx context.Context, paused bool) (Snaps
 				return current.snapshot, err
 			}
 		}
-		if (paused && current.snapshot.Status == StatusPaused) || (!paused && current.snapshot.Status == StatusPlaying) {
+		if current.snapshot.Status == target {
 			return current.snapshot, nil
 		}
-		if paused && current.record.Version == streamStateVersion {
+		if target == StatusPaused && current.record.Version == streamStateVersion {
 			signal = signalPauseStream
 		}
-		if err := controller.processes.Signal(current.record.Process, signal); err != nil {
-			if errors.Is(err, errProcessGone) || errors.Is(err, errIdentityMismatch) {
-				reconciled, reconcileErr := controller.observeLocked()
-				return reconciled.snapshot, errors.Join(ErrPostcondition, reconcileErr)
-			}
-			return current.snapshot, fmt.Errorf("%s local playback: %w", operation, err)
-		}
-		observation, err := controller.waitForPaused(ctx, current.record.Process, paused, controller.durations.pauseResume)
+		dispatch, err := dispatchSignal(controller.processes, current.record.Process, signal)
 		if err != nil {
 			return current.snapshot, fmt.Errorf("%s local playback: %w", operation, err)
 		}
-		if !observation.Exists || !observation.Matches {
+		if dispatch.targetLost() {
 			reconciled, reconcileErr := controller.observeLocked()
 			return reconciled.snapshot, errors.Join(ErrPostcondition, reconcileErr)
 		}
-		if !paused && current.record.Version == streamStateVersion {
+		observation, err := controller.waitForStatus(ctx, current.record.Process, target, controller.durations.pauseResume)
+		if err != nil {
+			return current.snapshot, fmt.Errorf("%s local playback: %w", operation, err)
+		}
+		if !observation.matches() {
+			reconciled, reconcileErr := controller.observeLocked()
+			return reconciled.snapshot, errors.Join(ErrPostcondition, reconcileErr)
+		}
+		if target == StatusPlaying && current.record.Version == streamStateVersion {
 			if err := controller.waitForStream(ctx, current.record.Process); err != nil {
 				return current.snapshot, fmt.Errorf("confirm native resume: %w", err)
 			}
 		}
-		return snapshotFromRecord(*current.record, observation.Paused, current.snapshot.Warnings), nil
+		return snapshotFromRecord(current.record, observation.status(), current.snapshot.Warnings), nil
 	})
 }
 
@@ -285,20 +305,46 @@ func (controller *Controller) Stop(ctx context.Context) (Snapshot, error) {
 		if err != nil {
 			return current.snapshot, err
 		}
-		if !current.active {
+		if current.disposition != playbackActive {
 			return current.snapshot, nil
 		}
-		stopped, _, err := controller.stopActiveLocked(ctx, current)
-		stopped.Warnings = append(current.snapshot.Warnings, stopped.Warnings...)
-		return stopped, err
+		stopped, err := controller.stopActiveLocked(ctx, current)
+		return stopped.snapshot, err
 	})
 }
 
+// A stopped snapshot can still have outstanding cleanup. Only idle permits
+// a new launch, and only active provides a record that can be signaled.
+type playbackDisposition uint8
+
+const (
+	playbackUnverified playbackDisposition = iota
+	playbackIdle
+	playbackActive
+	playbackCleanupPending
+)
+
 type observedPlayback struct {
-	snapshot              Snapshot
-	record                *stateRecord
-	active                bool
-	reconciliationPending bool
+	snapshot    Snapshot
+	disposition playbackDisposition
+	record      stateRecord
+}
+
+func idlePlayback(warnings ...string) observedPlayback {
+	return observedPlayback{snapshot: Snapshot{Status: StatusStopped, Warnings: warnings}, disposition: playbackIdle}
+}
+
+// A zero or unfamiliar observation cannot establish exit or authorize
+// cleanup, even if a backend omitted the inspection error.
+func (controller *Controller) inspect(id processIdentity) (processObservation, error) {
+	obs, err := controller.processes.Inspect(id)
+	if err != nil {
+		return processUnknown, err
+	}
+	if obs.status() == StatusUnknown {
+		return processUnknown, fmt.Errorf("unrecognized process observation %d: %w", obs, ErrPostcondition)
+	}
+	return obs, nil
 }
 
 func (controller *Controller) observeLocked() (observedPlayback, error) {
@@ -308,40 +354,34 @@ func (controller *Controller) observeLocked() (observedPlayback, error) {
 	}
 	switch loaded.kind {
 	case loadMissing:
-		return observedPlayback{snapshot: Snapshot{Status: StatusStopped}}, nil
+		return idlePlayback(), nil
 	case loadLegacy:
 		if err := controller.store.Clear(); err != nil {
 			return observedPlayback{snapshot: Snapshot{Status: StatusStopped}}, fmt.Errorf("invalidate legacy local playback state: %w", err)
 		}
-		return observedPlayback{snapshot: Snapshot{Status: StatusStopped, Warnings: []string{legacyStateWarning}}}, nil
+		return idlePlayback(legacyStateWarning), nil
 	case loadMalformed:
 		if err := controller.store.Clear(); err != nil {
 			return observedPlayback{snapshot: Snapshot{Status: StatusStopped}}, fmt.Errorf("invalidate malformed local playback state: %w", err)
 		}
-		return observedPlayback{snapshot: Snapshot{Status: StatusStopped, Warnings: []string{malformedStateWarning}}}, nil
+		return idlePlayback(malformedStateWarning), nil
 	case loadCurrent:
 	default:
 		return observedPlayback{snapshot: Snapshot{Status: StatusStopped}}, errors.New("unknown local playback load result")
 	}
 
 	record := loaded.record
-	observation, err := controller.processes.Inspect(record.Process)
+	observation, err := controller.inspect(record.Process)
 	if err != nil {
-		return observedPlayback{snapshot: snapshotFromRecord(record, false, nil), record: &record}, err
+		return observedPlayback{snapshot: snapshotFromRecord(record, StatusUnknown, nil), disposition: playbackUnverified}, err
 	}
-	if observation.Exists && observation.Matches {
-		return observedPlayback{
-			snapshot: snapshotFromRecord(record, observation.Paused, nil),
-			record:   &record,
-			active:   true,
-		}, nil
+	if !observation.matches() {
+		return controller.cleanupRecord(record), nil
 	}
-
-	warnings, cleared := controller.cleanupRecord(record)
 	return observedPlayback{
-		snapshot:              Snapshot{Status: StatusStopped, Warnings: warnings},
-		record:                &record,
-		reconciliationPending: !cleared,
+		snapshot:    snapshotFromRecord(record, observation.status(), nil),
+		disposition: playbackActive,
+		record:      record,
 	}, nil
 }
 
@@ -351,25 +391,24 @@ type pausedStreamReporter interface {
 	streamPaused(string, processIdentity) (bool, error)
 }
 
-func (controller *Controller) stopActiveLocked(ctx context.Context, current observedPlayback) (Snapshot, bool, error) {
-	record := *current.record
+func (controller *Controller) stopActiveLocked(ctx context.Context, current observedPlayback) (observedPlayback, error) {
+	record := current.record
 	signal := signalTerminate
 	reporter, supported := controller.processes.(pausedStreamReporter)
 	if record.Version == streamStateVersion && current.snapshot.Status == StatusPaused && supported {
 		paused, err := reporter.streamPaused(controller.runtime.statePath, record.Process)
 		if err != nil {
-			return current.snapshot, false, fmt.Errorf("check native pause: %w", err)
+			return current, fmt.Errorf("check native pause: %w", err)
 		}
 		if paused {
 			signal = signalTerminateStream
 		}
 	}
 	if err := controller.terminateIdentity(ctx, record.Process, signal); err != nil {
-		return current.snapshot, false, err
+		return current, err
 	}
 
-	warnings, cleared := controller.cleanupRecord(record)
-	return Snapshot{Status: StatusStopped, Warnings: warnings}, cleared, nil
+	return controller.cleanupRecord(record), nil
 }
 
 func (controller *Controller) stopUnrecorded(identity processIdentity) error {
@@ -389,11 +428,12 @@ func (controller *Controller) terminateIdentity(ctx context.Context, identity pr
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if err := controller.processes.Signal(identity, signal); err != nil {
-		if errors.Is(err, errProcessGone) || errors.Is(err, errIdentityMismatch) {
-			return nil
-		}
+	dispatch, err := dispatchSignal(controller.processes, identity, signal)
+	if err != nil {
 		return fmt.Errorf("terminate local playback: %w", err)
+	}
+	if dispatch.targetLost() {
+		return nil
 	}
 	gone, err := controller.waitUntilGone(ctx, identity, controller.durations.terminateGrace)
 	if err != nil {
@@ -402,11 +442,12 @@ func (controller *Controller) terminateIdentity(ctx context.Context, identity pr
 	if gone {
 		return nil
 	}
-	if err := controller.processes.Signal(identity, signalKill); err != nil {
-		if errors.Is(err, errProcessGone) || errors.Is(err, errIdentityMismatch) {
-			return nil
-		}
+	dispatch, err = dispatchSignal(controller.processes, identity, signalKill)
+	if err != nil {
 		return fmt.Errorf("kill local playback: %w", err)
+	}
+	if dispatch.targetLost() {
+		return nil
 	}
 	gone, err = controller.waitUntilGone(ctx, identity, controller.durations.killConfirmation)
 	if err != nil {
@@ -420,11 +461,8 @@ func (controller *Controller) terminateIdentity(ctx context.Context, identity pr
 
 func (controller *Controller) stabilize(identity processIdentity) error {
 	duration := controller.durations.startStabilization
-	if duration <= 0 {
-		return nil
-	}
-	_, _, err := controller.pollProcess(context.Background(), identity, duration, nil, func(observation processObservation) (bool, error) {
-		if !observation.Exists || !observation.Matches {
+	last, _, err := controller.pollProcess(context.Background(), identity, duration, nil, func(observation processObservation) (bool, error) {
+		if !observation.matches() {
 			return false, fmt.Errorf("launched local playback exited during stabilization: %w", ErrPostcondition)
 		}
 		return false, nil
@@ -435,12 +473,15 @@ func (controller *Controller) stabilize(identity processIdentity) error {
 		}
 		return fmt.Errorf("inspect launched local playback: %w", err)
 	}
+	if last != processRunning {
+		return fmt.Errorf("launched local playback did not reach running state: %w", ErrPostcondition)
+	}
 	return nil
 }
 
-func (controller *Controller) waitForPaused(ctx context.Context, identity processIdentity, paused bool, duration time.Duration) (processObservation, error) {
+func (controller *Controller) waitForStatus(ctx context.Context, identity processIdentity, target Status, duration time.Duration) (processObservation, error) {
 	observation, completed, err := controller.pollProcess(ctx, identity, duration, nil, func(observation processObservation) (bool, error) {
-		return !observation.Exists || !observation.Matches || observation.Paused == paused, nil
+		return !observation.matches() || observation.status() == target, nil
 	})
 	if err != nil {
 		return observation, err
@@ -468,7 +509,7 @@ func (controller *Controller) waitUntilGone(ctx context.Context, identity proces
 		}
 	}
 	_, gone, err := controller.pollProcess(ctx, identity, duration, wait, func(obs processObservation) (bool, error) {
-		return !obs.Exists || !obs.Matches, nil
+		return !obs.matches(), nil
 	})
 	return gone, err
 }
@@ -478,9 +519,9 @@ type processPollPredicate func(processObservation) (bool, error)
 func (controller *Controller) pollProcess(ctx context.Context, identity processIdentity, duration time.Duration, wait func(time.Duration), predicate processPollPredicate) (processObservation, bool, error) {
 	deadline := time.Now().Add(duration)
 	for {
-		observation, err := controller.processes.Inspect(identity)
+		observation, err := controller.inspect(identity)
 		if err != nil {
-			return processObservation{}, false, err
+			return processUnknown, false, err
 		}
 		complete, err := predicate(observation)
 		if err != nil || complete {
@@ -505,17 +546,19 @@ func (controller *Controller) pollProcess(ctx context.Context, identity processI
 	}
 }
 
-func (controller *Controller) cleanupRecord(record stateRecord) ([]string, bool) {
-	warnings := make([]string, 0, 2)
+func (controller *Controller) cleanupRecord(record stateRecord) observedPlayback {
+	var warning string
 	if err := controller.removeOwnedCacheFile(record.CacheFile); err != nil {
-		warnings = append(warnings, fmt.Sprintf("could not remove local playback cache file: %v", err))
-		return warnings, false
+		warning = fmt.Sprintf("could not remove local playback cache file: %v", err)
+	} else if err := controller.store.Clear(); err != nil {
+		warning = fmt.Sprintf("could not clear local playback state: %v", err)
+	} else {
+		return idlePlayback()
 	}
-	if err := controller.store.Clear(); err != nil {
-		warnings = append(warnings, fmt.Sprintf("could not clear local playback state: %v", err))
-		return warnings, false
+	return observedPlayback{
+		snapshot:    Snapshot{Status: StatusStopped, Warnings: []string{warning}},
+		disposition: playbackCleanupPending,
 	}
-	return warnings, true
 }
 
 func (controller *Controller) removeOwnedCacheFile(path string) error {
@@ -579,11 +622,7 @@ func removeOwnedCacheFile(cacheDir, path string) error {
 	return dir.Remove(name)
 }
 
-func snapshotFromRecord(record stateRecord, paused bool, warnings []string) Snapshot {
-	status := StatusPlaying
-	if paused {
-		status = StatusPaused
-	}
+func snapshotFromRecord(record stateRecord, status Status, warnings []string) Snapshot {
 	return Snapshot{
 		Status:      status,
 		EpisodeUUID: record.EpisodeUUID,
@@ -619,7 +658,7 @@ func (controller *Controller) waitForStream(ctx context.Context, id processIdent
 		return ErrPostcondition
 	}
 	_, done, err := controller.pollProcess(ctx, id, controller.durations.nativeAck, nil, func(obs processObservation) (bool, error) {
-		if !obs.Exists || !obs.Matches || obs.Paused {
+		if obs != processRunning {
 			return false, ErrPostcondition
 		}
 		return reporter.streamRunning(controller.runtime.statePath, id)

@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"pocketcastsctl/internal/config"
-	"pocketcastsctl/internal/playerentry"
+	"pocketcastsctl/internal/localplayback"
 )
 
 var (
@@ -16,8 +16,9 @@ var (
 )
 
 func main() {
-	playerentry.Enable()
+	worker := localplayback.EnableWorker()
 	cli := newInvocation(os.Args[0])
+	cli.worker = worker
 	os.Exit(cli.run(os.Args[1:]))
 }
 

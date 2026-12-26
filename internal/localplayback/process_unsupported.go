@@ -5,7 +5,12 @@ package localplayback
 import (
 	"context"
 	"fmt"
+
+	"pocketcastsctl/internal/playerentry"
 )
+
+// EnableWorker returns no native player on unsupported platforms.
+func EnableWorker() playerentry.Worker { return playerentry.Worker{} }
 
 type unsupportedProcessBackend struct{}
 
@@ -18,10 +23,10 @@ func (unsupportedProcessBackend) Launch(preparedPlayback) (launchedPlayback, err
 }
 
 func (unsupportedProcessBackend) Inspect(processIdentity) (processObservation, error) {
-	return processObservation{}, ErrUnsupportedPlatform
+	return processUnknown, ErrUnsupportedPlatform
 }
 
-func (unsupportedProcessBackend) Signal(processIdentity, processSignal) error {
+func (unsupportedProcessBackend) sendSignal(signalAuthorization) error {
 	return ErrUnsupportedPlatform
 }
 

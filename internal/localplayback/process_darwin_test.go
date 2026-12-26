@@ -146,16 +146,16 @@ func TestDarwinProcessIdentityDetectsBirthMismatch(t *testing.T) {
 		t.Fatalf("inspectDarwinPID() error = %v", err)
 	}
 	observation, err := backend.Inspect(identity)
-	if err != nil || !observation.Exists || !observation.Matches {
+	if err != nil || !observation.matches() {
 		t.Fatalf("Inspect(valid) = %+v, %v", observation, err)
 	}
 	identity.BirthUnixMicros++
 	observation, err = backend.Inspect(identity)
-	if err != nil || !observation.Exists || observation.Matches {
+	if err != nil || observation != processReused {
 		t.Fatalf("Inspect(reused PID) = %+v, %v", observation, err)
 	}
-	if err := backend.Signal(identity, signalPause); !errors.Is(err, errIdentityMismatch) {
-		t.Fatalf("Signal(reused PID) error = %v, want identity mismatch", err)
+	if dispatch, err := dispatchSignal(backend, identity, signalPause); err != nil || dispatch != dispatchReused {
+		t.Fatalf("signal reused PID: dispatch=%v error=%v", dispatch, err)
 	}
 }
 
@@ -314,7 +314,7 @@ func TestStopSuspendedNativeWorker(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if obs, err := c.waitForPaused(context.Background(), id, true, 5*time.Second); err != nil || !obs.Paused {
+	if obs, err := c.waitForStatus(context.Background(), id, StatusPaused, 5*time.Second); err != nil || obs != processPaused {
 		t.Fatalf("pause: %+v %v", obs, err)
 	}
 	foreign := id
@@ -324,10 +324,10 @@ func TestStopSuspendedNativeWorker(t *testing.T) {
 	}
 	stale := id
 	stale.BirthUnixMicros++
-	if err := c.processes.Signal(stale, signalTerminateStream); !errors.Is(err, errIdentityMismatch) {
-		t.Fatalf("signal with stale birth time: %v", err)
+	if dispatch, err := dispatchSignal(c.processes, stale, signalTerminateStream); err != nil || dispatch != dispatchReused {
+		t.Fatalf("signal with stale birth time: dispatch=%v error=%v", dispatch, err)
 	}
-	if obs, err := c.processes.Inspect(id); err != nil || !obs.Paused {
+	if obs, err := c.processes.Inspect(id); err != nil || obs != processPaused {
 		t.Fatalf("stale signal affected child: %+v %v", obs, err)
 	}
 	// Require completion before the normal two-second grace period.
@@ -350,8 +350,8 @@ func TestRunningNativeWorkerGetsGracefulTermination(t *testing.T) {
 	defer cancel()
 	child := exec.CommandContext(ctx, "/bin/sleep", "30")
 	id := startTerminationChild(t, child)
-	if err := (darwinProcessBackend{}).Signal(id, signalTerminateStream); err != nil {
-		t.Fatal(err)
+	if dispatch, err := dispatchSignal(darwinProcessBackend{}, id, signalTerminateStream); err != nil || dispatch != dispatchSent {
+		t.Fatalf("signal running worker: dispatch=%v error=%v", dispatch, err)
 	}
 	if err := child.Wait(); err == nil || child.ProcessState.Sys().(syscall.WaitStatus).Signal() != syscall.SIGTERM {
 		t.Fatalf("exit: %v", err)
@@ -402,5 +402,40 @@ func TestContinueRequiresSeekingBeforeFallback(t *testing.T) {
 	p, err := prepare()
 	if err != nil || !p.startOffsetApplied || p.player != "mpv" || !strings.Contains(strings.Join(p.args, " "), "--start=4250 -- https://example.invalid/audio") {
 		t.Fatal(p, err)
+	}
+}
+
+func TestPrepareUsesPerControllerPlayerLookup(t *testing.T) {
+	newPlayer := func(lookup func(string) (string, error)) *Controller {
+		t.Helper()
+		dir := t.TempDir()
+		c, err := New(Options{StatePath: filepath.Join(dir, "state.json"), CacheDir: dir, LookPath: lookup})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	withMPV := newPlayer(func(name string) (string, error) {
+		if name != "mpv" {
+			t.Fatalf("unexpected lookup %q with mpv available", name)
+		}
+		return "/fixture/bin/mpv", nil
+	})
+	var missing []string
+	withoutPlayers := newPlayer(func(name string) (string, error) {
+		missing = append(missing, name)
+		return "", exec.ErrNotFound
+	})
+
+	// Prepare both after construction to catch shared lookup state. A fixture
+	// scheme cannot reach a media server even if a fallback is selected.
+	request := StartRequest{URL: "fixture://audio"}
+	prepared, err := withMPV.processes.Prepare(t.Context(), request, withMPV.runtime)
+	if err != nil || prepared.player != "mpv" || prepared.executable != "/fixture/bin/mpv" {
+		t.Errorf("mpv preparation: player=%q executable=%q err=%v", prepared.player, prepared.executable, err)
+	}
+	_, err = withoutPlayers.processes.Prepare(t.Context(), request, withoutPlayers.runtime)
+	if err == nil || !strings.Contains(err.Error(), "no supported player") || strings.Join(missing, ",") != "mpv,afplay" {
+		t.Errorf("missing players: lookups=%v err=%v", missing, err)
 	}
 }

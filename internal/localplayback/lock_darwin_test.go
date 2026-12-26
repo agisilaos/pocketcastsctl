@@ -157,14 +157,14 @@ func TestConcurrentStartsCommitInLockOrderWithoutLeavingTwoPlayers(t *testing.T)
 	defer processes.mu.Unlock()
 	alive := 0
 	for _, observation := range processes.observations {
-		if observation.Exists && observation.Matches {
+		if observation.matches() {
 			alive++
 		}
 	}
 	if alive != 1 {
 		t.Fatalf("alive managed players = %d, want 1", alive)
 	}
-	if observation := processes.observations[finalRecord.Process]; !observation.Exists || !observation.Matches {
+	if observation := processes.observations[finalRecord.Process]; !observation.matches() {
 		t.Fatalf("persisted identity is not the surviving player: %+v", observation)
 	}
 	if len(processes.signals) != 1 || processes.signals[0] != signalTerminate {
@@ -184,7 +184,7 @@ func (backend identityRecordingBackend) Launch(prepared preparedPlayback) (launc
 	}
 	data := []byte(fmt.Sprintf("%d %d\n", launched.identity.PID, launched.identity.BirthUnixMicros))
 	if err := os.WriteFile(backend.identityPath, data, 0o600); err != nil {
-		_ = backend.helperProcessBackend.Signal(launched.identity, signalKill)
+		_, _ = dispatchSignal(backend.helperProcessBackend, launched.identity, signalKill)
 		return launchedPlayback{}, err
 	}
 	return launched, nil
@@ -290,7 +290,7 @@ func TestConcurrentControllerStartsAcrossProcessesLeaveOneManagedPlayer(t *testi
 		if err != nil {
 			t.Fatalf("inspect launched identity: %v", err)
 		}
-		if observation.Exists && observation.Matches {
+		if observation.matches() {
 			alive++
 		}
 	}
@@ -306,7 +306,7 @@ func TestConcurrentControllerStartsAcrossProcessesLeaveOneManagedPlayer(t *testi
 		if identity == loaded.record.Process {
 			matchedFinal = true
 			observation, inspectErr := backend.Inspect(identity)
-			if inspectErr != nil || !observation.Exists || !observation.Matches {
+			if inspectErr != nil || !observation.matches() {
 				t.Fatalf("persisted process = %+v, %v; want surviving process", observation, inspectErr)
 			}
 		}
@@ -355,11 +355,11 @@ func cleanupRecordedProcesses(identityPaths []string, statePath string) {
 	backend := darwinProcessBackend{}
 	for _, identityPath := range identityPaths {
 		if identity, err := readTestIdentity(identityPath); err == nil {
-			_ = backend.Signal(identity, signalKill)
+			_, _ = dispatchSignal(backend, identity, signalKill)
 		}
 	}
 	if loaded, err := (fileStateStore{path: statePath}).Load(); err == nil && loaded.kind == loadCurrent {
-		_ = backend.Signal(loaded.record.Process, signalKill)
+		_, _ = dispatchSignal(backend, loaded.record.Process, signalKill)
 	}
 }
 
@@ -372,7 +372,7 @@ func TestPausedTerminationSerializesControls(t *testing.T) {
 			record.Version, record.Player = streamStateVersion, "audioqueue"
 			store := &fakeStateStore{result: loadResult{kind: loadCurrent, record: record}}
 			processes := newFakeProcessBackend()
-			processes.observations[id] = processObservation{Exists: true, Matches: true, Paused: true}
+			processes.observations[id] = processPaused
 			other := newTestController(t, store, processes, defaultLifecycleLock(path))
 			entered, release := make(chan struct{}), make(chan struct{})
 			unblock := sync.OnceFunc(func() { close(release) })

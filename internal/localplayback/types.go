@@ -3,6 +3,8 @@ package localplayback
 import (
 	"errors"
 	"time"
+
+	"pocketcastsctl/internal/playerentry"
 )
 
 // Stable errors let CLI and App callers map lifecycle outcomes without parsing text.
@@ -19,6 +21,8 @@ var (
 type Status string
 
 const (
+	// StatusUnknown accompanies an inspection error. It never authorizes a signal.
+	StatusUnknown Status = "unknown"
 	StatusPlaying Status = "playing"
 	StatusPaused  Status = "paused"
 	StatusStopped Status = "stopped"
@@ -44,8 +48,10 @@ type StartRequest struct {
 	RequireStartOffset bool // Reject non-seeking players before replacing playback.
 }
 
-// Options configures persistent state and cached media locations.
+// Options supplies player discovery, the worker capability and storage locations.
 type Options struct {
+	LookPath  func(string) (string, error) // Defaults to exec.LookPath.
+	Worker    playerentry.Worker
 	StatePath string
 	CacheDir  string
 	UserAgent string

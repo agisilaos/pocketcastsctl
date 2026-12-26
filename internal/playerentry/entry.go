@@ -6,23 +6,27 @@ import "os"
 
 const Name = "pocketcastsctl-internal-audio"
 
-var run func() error
-var enabled bool
+// Worker records whether this executable handles the private player entry.
+// Controllers without that capability use the ordinary external player.
+type Worker struct{ enabled bool }
 
-// Register is called by the platform backend during initialization.
-func Register(worker func() error) { run = worker }
+func (w Worker) Enabled() bool { return w.enabled }
 
-// Enabled is false in programs that do not dispatch the internal worker.
-func Enabled() bool { return enabled }
-
-// Enable dispatches only the re-exec with a private argv[0]. A normal
-// invocation never interprets command arguments as player control data.
-func Enable() {
-	enabled = run != nil
-	if enabled && len(os.Args) == 1 && os.Args[0] == Name {
+// Enable handles the re-exec after Go initialization. A normal invocation
+// never interprets command arguments as player control data.
+func Enable(run func() error) Worker {
+	if run == nil {
+		return Worker{}
+	}
+	if workerInvocation(os.Args) {
 		if run() != nil {
 			os.Exit(1)
 		}
 		os.Exit(0)
 	}
+	return Worker{enabled: true}
+}
+
+func workerInvocation(args []string) bool {
+	return len(args) == 1 && args[0] == Name
 }

@@ -22,15 +22,29 @@ import (
 // Re-exec the current binary as a single detached player. No shell, public
 // command, persistent service, URL in argv or credentials in state. Only the
 // parent holds the control pipe. A child waiting to start cannot play on EOF.
-// Parent sends a JSON request. Replies are ready (R), fallback bytes
-// (F/M) or HTTP failure (E). Only a ready worker accepts go (G), reports
-// running (S), then requires commit (C) after durable state publication.
-// The worker acknowledges ownership (A) before the parent detaches.
 const workerName = playerentry.Name
+
+// After the JSON request only a ready worker accepts start. Commit follows
+// durable publication, and the parent waits for ownership before detaching.
+type workerCommand byte
+type workerReply byte
+
+const (
+	workerStart  workerCommand = 'G'
+	workerCommit workerCommand = 'C'
+
+	workerReady       workerReply = 'R'
+	workerFallback    workerReply = 'F'
+	workerFallbackM4A workerReply = 'M'
+	workerHTTPFailure workerReply = 'E'
+	workerRunning     workerReply = 'S'
+	workerOwned       workerReply = 'A'
+)
 
 type mediaRequest struct{ URL, UserAgent, StatePath string }
 
-func init() { playerentry.Register(runPlayer) }
+// EnableWorker dispatches native player re-execs from main after Go initialization.
+func EnableWorker() playerentry.Worker { return playerentry.Enable(runPlayer) }
 
 type stagedStream struct {
 	cmd      *exec.Cmd
@@ -108,12 +122,13 @@ func (p *stagedStream) prepare(url string, opts runtimeOptions, afplay string) (
 	if _, err = io.ReadFull(p.output, status[:]); err != nil {
 		return preparedPlayback{}, errors.New("audio preparation failed")
 	}
-	switch status[0] {
-	case 'R':
+	reply := workerReply(status[0])
+	switch reply {
+	case workerReady:
 		return preparedPlayback{player: "audioqueue", staged: p}, nil
-	case 'F', 'M':
+	case workerFallback, workerFallbackM4A:
 		ext := ".mp3"
-		if status[0] == 'M' {
+		if reply == workerFallbackM4A {
 			ext = ".m4a"
 		}
 		path, err := cacheAudio(opts.cacheDir, ext, p.output)
@@ -121,7 +136,7 @@ func (p *stagedStream) prepare(url string, opts runtimeOptions, afplay string) (
 			return preparedPlayback{}, err
 		}
 		return preparedPlayback{executable: afplay, player: "afplay", args: []string{path}, cacheFile: path}, nil
-	case 'E':
+	case workerHTTPFailure:
 		var code int
 		if _, err := fmt.Fscan(io.LimitReader(p.output, 3), &code); err == nil {
 			return preparedPlayback{}, fmt.Errorf("download failed: http %d", code)
@@ -135,34 +150,34 @@ func (p *stagedStream) validate() error {
 	if err != nil {
 		return err
 	}
-	if !obs.Exists || !obs.Matches || obs.Paused {
+	if obs != processRunning {
 		return ErrPostcondition
 	}
 	return nil
 }
 
-func (p *stagedStream) exchange(command, reply byte) error {
+func (p *stagedStream) exchange(command workerCommand, reply workerReply) error {
 	timer := time.AfterFunc(nativeAckTimeout, func() { p.output.Close() })
 	defer timer.Stop()
-	if _, err := p.input.Write([]byte{command}); err != nil {
+	if _, err := p.input.Write([]byte{byte(command)}); err != nil {
 		return err
 	}
 	var status [1]byte
-	if _, err := io.ReadFull(p.output, status[:]); err != nil || status[0] != reply {
+	if _, err := io.ReadFull(p.output, status[:]); err != nil || workerReply(status[0]) != reply {
 		return ErrPostcondition
 	}
 	return nil
 }
 
 func (p *stagedStream) begin() (launchedPlayback, error) {
-	if err := p.exchange('G', 'S'); err != nil {
+	if err := p.exchange(workerStart, workerRunning); err != nil {
 		return launchedPlayback{}, fmt.Errorf("start native audio: %w", err)
 	}
 	return launchedPlayback{identity: p.identity}, nil
 }
 
 func (p *stagedStream) commit() error {
-	if err := p.exchange('C', 'A'); err != nil {
+	if err := p.exchange(workerCommit, workerOwned); err != nil {
 		return err
 	}
 	p.input.Close()
@@ -202,7 +217,7 @@ func runPlayer() error {
 	if err != nil {
 		var status httpFailure
 		if errors.As(err, &status) {
-			fmt.Fprintf(os.Stdout, "E%d", status)
+			fmt.Fprintf(os.Stdout, "%c%d", workerHTTPFailure, status)
 		}
 		return err
 	}
@@ -226,14 +241,14 @@ func runPlayer() error {
 	if !watchdog.Stop() {
 		return errAudio
 	}
-	if err := handshake(control, 'R', 'G'); err != nil {
+	if err := handshake(control, workerReady, workerStart); err != nil {
 		return err
 	}
 	if err := q.play(); err != nil {
 		return err
 	}
 
-	if err := handshake(control, 'S', 'C'); err != nil {
+	if err := handshake(control, workerRunning, workerCommit); err != nil {
 		return err
 	}
 	state, err := openStreamState(req.StatePath)
@@ -250,17 +265,17 @@ func runPlayer() error {
 	}
 	stopControls := q.controls(state)
 	defer stopControls()
-	if _, err := os.Stdout.Write([]byte{'A'}); err != nil {
+	if _, err := os.Stdout.Write([]byte{byte(workerOwned)}); err != nil {
 		return err
 	}
 	return q.stream(response.Body)
 }
 
-func handshake(input *bufio.Reader, reply, expected byte) error {
-	if _, err := os.Stdout.Write([]byte{reply}); err != nil {
+func handshake(input *bufio.Reader, reply workerReply, expected workerCommand) error {
+	if _, err := os.Stdout.Write([]byte{byte(reply)}); err != nil {
 		return err
 	}
-	if b, err := input.ReadByte(); err != nil || b != expected {
+	if b, err := input.ReadByte(); err != nil || workerCommand(b) != expected {
 		return errAudio
 	}
 	return nil
@@ -356,11 +371,11 @@ func (s *audioStream) prime(response *http.Response) ([]byte, bool, error) {
 }
 
 func sendFallback(response *http.Response, prefix []byte) error {
-	code := byte('F')
+	code := workerFallback
 	if audioExtension(response) == ".m4a" {
-		code = 'M'
+		code = workerFallbackM4A
 	}
-	if _, err := os.Stdout.Write([]byte{code}); err != nil {
+	if _, err := os.Stdout.Write([]byte{byte(code)}); err != nil {
 		return err
 	}
 	_, err := io.Copy(os.Stdout, io.MultiReader(bytes.NewReader(prefix), response.Body))
@@ -428,15 +443,17 @@ func openStreamState(path string) (*os.File, error) {
 	return os.OpenFile(path, os.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)
 }
 
+type streamLockOffset int64
+
 // Byte zero is the original running acknowledgement. Byte one is
 // reserved for workers that explicitly paused their audio queue.
 const (
-	runningByte = 0
-	pausedByte  = 1
+	runningByte streamLockOffset = 0
+	pausedByte  streamLockOffset = 1
 )
 
-func setStreamLock(state *os.File, offset int64, held bool) error {
-	lock := unix.Flock_t{Type: unix.F_RDLCK, Start: offset, Len: 1}
+func setStreamLock(state *os.File, offset streamLockOffset, held bool) error {
+	lock := unix.Flock_t{Type: unix.F_RDLCK, Start: int64(offset), Len: 1}
 	if !held {
 		lock.Type = unix.F_UNLCK
 	}
@@ -451,15 +468,15 @@ func (darwinProcessBackend) streamPaused(path string, id processIdentity) (bool,
 	return streamLockHeld(path, id, pausedByte)
 }
 
-func streamLockHeld(path string, id processIdentity, offset int64) (bool, error) {
+func streamLockHeld(path string, id processIdentity, offset streamLockOffset) (bool, error) {
 	state, err := openStreamState(path)
 	if err != nil {
 		return false, err
 	}
 	defer state.Close()
-	lock := unix.Flock_t{Type: unix.F_WRLCK, Start: offset, Len: 1}
+	lock := unix.Flock_t{Type: unix.F_WRLCK, Start: int64(offset), Len: 1}
 	if err := unix.FcntlFlock(state.Fd(), unix.F_GETLK, &lock); err != nil {
 		return false, err
 	}
-	return lock.Type == unix.F_RDLCK && int(lock.Pid) == id.PID && lock.Start == offset && lock.Len == 1, nil
+	return lock.Type == unix.F_RDLCK && int(lock.Pid) == id.PID && lock.Start == int64(offset) && lock.Len == 1, nil
 }
