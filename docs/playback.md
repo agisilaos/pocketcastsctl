@@ -192,6 +192,12 @@ left the queue, finished or lost its saved position, choose again from
 the refreshed list, even if only one episode remains. Partial responses
 and conflicting progress records prevent launch.
 
+If the duration, playback status or saved position is invalid or conflicts
+with another record, `continue` stops before starting a player and exits 1.
+When it can identify the episode, the error gives its original Up Next
+position. Run `pocketcastsctl queue` to find the episode, check its progress
+in Pocket Casts, then retry with `pocketcastsctl continue --dry-run`.
+
 `--dry-run` shows the destination and exact saved positions without
 starting a player. Piped or redirected previews keep the compact format.
 Without an interactive terminal, multiple matches print choices to stderr

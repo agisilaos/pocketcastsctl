@@ -284,3 +284,20 @@ func TestContinueInputDuringRedraw(t *testing.T) {
 		t.Fatalf("exit %d, %d requests, output tail %q", code, calls.Load(), out[max(0, len(out)-240):])
 	}
 }
+
+func TestContinueConflictingProgressStopsPlayback(t *testing.T) {
+	t.Setenv("NO_COLOR", "1")
+	raw := strings.Replace(continueMany, `"title":"Second\nline"`, `"title":"Private","playedUpTo":90`, 1)
+	continueFixture(t, raw)
+	browser := recordContinueBrowser(t)
+	const want = "continue: conflicting saved positions for Up Next episode #4.\nSaved progress could not be verified.\n\nRun `pocketcastsctl queue` to inspect your queue.\n"
+	for _, args := range [][]string{{"continue", "--browser", "chrome"}, {"continue", "--local"}, {"continue", "--dry-run"}} {
+		code, stdout, stderr := runForTest(t, args, "")
+		if code != 1 || stdout != "" || stderr != want {
+			t.Errorf("%v exit=%d stdout=%q stderr=%q", args, code, stdout, stderr)
+		}
+	}
+	if got := browser(); got != "" {
+		t.Fatalf("unexpected browser actions %q", got)
+	}
+}

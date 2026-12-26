@@ -20,6 +20,7 @@ func TestContinueProgress(t *testing.T) {
 		{"fractional", `[` + strings.Replace(row, "}", `,"played_up_to":62.5,"playingStatus":2}`, 1) + `]`, 62, false},
 		{"at end", `{"episodes":[` + strings.Replace(row, "}", `,"duration":62}`, 1) + `],"episodeSync":[` + saved + `]}`, 0, false},
 		{"past end", `{"episodes":[` + row + `],"episodeSync":[` + strings.Replace(saved, "}", `,"duration":20}`, 1) + `]}`, 0, false},
+		{"not in progress", `{"episodes":[` + strings.Replace(row, "}", `,"playingStatus":1}`, 1) + `],"episodeSync":[` + saved + `]}`, 0, false},
 		{"marked played", `{"episodes":[` + strings.Replace(row, "}", `,"playingStatus":3}`, 1) + `],"episodeSync":[` + saved + `]}`, 0, false},
 		{"metadata only", `{"episodes":[` + row + `],"related":[` + saved + `]}`, 0, false},
 		{"queue rank", `[` + strings.Replace(row, "}", `,"position":3}`, 1) + `]`, 0, false},
@@ -54,5 +55,25 @@ func TestContinueRejectsAmbiguousSync(t *testing.T) {
 		if p, err := parseUpNextSnapshot([]byte(raw)).ContinueProgress(); err == nil {
 			t.Errorf("accepted %s as %v", raw, p)
 		}
+	}
+}
+
+func TestContinueProgressDiagnostics(t *testing.T) {
+	const rows = `{"episodes":[{"uuid":"aaaa1111-1111-1111-1111-111111111111","title":"Valid","playedUpTo":42},{"uuid":"bbbb2222-2222-2222-2222-222222222222","title":"Private","duration":600,"playedUpTo":95,"playingStatus":2}]`
+	for _, tc := range []struct{ field, want string }{
+		{`"duration":601`, "conflicting duration"},
+		{`"duration":-1`, "invalid duration"},
+		{`"playingStatus":0`, "unrecognized playback status"},
+		{`"playingStatus":3`, "conflicting playback statuses"},
+		{`"playedTo":94`, "conflicting saved positions"},
+		{`"playedUpTo":"private-value"`, "invalid saved position"},
+	} {
+		t.Run(tc.want, func(t *testing.T) {
+			raw := rows + `,"episodeSync":[{"uuid":"bbbb2222-2222-2222-2222-222222222222",` + tc.field + `}]}`
+			got, err := parseUpNextSnapshot([]byte(raw)).ContinueProgress()
+			if got != nil || err == nil || err.Error() != tc.want+" for Up Next episode #2." {
+				t.Fatalf("progress=%v error=%v", got, err)
+			}
+		})
 	}
 }

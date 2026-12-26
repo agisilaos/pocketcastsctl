@@ -1,7 +1,7 @@
 package pocketcasts
 
 import (
-	"errors"
+	"fmt"
 	"math"
 )
 
@@ -14,6 +14,16 @@ type SavedProgress struct {
 // WholeSeconds preserves the playback and compact output contracts.
 func (p SavedProgress) WholeSeconds() int { return int(p.Offset) }
 
+// ProgressError identifies a queue entry without exposing its metadata.
+type ProgressError struct {
+	position int
+	reason   string
+}
+
+func (e *ProgressError) Error() string {
+	return fmt.Sprintf("%s for Up Next episode #%d.", e.reason, e.position)
+}
+
 // ContinueProgress returns unfinished offsets by normalized episode UUID.
 // Unlike the general display parser, automatic playback must not infer queue
 // membership or progress from arbitrary nested metadata.
@@ -24,8 +34,11 @@ func (s UpNextSnapshot) ContinueProgress() (map[string]SavedProgress, error) {
 	}
 	rows := queue.rows
 	byID := make(map[string]continueState, len(rows))
-	for _, ep := range s.Episodes {
-		byID[ep.EpisodeKey()] = continueState{}
+	for i, ep := range s.Episodes {
+		id := ep.EpisodeKey()
+		if _, seen := byID[id]; !seen {
+			byID[id] = continueState{position: i + 1}
+		}
 	}
 	groups := [][]any{rows}
 	for _, obj := range []map[string]any{queue.envelope, queue.nested} {
@@ -49,8 +62,8 @@ func (s UpNextSnapshot) ContinueProgress() (map[string]SavedProgress, error) {
 			if !member {
 				continue
 			}
-			if !st.merge(obj) {
-				return nil, errors.New("invalid or conflicting saved progress in Up Next")
+			if reason := st.merge(obj); reason != "" {
+				return nil, &ProgressError{position: st.position, reason: reason}
 			}
 			byID[id] = st
 		}
@@ -65,19 +78,20 @@ func (s UpNextSnapshot) ContinueProgress() (map[string]SavedProgress, error) {
 }
 
 type continueState struct {
+	position         int
 	offset, duration float64
 	known            bool
 	status           float64
 }
 
-func (st *continueState) merge(obj map[string]any) bool {
+func (st *continueState) merge(obj map[string]any) string {
 	if v := obj["duration"]; v != nil {
 		duration, ok := v.(float64)
 		if !ok || duration < 0 {
-			return false
+			return "invalid duration"
 		}
 		if duration > 0 && st.duration > 0 && st.duration != duration {
-			return false
+			return "conflicting duration"
 		}
 		if duration > 0 {
 			st.duration = duration
@@ -86,8 +100,11 @@ func (st *continueState) merge(obj map[string]any) bool {
 	// Pocket Casts playingStatus 2 means in progress. Web sync often omits it.
 	if v := obj["playingStatus"]; v != nil {
 		status, ok := v.(float64)
-		if !ok || (status != 1 && status != 2 && status != 3) || (st.status != 0 && st.status != status) {
-			return false
+		if !ok || (status != 1 && status != 2 && status != 3) {
+			return "unrecognized playback status"
+		}
+		if st.status != 0 && st.status != status {
+			return "conflicting playback statuses"
 		}
 		st.status = status
 	}
@@ -97,11 +114,14 @@ func (st *continueState) merge(obj map[string]any) bool {
 			continue
 		}
 		n, ok := obj[key].(float64)
-		if !ok || n < 0 || n > math.MaxInt32 || st.known && n != st.offset {
-			return false
+		if !ok || n < 0 || n > math.MaxInt32 {
+			return "invalid saved position"
+		}
+		if st.known && n != st.offset {
+			return "conflicting saved positions"
 		}
 		st.offset, st.known = n, true
 	}
 
-	return true
+	return ""
 }

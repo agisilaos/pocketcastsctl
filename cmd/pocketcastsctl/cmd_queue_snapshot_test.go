@@ -271,7 +271,7 @@ func TestQueueConflictingOffsets(t *testing.T) {
 					t.Errorf("local pick %s: %d %q", flag, code, stderr)
 				}
 			}
-			if code, out, stderr := runForTest(t, strings.Fields("continue --dry-run"), ""); code != 1 || out != "" || !strings.Contains(stderr, "conflicting saved progress") {
+			if code, out, stderr := runForTest(t, strings.Fields("continue --dry-run"), ""); code != 1 || out != "" || !strings.Contains(stderr, "conflicting saved positions for Up Next episode #1.") {
 				t.Errorf("continue: %d %q %q", code, out, stderr)
 			}
 		})

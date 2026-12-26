@@ -162,7 +162,10 @@ func (view continueView) pick(client *pocketcasts.Client, rows []continueCandida
 
 func reportContinueError(err error) int {
 	fmt.Fprintf(os.Stderr, "continue: %v\n", err)
-	if authutil.IsUnauthorizedError(err) {
+	var progressErr *pocketcasts.ProgressError
+	if errors.As(err, &progressErr) {
+		fmt.Fprintln(os.Stderr, "Saved progress could not be verified.\n\nRun `pocketcastsctl queue` to inspect your queue.")
+	} else if authutil.IsUnauthorizedError(err) {
 		printAuthRecoveryHint()
 	}
 	return 1
