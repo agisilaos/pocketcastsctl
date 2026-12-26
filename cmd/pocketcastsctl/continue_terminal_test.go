@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -94,6 +96,74 @@ func TestContinueTerminalRefresh(t *testing.T) {
 	code, out := terminalSession(t, 80, "4\n1\n", []terminalReply{{"Refreshing unfinished episodes…", ""}, {"Enter queue number (Enter to cancel) › ", "\n"}}, "continue", "--local")
 	if code != 0 || calls.Load() != 2 || !strings.Contains(out, "This episode is no longer in progress.") || !strings.Contains(out, "Continue listening · Local\n\n 1. One\n    16% played · 8m left") || strings.Count(out, "Enter queue number") != 2 {
 		t.Fatalf("%d %q", code, out)
+	}
+}
+
+func recordContinueBrowser(t *testing.T) func() string {
+	t.Helper()
+	dir := t.TempDir()
+	log := filepath.Join(dir, "calls")
+	t.Setenv("PATH", dir)
+	t.Setenv("CALLS", log)
+	previous := applicationAvailable
+	applicationAvailable = func(string) bool { return true }
+	t.Cleanup(func() { applicationAvailable = previous })
+	const script = `#!/bin/sh
+case "$5" in
+  https://example.invalid/episode/*) echo "$5" >> "$CALLS"; echo ok ;;
+  *clickedLabel*) echo "$6" >> "$CALLS"; echo '{"clicked":true,"clickedLabel":"Play"}' ;;
+  *) echo unexpected >> "$CALLS"; exit 1 ;;
+esac
+`
+	if err := os.WriteFile(filepath.Join(dir, "osascript"), []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	return func() string {
+		data, err := os.ReadFile(log)
+		if err != nil && !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+}
+
+func TestContinueTerminalRefreshUnauthorized(t *testing.T) {
+	t.Setenv("NO_COLOR", "1")
+	calls := continueQueueFixture(t, func(w http.ResponseWriter, call int) {
+		if call == 1 {
+			fmt.Fprint(w, continueMany)
+			return
+		}
+		w.WriteHeader(http.StatusUnauthorized)
+	})
+	browser := recordContinueBrowser(t)
+	code, out := terminalCommand(t, 80, "4\n", "continue", "--browser", "chrome", "--web-base", "https://example.invalid")
+	if got := browser(); got != "" {
+		t.Fatalf("browser called after failed refresh: %q", got)
+	}
+	if code != 1 || calls.Load() != 2 || !strings.Contains(out, "401") ||
+		!strings.Contains(out, "Replace or unset POCKETCASTS_ACCESS_TOKEN") ||
+		!strings.Contains(out, "pocketcastsctl auth verify --json") || strings.Contains(out, "Continuing ") {
+		t.Fatalf("exit=%d requests=%d output=%q", code, calls.Load(), out)
+	}
+}
+
+func TestContinueTerminalRefreshPlaysReplacement(t *testing.T) {
+	t.Setenv("NO_COLOR", "1")
+	calls := continueFixture(t, continueMany, continueOne, strings.Replace(continueOne, "95", "180", 1))
+	browser := recordContinueBrowser(t)
+	code, out := terminalSession(t, 80, "4\n", []terminalReply{
+		{"Refreshing unfinished episodes…", ""},
+		{"Enter queue number (Enter to cancel) › ", "1\n"},
+	}, "continue", "--browser", "chrome", "--web-base", "https://example.invalid")
+	if got := browser(); got != "https://example.invalid/episode/"+continueA+"\nclick\n" {
+		t.Fatalf("unexpected browser actions %q, output=%q", got, out)
+	}
+	if code != 0 || calls.Load() != 3 || strings.Count(out, "Enter queue number") != 2 ||
+		!strings.Contains(out, "This episode is no longer in progress.") ||
+		!strings.Contains(out, " 1. One\n    16% played · 8m left") ||
+		!strings.HasSuffix(out, "Continuing One · Web Player\n30% played · 7m left\n") {
+		t.Fatalf("exit=%d requests=%d output=%q", code, calls.Load(), out)
 	}
 }
 

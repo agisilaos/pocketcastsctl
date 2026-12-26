@@ -26,6 +26,13 @@ const continueMany = `{"episodes":[
 
 func continueFixture(t *testing.T, responses ...string) *atomic.Int32 {
 	t.Helper()
+	return continueQueueFixture(t, func(w http.ResponseWriter, call int) {
+		fmt.Fprint(w, responses[min(call, len(responses))-1])
+	})
+}
+
+func continueQueueFixture(t *testing.T, respond func(http.ResponseWriter, int)) *atomic.Int32 {
+	t.Helper()
 	var calls atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != "POST" || r.URL.Path != "/up_next/list" {
@@ -34,7 +41,7 @@ func continueFixture(t *testing.T, responses ...string) *atomic.Int32 {
 			return
 		}
 		call := int(calls.Add(1))
-		fmt.Fprint(w, responses[min(call, len(responses))-1])
+		respond(w, call)
 	}))
 	t.Cleanup(srv.Close)
 	t.Setenv(config.EnvConfigPath, filepath.Join(t.TempDir(), "config.json"))
