@@ -43,21 +43,22 @@ func startWebEpisode(ctx context.Context, browser, browserApp, urlContains, webB
 	}
 
 	episodeURL := strings.TrimRight(strings.TrimSpace(webBase), "/") + "/episode/" + ep.UUID
-	if err := controller.SetTabURL(ctx, episodeURL); err != nil {
+	destination, err := controller.NavigateForPlayback(ctx, episodeURL)
+	if err != nil {
 		target.printFailure("web player navigation", err)
 		return 1
 	}
 
-	if err := startPlayback(ctx, controller); err != nil {
+	if err := startPlayback(ctx, destination); err != nil {
 		target.printFailure("web player playback", err)
 		return 1
 	}
 	return 0
 }
 
-func startPlayback(ctx context.Context, controller *browsercontrol.Controller) error {
+func startPlayback(ctx context.Context, destination browsercontrol.PlayTarget) error {
 	return retryPlaybackStart(ctx, func(ctx context.Context) error {
-		_, err := controller.Do(ctx, browsercontrol.ActionPlay)
+		_, err := destination.Play(ctx)
 		return err
 	})
 }

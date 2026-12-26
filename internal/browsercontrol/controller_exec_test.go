@@ -364,19 +364,19 @@ var document = {querySelector: function(selector) {
 	}
 }
 
-func TestControllerSetTabURLAndTabURLs(t *testing.T) {
+func TestControllerNavigateForPlaybackAndTabURLs(t *testing.T) {
 	setupFakeOsa(t)
 	c := testController()
 
-	if err := c.SetTabURL(context.Background(), "   "); err == nil || !strings.Contains(err.Error(), "new URL cannot be empty") {
+	if _, err := c.NavigateForPlayback(context.Background(), "   "); err == nil || !strings.Contains(err.Error(), "new URL cannot be empty") {
 		t.Fatalf("error = %v, want empty URL validation", err)
 	}
 
 	t.Setenv("OSASCRIPT_OUT", "ok")
 	t.Setenv("OSASCRIPT_ERR", "")
 	t.Setenv("OSASCRIPT_CODE", "0")
-	if err := c.SetTabURL(context.Background(), "https://play.pocketcasts.com/episode/x"); err != nil {
-		t.Fatalf("SetTabURL error: %v", err)
+	if _, err := c.NavigateForPlayback(context.Background(), "https://play.pocketcasts.com/episode/x"); err != nil {
+		t.Fatalf("NavigateForPlayback error: %v", err)
 	}
 
 	t.Setenv("OSASCRIPT_OUT", `["https://play.pocketcasts.com"]`)
@@ -573,12 +573,13 @@ esac
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	if err := c.SetTabURL(ctx, "https://player/episode/new"); err != nil {
+	target, err := c.NavigateForPlayback(ctx, "https://player/episode/new")
+	if err != nil {
 		t.Fatal(err)
 	}
 	for _, url := range []string{"https://player/episode/old", "https://player/episode/newer", "https://player/episode/new"} {
 		t.Setenv("PAGE", `var location={href:"`+url+`"};var document={querySelector:function(){return {click:function(){}}}};`)
-		result, err := c.Do(ctx, ActionPlay)
+		result, err := target.Play(ctx)
 		if url == "https://player/episode/new" {
 			if err != nil || result.Label != "Play" {
 				t.Fatalf("destination %v %v", result, err)
@@ -670,5 +671,106 @@ func TestPlayControlMissEvidence(t *testing.T) {
 				t.Fatalf("err=%v confirmed=%v", err, confirmed)
 			}
 		})
+	}
+}
+
+func TestIndependentPlaybackDestinations(t *testing.T) {
+	dir := t.TempDir()
+	const script = `#!/bin/sh
+case "$5" in
+ https://player/episode/*) echo ok;;
+ *"location.href === \"$EXPECTED\""*) echo '{"clicked":true,"clickedLabel":"Play"}';;
+ *) echo "wrong destination" >&2; exit 1;;
+esac
+`
+	if err := os.WriteFile(filepath.Join(dir, "osascript"), []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+	c, err := New(Options{Browser: "chrome", URLContains: "player"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	const firstURL = "https://player/episode/first"
+	const secondURL = "https://player/episode/second"
+	first, err := c.NavigateForPlayback(ctx, firstURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := c.NavigateForPlayback(ctx, secondURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("EXPECTED", firstURL)
+	if _, err := first.Play(ctx); err != nil {
+		t.Errorf("first navigation: %v", err)
+	}
+	t.Setenv("EXPECTED", secondURL)
+	if _, err := second.Play(ctx); err != nil {
+		t.Errorf("second navigation: %v", err)
+	}
+}
+
+func TestPlaybackRequiresIdentifiableDestination(t *testing.T) {
+	setupFakeOsa(t)
+	c := testController()
+	for _, reply := range []string{"", "0", "-2", "unexpected", "42"} {
+		t.Setenv("OSASCRIPT_OUT", reply)
+		target, err := c.NavigateForPlayback(t.Context(), "https://player/episode/first")
+		if err == nil {
+			t.Fatalf("accepted unrecognized navigation response %q", reply)
+		}
+		t.Setenv("OSASCRIPT_OUT", `{"clicked":true,"clickedLabel":"Play"}`)
+		if _, err := target.Play(t.Context()); err == nil {
+			t.Fatal("played without a destination")
+		}
+	}
+}
+
+func TestChromeBoundPlayCannotFallBackToAppleScript(t *testing.T) {
+	setupFakeOsa(t)
+	c := testController()
+	target, err := c.playTarget("https://player/episode/first", browserReply{transport: nativeChromeTransport, value: "42"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("OSASCRIPT_OUT", `{"clicked":true,"clickedLabel":"Play"}`)
+	if _, err := target.Play(t.Context()); err == nil || !strings.Contains(err.Error(), "navigated Chrome tab") {
+		t.Fatalf("bound navigation lost its tab guard: %v", err)
+	}
+	if _, err := c.Do(t.Context(), ActionPlay); err != nil {
+		t.Fatalf("independent direct play inherited a tab guard: %v", err)
+	}
+}
+
+func TestAppleScriptDiagnosticsSeparateFromReplies(t *testing.T) {
+	setupFakeOsa(t)
+	c := testController()
+	t.Setenv("OSASCRIPT_CODE", "0")
+	t.Setenv("OSASCRIPT_ERR", "unrelated system warning")
+	t.Setenv("OSASCRIPT_OUT", "ok")
+	target, err := c.NavigateForPlayback(t.Context(), "https://player/episode/first")
+	if err != nil {
+		t.Fatalf("navigation: %v", err)
+	}
+	t.Setenv("OSASCRIPT_OUT", `{"clicked":true,"clickedLabel":"Play"}`)
+	if _, err := target.Play(t.Context()); err != nil {
+		t.Fatalf("play: %v", err)
+	}
+	t.Setenv("OSASCRIPT_CODE", "1")
+	t.Setenv("OSASCRIPT_ERR", "automation denied")
+	t.Setenv("OSASCRIPT_OUT", "ok")
+	if _, err := c.NavigateForPlayback(t.Context(), "https://player/episode/second"); err == nil || !strings.Contains(err.Error(), "automation denied") {
+		t.Fatalf("missing actionable failure: %v", err)
+	}
+}
+
+func TestNativeChromeNavigationRequiresTabID(t *testing.T) {
+	c := testController()
+	for _, reply := range []string{"ok", "", "0", "-2", "+2", "42x"} {
+		if _, err := c.playTarget("https://player/episode/first", browserReply{transport: nativeChromeTransport, value: reply}); err == nil {
+			t.Fatalf("accepted native navigation without a stable tab ID: %q", reply)
+		}
 	}
 }

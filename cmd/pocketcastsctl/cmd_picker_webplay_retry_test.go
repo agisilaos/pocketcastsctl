@@ -86,10 +86,11 @@ esac
 			}
 			ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 			defer cancel()
-			if err := c.SetTabURL(ctx, "https://example.org/episode"); err != nil {
+			destination, err := c.NavigateForPlayback(ctx, "https://example.org/episode")
+			if err != nil {
 				t.Fatal(err)
 			}
-			if err := startPlayback(ctx, c); err == nil || ctx.Err() != nil {
+			if err := startPlayback(ctx, destination); err == nil || ctx.Err() != nil {
 				t.Fatalf("unexpected result %v (%v)", err, ctx.Err())
 			}
 			if calls, err := os.ReadFile(os.Getenv("CALLS")); err != nil || !strings.HasPrefix(string(calls), "xs") || strings.Count(string(calls), "x") != 1 {

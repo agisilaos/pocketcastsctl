@@ -54,7 +54,7 @@ esac
 			if got, err := c.QueueList(ctx); err != nil || len(got) != 1 || got[0].Title != "Test" {
 				t.Fatalf("queue %+v %v", got, err)
 			}
-			if err := c.SetTabURL(ctx, `https://example.test/?q="two words"`); err != nil {
+			if _, err := c.NavigateForPlayback(ctx, `https://example.test/?q="two words"`); err != nil {
 				t.Fatal(err)
 			}
 			if got, err := c.TabURLs(ctx); err != nil || len(got) != 1 || got[0] != "https://example.test/" {

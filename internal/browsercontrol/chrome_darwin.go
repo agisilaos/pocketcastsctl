@@ -11,8 +11,6 @@ import (
 	"strings"
 )
 
-func init() { nativeChrome = runChrome }
-
 type chromeResponse struct {
 	value   string
 	err     error
@@ -203,8 +201,8 @@ func matchTab(tabs []chromeTab, needle string, destination *playDestination) (ch
 	needle = strings.ToLower(needle)
 	for i, tab := range tabs {
 		matches := strings.Contains(strings.ToLower(tab.url), needle)
-		if destination != nil && destination.tabID != 0 {
-			matches = matches && tab.id == destination.tabID
+		if destination != nil && destination.chromeTabID != nil {
+			matches = matches && tab.id == *destination.chromeTabID
 		}
 		if matches {
 			multiple := tab.index > 1 || (i+1 < len(tabs) && tabs[i+1].window == tab.window)

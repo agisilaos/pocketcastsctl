@@ -23,6 +23,20 @@ type browserRequest struct {
 	destination     *playDestination
 }
 
+// The transport determines the navigation acknowledgement format. Never
+// infer the transport from an untrusted script's output.
+type browserTransport uint8
+
+const (
+	appleScriptTransport browserTransport = iota + 1
+	nativeChromeTransport
+)
+
+type browserReply struct {
+	transport browserTransport
+	value     string
+}
+
 const controlMiss = `{"clicked":false,"clickedLabel":""}`
 
 // The document may still be the old one even after the tab URL changes.
@@ -34,23 +48,21 @@ func guardClick(js, url string) string {
 
 // Platform adapters may decline before dispatch. Never replay a command
 // through another transport after a click or navigation may have occurred.
-var nativeChrome func(context.Context, browserRequest) (string, error, bool)
-
-func (c *Controller) request(ctx context.Context, r browserRequest) (string, error) {
+func (c *Controller) request(ctx context.Context, r browserRequest) (browserReply, error) {
 	if err := ctx.Err(); err != nil {
-		return "", err
+		return browserReply{}, err
 	}
 	r.needle = c.urlContains
-	if c.browser.kind == kindChromium && c.browser.appName == "Google Chrome" && nativeChrome != nil {
+	if c.browser.kind == kindChromium && c.browser.appName == "Google Chrome" {
 		// Preserve custom script runners selected by the caller's PATH.
 		if runner, err := exec.LookPath("osascript"); err == nil && runner == "/usr/bin/osascript" {
-			if result, err, handled := nativeChrome(ctx, r); handled {
-				return result, err
+			if result, err, handled := runChrome(ctx, r); handled {
+				return browserReply{transport: nativeChromeTransport, value: result}, err
 			}
 		}
 	}
-	if r.destination != nil && r.destination.tabID != 0 {
-		return "", errors.New("could not locate the navigated Chrome tab")
+	if r.destination != nil && r.destination.chromeTabID != nil {
+		return browserReply{}, errors.New("could not locate the navigated Chrome tab")
 	}
 	scripts := c.browser.scripts()
 	switch r.op {
@@ -65,17 +77,25 @@ func (c *Controller) request(ctx context.Context, r browserRequest) (string, err
 	}
 }
 
-func runAppleScript(ctx context.Context, script string, args ...string) (string, error) {
+func runAppleScript(ctx context.Context, script string, args ...string) (browserReply, error) {
 	commandArgs := make([]string, 0, len(args)+2)
 	commandArgs = append(commandArgs, "-e", script)
 	commandArgs = append(commandArgs, args...)
-	output, err := exec.CommandContext(ctx, "osascript", commandArgs...).CombinedOutput()
+	// Only stdout carries a protocol reply. A successful runner can also
+	// print system warnings on stderr. On failure prefer its diagnostic.
+	output, err := exec.CommandContext(ctx, "osascript", commandArgs...).Output()
 	result := strings.TrimSpace(string(output))
 	if err != nil {
-		if result == "" {
-			result = err.Error()
+		var exit *exec.ExitError
+		if errors.As(err, &exit) {
+			if diagnostic := strings.TrimSpace(string(exit.Stderr)); diagnostic != "" {
+				return browserReply{}, errors.New(diagnostic)
+			}
 		}
-		return "", errors.New(result)
+		if result != "" {
+			return browserReply{}, errors.New(result)
+		}
+		return browserReply{}, err
 	}
-	return result, nil
+	return browserReply{transport: appleScriptTransport, value: result}, nil
 }

@@ -127,7 +127,7 @@ func TestAppleEventTimeoutABI(t *testing.T) {
 
 func TestPlayStaysOnNavigatedTab(t *testing.T) {
 	tabs := []chromeTab{{1, 1, 17, "https://player/episode/old"}, {2, 1, 42, "https://player/episode/new"}}
-	dest := &playDestination{"https://player/episode/new", 42}
+	dest := &playDestination{url: "https://player/episode/new", chromeTabID: new(42)}
 	if tab, _, ok := matchTab(tabs, "player", dest); !ok || tab.id != 42 {
 		t.Fatalf("selected %+v", tab)
 	}

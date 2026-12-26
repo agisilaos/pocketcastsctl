@@ -9,7 +9,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync/atomic"
 	"time"
 )
 
@@ -32,14 +31,18 @@ type Options struct {
 type Controller struct {
 	browser     browser
 	urlContains string
-	// Bind Play retries to a successful navigation, even if the user
-	// switches windows. Copies share the guard until Play succeeds.
-	pending *atomic.Pointer[playDestination]
+}
+
+// PlayTarget binds Play attempts to one navigation. A later navigation on
+// the same controller cannot change the URL or tab checked by these attempts.
+type PlayTarget struct {
+	controller  *Controller
+	destination playDestination
 }
 
 type playDestination struct {
-	url   string
-	tabID int
+	url         string
+	chromeTabID *int // AppleScript provides only a URL guard.
 }
 
 func New(opts Options) (*Controller, error) {
@@ -51,7 +54,7 @@ func New(opts Options) (*Controller, error) {
 	if urlContains == "" {
 		return nil, errors.New("url-contains cannot be empty")
 	}
-	return &Controller{browser: b, urlContains: urlContains, pending: new(atomic.Pointer[playDestination])}, nil
+	return &Controller{browser: b, urlContains: urlContains}, nil
 }
 
 // ActionResult identifies the requested action and the control used for it.
@@ -120,21 +123,31 @@ func (e missingControl) Error() string {
 func (e missingControl) ControlMissing() bool { return e.confirmed }
 
 func (c *Controller) Do(ctx context.Context, action Action) (ActionResult, error) {
+	return c.do(ctx, action, nil)
+}
+
+// Play checks the document URL and, for native Chrome, the original tab ID.
+// Only a confirmed control miss is safe to retry.
+func (target PlayTarget) Play(ctx context.Context) (ActionResult, error) {
+	if target.controller == nil {
+		return ActionResult{}, errors.New("missing playback destination")
+	}
+	return target.controller.do(ctx, ActionPlay, &target.destination)
+}
+
+func (c *Controller) do(ctx context.Context, action Action, destination *playDestination) (ActionResult, error) {
 	labels := actionLabels(action)
 	if len(labels) == 0 {
 		return ActionResult{}, fmt.Errorf("unsupported browser action: %q", action)
 	}
 
 	verify := c.browser.kind == kindDia && isPlaybackStateAction(action)
-	r := browserRequest{op: click, payload: jsClickByAriaLabels(labels)}
+	r := browserRequest{op: click, payload: jsClickByAriaLabels(labels), destination: destination}
 	if verify {
 		r.payload = jsVerifiedClick(r.payload)
 	}
-	if action == ActionPlay && c.pending != nil {
-		r.destination = c.pending.Load()
-		if r.destination != nil {
-			r.payload = guardClick(r.payload, r.destination.url)
-		}
+	if destination != nil {
+		r.payload = guardClick(r.payload, destination.url)
 	}
 	wire, out, err := readResult[actionWireResult](ctx, c, r)
 	if err != nil {
@@ -149,9 +162,6 @@ func (c *Controller) Do(ctx context.Context, action Action) (ActionResult, error
 		var compact bytes.Buffer
 		confirmed := json.Compact(&compact, []byte(out)) == nil && compact.String() == controlMiss
 		return ActionResult{}, missingControl{action, confirmed}
-	}
-	if r.destination != nil {
-		c.pending.CompareAndSwap(r.destination, nil)
 	}
 	res := ActionResult{Action: action, Label: wire.ClickedLabel}
 	if verify {
@@ -309,10 +319,11 @@ func (c *Controller) QueueList(ctx context.Context) ([]QueueItem, error) {
 
 func readResult[T any](ctx context.Context, c *Controller, r browserRequest) (T, string, error) {
 	var result T
-	out, err := c.request(ctx, r)
+	reply, err := c.request(ctx, r)
 	if err != nil {
 		return result, "", err
 	}
+	out := reply.value
 	if r.op != listTabs && strings.HasPrefix(strings.TrimSpace(out), "\"") {
 		out = unwrapJavaScriptResult(out)
 	}
@@ -331,18 +342,37 @@ func unwrapJavaScriptResult(result string) string {
 	return result
 }
 
-func (c *Controller) SetTabURL(ctx context.Context, newURL string) error {
+// NavigateForPlayback navigates once and returns the destination for Play.
+func (c *Controller) NavigateForPlayback(ctx context.Context, newURL string) (PlayTarget, error) {
 	newURL = strings.TrimSpace(newURL)
 	if newURL == "" {
-		return errors.New("new URL cannot be empty")
+		return PlayTarget{}, errors.New("new URL cannot be empty")
 	}
 
-	id, err := c.request(ctx, browserRequest{op: navigate, payload: newURL})
-	if err == nil && c.pending != nil {
-		tabID, _ := strconv.Atoi(id)
-		c.pending.Store(&playDestination{newURL, tabID})
+	reply, err := c.request(ctx, browserRequest{op: navigate, payload: newURL})
+	if err != nil {
+		return PlayTarget{}, err
 	}
-	return err
+	return c.playTarget(newURL, reply)
+}
+
+func (c *Controller) playTarget(url string, reply browserReply) (PlayTarget, error) {
+	destination := playDestination{url: url}
+	switch reply.transport {
+	case appleScriptTransport:
+		if reply.value != "ok" {
+			return PlayTarget{}, errors.New("AppleScript did not confirm browser navigation")
+		}
+	case nativeChromeTransport:
+		id, err := strconv.Atoi(reply.value)
+		if err != nil || id <= 0 || strconv.Itoa(id) != reply.value {
+			return PlayTarget{}, errors.New("could not identify the navigated Chrome tab")
+		}
+		destination.chromeTabID = &id
+	default:
+		return PlayTarget{}, errors.New("unknown browser navigation transport")
+	}
+	return PlayTarget{controller: c, destination: destination}, nil
 }
 
 func (c *Controller) TabURLs(ctx context.Context) ([]string, error) {
