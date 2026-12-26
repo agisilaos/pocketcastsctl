@@ -165,6 +165,9 @@ func collectNowSnapshot(ctx context.Context, configPath string, collectors nowCo
 			"config_path": configPath,
 		},
 	}
+	if s.Auth.Source == authn.SourceEnvironment && s.Queue.Status == QueueUnauthorized {
+		s.Warnings = append(s.Warnings, RejectedEnvironmentHint)
+	}
 	for _, args := range s.SuggestedCommands() {
 		s.Actions = append(s.Actions, "pocketcastsctl "+strings.Join(args, " "))
 	}
@@ -257,6 +260,7 @@ func (s NowSnapshot) SuggestedCommands() [][]string {
 		add("auth", "status")
 	case s.Auth.Status == AuthMissing, s.Auth.Status == AuthUnauthorized, s.Queue.Status == QueueUnauthorized:
 		if s.Auth.Source == authn.SourceEnvironment {
+			add("auth", "status")
 			add("auth", "verify")
 		} else {
 			add("auth", "login")

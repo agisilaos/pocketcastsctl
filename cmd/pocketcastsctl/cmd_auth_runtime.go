@@ -11,6 +11,7 @@ import (
 
 	"golang.org/x/term"
 
+	"pocketcastsctl/internal/app"
 	"pocketcastsctl/internal/authn"
 	"pocketcastsctl/internal/authutil"
 	"pocketcastsctl/internal/config"
@@ -21,7 +22,7 @@ const sessionReplacementForceHelp = "skip account confirmation for a saved API s
 
 var errEnvironmentOverrideActive = errors.New(config.EnvAccessToken + " is the active credential source; unset it before replacing the API session (--force cannot override an environment credential)")
 
-const rejectedEnvironmentHint = "Replace or unset " + config.EnvAccessToken + ", then run `pocketcastsctl auth verify --json`."
+const rejectedEnvironmentHint = app.RejectedEnvironmentHint
 const keychainRecoveryHint = "restore Keychain access or run `pocketcastsctl auth logout` before retrying"
 
 const credentialRetryHint = "retry `pocketcastsctl auth status`"

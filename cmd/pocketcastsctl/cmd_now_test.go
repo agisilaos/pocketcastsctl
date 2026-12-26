@@ -75,3 +75,25 @@ func TestNowVerifyAuthOutputUsesOneRequest(t *testing.T) {
 		})
 	}
 }
+
+func TestNowRejectedEnvironmentTokenRecovery(t *testing.T) {
+	t.Setenv(config.EnvAccessToken, "fixture")
+	t.Setenv(config.EnvConfigPath, filepath.Join(t.TempDir(), "config.json"))
+	t.Setenv("PATH", t.TempDir())
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	defer server.Close()
+	t.Setenv(config.EnvAPIBaseURL, server.URL)
+	for _, command := range []string{"now --verify-auth --interactive", "now --json"} {
+		t.Run(command, func(t *testing.T) {
+			code, stdout, stderr := runForTest(t, strings.Fields(command), "\n")
+			output := stdout + stderr
+			if code != 0 || !strings.Contains(output, "Replace or unset POCKETCASTS_ACCESS_TOKEN") ||
+				!strings.Contains(stdout, "auth status") || strings.Contains(stdout, "auth login") ||
+				strings.Contains(stdout, "auth import-browser") {
+				t.Fatalf("exit %d, unexpected environment recovery guidance: %s", code, output)
+			}
+		})
+	}
+}
