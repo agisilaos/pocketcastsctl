@@ -105,7 +105,7 @@ func TestContinueTerminalEmpty(t *testing.T) {
 			continueFixture(t, `{"episodes":[]}`)
 		}
 		code, out := terminalCommand(t, 80, "2\n", "continue")
-		if code != 1 || !strings.HasSuffix(out, "No unfinished episodes in Up Next.\n\nRun `pc queue` to find something to play.\n") {
+		if code != 1 || !strings.HasSuffix(out, "No unfinished episodes in Up Next.\n\nRun `pocketcastsctl queue` to find something to play.\n") {
 			t.Fatalf("%d %q", code, out)
 		}
 	}

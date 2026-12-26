@@ -170,7 +170,7 @@ func reportContinueError(err error) int {
 
 func emptyContinue() int {
 	if playbackTerminal() {
-		fmt.Fprintln(os.Stderr, "No unfinished episodes in Up Next.\n\nRun `pc queue` to find something to play.")
+		fmt.Fprintln(os.Stderr, "No unfinished episodes in Up Next.\n\nRun `pocketcastsctl queue` to find something to play.")
 		return 1
 	}
 	fmt.Fprintln(os.Stderr, "continue: no unfinished episodes with saved progress in Up Next")
