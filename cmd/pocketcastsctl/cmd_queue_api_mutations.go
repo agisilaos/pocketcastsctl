@@ -9,6 +9,7 @@ import (
 	"os"
 	"strings"
 
+	"pocketcastsctl/internal/config"
 	"pocketcastsctl/internal/pocketcasts"
 )
 
@@ -55,7 +56,7 @@ func runQueueAPIAdd(args []string, client *pocketcasts.Client, ctx context.Conte
 	return 0
 }
 
-func runQueueAPIRemove(args []string, client *pocketcasts.Client, ctx context.Context, serverModified string) int {
+func runQueueAPIRemove(args []string, cfg config.Config, ctx context.Context, serverModified string) int {
 	fs := flag.NewFlagSet("queue api rm", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
 	raw := fs.Bool("raw", false, "output raw JSON response")
@@ -65,6 +66,7 @@ func runQueueAPIRemove(args []string, client *pocketcasts.Client, ctx context.Co
 	if ok, code := parseFlagsOrExit(fs, args); !ok {
 		return code
 	}
+	client, _ := newAuthenticatedClient(cfg)
 	if ok, code := requireMinPositionalArgsOrExit(fs, 1, "usage: pocketcastsctl queue api rm <episode-uuid> [more-uuids...]"); !ok {
 		return code
 	}

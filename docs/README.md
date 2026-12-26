@@ -13,7 +13,7 @@
 ## Help Snapshots
 
 - Root command help: `help/root.txt`
-- Setup help: `help/start.txt`
+- Setup help: `help/setup.txt`
 
 Snapshot registry: `../scripts/help-snapshots.txt`. Generation and checks use
 `../scripts/update-help.sh`; see [Help snapshots](development.md#help-snapshots) for the check/update workflow.

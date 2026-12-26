@@ -14,11 +14,6 @@ import (
 	"pocketcastsctl/internal/config"
 )
 
-func runStart(args []string, cfg config.Config, loadConfig configLoader) int {
-	fmt.Fprintln(commandErrorWriter(), "warning: `start` is deprecated; use `pocketcastsctl setup`")
-	return runSetup(args, cfg, loadConfig)
-}
-
 type setupStep struct {
 	ID      string `json:"id"`
 	Status  string `json:"status"`

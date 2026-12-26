@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 )
 
@@ -51,7 +52,6 @@ var usageText = map[string]string{
 	"setup check":         "pocketcastsctl setup check [--json|--plain] [--no-input]",
 	"setup auth":          "pocketcastsctl setup auth [--json|--plain] [--no-input]",
 	"setup verify":        "pocketcastsctl setup verify [--json|--plain] [--no-input]",
-	"start":               "pocketcastsctl start [--json|--plain] [--no-input]",
 	"continue":            "pocketcastsctl continue [--local] [--dry-run] [--browser <name>] [--browser-app <app>] [--url-contains needle] [--web-base url]",
 	"now":                 "pocketcastsctl now [--watch] [--interactive] [--interval 5s] [--max-updates N] [--verify-auth] [--json|--plain]",
 	"completion":          "pocketcastsctl completion [zsh|bash|fish]",
@@ -104,8 +104,6 @@ var helpTopics = map[string]func(){
 	"completion":          printCompletionHelp,
 	"doctor":              printDoctorHelp,
 	"setup":               printSetupHelp,
-	"start":               printSetupHelp,
-	"getting-started":     printSetupHelp,
 	"continue":            usageHelp("continue"),
 	"now":                 printNowHelp,
 	"config init":         usageHelp("config init"),
@@ -167,7 +165,8 @@ func runHelp(args []string) int {
 			return 0
 		}
 	}
-	render, ok := helpTopics[strings.Join(args, " ")]
+	canonical, _ := resolveCompatibilityAlias(args)
+	render, ok := helpTopics[strings.Join(canonical, " ")]
 	if !ok {
 		return unknownHelpTopic(args)
 	}
@@ -218,6 +217,34 @@ func isQueueListingFlag(arg string) bool {
 	return strings.HasPrefix(arg, "-") && arg != "-" && arg != "--" && !isHelpArg(arg)
 }
 
+// Compatibility aliases share the canonical parser and help. Only direct
+// invocations of deprecated spellings emit a warning.
+type compatibilityAlias struct {
+	name, target []string
+	deprecated   bool
+}
+
+var compatibilityAliases = []compatibilityAlias{
+	{name: []string{"start"}, target: []string{"setup"}, deprecated: true},
+	{name: []string{"getting-started"}, target: []string{"setup"}, deprecated: true},
+	{name: []string{"queue", "api", "remove"}, target: []string{"queue", "api", "rm"}},
+}
+
+func resolveCompatibilityAlias(args []string) ([]string, string) {
+	for _, alias := range compatibilityAliases {
+		n := len(alias.name)
+		if len(args) < n || !slices.Equal(args[:n], alias.name) {
+			continue
+		}
+		var warning string
+		if alias.deprecated {
+			warning = fmt.Sprintf("warning: `%s` is deprecated; use `pocketcastsctl %s`", strings.Join(alias.name, " "), strings.Join(alias.target, " "))
+		}
+		return slices.Concat(alias.target, args[n:]), warning
+	}
+	return args, ""
+}
+
 func rewriteAliases(args []string) []string {
 	if len(args) == 0 {
 		return args
@@ -230,12 +257,6 @@ func rewriteAliases(args []string) []string {
 	}
 	if args[0] == "queue" && (len(args) == 1 || isQueueListingFlag(args[1])) {
 		return append([]string{"queue", "api", "ls"}, args[1:]...)
-	}
-	if len(args) >= 3 && args[0] == "queue" && args[1] == "api" && args[2] == "remove" {
-		return append([]string{"queue", "api", "rm"}, args[3:]...)
-	}
-	if args[0] == "getting-started" {
-		return append([]string{"start"}, args[1:]...)
 	}
 	return args
 }

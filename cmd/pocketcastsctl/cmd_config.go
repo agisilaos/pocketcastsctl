@@ -18,6 +18,11 @@ func runConfig(args []string) int {
 		return 0
 	}
 
+	if len(args) == 2 && (args[0] == "set" || args[0] == "path") && (args[1] == "-h" || args[1] == "--help") {
+		printUsage("config " + args[0])
+		return 0
+	}
+
 	switch args[0] {
 	case "init":
 		return runConfigInit(args[1:])

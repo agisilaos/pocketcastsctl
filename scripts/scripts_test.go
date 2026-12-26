@@ -79,7 +79,7 @@ func TestHelpSnapshots(t *testing.T) {
 		mustRun(t, repo, "bash", "scripts/update-help.sh", "--check")
 		for i := 0; i < 2; i++ {
 			mustRun(t, repo, "bash", "scripts/update-help.sh")
-			for file, want := range map[string]string{"root.txt": "HELP ROOT\n", "start.txt": "HELP START\n"} {
+			for file, want := range map[string]string{"root.txt": "HELP ROOT\n", "setup.txt": "HELP SETUP\n"} {
 				if got := mustReadFile(t, filepath.Join(repo, "docs/help", file)); got != want {
 					t.Fatalf("%s = %q, want %q", file, got, want)
 				}
@@ -88,7 +88,7 @@ func TestHelpSnapshots(t *testing.T) {
 		mustRun(t, repo, "bash", "scripts/update-help.sh", "--check")
 	})
 
-	for _, file := range []string{"root.txt", "start.txt"} {
+	for _, file := range []string{"root.txt", "setup.txt"} {
 		t.Run("stale "+file, func(t *testing.T) {
 			repo := setupHelpSnapshotsRepo(t)
 			path := filepath.Join(repo, "docs/help", file)
@@ -154,7 +154,7 @@ func TestHelpSnapshots(t *testing.T) {
 		"missing separator":  "root.txt help\n",
 		"missing command":    "root.txt\t\n",
 		"unsafe filename":    "../root.txt\thelp\n",
-		"duplicate filename": "root.txt\thelp\nroot.txt\thelp start\n",
+		"duplicate filename": "root.txt\thelp\nroot.txt\thelp setup\n",
 	} {
 		t.Run("invalid registry "+name, func(t *testing.T) {
 			repo := setupHelpSnapshotsRepo(t)
@@ -173,7 +173,7 @@ func TestHelpSnapshots(t *testing.T) {
 
 	t.Run("failed generation preserves snapshots", func(t *testing.T) {
 		repo := setupHelpSnapshotsRepo(t)
-		mustWriteFile(t, filepath.Join(repo, "scripts/help-snapshots.txt"), "root.txt\thelp\nstart.txt\tinvalid\n")
+		mustWriteFile(t, filepath.Join(repo, "scripts/help-snapshots.txt"), "root.txt\thelp\nsetup.txt\tinvalid\n")
 		mustWriteFile(t, filepath.Join(repo, "docs/help/root.txt"), "OLD HELP\n")
 		if out, err := runCmd(repo, "bash", "scripts/update-help.sh"); err == nil {
 			t.Fatalf("expected generation failure: %s", out)
@@ -260,8 +260,8 @@ func main() {
 	switch {
 	case len(os.Args) == 2 && os.Args[1] == "help":
 		fmt.Println("HELP ROOT")
-	case len(os.Args) == 3 && os.Args[1] == "help" && os.Args[2] == "start":
-		fmt.Println("HELP START")
+	case len(os.Args) == 3 && os.Args[1] == "help" && os.Args[2] == "setup":
+		fmt.Println("HELP SETUP")
 	case len(os.Args) == 3 && os.Args[1] == "help" && os.Args[2] == "extra":
 		fmt.Println("HELP EXTRA")
 	default:
@@ -271,7 +271,7 @@ func main() {
 }
 `)
 	mustWriteFile(t, filepath.Join(repo, "docs/help/root.txt"), "HELP ROOT\n")
-	mustWriteFile(t, filepath.Join(repo, "docs/help/start.txt"), "HELP START\n")
+	mustWriteFile(t, filepath.Join(repo, "docs/help/setup.txt"), "HELP SETUP\n")
 	return repo
 }
 

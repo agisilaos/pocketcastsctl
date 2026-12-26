@@ -2,6 +2,10 @@
 
 ## Inspect and change settings
 
+On `main` after v0.2.0, `config path` and `config set` accept `-h` or `--help`.
+For example, `pocketcastsctl config set --help` prints the same usage as
+`pocketcastsctl help config set`, even if the config file is damaged.
+
 Show the config path and non-secret settings. Legacy `api_headers.Authorization`
 is still read for migration compatibility when no environment override or saved
 Keychain session takes precedence, and is redacted by default. Migrate it with

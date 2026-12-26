@@ -129,7 +129,10 @@ func TestQueueInteractiveCommandsRespectParentCancellation(t *testing.T) {
 				if command == "pick" {
 					return runQueueAPIPick(nil, config.Default(), client, ctx)
 				}
-				return runQueueAPIRemove([]string{"--force", "a1111111-1111-1111-1111-111111111111"}, client, ctx, "0")
+				t.Setenv(config.EnvAccessToken, "test-token")
+				cfg := config.Default()
+				cfg.APIBaseURL = server.URL
+				return runQueueAPIRemove([]string{"--force", "a1111111-1111-1111-1111-111111111111"}, cfg, ctx, "0")
 			})
 			if code != 1 || stdout != "" || !strings.Contains(stderr, "context canceled") {
 				t.Fatalf("parent cancellation lost: code=%d stdout=%q stderr=%q", code, stdout, stderr)

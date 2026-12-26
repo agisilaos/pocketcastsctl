@@ -26,7 +26,7 @@ See the [code map](README.md#cli-command-layout), [focused tests](README.md#test
 
 ## Help snapshots
 
-- CLI help snapshots: `docs/help/root.txt`, `docs/help/start.txt`
+- CLI help snapshots: `docs/help/root.txt`, `docs/help/setup.txt`
 - Product roadmap: `ROADMAP.md`
 - Release history: `CHANGELOG.md`
 

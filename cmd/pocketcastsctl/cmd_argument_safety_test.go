@@ -23,24 +23,26 @@ func TestQueueRemoveTrailingSafetyFlags(t *testing.T) {
 		{"--help", 0, "Usage"},
 		{"--unknown", 2, "flag provided but not defined"},
 	} {
-		t.Run(tc.flag, func(t *testing.T) {
-			var requests atomic.Int32
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				requests.Add(1)
-				w.WriteHeader(http.StatusNoContent)
-			}))
-			defer server.Close()
-			t.Setenv(config.EnvConfigPath, filepath.Join(t.TempDir(), "config.json"))
-			t.Setenv(config.EnvAccessToken, "synthetic-token")
-			t.Setenv(config.EnvAPIBaseURL, server.URL)
-			code, stdout, stderr := runForTest(t, []string{"queue", "api", "rm", "--force", uuid, tc.flag}, "")
-			if requests.Load() != 0 {
-				t.Errorf("%s sent %d API requests; preview/help/invalid flags must not mutate Up Next", tc.flag, requests.Load())
-			}
-			if code != tc.code || !strings.Contains(stdout+stderr, tc.want) {
-				t.Errorf("code=%d stdout=%q stderr=%q; want code=%d containing %q", code, stdout, stderr, tc.code, tc.want)
-			}
-		})
+		for _, name := range []string{"rm", "remove"} {
+			t.Run(name+"/"+tc.flag, func(t *testing.T) {
+				var requests atomic.Int32
+				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					requests.Add(1)
+					w.WriteHeader(http.StatusNoContent)
+				}))
+				defer server.Close()
+				t.Setenv(config.EnvConfigPath, filepath.Join(t.TempDir(), "config.json"))
+				t.Setenv(config.EnvAccessToken, "synthetic-token")
+				t.Setenv(config.EnvAPIBaseURL, server.URL)
+				code, stdout, stderr := runForTest(t, []string{"queue", "api", name, "--force", uuid, tc.flag}, "")
+				if requests.Load() != 0 {
+					t.Errorf("%s sent %d API requests; preview/help/invalid flags must not mutate Up Next", tc.flag, requests.Load())
+				}
+				if code != tc.code || !strings.Contains(stdout+stderr, tc.want) {
+					t.Errorf("code=%d stdout=%q stderr=%q; want code=%d containing %q", code, stdout, stderr, tc.code, tc.want)
+				}
+			})
+		}
 	}
 }
 

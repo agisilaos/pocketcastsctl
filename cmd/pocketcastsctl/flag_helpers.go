@@ -3,8 +3,6 @@ package main
 import (
 	"errors"
 	"flag"
-	"io"
-	"os"
 	"strings"
 )
 
@@ -63,13 +61,6 @@ func interspersedFlagArgs(fs *flag.FlagSet, args []string) []string {
 		flags = append(flags, args[i])
 	}
 	return append(append(flags, "--"), operands...)
-}
-
-func commandErrorWriter() io.Writer {
-	if activeFlagHelpProbe != nil {
-		return &activeFlagHelpProbe.output
-	}
-	return os.Stderr
 }
 
 func parseFlagsOrExit(fs *flag.FlagSet, args []string) (bool, int) {

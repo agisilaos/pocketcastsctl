@@ -138,13 +138,16 @@ func runQueueAPI(args []string, cfg config.Config, allowCachedListing bool) int 
 	// Interactive commands bound each operation separately so human input does
 	// not consume the subsequent request or playback deadline.
 	ctx := context.Background()
-	if args[0] != "play" && args[0] != "pick" && args[0] != "rm" && args[0] != "remove" {
+	if args[0] != "play" && args[0] != "pick" && args[0] != "rm" {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, queueAPIOperationTimeout)
 		defer cancel()
 	}
 
+	serverModified := strconv.FormatInt(time.Now().UnixMilli(), 10)
 	switch args[0] {
+	case "rm":
+		return runQueueAPIRemove(args[1:], cfg, ctx, serverModified)
 	case "bump":
 		return runQueueAPIBump(args[1:], cfg, ctx)
 	case "move":
@@ -153,7 +156,6 @@ func runQueueAPI(args []string, cfg config.Config, allowCachedListing bool) int 
 		return runQueueAPIDedupe(args[1:], cfg, ctx)
 	}
 	client, _ := newAuthenticatedClient(cfg)
-	serverModified := strconv.FormatInt(time.Now().UnixMilli(), 10)
 	switch args[0] {
 	case "ls":
 		if allowCachedListing {
@@ -162,8 +164,6 @@ func runQueueAPI(args []string, cfg config.Config, allowCachedListing bool) int 
 		return runQueueAPILS(args[1:], client, ctx, serverModified)
 	case "add":
 		return runQueueAPIAdd(args[1:], client, ctx, serverModified)
-	case "rm", "remove":
-		return runQueueAPIRemove(args[1:], client, ctx, serverModified)
 	case "play":
 		return runQueueAPIPlay(args[1:], cfg, client, ctx)
 	case "pick":

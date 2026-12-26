@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"pocketcastsctl/internal/authn"
 	"pocketcastsctl/internal/config"
 )
 
@@ -122,7 +123,7 @@ Queue reordering (preview only)
 }
 
 func TestHelpSetupAliases(t *testing.T) {
-	want, err := os.ReadFile(filepath.Join("..", "..", "docs", "help", "start.txt"))
+	want, err := os.ReadFile(filepath.Join("..", "..", "docs", "help", "setup.txt"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,7 +134,7 @@ func TestHelpSetupAliases(t *testing.T) {
 				t.Fatalf("code=%d stderr=%q", code, stderr)
 			}
 			if stdout != string(want) {
-				t.Fatalf("alias %q differs from canonical start help; run scripts/update-help.sh", topic)
+				t.Fatalf("alias %q differs from canonical setup help; run scripts/update-help.sh", topic)
 			}
 		})
 	}
@@ -141,7 +142,7 @@ func TestHelpSetupAliases(t *testing.T) {
 
 func TestHelpRejectsExtraWordsAndMissingTopicsWithoutConfig(t *testing.T) {
 	_, root, _ := runForTest(t, []string{"help"}, "")
-	topics := []string{"missing", "auth missing", "queue api missing", "config set browser", "login", "queue api remove", "version"}
+	topics := []string{"missing", "auth missing", "queue api missing", "config set browser", "login", "queue api remove extra", "start unexpected", "getting-started unexpected", "version"}
 	for topic := range helpTopics {
 		if topic != "" {
 			topics = append(topics, topic+" unexpected", topic+" unexpected more")
@@ -180,6 +181,71 @@ func TestAllExplicitHelpSkipsConfigLoader(t *testing.T) {
 			})
 			if code != 0 || loads != 0 || stdout == "" || stderr != "" {
 				t.Fatalf("code=%d loads=%d stdout=%q stderr=%q", code, loads, stdout, stderr)
+			}
+		})
+	}
+}
+
+func TestConfigLeafHelp(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	t.Setenv(config.EnvConfigPath, path)
+	if err := os.WriteFile(path, []byte("{broken"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, topic := range []string{"set", "path"} {
+		_, want, _ := runForTest(t, []string{"help", "config", topic}, "")
+		for _, flag := range []string{"-h", "--help"} {
+			t.Run(topic+flag, func(t *testing.T) {
+				code, out, stderr := runForTest(t, []string{"config", topic, flag}, "")
+				if code != 0 || out != want || out == "" || stderr != "" {
+					t.Fatalf("exit=%d stdout=%q stderr=%q", code, out, stderr)
+				}
+				if code, _, _ := runForTest(t, []string{"config", topic, flag, "extra"}, ""); code != 2 {
+					t.Fatalf("extra argument returned %d", code)
+				}
+			})
+		}
+	}
+	if b, err := os.ReadFile(path); err != nil || string(b) != "{broken" {
+		t.Fatalf("config changed: %q, %v", b, err)
+	}
+}
+
+func TestCompatibilityHelp(t *testing.T) {
+	oldStore, oldBrowser := credentialStoreFactory, browserReaderFactory
+	t.Cleanup(func() { credentialStoreFactory, browserReaderFactory = oldStore, oldBrowser })
+	credentialStoreFactory = func() authn.Store { t.Error("help constructed credential store"); return newCommandMemoryStore() }
+	browserReaderFactory = func() authn.BrowserReader { t.Error("help constructed browser reader"); return commandBrowserReader{} }
+	runHelpOnly := func(t *testing.T, cmd string) (int, string, string) {
+		return runForTestWithRunner(t, strings.Fields(cmd), "", func(args []string) int {
+			return runWithConfigLoader(args, func() (config.Config, error) {
+				t.Error("help loaded config")
+				return config.Config{}, errors.New("bad config")
+			})
+		})
+	}
+	for _, tc := range []struct {
+		alias, target string
+		deprecated    bool
+	}{
+		{"start", "setup", true}, {"getting-started", "setup", true}, {"queue api remove", "queue api rm", false},
+	} {
+		t.Run(tc.alias, func(t *testing.T) {
+			_, want, _ := runHelpOnly(t, "help "+tc.target)
+			code, out, stderr := runHelpOnly(t, "help "+tc.alias)
+			if code != 0 || out != want || out == "" || stderr != "" {
+				t.Errorf("explicit help exit=%d, stderr=%q", code, stderr)
+			}
+			for _, flag := range []string{"-h", "--help"} {
+				_, _, usage := runHelpOnly(t, tc.target+" "+flag)
+				code, out, stderr := runHelpOnly(t, tc.alias+" "+flag)
+				expected := usage
+				if tc.deprecated {
+					expected = fmt.Sprintf("warning: `%s` is deprecated; use `pocketcastsctl %s`\n", tc.alias, tc.target) + usage
+				}
+				if code != 0 || out != "" || usage == "" || stderr != expected {
+					t.Errorf("%s exit=%d stdout=%q stderr=%q, want %q", flag, code, out, stderr, expected)
+				}
 			}
 		})
 	}

@@ -46,6 +46,10 @@ func runCommand(args []string, loadConfig configLoader, allowCachedListing bool)
 	}
 
 	shortcut := args[0]
+	args, warning := resolveCompatibilityAlias(args)
+	if warning != "" {
+		fmt.Fprintln(os.Stderr, warning)
+	}
 	args = rewriteAliases(args)
 
 	if !isKnownRootCommand(args[0]) {
@@ -78,8 +82,6 @@ func dispatch(args []string, cfg config.Config, loadConfig configLoader, allowCa
 		return runConfig(args[1:])
 	case "setup":
 		return runSetup(args[1:], cfg, loadConfig)
-	case "start", "getting-started":
-		return runStart(args[1:], cfg, loadConfig)
 	case "continue":
 		return runContinue(args[1:], cfg)
 	case "now":
@@ -108,9 +110,6 @@ func dispatch(args []string, cfg config.Config, loadConfig configLoader, allowCa
 }
 
 func isKnownRootCommand(command string) bool {
-	if command == "getting-started" {
-		return true
-	}
 	_, ok := usageText[command]
 	return ok
 }

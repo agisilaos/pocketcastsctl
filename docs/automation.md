@@ -1,6 +1,6 @@
 # Automation
 
-[Output modes](#output-modes) · [Queue output](#queue-output) · [Exit codes](#arguments-and-exit-codes) · [Removed aliases](#removed-aliases)
+[Output modes](#output-modes) · [Queue output](#queue-output) · [Exit codes](#arguments-and-exit-codes) · [Compatibility aliases](#compatibility-aliases) · [Removed aliases](#removed-aliases)
 
 ## Output modes
 
@@ -76,6 +76,20 @@ must immediately follow `play`, `pause` or `status` to choose the playback sourc
 Help and invalid arguments do not perform local playback actions.
 
 See [setup exit codes](troubleshooting.md#setup) and [queue safety](queue.md#queue-safety) for command-specific behavior.
+
+## Compatibility aliases
+
+On `main` after v0.2.0, use `help setup` for onboarding and `help queue api rm` for removal.
+Explicit help topics also accept the aliases below without warnings.
+
+| Alias | Preferred command | Direct invocation |
+|---|---|---|
+| `start` | `setup` | Warns once on stderr |
+| `getting-started` | `setup` | Warns once on stderr |
+| `queue api remove` | `queue api rm` | No alias warning |
+
+For example, `pocketcastsctl help queue api remove` shows the same usage as
+`pocketcastsctl help queue api rm`. Neither command changes Up Next.
 
 ## Removed aliases
 

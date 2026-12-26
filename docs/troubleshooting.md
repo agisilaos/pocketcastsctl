@@ -28,7 +28,7 @@ Transient API or network warnings suggest retrying verification or inspecting th
 ## Setup
 
 `doctor` reports browser automation and API-session health separately and suggests next actions.
-`setup` is the guided onboarding command (`start` is kept as a deprecated alias).
+`setup` is the guided onboarding command ([older aliases](automation.md#compatibility-aliases) are deprecated).
 
 Setup modes:
 
