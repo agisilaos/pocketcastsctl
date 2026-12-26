@@ -110,6 +110,12 @@ func redactHAR(root any, replacement string) error {
 		return fmt.Errorf("log.entries is %T, want array", log["entries"])
 	}
 
+	// Page titles can contain a full URL or arbitrary private text. Keep page
+	// IDs and timings so entries still point to the original page.
+	if err := redactArrayField(log, "pages", "title", replacement); err != nil {
+		return fmt.Errorf("log.%w", err)
+	}
+
 	for i, entry := range entries {
 		em, ok := entry.(map[string]any)
 		if !ok {
@@ -141,7 +147,7 @@ func redactRequest(request map[string]any, replacement string) error {
 		return err
 	}
 	for _, key := range []string{"headers", "cookies", "queryString"} {
-		if err := redactValues(request, key, replacement); err != nil {
+		if err := redactArrayField(request, key, "value", replacement); err != nil {
 			return err
 		}
 	}
@@ -155,7 +161,7 @@ func redactRequest(request map[string]any, replacement string) error {
 		return fmt.Errorf("postData is %T, want object", postDataValue)
 	}
 	redactText(postData, replacement)
-	return redactValues(postData, "params", replacement)
+	return redactArrayField(postData, "params", "value", replacement)
 }
 
 func redactResponse(response map[string]any, replacement string) error {
@@ -163,7 +169,7 @@ func redactResponse(response map[string]any, replacement string) error {
 		return err
 	}
 	for _, key := range []string{"headers", "cookies"} {
-		if err := redactValues(response, key, replacement); err != nil {
+		if err := redactArrayField(response, key, "value", replacement); err != nil {
 			return err
 		}
 	}
@@ -207,7 +213,7 @@ func redactURLField(m map[string]any, key, replacement string) error {
 	return nil
 }
 
-func redactValues(m map[string]any, key, replacement string) error {
+func redactArrayField(m map[string]any, key, field, replacement string) error {
 	value, exists := m[key]
 	if !exists || value == nil {
 		return nil
@@ -221,8 +227,8 @@ func redactValues(m map[string]any, key, replacement string) error {
 		if !ok {
 			return fmt.Errorf("%s[%d] is %T, want object", key, i, item)
 		}
-		if _, ok := entry["value"]; ok {
-			entry["value"] = replacement
+		if _, ok := entry[field]; ok {
+			entry[field] = replacement
 		}
 	}
 	return nil

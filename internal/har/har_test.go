@@ -157,6 +157,54 @@ func TestRedactFile(t *testing.T) {
 	}
 }
 
+func TestRedactFileRemovesPageTitlesAndPreservesPageReferences(t *testing.T) {
+	dir := t.TempDir()
+	inPath, outPath := filepath.Join(dir, "in.har"), filepath.Join(dir, "out.har")
+	const input = `{"log":{
+		"pages":[
+			{"id":"page_1","title":"https://example.invalid/open?episode=DEMO_MARKER","pageTimings":{"onLoad":42}},
+			{"id":"page_2","title":"Listening history for PRIVATE_NAME"}
+		],
+		"entries":[{"pageref":"page_1","request":{
+			"url":"https://example.invalid/open?episode=DEMO_MARKER",
+			"queryString":[{"name":"episode","value":"DEMO_MARKER"}]
+		},"response":{"status":200}}]
+	}}`
+	if err := os.WriteFile(inPath, []byte(input), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, opts := range []RedactOptions{DefaultRedactOptions(), {Replacement: "hidden"}} {
+		if err := RedactFile(inPath, outPath, opts); err != nil {
+			t.Fatal(err)
+		}
+		out, err := os.ReadFile(outPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertSecretsAbsent(t, out, []string{"DEMO_MARKER", "PRIVATE_NAME"})
+		var got struct {
+			Log struct {
+				Pages []struct {
+					ID, Title   string
+					PageTimings struct{ OnLoad int }
+				}
+				Entries []struct{ PageRef string }
+			}
+		}
+		if err := json.Unmarshal(out, &got); err != nil {
+			t.Fatal(err)
+		}
+		pages, entries := got.Log.Pages, got.Log.Entries
+		if len(pages) != 2 || pages[0].Title != opts.Replacement || pages[1].Title != opts.Replacement {
+			t.Fatalf("expected both page titles to use %q", opts.Replacement)
+		}
+		if len(entries) != 1 || entries[0].PageRef != "page_1" || pages[0].ID != entries[0].PageRef ||
+			pages[1].ID != "page_2" || pages[0].PageTimings.OnLoad != 42 {
+			t.Fatal("redaction changed page references or timings")
+		}
+	}
+}
+
 func TestRedactFileFailsClosedForOpaqueBodiesAndInvalidURLs(t *testing.T) {
 	tmp := t.TempDir()
 	inPath := filepath.Join(tmp, "in.har")
@@ -213,23 +261,31 @@ func TestRedactFileRejectsMalformedHARWithoutReplacingOutput(t *testing.T) {
 	tmp := t.TempDir()
 	inPath := filepath.Join(tmp, "in.har")
 	outPath := filepath.Join(tmp, "out.har")
-	if err := os.WriteFile(inPath, []byte(`{"log":{"entries":"not-an-array-with-secret"}}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(outPath, []byte("existing-output"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	for _, tc := range []struct{ field, input string }{
+		{"log.entries", `{"log":{"entries":"not-an-array-with-secret"}}`},
+		{"log.pages", `{"log":{"entries":[],"pages":{"title":"private"}}}`},
+		{"log.pages[1]", `{"log":{"entries":[],"pages":[{"title":"private"},"invalid"]}}`},
+	} {
+		t.Run(tc.field, func(t *testing.T) {
+			if err := os.WriteFile(inPath, []byte(tc.input), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(outPath, []byte("existing-output"), 0o600); err != nil {
+				t.Fatal(err)
+			}
 
-	err := RedactFile(inPath, outPath, DefaultRedactOptions())
-	if err == nil || !strings.Contains(err.Error(), "log.entries") {
-		t.Fatalf("error = %v, want malformed entries error", err)
-	}
-	out, readErr := os.ReadFile(outPath)
-	if readErr != nil {
-		t.Fatal(readErr)
-	}
-	if string(out) != "existing-output" {
-		t.Fatalf("output changed after failed redaction: %q", out)
+			err := RedactFile(inPath, outPath, DefaultRedactOptions())
+			if err == nil || !strings.Contains(err.Error(), tc.field) {
+				t.Fatalf("error = %v, want malformed %s error", err, tc.field)
+			}
+			out, readErr := os.ReadFile(outPath)
+			if readErr != nil {
+				t.Fatal(readErr)
+			}
+			if string(out) != "existing-output" {
+				t.Fatalf("output changed after failed redaction: %q", out)
+			}
+		})
 	}
 }
 

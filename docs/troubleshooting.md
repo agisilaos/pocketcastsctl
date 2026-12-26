@@ -87,8 +87,10 @@ malformed bodies, and batch arrays are not reported as GraphQL operations.
 Summary hints use the same classification. Query text and variable values are never printed.
 
 `har redact` preserves endpoint metadata such as request method, origin/path,
-response status, and timings. It removes request and response header, cookie,
-query, form, and body values, along with browser-specific HAR extension fields.
+response status, and timings. It replaces each page title with `<redacted>`
+because titles can contain full URLs or private text. Page IDs and request
+references stay intact. It removes request and response header, cookie, query,
+form, and body values, along with browser-specific HAR extension fields.
 Malformed captures fail without replacing an existing output file, and successful
 outputs are written atomically with owner-only (`0600`) permissions.
 
