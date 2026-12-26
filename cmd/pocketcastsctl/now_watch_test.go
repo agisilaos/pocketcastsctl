@@ -223,3 +223,16 @@ func TestNowWatchStopsBeforeProbingWithUnsafeConfig(t *testing.T) {
 		})
 	}
 }
+
+func TestNowWatchRejectsNegativeLimitBeforeFetching(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+	calls := cli.continueQueueFixture(t, func(w http.ResponseWriter, _ int) {
+		// Terminate even a broken unlimited watch on the first request.
+		w.Header().Set("Retry-After", "invalid")
+		w.WriteHeader(http.StatusTooManyRequests)
+	})
+	code, out, stderr := cli.runForTest(t, strings.Fields("now --watch --max-updates=-1"), "")
+	if code != 2 || calls.Load() != 0 || out != "" || !strings.Contains(stderr, "--max-updates") {
+		t.Fatalf("exit %d, requests %d, output %q, error %q", code, calls.Load(), out, stderr)
+	}
+}

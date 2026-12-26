@@ -51,6 +51,10 @@ func (cli invocation) runNow(args []string, cfg config.Config, loadConfig config
 		fmt.Fprintln(cli.stderr, "now: --interval must be > 0")
 		return 2
 	}
+	if *maxUpdates < 0 {
+		fmt.Fprintln(cli.stderr, "now: --max-updates must be >= 0")
+		return 2
+	}
 	if *watch && (*jsonOut || *plain) {
 		fmt.Fprintln(cli.stderr, "now: --watch supports human output only (omit --json/--plain)")
 		return 2
