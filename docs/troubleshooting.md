@@ -86,6 +86,9 @@ queries without a name appear in `unknown` as distinct paths. Ordinary JSON,
 malformed bodies, and batch arrays are not reported as GraphQL operations.
 Summary hints use the same classification. Query text and variable values are never printed.
 
+If either filename starts with a hyphen, put `--` before both paths, as in
+`pocketcastsctl har redact -- -input.har -output.har`.
+
 `har redact` preserves endpoint metadata such as request method, origin/path,
 response status, and timings. It replaces each page title with `<redacted>`
 because titles can contain full URLs or private text. Page IDs and request

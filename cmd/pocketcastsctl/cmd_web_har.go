@@ -227,16 +227,24 @@ func (cli invocation) runHARSummarize(args []string) int {
 	return 0
 }
 
-func (cli commandHost) runHARRedact(args []string) int {
-	if len(args) != 2 {
-		fmt.Fprintln(cli.stderr, "usage: pocketcastsctl har redact <in.har> <out.har>")
-		return 2
+func (cli invocation) runHARRedact(args []string) int {
+	fs := flag.NewFlagSet("har redact", flag.ContinueOnError)
+	fs.SetOutput(cli.stderr)
+	usage := "usage: " + usageText[fs.Name()]
+	fs.Usage = func() { fmt.Fprintln(fs.Output(), usage) }
+	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
+		return code
 	}
-	if err := har.RedactFile(args[0], args[1], har.DefaultRedactOptions()); err != nil {
+	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 2, usage); !ok {
+		return code
+	}
+
+	inPath, outPath := fs.Arg(0), fs.Arg(1)
+	if err := har.RedactFile(inPath, outPath, har.DefaultRedactOptions()); err != nil {
 		fmt.Fprintf(cli.stderr, "redact failed: %v\n", err)
 		return 1
 	}
-	fmt.Fprintln(cli.stdout, "wrote:", args[1])
+	fmt.Fprintln(cli.stdout, "wrote:", outPath)
 	return 0
 }
 
