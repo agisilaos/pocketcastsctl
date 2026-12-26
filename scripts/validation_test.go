@@ -14,9 +14,11 @@ func TestReleaseCheckValidation(t *testing.T) {
 		t.Skip("release-check.sh requires Darwin")
 	}
 
+	template := prepareValidationRepo(t)
 	for _, mode := range []string{"--ci", "v0.1.1"} {
 		t.Run(mode, func(t *testing.T) {
-			repo, log := setupValidationRepo(t)
+			repo := copyReleaseRepo(t, template)
+			log := setupValidationTools(t)
 			out, err := runCmd(repo, "bash", "scripts/release-check.sh", mode)
 			if err != nil || !strings.Contains(out, "[release-check] ok") {
 				t.Fatalf("validation failed: %v\n%s", err, out)
@@ -56,7 +58,8 @@ func TestReleaseCheckValidation(t *testing.T) {
 	}
 
 	t.Run("external build directory with spaces", func(t *testing.T) {
-		repo, _ := setupValidationRepo(t)
+		repo := copyReleaseRepo(t, template)
+		setupValidationTools(t)
 		outDir := filepath.Join(t.TempDir(), "external build")
 		t.Setenv("POCKETCASTSCTL_RELEASE_CHECK_OUT_DIR", outDir)
 		mustRun(t, repo, "bash", "scripts/release-check.sh", "--ci")
@@ -68,7 +71,8 @@ func TestReleaseCheckValidation(t *testing.T) {
 
 	for _, stage := range []string{"test", "vet", "docs", "mod", "build"} {
 		t.Run(stage+" failure", func(t *testing.T) {
-			repo, log := setupValidationRepo(t)
+			repo := copyReleaseRepo(t, template)
+			log := setupValidationTools(t)
 			t.Setenv("VALIDATION_TEST_FAIL", stage)
 			out, err := runCmd(repo, "bash", "scripts/release-check.sh", "--ci")
 			exitErr, ok := err.(*exec.ExitError)
@@ -87,9 +91,7 @@ func TestReleaseCheckValidation(t *testing.T) {
 	}
 }
 
-// Forward Go to the real toolchain while recording readiness invocations.
-// Only failure injection and the fixture's docs check are controlled.
-func setupValidationRepo(t *testing.T) (string, string) {
+func prepareValidationRepo(t *testing.T) string {
 	t.Helper()
 	repo := setupReleaseCheckRepo(t)
 	mustWriteFile(t, filepath.Join(repo, "CHANGELOG.md"), "# Changelog\n\n## [v0.1.1] - 2026-10-07\n\n- Fixture ([#21](https://github.com/agisilaos/pocketcastsctl/pull/21)).\n")
@@ -103,6 +105,13 @@ fi
 `)
 	mustRun(t, repo, "git", "add", "CHANGELOG.md", "scripts/docs-check.sh")
 	mustRun(t, repo, "git", "commit", "-m", "validation fixture")
+	return repo
+}
+
+// Forward Go to the real toolchain while recording readiness invocations.
+// Only failure injection and the fixture's docs check are controlled.
+func setupValidationTools(t *testing.T) string {
+	t.Helper()
 	bin := t.TempDir()
 	log := filepath.Join(t.TempDir(), "commands.log")
 	goTool, err := exec.LookPath("go")
@@ -122,11 +131,12 @@ if [[ "$1" == "$VALIDATION_TEST_FAIL" ]]; then
 fi
 exec "$VALIDATION_TEST_GO" "$@"
 `)
-	return repo, log
+	return log
 }
 
 func TestVerifyLocalChanges(t *testing.T) {
-	repo, log := setupValidationRepo(t)
+	repo := prepareValidationRepo(t)
+	log := setupValidationTools(t)
 	mustWriteFile(t, filepath.Join(repo, "README.md"), "work in progress\n")
 	mustRun(t, repo, "make", "verify")
 	commands := mustReadFile(t, log)
@@ -136,7 +146,8 @@ func TestVerifyLocalChanges(t *testing.T) {
 }
 
 func TestReleaseChecksModulesFirst(t *testing.T) {
-	repo, log := setupValidationRepo(t)
+	repo := prepareValidationRepo(t)
+	log := setupValidationTools(t)
 	t.Setenv("VALIDATION_TEST_FAIL", "mod")
 	if _, err := runCmd(repo, "bash", "scripts/release-check.sh", "--ci"); err == nil {
 		t.Fatal("ignored module failure")
@@ -147,9 +158,11 @@ func TestReleaseChecksModulesFirst(t *testing.T) {
 }
 
 func TestVerifyRejectsDriftBeforeTests(t *testing.T) {
+	template := prepareValidationRepo(t)
 	for _, file := range []string{"scripts/cli-shared/changelog-context.sh", "go.mod"} {
 		t.Run(file, func(t *testing.T) {
-			repo, log := setupValidationRepo(t)
+			repo := copyReleaseRepo(t, template)
+			log := setupValidationTools(t)
 			path := filepath.Join(repo, file)
 			content := mustReadFile(t, path) + "\n\n"
 			mustWriteFile(t, path, content)
