@@ -37,7 +37,7 @@ Install and refresh save credentials before metadata. They write or clear the
 refresh item before writing the access item. If the second step fails on the
 active key, the pair may be inconsistent. If both writes succeed but metadata
 publication fails, new credentials can already be active. Both cases stop
-automatic list retries and produce distinct [persistence outcomes](../automation.md).
+automatic list retries and produce distinct [persistence outcomes](../automation.md#partial-changes-to-a-saved-session).
 
 When the key changes, install keeps the previous Keychain item until the new
 credentials and metadata are durable. Cleanup after a durable replacement or

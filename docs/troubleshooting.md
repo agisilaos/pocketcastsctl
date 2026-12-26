@@ -1,6 +1,6 @@
 # Troubleshooting
 
-> [v0.3.0 or a source build](../README.md#install) · [Upgrading from v0.2.0](../README.md#upgrading-from-v020)
+> This guide follows [`main`](../README.md#build-from-source). [v0.3.0 guide](https://github.com/agisilaos/pocketcastsctl/blob/v0.3.0/docs/troubleshooting.md) · [Upgrading from v0.2.0](../README.md#upgrading-from-v020)
 
 Start with `pocketcastsctl doctor --quick`. If the API works but playback fails, check the [Web Player permissions](playback.md#permissions-and-browser-behavior). If Up Next fails, [verify your session](authentication.md#check-or-refresh-a-session).
 
@@ -62,7 +62,10 @@ Use `pocketcastsctl config path` to locate your file. [Check recovery options](c
 ## HAR diagnostics
 
 > [!WARNING]
-> HAR files can contain tokens, cookies and private account information. Keep the original private. Redact a copy and review it before sharing.
+> Keep the original HAR private. It can contain tokens, cookies and account details.
+> **v0.3.0 leaves page titles intact.** Check `log.pages[].title` for private text
+> or full URLs. Builds from `main` replace these titles with `<redacted>`.
+> Review the entire redacted copy before sharing it.
 
 Run GraphQL analysis on the original capture before redaction removes the request bodies.
 
@@ -86,13 +89,12 @@ queries without a name appear in `unknown` as distinct paths. Ordinary JSON,
 malformed bodies, and batch arrays are not reported as GraphQL operations.
 Summary hints use the same classification. Query text and variable values are never printed.
 
-If either filename starts with a hyphen, put `--` before both paths, as in
-`pocketcastsctl har redact -- -input.har -output.har`.
+For filenames starting with a hyphen, use relative paths such as
+`pocketcastsctl har redact ./-input.har ./-output.har`. This works on both
+v0.3.0 and `main`.
 
 `har redact` preserves endpoint metadata such as request method, origin/path,
-response status, and timings. It replaces each page title with `<redacted>`
-because titles can contain full URLs or private text. Page IDs and request
-references stay intact. It removes request and response header, cookie, query,
+response status and timings. Page IDs and request references stay intact. It removes request and response header, cookie, query,
 form, and body values, along with browser-specific HAR extension fields.
 Malformed captures fail without replacing an existing output file, and successful
 outputs are written atomically with owner-only (`0600`) permissions.
