@@ -8,10 +8,16 @@ does not by itself authorize a push.
 
 ## Start
 
+Check the report against current `origin/main` by behavior and symbol. Look
+for an owner in `git worktree list`, active project threads, recent commits
+and [GitHub issues](issue-tracker.md), including closed fixes. Match the
+symptom and cause as well as the issue number. Link existing work instead of
+starting a duplicate. Report any gaps in those checks.
+
 Run `scripts/session start <name>` from an existing checkout. It fetches
 `origin/main`, creates a sibling worktree on `fix/<name>`, and prints its path.
-Open the fresh chat in that worktree. Use `git worktree list` first if the task
-might already have an owner. For a clean worktree already created by Codex,
+Use `i<number>-<topic>` for a tracked issue. Work at the printed path.
+For a clean worktree already created by Codex,
 reuse it with `git fetch origin main` and
 `git switch --no-track -c fix/<name> origin/main`.
 
@@ -23,17 +29,54 @@ For a new chat, give it a brief it can act on without reading the old one:
 > - **Done when:** observable behavior and how to check it.
 > - **Authorization:** investigate, implement, commit, or land as requested.
 
+## Scheduled reviews
+
+The daily regression, weekly deep, weekly consumer and monthly maintenance
+reviews share ownership checks. Keep the parent review read-only. Group
+symptoms with the same cause. Immediately before dispatch, recheck ownership
+across reviews and reachable hosts. If ownership is unclear, flag the gap.
+
+Open one named local Codex thread per actionable, unowned issue with the
+brief above. Include the issue number when available. Link the thread from
+the summary and distinguish dispatched work from verified fixes. Only the
+issue thread starts its worktree and prepares the fix. If dispatch fails,
+check for an existing thread before retrying.
+
 ## Work
 
-Reproduce the behavior where possible and run the smallest relevant checks in
-[the developer docs](../README.md#testing-notes). For a CLI behavior change,
-exercise the actual command and check its output and exit status. Separate
-fixture results from live Pocket Casts or browser evidence. Save logs and
-captures in `~/Library/Logs/pocketcastsctl/threads/<name>/`.
+Start with what the user tried and what happened. For a consumer review,
+use the `cli-consumer-review` skill and record the first attempt through
+public help and docs before consulting implementation or internal tests.
+
+For a bug, make a focused regression test fail for the expected reason.
+If a test is impractical, record a repeatable reproduction. Make the smallest
+authorized change, rerun the same check and run the relevant
+[nearby tests](../README.md#testing-notes). For a CLI change, run the actual
+command and check stdout, stderr, exit status and the resulting state.
+Check interactive behavior in a terminal. A preview proves only the preview.
+
+Scheduled reviews use temporary state and fixtures. Keep them away from real
+credentials, Keychain, browser profiles, queues and playback. Clearly separate
+fixture evidence from live results. Save redacted evidence outside the checkout
+in `~/Library/Logs/pocketcastsctl/threads/<name>/`.
+
+## Review with Agis
+
+For each proposed fix or design decision, link one self-contained local review
+page. Show the problem, impact, recommended change, actual before and after
+terminal output when available, checks, remaining gaps, branch and worktree.
+For layout changes, show the terminal at the affected width. If a decision is
+open, present the options and recommendation one decision at a time. Complete
+all available checks before asking Agis for any human-only verification.
+
+Scheduled reviews leave fixes uncommitted for individual approval. They do
+not publish, change issues or land work. Keep reports brief when nothing
+actionable was verified.
 
 Before committing, inspect your diff for unrelated changes, check the docs it
-affects, and stage explicit paths. Preserve other sessions' edits; save a patch
-outside the checkout if you need to set work aside, since Git stash is shared.
+affects, and stage explicit paths. Keep one logical change per commit.
+Preserve other sessions' edits. Save a patch outside the checkout if you
+need to set work aside, since Git stash is shared.
 
 ## Land
 
@@ -69,7 +112,8 @@ does not publish a release.
 
 ## Close
 
-Record the landed SHA, verification, and any outstanding work in the handoff.
+Debrief with the decisions, checks, open questions and next step. Include the
+branch and path for unfinished work or the verified landed SHA for shipped work.
 Put lasting workflow lessons in the docs and track deferred work in GitHub when
 authorized. After checking the worktree is clean and its branch is on
 `origin/main`, remove that worktree from the primary checkout with

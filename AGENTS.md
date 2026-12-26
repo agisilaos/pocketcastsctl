@@ -8,9 +8,10 @@ to choose isolated checks and distinguish fixture results from live behavior.
 
 ### Sessions and landing
 
-Read [the session workflow](docs/agents/sessions.md) when briefing a new chat,
-starting a worktree, landing on `main`, or closing a session. Keep one task per
-worktree and run focused checks during development.
+Read [the session workflow](docs/agents/sessions.md) at the start of each task.
+Check ownership before starting a fix. Keep one task per worktree, verify the
+outcome at the terminal and show Agis the evidence before approval.
+Committing and landing require separate authorization.
 
 ### Code navigation
 
