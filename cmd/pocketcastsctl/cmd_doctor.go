@@ -392,7 +392,7 @@ func collectDoctorChecks(cfg config.Config, includeAPIValidation bool) ([]doctor
 		})
 	}
 
-	catalog := doctorCodeCatalog(fallbackBrowser)
+	catalog := doctorCodeCatalogForBrowser(fallbackBrowser, target)
 	for i := range checks {
 		checks[i].Hint = catalog[checks[i].Code].Hint
 	}
@@ -523,6 +523,19 @@ type doctorCatalog map[string]doctorCodeEntry
 
 // fallbackBrowser is a direct probe observation, not a catalog callback.
 func doctorCodeCatalog(fallbackBrowser string) doctorCatalog {
+	return doctorCodeCatalogForBrowser(fallbackBrowser, browserTarget{})
+}
+
+func doctorCodeCatalogForBrowser(fallbackBrowser string, target browserTarget) doctorCatalog {
+	if !target.isDia() {
+		target = newBrowserTarget("dia", "", "")
+	}
+	diaCommand := target.loginCommand()
+	var diaCommands []string
+	if diaCommand != "" {
+		diaCommands = []string{diaCommand}
+	}
+
 	browserHint := "install the configured browser or select an installed browser with `--browser`"
 	var browserCommands []string
 	if fallbackBrowser != "" {
@@ -549,14 +562,14 @@ func doctorCodeCatalog(fallbackBrowser string) doctorCatalog {
 		"doctor.browser.dia_not_running": {
 			Title:       "Dia is not running",
 			Description: "Dia must be launched with AppleScript JavaScript support before Web Player automation can run.",
-			Hint:        fmt.Sprintf("run `%s`; it will launch Dia with AppleScript JavaScript support", cliCommand("web login --browser dia")),
-			Commands:    []string{cliCommand("web login --browser dia")},
+			Hint:        loginHint(diaCommand) + " to launch Dia with AppleScript JavaScript support",
+			Commands:    diaCommands,
 		},
 		"doctor.browser.dia_javascript_disabled": {
 			Title:       "Dia JavaScript automation disabled",
 			Description: "The running Dia process was not launched with --enable-applescript-javascript.",
-			Hint:        fmt.Sprintf("quit Dia, then run `%s`", cliCommand("web login --browser dia")),
-			Commands:    []string{cliCommand("web login --browser dia")},
+			Hint:        "quit Dia, then " + loginHint(diaCommand),
+			Commands:    diaCommands,
 		},
 		"doctor.config.missing": {
 			Title:       "Config file missing",

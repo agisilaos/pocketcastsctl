@@ -186,3 +186,40 @@ func TestMissingTabHintKeepsBrowserTarget(t *testing.T) {
 		})
 	}
 }
+
+func TestDiaRecoveryKeepsSelectedApp(t *testing.T) {
+	isolateBrowserSettings(t)
+	applicationAvailable = func(string) bool { return true }
+	previous := inspectDiaProcess
+	t.Cleanup(func() { inspectDiaProcess = previous })
+	running := true
+	inspectDiaProcess = func(string) diaProcessState { return diaProcessState{Running: running} }
+	openWebLoginBrowser = func(string, string, ...string) error { t.Fatal("unexpected browser launch"); return nil }
+
+	const login = `pocketcastsctl web login --browser dia --browser-app "Dia Beta"`
+	code, _, stderr := runForTest(t, []string{"web", "login", "--browser", "dia", "--browser-app", "Dia Beta"}, "")
+	if code != 1 || !strings.Contains(stderr, login) || !strings.Contains(stderr, "quit") {
+		t.Errorf("web login: %d %q", code, stderr)
+	}
+
+	writeSavedConfigForTest(t, map[string]any{"browser": "dia", "browser_app": "Dia Beta"})
+	for _, active := range []bool{true, false} {
+		running = active
+		_, out, _ := runForTest(t, []string{"doctor", "--quick", "--fix"}, "")
+		if strings.Count(out, login) != 2 || strings.Contains(out, "web login --browser dia`") {
+			t.Errorf("doctor running=%v: %s", running, out)
+		}
+	}
+
+	running = true
+	const unsafe = "Dia $(test)"
+	code, _, stderr = runForTest(t, []string{"web", "login", "--browser", "dia", "--browser-app", unsafe}, "")
+	if code != 1 || strings.Contains(stderr, "$") || !strings.Contains(stderr, "web login with the same browser and application") {
+		t.Errorf("unsafe login suggestion: %d %q", code, stderr)
+	}
+	writeSavedConfigForTest(t, map[string]any{"browser": "dia", "browser_app": unsafe})
+	_, out, _ := runForTest(t, []string{"doctor", "--quick", "--fix"}, "")
+	if strings.Contains(out, "web login --browser") || !strings.Contains(out, "web login with the same browser and application") {
+		t.Errorf("unsafe doctor suggestion: %s", out)
+	}
+}

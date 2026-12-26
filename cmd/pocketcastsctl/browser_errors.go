@@ -141,9 +141,9 @@ func (t browserTarget) failure(err error) (string, string) {
 		raw = strings.TrimSpace(err.Error())
 	}
 	lower := strings.ToLower(raw)
-	if strings.Contains(lower, "--enable-applescript-javascript") {
+	if strings.Contains(lower, diaJavaScriptLaunchFlag) {
 		return "Dia is running without AppleScript JavaScript support",
-			fmt.Sprintf("quit Dia, then run `%s`", cliCommand("web login --browser dia"))
+			"quit Dia, then " + loginHint(t.loginCommand())
 	}
 	if strings.Contains(lower, "is not installed") || strings.Contains(lower, "unable to find application named") {
 		if fallback, ok := browserFallback(appName); ok {
@@ -167,7 +167,7 @@ func (t browserTarget) failure(err error) (string, string) {
 		if needle == "" {
 			needle = "pocketcasts.com"
 		}
-		return fmt.Sprintf("no Pocket Casts Web Player tab matching %q was found in %s", needle, appName), t.loginHint()
+		return fmt.Sprintf("no Pocket Casts Web Player tab matching %q was found in %s", needle, appName), loginHint(t.loginCommand()) + " to open the Web Player and sign in"
 	}
 
 	if strings.Contains(lower, "can’t make |tabs|") || strings.Contains(lower, "can't make |tabs|") || strings.Contains(lower, "(-1700)") {
@@ -192,7 +192,14 @@ func (t browserTarget) failure(err error) (string, string) {
 	return raw, ""
 }
 
-func (t browserTarget) loginHint() string {
+func loginHint(command string) string {
+	if command == "" {
+		return "run web login with the same browser and application"
+	}
+	return fmt.Sprintf("run `%s`", command)
+}
+
+func (t browserTarget) loginCommand() string {
 	defaultTarget := browsercontrol.ResolveBrowser(t.Name, "")
 	name := t.Name
 	if defaultTarget.AppName == name {
@@ -204,7 +211,7 @@ func (t browserTarget) loginHint() string {
 	}
 	// Avoid suggesting shell expansions or Go escapes as literal app names.
 	if strings.ContainsAny(login, "$`!\\") {
-		return "open the Web Player and sign in using the same browser and application"
+		return ""
 	}
-	return fmt.Sprintf("run `%s` to open the Web Player and sign in", cliCommand(login))
+	return cliCommand(login)
 }
