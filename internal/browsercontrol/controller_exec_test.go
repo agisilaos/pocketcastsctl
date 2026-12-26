@@ -334,6 +334,47 @@ func TestControllerDoAndErrors(t *testing.T) {
 	}
 }
 
+func TestDisabledEpisodeNavigationDoesNotSeek(t *testing.T) {
+	setupJXAFakeOsa(t)
+	t.Setenv("MOCK_BROWSER_JS", `
+var document = {querySelector: function(selector) {
+  if (selector.includes('"Next episode"') || selector.includes('"Previous episode"')) return {disabled:true};
+  if (selector.includes('"Skip forward"') || selector.includes('"Skip back"')) {
+    return {click:function(){throw new Error('unexpected seek');}};
+  }
+  return null;
+}};`)
+	for _, action := range []Action{ActionNext, ActionPrev} {
+		_, err := testController().Do(context.Background(), action)
+		var missing interface{ ControlMissing() bool }
+		if !errors.As(err, &missing) || !missing.ControlMissing() {
+			t.Errorf("%s: expected missing control, got %v", action, err)
+		}
+	}
+}
+
+func TestControllerPlaySkipsDisabledButtons(t *testing.T) {
+	setupJXAFakeOsa(t)
+	for _, tc := range []struct{ name, properties string }{
+		{"disabled", `disabled: true`},
+		{"disabled fieldset", `matches: function(selector) { return selector === ":disabled"; }`},
+		{"aria disabled", `getAttribute: function(name) { return name === "aria-disabled" ? "true" : null; }`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("MOCK_BROWSER_JS", `
+var button = {`+tc.properties+`, click: function() {}};
+var document = {querySelector: function(selector) {
+  return selector.indexOf('"Play"') >= 0 ? button : null;
+}};`)
+			_, err := testController().Do(context.Background(), ActionPlay)
+			var missing interface{ ControlMissing() bool }
+			if !errors.As(err, &missing) || !missing.ControlMissing() {
+				t.Fatalf("want confirmed missing control without a click, got %v", err)
+			}
+		})
+	}
+}
+
 func TestControllerToggleIgnoresEpisodeCardControls(t *testing.T) {
 	setupJXAFakeOsa(t)
 	c := testController()

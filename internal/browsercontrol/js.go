@@ -29,10 +29,12 @@ func jsClickByAriaLabels(labels []string) string {
   function clickByLabels(labels){
     for (const label of labels){
       const btn = document.querySelector('.player-controls button[aria-label="'+label+'"]');
-      if (btn){
-        btn.click();
-        return {__proto__:null, clicked:true, clickedLabel: label};
-      }
+      if (!btn) continue;
+      // A disabled episode control must not fall through to a seek button.
+      if (btn.disabled || btn.matches?.(':disabled') ||
+          btn.getAttribute?.('aria-disabled') === 'true') break;
+      btn.click();
+      return {__proto__:null, clicked:true, clickedLabel: label};
     }
     return {clicked:false, clickedLabel:""};
   }
