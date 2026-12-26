@@ -9,8 +9,12 @@ it from reading the document through publication.
 
 `internal/config.WithSessionWrite` supplies the auth operation with a scoped
 metadata writer while the lock covers credential checks, writes and cleanup.
-The writer holds the absolute path it locked and expires when its callback
-returns. Waiting for the lock respects the caller's context. Standalone config
+The writer pins the profile path and expires when its callback returns.
+Locking, temporary file creation, rename and directory sync follow the same
+path as the original read, including a symlink followed by `..`. A directory
+suffix is invalid even for forced initialization.
+
+Waiting for the lock respects the caller's context. Standalone config
 writes allow ten seconds for contention.
 External editors and older clients can still write outside the lock. The
 directory lock is supported on Darwin, Linux, FreeBSD, OpenBSD, NetBSD and

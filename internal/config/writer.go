@@ -2,7 +2,10 @@ package config
 
 import (
 	"context"
+	"errors"
+	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -55,17 +58,28 @@ func (w documentWriter) standalone(write func(*lockedWriter) (Config, Publicatio
 }
 
 type lockedWriter struct {
+	dir    string
 	path   string
 	writer *documentWriter
 }
 
 func (w documentWriter) withLock(ctx context.Context, fallback Config, write func(*lockedWriter) (Config, error)) (Config, error) {
-	// Pin the document and its directory for the lifetime of the lock.
-	path, err := filepath.Abs(Path())
-	if err != nil {
-		return fallback, err
+	// Preserve the kernel's path traversal used by Load. Abs and Join would
+	// collapse link/.. before following a symlink and could select another file.
+	path := Path()
+	if !filepath.IsAbs(path) {
+		wd, err := os.Getwd()
+		if err != nil {
+			return fallback, err
+		}
+		sep := string(os.PathSeparator)
+		path = strings.TrimSuffix(wd, sep) + sep + path
 	}
-	release, err := acquirePersistenceLock(ctx, filepath.Dir(path))
+	dir, name := filepath.Split(path)
+	if name == "" || name == "." || name == ".." {
+		return fallback, errors.New("config path must name a file")
+	}
+	release, err := acquirePersistenceLock(ctx, dir)
 	if err != nil {
 		return fallback, err
 	}
@@ -73,7 +87,7 @@ func (w documentWriter) withLock(ctx context.Context, fallback Config, write fun
 	if err := ctx.Err(); err != nil {
 		return fallback, err
 	}
-	locked := &lockedWriter{writer: &w, path: path}
+	locked := &lockedWriter{writer: &w, dir: dir, path: path}
 	defer func() { locked.writer = nil }()
 	return write(locked)
 }

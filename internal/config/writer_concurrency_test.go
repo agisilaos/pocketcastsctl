@@ -10,6 +10,68 @@ import (
 	"testing/synctest"
 )
 
+func TestSessionWriterFollowsSamePathAsLoad(t *testing.T) {
+	dir, target := t.TempDir(), t.TempDir()
+	t.Chdir(dir)
+	child := filepath.Join(target, "child")
+	if err := os.Mkdir(child, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(child, "link"); err != nil {
+		t.Fatal(err)
+	}
+	const other = `{"auth":{"session_key":"other"}}`
+	if err := os.WriteFile("config.json", []byte(other), 0600); err != nil {
+		t.Fatal(err)
+	}
+	// The kernel follows link first. Cleaning ".." in advance selects dir.
+	for _, path := range []string{"link/../config.json", dir + "/link/../config.json"} {
+		t.Run(path, func(t *testing.T) {
+			t.Setenv(EnvConfigPath, path)
+			if err := os.WriteFile(filepath.Join(target, "config.json"), []byte(`{"auth":{"session_key":"selected"}}`), 0600); err != nil {
+				t.Fatal(err)
+			}
+			cfg, err := Load()
+			if err != nil || cfg.Auth.SessionKey != "selected" {
+				t.Fatalf("load did not select the symlink profile: %v", err)
+			}
+			_, err = WithSessionWrite(t.Context(), cfg, func(current Config, w SessionWriter) (Config, error) {
+				if current.Auth.SessionKey != cfg.Auth.SessionKey {
+					t.Fatal("writer opened a different profile from Load")
+				}
+				updated, _, err := w.ClearAuth()
+				return updated, err
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if saved, err := LoadSaved(); err != nil || saved.Auth != nil {
+				t.Fatalf("selected profile was not cleared: %v", err)
+			}
+			if data, err := os.ReadFile("config.json"); err != nil || string(data) != other {
+				t.Fatalf("unrelated config changed: %v", err)
+			}
+		})
+	}
+}
+
+func TestInitRejectsDirectorySuffix(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	const original = `{"browser":"safari"}`
+	if err := os.WriteFile(path, []byte(original), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, suffix := range []string{"/", "/.", "/unused/.."} {
+		t.Setenv(EnvConfigPath, path+suffix)
+		if err := Init(true); err == nil {
+			t.Errorf("forced init accepted a file with suffix %q", suffix)
+		}
+		if data, err := os.ReadFile(path); err != nil || string(data) != original {
+			t.Fatalf("forced init overwrote the file for suffix %q: %v", suffix, err)
+		}
+	}
+}
+
 func TestSessionWriterKeepsLockedProfile(t *testing.T) {
 	first := filepath.Join(t.TempDir(), "first.json")
 	other := filepath.Join(t.TempDir(), "other.json")

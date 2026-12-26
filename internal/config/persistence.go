@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 )
@@ -344,17 +343,12 @@ func removeAuthorizationHeader(doc document) error {
 }
 
 func (w *lockedWriter) writeDocument(doc document) (Publication, error) {
-	p := w.path
-	dir := filepath.Dir(p)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return NotPublished, err
-	}
 	b, err := json.MarshalIndent(doc, "", "  ")
 	if err != nil {
 		return NotPublished, err
 	}
 	b = append(b, '\n')
-	tmp, err := os.CreateTemp(dir, ".config-*.tmp")
+	tmp, err := os.CreateTemp(w.dir, ".config-*.tmp")
 	if err != nil {
 		return NotPublished, err
 	}
@@ -375,10 +369,10 @@ func (w *lockedWriter) writeDocument(doc document) (Publication, error) {
 	if err := tmp.Close(); err != nil {
 		return NotPublished, err
 	}
-	if err := w.writer.rename(tmpPath, p); err != nil {
+	if err := w.writer.rename(tmpPath, w.path); err != nil {
 		return NotPublished, err
 	}
-	if err := w.writer.syncDir(dir); err != nil {
+	if err := w.writer.syncDir(w.dir); err != nil {
 		return PublishedUnconfirmed, fmt.Errorf("%w: %v", ErrDurabilityUncertain, err)
 	}
 	return PublishedDurable, nil
