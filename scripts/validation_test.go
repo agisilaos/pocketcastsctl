@@ -135,7 +135,37 @@ func TestVerifyLocalChanges(t *testing.T) {
 	}
 }
 
+func TestVerifyCloudUsesFixtures(t *testing.T) {
+	repo, log := setupValidationRepo(t)
+	for _, key := range []string{
+		"POCKETCASTS_ACCESS_TOKEN", "POCKETCASTS_LIVE_BROWSER", "POCKETCASTS_SCOPE_LIVE_BROWSER",
+		"POCKETCASTS_KEYCHAIN_LIVE", "POCKETCASTS_LOCAL_AUDIO_FIXTURE", "POCKETCASTS_LOCAL_M4A_FIXTURE",
+		"POCKETCASTS_LOCAL_TAIL_M4A_FIXTURE", "POCKETCASTS_LOCAL_AAC_FIXTURE",
+	} {
+		t.Setenv(key, "cloud-test-sentinel")
+	}
+	mustWriteFile(t, filepath.Join(repo, "scripts/docs-check.sh"), `#!/bin/bash
+set -eu
+if env | grep -q '^POCKETCASTS_.*=cloud-test-sentinel$'; then
+  echo "inherited credentials or live test flags" >&2
+  exit 1
+fi
+echo docs >> "$VALIDATION_TEST_LOG"
+`)
+	mustRun(t, repo, "make", "verify-cloud")
+	if got := mustReadFile(t, log); !strings.Contains(got, "vet ./...\ntest ./...\ndocs\n") {
+		t.Fatalf("missing cloud checks: %s", got)
+	}
+	t.Setenv("VALIDATION_TEST_FAIL", "test")
+	if out, err := runCmd(repo, "make", "verify-cloud"); err == nil || !strings.Contains(out, "injected validation failure") {
+		t.Fatalf("cloud verification did not propagate test failure: %v %s", err, out)
+	}
+}
+
 func TestReleaseChecksModulesFirst(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("release-check.sh requires Darwin")
+	}
 	repo, log := setupValidationRepo(t)
 	t.Setenv("VALIDATION_TEST_FAIL", "mod")
 	if _, err := runCmd(repo, "bash", "scripts/release-check.sh", "--ci"); err == nil {

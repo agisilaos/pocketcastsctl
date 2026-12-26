@@ -1,5 +1,33 @@
 # Development
 
+## Linux and Codex Cloud
+
+Use a private environment with this repository, the Go version in `go.mod`,
+Git, Make, Bash and Python 3. Install Zsh and Fish for the optional shell
+tests. No service, port or Pocket Casts login is required.
+
+From the checkout root, prepare the Go cache once and verify it works offline.
+
+```bash
+go mod download
+go mod verify
+make verify-cloud
+GOPROXY=off make verify-cloud
+```
+
+Allow Go module downloads during setup. Keep credentials, browser profiles
+and personal media out of the saved environment. Publish after the checks
+pass. In a fresh task, confirm the branch and run `make verify-cloud`.
+Repeat preparation when dependencies change.
+
+The Linux CI job uses the same target. It clears live test flags and the
+access token, then runs `make verify`'s module, formatting, vet, test, docs
+and help checks. Tests use temporary repositories, local HTTP servers and
+fake players. Run [focused tests](README.md#testing-notes) while editing.
+
+Use macOS for real Keychain access, AppleScript, native audio, process
+identity and the release gate. Passing Linux checks does not qualify a release.
+
 ## Build and test
 
 Use Go 1.27.5 on macOS. Run these commands from the repository root.
@@ -18,7 +46,7 @@ make check-help-docs
 make release-check-ci  # runs the complete validation gate from a clean checkout
 ```
 
-Automatic PR and push validation runs `make release-check-ci` once, including all package and script tests, vet, docs/help, module metadata, formatting, changelog checks, and a version-stamped build. CI also runs the focused lifecycle race tests and snapshot benchmarks. The `release-check` workflow provides the same validation gate on manual dispatch. Use `make test-scripts` for focused script iteration; it is already included in the complete gate.
+On macOS, automatic PR and push validation runs `make release-check-ci` once, including all package and script tests, vet, docs/help, module metadata, formatting, changelog checks, and a version-stamped build. CI also runs the focused lifecycle race tests and snapshot benchmarks. The `release-check` workflow provides the same validation gate on manual dispatch. Use `make test-scripts` for focused script iteration; it is already included in the complete gate.
 
 Run `./scripts/docs-check.sh` after editing guides. It checks local files, links to Markdown headings, key README bookmarks and help snapshots offline. When moving a section, update incoming links and keep an explicit anchor for existing bookmarks.
 

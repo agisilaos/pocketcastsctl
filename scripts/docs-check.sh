@@ -8,10 +8,6 @@ die() {
   exit 1
 }
 
-if [[ "$(uname -s)" != "Darwin" ]]; then
-  die "docs-check.sh must be run on macOS (Darwin)"
-fi
-
 [[ -f README.md ]] || die "README.md not found"
 [[ -f CHANGELOG.md ]] || die "CHANGELOG.md not found"
 

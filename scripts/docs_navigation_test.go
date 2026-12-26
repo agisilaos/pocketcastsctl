@@ -2,15 +2,11 @@ package scripts_test
 
 import (
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 )
 
 func TestDocsNavigation(t *testing.T) {
-	if runtime.GOOS != "darwin" {
-		t.Skip("docs-check.sh requires macOS")
-	}
 	repo := t.TempDir()
 	for _, pattern := range []string{"docs*.py", "docs-check.sh", "cli-shared/*.py", "changelog-context.sh", "changelog-section.py"} {
 		files, err := filepath.Glob(pattern)

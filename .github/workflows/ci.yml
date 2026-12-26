@@ -20,3 +20,19 @@ jobs:
         run: make test-race-local
       - name: Local Playback Benchmarks
         run: make bench-local-ci
+
+  linux:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Prepare Go dependencies
+        run: go mod download
+      - name: Verify cloud workflow
+        run: make verify-cloud

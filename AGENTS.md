@@ -12,6 +12,13 @@ Read [the session workflow](docs/agents/sessions.md) when briefing a new chat,
 starting a worktree, landing on `main`, or closing a session. Keep one task per
 worktree and run focused checks during development.
 
+### Linux and Codex Cloud
+
+Use the isolated task checkout. Follow [cloud setup](docs/development.md#linux-and-codex-cloud)
+and run `make verify-cloud` before handoff. Use fixtures and keep live credentials
+out of the environment. Report any macOS-only checks still needed for the change.
+Run the release and landing workflow on macOS.
+
 ### Code navigation
 
 For code navigation and focused checks, see `docs/README.md`.

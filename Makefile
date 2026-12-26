@@ -1,10 +1,16 @@
-.PHONY: verify update-help build test test-race-local bench-local bench-local-ci test-scripts test-scripts-cover vet fmt fmt-check check-help check-help-docs docs-check changelog-context release-check release-check-ci release release-dry-run
+.PHONY: verify verify-cloud update-help build test test-race-local bench-local bench-local-ci test-scripts test-scripts-cover vet fmt fmt-check check-help check-help-docs docs-check changelog-context release-check release-check-ci release release-dry-run
 
 build:
 	go build -o pocketcastsctl ./cmd/pocketcastsctl
 	@echo "built: ./pocketcastsctl"
 
 verify:
+	./scripts/verify.sh
+
+verify-cloud:
+	@echo "Fixture checks only. Verify Keychain, browser automation, native playback and releases on macOS."
+	@unset POCKETCASTS_ACCESS_TOKEN POCKETCASTS_KEYCHAIN_LIVE POCKETCASTS_LIVE_BROWSER POCKETCASTS_SCOPE_LIVE_BROWSER; \
+	unset POCKETCASTS_LOCAL_AUDIO_FIXTURE POCKETCASTS_LOCAL_M4A_FIXTURE POCKETCASTS_LOCAL_TAIL_M4A_FIXTURE POCKETCASTS_LOCAL_AAC_FIXTURE; \
 	./scripts/verify.sh
 
 update-help:
