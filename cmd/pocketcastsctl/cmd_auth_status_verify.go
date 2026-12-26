@@ -72,6 +72,7 @@ func (cli invocation) runAuthStatus(args []string, cfg config.Config) int {
 		status["error"] = loadErr.Error()
 	}
 	var tokenExpiryText string
+	tokenExpiryLevel := "OK"
 	if exp := session.ExpiresAt; exp > 0 {
 		status["token_expiry_known"] = true
 		status["token_expiry_unix"] = exp
@@ -79,6 +80,7 @@ func (cli invocation) runAuthStatus(args []string, cfg config.Config) int {
 		status["token_seconds_remaining"] = remaining
 		switch {
 		case remaining <= 0:
+			tokenExpiryLevel = "WARN"
 			tokenExpiryText = "expired"
 		case remaining < 3600:
 			tokenExpiryText = fmt.Sprintf("expiring soon (%dm)", remaining/60)
@@ -140,7 +142,7 @@ func (cli invocation) runAuthStatus(args []string, cfg config.Config) int {
 		}
 		fmt.Fprintln(cli.stdout, "[WARN] authorization validity: not verified (run `pocketcastsctl doctor`)")
 		if tokenExpiryText != "" {
-			fmt.Fprintf(cli.stdout, "[OK] token_expiry: %s\n", tokenExpiryText)
+			fmt.Fprintf(cli.stdout, "[%s] token_expiry: %s\n", tokenExpiryLevel, tokenExpiryText)
 		} else {
 			fmt.Fprintln(cli.stdout, "[WARN] token_expiry: unknown (token is not a JWT or has no exp claim)")
 		}

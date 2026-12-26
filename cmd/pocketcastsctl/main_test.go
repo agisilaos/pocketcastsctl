@@ -193,6 +193,25 @@ func TestRunAuthStatusDefault(t *testing.T) {
 	}
 }
 
+func TestRunAuthStatusExpirySeverity(t *testing.T) {
+	t.Setenv(config.EnvConfigPath, filepath.Join(t.TempDir(), "config.json"))
+	for _, tc := range []struct {
+		remaining time.Duration
+		want      string
+	}{
+		{-time.Minute, "[WARN] token_expiry: expired"},
+		{2 * time.Hour, "[OK] token_expiry: valid"},
+	} {
+		expiry := time.Now().Add(tc.remaining).Unix()
+		payload := fmt.Sprintf(`{"exp":%d}`, expiry)
+		t.Setenv(config.EnvAccessToken, "x."+base64.RawURLEncoding.EncodeToString([]byte(payload))+".y")
+		code, stdout, stderr := runForTest(t, []string{"auth", "status"}, "")
+		if code != 0 || stderr != "" || !strings.Contains(stdout, tc.want) {
+			t.Errorf("want %q, got exit %d stdout=%q stderr=%q", tc.want, code, stdout, stderr)
+		}
+	}
+}
+
 func TestRunAuthStatusJSON(t *testing.T) {
 	code, stdout, stderr := runForTest(t, []string{"auth", "status", "--json"}, "")
 	if code != 0 {
