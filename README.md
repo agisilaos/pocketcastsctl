@@ -4,9 +4,13 @@ Browse your Pocket Casts queue, continue listening where you left off, and contr
 
 Sign in to the CLI to read Up Next. To play episodes in the Web Player, sign in there separately.
 
-[Install](#install) · [Quick start](#quick-start) · [Continue listening](#continue-listening) · [Commands](#everyday-commands) · [Coming next](#coming-next) · [Upgrading](#upgrading-from-v020) · [Docs](#docs)
+[Install](#install) · [Quick start](#quick-start) · [Continue listening](#continue-listening) · [Commands](#everyday-commands) · [Upgrading](#upgrading-from-v030) · [Docs](#docs)
 
-The examples use [v0.3.0](https://github.com/agisilaos/pocketcastsctl/tree/v0.3.0#readme). Changes available only in [builds from `main`](#build-from-source) are marked below. For an older installation, see the [v0.2.0 instructions](https://github.com/agisilaos/pocketcastsctl/tree/v0.2.0#readme).
+These examples use [v0.4.0](https://github.com/agisilaos/pocketcastsctl/tree/v0.4.0#readme). Earlier guides are available for [v0.3.0](https://github.com/agisilaos/pocketcastsctl/tree/v0.3.0#readme) and [v0.2.0](https://github.com/agisilaos/pocketcastsctl/tree/v0.2.0#readme).
+
+> [!WARNING]
+> Using `POCKETCASTS_CONFIG` with v0.3.0? [Read the upgrade instructions](#upgrading-from-v030) first.
+> The old CLI can delete a file named `state.json` when you run `now`, `stop`, `resume` or a local playback command, including shortcuts with `--local`.
 
 ## Install
 
@@ -25,7 +29,7 @@ You can also download a macOS binary from [GitHub Releases](https://github.com/a
 <details>
 <summary>Build from source with Go 1.27.5</summary>
 
-Build from `main` to try [upcoming changes](#coming-next). If you set `POCKETCASTS_CONFIG`, [stop local playback with your current CLI](docs/playback.md#process-management-and-upgrades) before switching builds.
+The commands below install the current `main` branch. To build v0.4.0 instead, add `--branch v0.4.0` after `git clone`.
 
 ```bash
 git clone https://github.com/agisilaos/pocketcastsctl.git &&
@@ -65,7 +69,7 @@ Choose one player. Both examples start the first episode in your current queue. 
 
 **Play on your Mac**
 
-[Install `mpv`](docs/playback.md#local-playback) to start at a saved position. Without it, **v0.3.0 can restart the episode from the beginning**. For the same episode, `main` leaves playback unchanged unless you add `--from-start`.
+[Install `mpv`](docs/playback.md#local-playback) to resume an episode at its saved position. Without it, the CLI leaves playback unchanged when it finds a consistent saved position. To start over, use `pocketcastsctl play --local 1 --from-start`.
 
 ```sh
 pocketcastsctl play --local 1
@@ -143,7 +147,7 @@ Once you confirm that `pc` points to pocketcastsctl, try `pc queue` or `pc now`.
 
 ### Now playing
 
-Run `pocketcastsctl now` for one update. To follow playback until you press Ctrl-C, use the watch mode.
+Run `pocketcastsctl now` for one update. [Watch mode](docs/playback.md#watch-intervals-and-retries) checks for session changes between updates. Press Ctrl-C to stop watching.
 
 ```sh
 pocketcastsctl now --watch
@@ -221,7 +225,7 @@ pocketcastsctl web status --details
 
 ### Local playback
 
-Choose an episode with `pocketcastsctl local pick` or play the third item with `pocketcastsctl local play 3`. To stop local playback, run `pocketcastsctl local stop`.
+Choose an episode with `pocketcastsctl local pick` or play the third item with `pocketcastsctl local play 3`. Use `pocketcastsctl local status` to see which player is active and `pocketcastsctl local stop` to stop it.
 
 You can listen with built-in macOS audio tools. To start episodes at their saved Pocket Casts position, install `mpv` with `brew install mpv`. [More about local playback](docs/playback.md#local-playback)
 
@@ -279,18 +283,28 @@ pocketcastsctl help queue
 pocketcastsctl help local
 ```
 
-## Coming next
+## Upgrading from v0.3.0
 
-Here are some of the changes on `main` since v0.3.0. The [guides](#docs) cover the details for each command.
+**If you set `POCKETCASTS_CONFIG`**, v0.3.0 can mistake a file named `state.json` beside your config for old playback data. Even `local status` and `local stop` can delete it. This includes the config itself if it has that name.
 
-- **Before switching builds**, stop local playback with your old CLI if you use a [custom config path](docs/playback.md#process-management-and-upgrades). Each custom profile now has its own playback state.
-- [`local play` and `local pick`](docs/playback.md#local-playback) require `mpv` or an explicit `--from-start` for episodes with a saved position. [Watch mode](docs/playback.md#watch-intervals-and-retries) checks for session changes between updates.
-- [Automation](docs/automation.md#session-and-dashboard-results) can distinguish a failed credential lookup from a missing session and [report partial changes to a saved session](docs/automation.md#partial-changes-to-a-saved-session).
-- [HAR redaction](docs/troubleshooting.md#har-diagnostics) also removes page titles. On v0.3.0, check those titles yourself before sharing a copy.
+1. Press Ctrl-C to end any v0.3.0 `now --watch` loop and pause scheduled dashboard checks.
+2. Let playback finish or quit the player directly. Avoid the old CLI’s `now` and `local` commands, including `stop`, `resume` and shortcuts with `--local`.
+3. After upgrading, check `pocketcastsctl version` before restarting those checks.
+
+In v0.4.0, [each custom profile has its own playback state](docs/playback.md#process-management-and-upgrades). A custom profile cannot control a player started with the old shared file. The default profile keeps its existing location.
+
+| Change | What to do |
+|---|---|
+| Local playback respects saved positions | [Install `mpv`](docs/playback.md#local-playback) to resume or add `--from-start` to `local play` or `local pick` to start over. |
+| [JSON and raw queue writes](docs/automation.md#arguments-and-exit-codes) can fail after an action succeeds | Check the exit status and verify the result before retrying a change. |
+| [Session reports](docs/automation.md#session-and-dashboard-results) distinguish missing credentials from failed lookups | Handle `unavailable` separately from `missing`. Check [`persistence_outcome`](docs/automation.md#partial-changes-to-a-saved-session) after a partial session update. |
+| [HAR redaction](docs/troubleshooting.md#har-diagnostics) now masks page titles | Check copies made with v0.3.0 for private titles before sharing. |
+
+See the [changelog](CHANGELOG.md) for stricter argument checks and [regenerate shell completions](docs/shell-completion.md) to pick up the new suggestions.
 
 ## Upgrading from v0.2.0
 
-Check `pocketcastsctl version` before updating scripts for v0.3.0.
+If you’re upgrading directly to v0.4.0, also follow the [v0.3.0 upgrade instructions](#upgrading-from-v030) above.
 
 | Change | What to do |
 |---|---|

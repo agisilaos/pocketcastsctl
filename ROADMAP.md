@@ -7,7 +7,7 @@ contracts across releases.
 <a name="shipped-rich-now-playing-in-v017"></a>
 
 See the [changelog](CHANGELOG.md) for shipped milestones and the
-[README](README.md) for differences between the release and `main`.
+[README](README.md) for version and upgrade guidance.
 
 <a name="remaining-live-browser-verification"></a>
 

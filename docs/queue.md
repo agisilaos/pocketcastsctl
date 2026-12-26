@@ -1,6 +1,6 @@
 # Up Next
 
-> This guide follows [`main`](../README.md#build-from-source). [v0.3.0 guide](https://github.com/agisilaos/pocketcastsctl/blob/v0.3.0/docs/queue.md) · [Upgrading from v0.2.0](../README.md#upgrading-from-v020)
+> [v0.4.0 guide](https://github.com/agisilaos/pocketcastsctl/blob/v0.4.0/docs/queue.md) · Upgrading from [v0.3.0](../README.md#upgrading-from-v030) or [v0.2.0](../README.md#upgrading-from-v020)
 
 Browse, search and manage your Pocket Casts queue.
 
@@ -46,10 +46,10 @@ Use `--search` for a title and choose at most one output format, `--json` or `--
 Use the arrow keys to select an episode in `fzf`. If `fzf` is unavailable or fails, the CLI falls back to a numbered prompt. Pressing Escape or Ctrl-C in `fzf` cancels the command without opening the fallback prompt.
 
 With `queue api pick --no-play`, stdout contains only the selected UUID.
-The fallback menu and prompt go to stderr. On `main`, both pickers keep
+The fallback menu and prompt go to stderr. Both pickers keep
 each episode on one line even when its title contains line breaks.
 
-On both v0.3.0 and `main`, time spent choosing an episode or confirming
+Time spent choosing an episode or confirming
 removal does not count against the [next operation’s time limit](#up-next-read-retries).
 
 Picker filters:
@@ -80,8 +80,7 @@ Previews and no-op checks require a complete, direct queue response. Custom API 
 Numeric selectors address a specific queue occurrence. A UUID selector addresses
 the first occurrence of that episode. The `dedupe` preview keeps the first
 occurrence and lists later occurrences using their original capitalization.
-On v0.3.0, UUIDs that differ only by case can escape detection. Builds from
-`main` compare UUIDs case-insensitively.
+The preview treats UUIDs that differ only by case as duplicates.
 
 For a recognized empty queue, `queue api ls --json` prints `[]`, the plain listing prints no items, and `now` reports the queue as empty. Playback and reorder commands report a parse failure if they cannot read the queue.
 
@@ -101,9 +100,8 @@ ignore records with conflicting IDs. They distinguish three cases.
 - With one consistent positive position, it matches `--in-progress` and local playback can resume there.
 - When positive positions disagree, neither filter includes the episode. Local playback starts from the beginning.
 
-For conflicting offsets within a single record, v0.3.0 can use the first
-value it reads. Builds from `main` check for disagreements between positive
-saved offsets in the same record.
+The CLI checks for conflicting positive positions both within a single
+record and across records for the same episode.
 
 Automatic `continue` rejects conflicting IDs or saved positions, including a
 zero position that disagrees with a positive one for the same episode.
@@ -127,8 +125,7 @@ Replace `EPISODE_UUID` with a full UUID from `queue api ls --json`. In an intera
 > This command changes Up Next immediately. Check the episode details first.
 > When using individual flags, quote multiword titles, for example
 > `--title "First Episode"`. On v0.3.0 an unquoted title can be cut short and
-> sent to the server. Builds from `main` reject extra arguments before sending
-> the request.
+> sent to the server. v0.4.0 rejects extra arguments before sending the request.
 
 Supply the episode fields for “Play Next” with `--episode-json` using this template.
 
@@ -138,7 +135,7 @@ pocketcastsctl queue api add --episode-json '{"uuid":"...","podcast":"...","publ
 
 ## Up Next read retries
 
-The table shows upper bounds for Up Next reads in builds from `main`.
+The table shows upper bounds for Up Next reads in v0.4.0.
 Each read shares one deadline across any credential lookup it needs,
 requests and backoff. An earlier caller deadline takes precedence.
 A token refresh and its replay count as part of one list attempt.

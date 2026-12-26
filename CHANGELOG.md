@@ -4,6 +4,41 @@ All notable changes to this project will be documented in this file.
 
 The format is based on *Keep a Changelog*, and this project adheres to *Semantic Versioning*.
 
+## [v0.4.0] - 2026-12-26
+
+### Breaking changes
+
+- **Custom profiles** now keep separate playback records. If you set `POCKETCASTS_CONFIG`, end v0.3.0 `now --watch` with Ctrl-C and pause scheduled dashboard checks. Let playback finish or quit the player directly. Avoid the old CLI’s `now` and `local` commands, including `stop`, `resume` and shortcuts with `--local`. Even `local status` and `local stop` can delete an unrelated `state.json` beside your config or the config itself if it has that name. See the [upgrade guide](https://github.com/agisilaos/pocketcastsctl/tree/v0.4.0#upgrading-from-v030) ([514001b](https://github.com/agisilaos/pocketcastsctl/commit/514001bf136ecd9f1f6f61b9bd35100b7a5af4fe)).
+- When an episode has a usable saved position and `mpv` is missing, `local play` and `local pick` now exit 1 and leave playback unchanged. Install `mpv` to resume or pass `--from-start` to start over ([8817079](https://github.com/agisilaos/pocketcastsctl/commit/8817079cb39c800f427d3c29be4df3bf5ed4393e)).
+- If stdout reports a failed or short write for JSON or raw queue output, an otherwise successful command now exits 1. Check whether the action took effect before retrying ([31baf76](https://github.com/agisilaos/pocketcastsctl/commit/31baf76087dff8147c967d71146e02d56a1f9b04)).
+- `local pick` and `queue api add` reject extra arguments. Quote multiword titles. `doctor` and `now` reject `--json` combined with `--plain`, and `now` rejects negative `--max-updates` values ([e643f57](https://github.com/agisilaos/pocketcastsctl/commit/e643f578043bcf80121c396ea969f90d695c277d), [0d17845](https://github.com/agisilaos/pocketcastsctl/commit/0d17845d5c72868e7d0a32922099630a9df56a7a), [15646d2](https://github.com/agisilaos/pocketcastsctl/commit/15646d2ccfa54a9d5c43be153cb3b8122630b554), [0cfb31d](https://github.com/agisilaos/pocketcastsctl/commit/0cfb31de8563e54c2361648fe5b13d3d61baefdd)).
+- If the CLI relies on legacy `api_headers` for authentication, conflicting `Authorization` values now block access. Remove conflicting entries, including keys that differ only in case ([22ff330](https://github.com/agisilaos/pocketcastsctl/commit/22ff3309d410959e1c307eaece0d2b8c192db108)).
+
+### Added
+
+- `local status` identifies the player while playing or paused. JSON and plain output include `player` alongside `title` ([9af29f6](https://github.com/agisilaos/pocketcastsctl/commit/9af29f6cc99b7a6ff19ae7d095cad048cb7b13e4)).
+- If a command only partially updates a saved session, `auth` error reports include `persistence_outcome` in JSON and plain output. Check `auth status` before retrying ([ceb5bad](https://github.com/agisilaos/pocketcastsctl/commit/ceb5bad22228a7eb5d76752f43ba6a916989467a)).
+
+### Changed
+
+- `now --verify-auth` can verify a session even if Up Next is unreadable. In `now --json`, a failed credential lookup sets `auth.status` to `unavailable`. A missing session still reports `missing` ([8cb37fa](https://github.com/agisilaos/pocketcastsctl/commit/8cb37fa5f44a6668e1244a7528180974cb241d6a)).
+- Up Next reads use separate time limits for listings, playback and checks. Cached queue results are scoped to the request and its queue ([413f114](https://github.com/agisilaos/pocketcastsctl/commit/413f1147202fb0d0500719aa9f51939374943bb7), [da70a61](https://github.com/agisilaos/pocketcastsctl/commit/da70a6131d631b30651c2566e84165b308ec7a90)).
+- Shell completions hide incompatible flags for playback, pickers, diagnostics and the dashboard. Regenerate your completion script to pick up the changes ([ba3bce1](https://github.com/agisilaos/pocketcastsctl/commit/ba3bce1ecd95d027d9e64c4404811d7d24ba5ade), [e0a1d20](https://github.com/agisilaos/pocketcastsctl/commit/e0a1d20855425e5edb4c676ce082b4c1f2e99b90)).
+
+### Fixed
+
+- `local status --plain` and `now --plain` keep titles with tabs or line breaks in one field. Interactive pickers keep each episode on one row ([db02317](https://github.com/agisilaos/pocketcastsctl/commit/db02317a43d815f7c2722fa38ace961114ffe92d), [93f63a8](https://github.com/agisilaos/pocketcastsctl/commit/93f63a8c74c0dce93c841504824cefe6161eaf46)).
+- `auth status` warns about expired tokens. `now` shows when a token has less than a minute left and explains how to replace a rejected environment token ([a8c8c14](https://github.com/agisilaos/pocketcastsctl/commit/a8c8c14459abaaf46889e1f15b061178cda68248), [bcd9b9c](https://github.com/agisilaos/pocketcastsctl/commit/bcd9b9c3b9f300210fec5a26940cacea55871a44), [fe8b993](https://github.com/agisilaos/pocketcastsctl/commit/fe8b993c8478c037d66c22a607df9f69fcbf6fbc)).
+- `now --watch` picks up saved session changes between updates. Concurrent browser preference changes and config initialization share the session lock so they cannot restore an old session after logout ([635670e](https://github.com/agisilaos/pocketcastsctl/commit/635670eff122502eda8f9c95c31a69d9fae971a4), [22ff330](https://github.com/agisilaos/pocketcastsctl/commit/22ff3309d410959e1c307eaece0d2b8c192db108)).
+- Local playback controls recheck the player’s identity before sending signals. Ctrl-C cancels startup before launch. If the player has already launched, the CLI finishes saving its state or stops it ([61c255b](https://github.com/agisilaos/pocketcastsctl/commit/61c255b76f53ff14fe8220e6011fd09fa8404e9b), [a2edeb6](https://github.com/agisilaos/pocketcastsctl/commit/a2edeb6d8653175b48529f60415153dff938e695)).
+- After navigating to an episode, the CLI checks the Web Player URL before clicking Play. Native Chrome control also checks the tab ID. Dia no longer treats an ended episode as proof that playback started ([38deb99](https://github.com/agisilaos/pocketcastsctl/commit/38deb994a675ea60262d7b32e879bf7f5cb877b8), [495d4e5](https://github.com/agisilaos/pocketcastsctl/commit/495d4e5fd51b2c6c12c5601254a7db488bd2fc79)).
+- Explicit browser choices take precedence over a saved app. When you select a known browser by application name, the CLI uses that browser’s controls ([d6930b0](https://github.com/agisilaos/pocketcastsctl/commit/d6930b0c6c913edebe7ca3e17e452c0f4691f5e3), [04c01a7](https://github.com/agisilaos/pocketcastsctl/commit/04c01a70bf0a8e5b620215dc293c5f4e800331ef)).
+- Episode selection and Web Player links now handle stray spaces around episode IDs ([cae8031](https://github.com/agisilaos/pocketcastsctl/commit/cae8031a139662d6110e0cf88de7b0048c593e85)).
+- Web Player searches skip hidden episodes and find matches beyond the first 100 links. Playback controls skip disabled buttons ([8965078](https://github.com/agisilaos/pocketcastsctl/commit/8965078125edfea8120aa99397432465d0836d0e), [07aeb95](https://github.com/agisilaos/pocketcastsctl/commit/07aeb9564777b6dc491d02e57b02874e4fdf8a67), [7cf71f8](https://github.com/agisilaos/pocketcastsctl/commit/7cf71f852361223fe4c59dd07cbea25e4a51e75c)).
+- `queue api dedupe` now detects duplicate episode IDs that differ only in case. When it finds duplicates, it exits 1 without writing. Use `--dry-run` to preview which occurrences would be removed ([2c4d165](https://github.com/agisilaos/pocketcastsctl/commit/2c4d165baf2aaab38985f242e48fb12839cb9a8f)).
+- When positive saved positions disagree, both the unplayed and in-progress picker filters exclude the episode, even if the conflicting values appear in one record ([2c4d165](https://github.com/agisilaos/pocketcastsctl/commit/2c4d165baf2aaab38985f242e48fb12839cb9a8f), [1162225](https://github.com/agisilaos/pocketcastsctl/commit/1162225943f903238766dfa56f4c7a3817915b6f)).
+- `har redact` masks page titles and validates endpoint metadata. Check older exports for sensitive titles before sharing. For filenames starting with a hyphen, use a relative path such as `./-input.har` ([6ef30df](https://github.com/agisilaos/pocketcastsctl/commit/6ef30dfec79bcf6a11e41e6925fc4be349d79b82), [ab0fe1c](https://github.com/agisilaos/pocketcastsctl/commit/ab0fe1c883370212e099b2bc542c8ace174a69dd), [f576f0e](https://github.com/agisilaos/pocketcastsctl/commit/f576f0ea44f2eb9eb21da64ff49110d533c8748b)).
+
 ## [v0.3.0] - 2026-12-26
 
 ### Breaking changes

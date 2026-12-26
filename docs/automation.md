@@ -1,6 +1,6 @@
 # Automation
 
-> This guide follows [`main`](../README.md#build-from-source). [v0.3.0 guide](https://github.com/agisilaos/pocketcastsctl/blob/v0.3.0/docs/automation.md) · [Upgrading from v0.2.0](../README.md#upgrading-from-v020)
+> [v0.4.0 guide](https://github.com/agisilaos/pocketcastsctl/blob/v0.4.0/docs/automation.md) · Upgrading from [v0.3.0](../README.md#upgrading-from-v030) or [v0.2.0](../README.md#upgrading-from-v020)
 
 [Output modes](#output-modes) · [Check setup](#check-setup) · [Queue output](#queue-output) · [Exit codes](#arguments-and-exit-codes) · [Compatibility aliases](#compatibility-aliases) · [Removed aliases](#removed-aliases)
 
@@ -28,10 +28,9 @@
 | `auth verify` | checklist | key/value lines | verification object |
 | `auth logout` | logout result/warning | status fields | structured result/warning |
 | `web status` | single state line; `--details` adds snapshot rows | single state line; `--details` adds key/value rows | playback snapshot object |
-| `local status` | human status line | key/value lines | `status`, plus `title` while playing or paused |
+| `local status` | human status line | key/value lines | `status`, plus `title` and `player` while playing or paused |
 
-While playing or paused, builds from `main` also identify the player in all
-three formats. Scripts that support v0.3.0 should treat `player` as optional.
+All three formats identify the player while playing or paused. Scripts that support v0.3.0 should treat `player` as optional.
 
 ## Check setup
 
@@ -71,17 +70,21 @@ A loaded session has `auth.status` set to `configured` until verification
 reports `verified`, `unauthorized` or `unverified` (inconclusive).
 
 - On v0.3.0, `missing` can also mean a lookup failed. Check `auth.error` before asking someone to sign in again.
-- On `main`, `missing` means no credential is configured. A failed or interrupted lookup returns `unavailable`.
+- On v0.4.0, `missing` means no credential is configured. A failed or interrupted lookup returns `unavailable`.
 
-If Doctor on `main` reports `doctor.auth.conflicting_headers`, remove the
+`auth status --json` can exit 0 even if a credential lookup fails. Check
+`authorization_present`, `source` and any `error`. If `POCKETCASTS_ACCESS_TOKEN`
+is set, the report describes that override.
+
+If Doctor reports `doctor.auth.conflicting_headers`, remove the
 conflicting Authorization entries in `api_headers`. Header names are
 case-insensitive.
 
 ### Partial changes to a saved session
 
 An auth command can exit 1 after changing saved credentials. Check `auth status`
-before retrying. Builds from `main` include `persistence_outcome` in JSON and
-plain output for the cases below. v0.3.0 does not provide this field.
+before retrying. In v0.4.0, JSON and plain `auth` error reports include
+`persistence_outcome` for the cases below. v0.3.0 omits this field.
 
 | Outcome | What happened |
 | --- | --- |
@@ -126,7 +129,7 @@ pocketcastsctl queue api ls --json |
 
 ## Arguments and exit codes
 
-In builds from `main`, if stdout returns an error or a short write for JSON
+In v0.4.0, if stdout returns an error or a short write for JSON
 or a raw queue response, the CLI reports the failure on stderr and exits 1.
 An auth usage error keeps exit status 2. If a downstream program closes a
 pipe, `SIGPIPE` can terminate the CLI before it prints a diagnostic.

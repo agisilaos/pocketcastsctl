@@ -1,6 +1,6 @@
 # Configuration
 
-> This guide follows [`main`](../README.md#build-from-source). [v0.3.0 guide](https://github.com/agisilaos/pocketcastsctl/blob/v0.3.0/docs/configuration.md) · [Upgrading from v0.2.0](../README.md#upgrading-from-v020)
+> [v0.4.0 guide](https://github.com/agisilaos/pocketcastsctl/blob/v0.4.0/docs/configuration.md) · Upgrading from [v0.3.0](../README.md#upgrading-from-v030) or [v0.2.0](../README.md#upgrading-from-v020)
 
 ## Inspect and change settings
 
@@ -8,11 +8,12 @@
 For example, `pocketcastsctl config set --help` prints the same usage as
 `pocketcastsctl help config set`, even if the config file is damaged.
 
-Show the config path and non-secret settings. Legacy `api_headers.Authorization`
-is still read for migration compatibility when no environment override or saved
-Keychain session takes precedence, and is redacted by default. Migrate it with
-`auth login` or `auth import-browser`; no removal release is currently specified
-for this legacy config field:
+Show the config path and non-secret settings. The CLI redacts legacy
+`api_headers.Authorization` values by default. It uses this credential only
+when neither an environment token nor a saved Keychain session takes precedence.
+If legacy `Authorization` entries disagree, remove the conflicting values before
+signing in. Header names are case-insensitive. Use `auth login` or
+`auth import-browser` to migrate to Keychain.
 
 ```bash
 pocketcastsctl config path
@@ -44,7 +45,7 @@ in the selected output format and stops before API verification.
 
 ## Environment overrides
 
-- `POCKETCASTS_CONFIG` (override config file path)
+- `POCKETCASTS_CONFIG` (override the config file path and [isolate local playback by profile](playback.md#process-management-and-upgrades))
 - `POCKETCASTS_BROWSER`
 - `POCKETCASTS_BROWSER_APP`
 - `POCKETCASTS_URL_CONTAINS`

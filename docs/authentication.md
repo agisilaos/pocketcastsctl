@@ -1,6 +1,6 @@
 # Authentication
 
-> This guide follows [`main`](../README.md#build-from-source). [v0.3.0 guide](https://github.com/agisilaos/pocketcastsctl/blob/v0.3.0/docs/authentication.md) · [Upgrading from v0.2.0](../README.md#upgrading-from-v020)
+> [v0.4.0 guide](https://github.com/agisilaos/pocketcastsctl/blob/v0.4.0/docs/authentication.md) · Upgrading from [v0.3.0](../README.md#upgrading-from-v030) or [v0.2.0](../README.md#upgrading-from-v020)
 
 Use an API session to read Up Next or start local playback. To control a browser tab, [sign in to the Web Player](playback.md#web-player) separately.
 
@@ -29,7 +29,7 @@ Terminal login and browser import resolve the active credential source before co
 
 ## Check or refresh a session
 
-Saved sessions use one short-lived `/usr/bin/security` process to read the access item and then the optional refresh item. No credential cache is shared between CLI processes. Login, token exchange and candidate verification require a direct API endpoint. Use a base URL without a query or fragment. Redirected and partial responses are rejected.
+Each saved-session lookup uses one short-lived `/usr/bin/security` process to read the access item and then the optional refresh item. No credential cache is shared between CLI processes. Login, token exchange and candidate verification require a direct API endpoint. Use a base URL without a query or fragment. Redirected and partial responses are rejected.
 
 ```bash
 pocketcastsctl auth status   # local and fast; no API call
@@ -38,7 +38,7 @@ pocketcastsctl auth refresh  # forces refresh-token exchange
 pocketcastsctl auth logout
 ```
 
-Access tokens refresh proactively near expiry and once after a `401`. A process-only `POCKETCASTS_ACCESS_TOKEN` overrides Keychain and legacy credentials; it is never stored or refreshed. While that override is present, terminal login and browser import refuse to save a replacement—even with `--force`—because the replacement could not become active; unset the variable first. The dormant saved session and legacy credential remain unchanged on refusal. If the configured Keychain session is unavailable, the command fails explicitly instead of silently falling back to a plaintext legacy token.
+With a saved refresh token, the CLI refreshes access near expiry and retries once after a `401`. A `401` with `Retry-After` stops the request without refreshing. A process-only `POCKETCASTS_ACCESS_TOKEN` overrides Keychain and legacy credentials; it is never stored or refreshed. While that override is present, terminal login and browser import refuse to save a replacement—even with `--force`—because the replacement could not become active; unset the variable first. The dormant saved session and legacy credential remain unchanged on refusal. If the configured Keychain session is unavailable, the command fails explicitly instead of silently falling back to a plaintext legacy token.
 
 Concurrent authentication commands serialize credential and session-metadata
 writes. Refresh checks both stored tokens before exchange and again before
@@ -46,8 +46,9 @@ saving. A logout, session replacement or conflicting account ID stops the
 refresh. Cleanup of a cancelled installation can take up to three additional
 seconds.
 
-On v0.3.0, the lock covers auth commands only. Builds from `main` extend the
-same protection to config initialization and browser preference changes.
+Config initialization and browser preference changes use the same lock as
+authentication commands. Changing browsers during logout cannot restore the
+old session.
 
 If saving or removing a session fails, run `pocketcastsctl auth status` before
 retrying. Some changes may already have taken effect. See

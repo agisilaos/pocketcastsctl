@@ -1,6 +1,6 @@
 # Troubleshooting
 
-> This guide follows [`main`](../README.md#build-from-source). [v0.3.0 guide](https://github.com/agisilaos/pocketcastsctl/blob/v0.3.0/docs/troubleshooting.md) · [Upgrading from v0.2.0](../README.md#upgrading-from-v020)
+> [v0.4.0 guide](https://github.com/agisilaos/pocketcastsctl/blob/v0.4.0/docs/troubleshooting.md) · Upgrading from [v0.3.0](../README.md#upgrading-from-v030) or [v0.2.0](../README.md#upgrading-from-v020)
 
 Start with `pocketcastsctl doctor --quick`. If the API works but playback fails, check the [Web Player permissions](playback.md#permissions-and-browser-behavior). If Up Next fails, [verify your session](authentication.md#check-or-refresh-a-session).
 
@@ -11,7 +11,7 @@ Start with `pocketcastsctl doctor --quick`. If the API works but playback fails,
 ```bash
 pocketcastsctl doctor --quick
 pocketcastsctl doctor --full
-pocketcastsctl doctor --fix      # suggestions only; no changes made
+pocketcastsctl doctor --fix      # suggest repairs
 pocketcastsctl doctor --fix --apply   # apply supported in-tool fixes
 pocketcastsctl doctor --json
 ```
@@ -25,7 +25,7 @@ pocketcastsctl doctor explain doctor.auth.session_missing --json
 
 For transient API or network warnings, check connectivity and retry verification. If the API rejects an environment token, replace or unset `POCKETCASTS_ACCESS_TOKEN` before verifying again. For a rejected saved session, [sign in or import a fresh session](authentication.md#sign-in).
 
-`doctor --fix` only prints guidance. Adding `--apply` can create a missing default config with `config init`; it does not log in, import credentials, change browsers, or install tools. Check statuses describe the state before repairs; applied repair failures also make the command exit unsuccessfully. Rerun Doctor to check the resulting state.
+`doctor --fix` suggests repairs. A full API check can refresh saved credentials. Adding `--apply` can create a missing default config with `config init`. It does not log in, import credentials, change browsers or install tools. Check statuses describe the state before repairs. A failed repair makes the command exit unsuccessfully. Rerun Doctor to check the resulting state.
 
 ## Setup
 
@@ -33,7 +33,7 @@ For transient API or network warnings, check connectivity and retry verification
 
 **On v0.2.0**, if setup stops before sign-in, run `pocketcastsctl doctor --quick`. If Chrome is missing and Safari is installed, run `POCKETCASTS_BROWSER=safari pocketcastsctl setup` to select Safari for this command only.
 
-**In v0.3.0**, full setup warns about a missing browser, unavailable AppleScript or disabled Dia JavaScript and continues to sign-in. If the session verifies, this changes the exit code from 1 to 0 for those failures. `setup check` and `doctor` still fail on those conditions. Invalid settings still block setup. Importing a session never selects a playback browser.
+Since v0.3.0, full setup warns about a missing browser, unavailable AppleScript or disabled Dia JavaScript and continues to sign-in. If the session verifies, this changes the exit code from 1 to 0 for those failures. `setup check` and `doctor` still fail on those conditions. Invalid settings still block setup. Importing a session never selects a playback browser.
 
 If interactive `setup` or `setup auth` can’t read a browser session or Pocket Casts rejects it, enter `y` to sign in with your Pocket Casts email and password in the same run. Press Return or enter `n` to stop and keep the browser retry instructions. If you mistype a profile number, setup asks again. The standalone `auth import-browser` command and unattended runs never offer the switch to email.
 
@@ -64,7 +64,7 @@ Use `pocketcastsctl config path` to locate your file. [Check recovery options](c
 > [!WARNING]
 > Keep the original HAR private. It can contain tokens, cookies and account details.
 > **v0.3.0 leaves page titles intact.** Check `log.pages[].title` for private text
-> or full URLs. Builds from `main` replace these titles with `<redacted>`.
+> or full URLs in older exports. v0.4.0 replaces these titles with `<redacted>`.
 > Review the entire redacted copy before sharing it.
 
 Run GraphQL analysis on the original capture before redaction removes the request bodies.
@@ -91,7 +91,7 @@ Summary hints use the same classification. Query text and variable values are ne
 
 For filenames starting with a hyphen, use relative paths such as
 `pocketcastsctl har redact ./-input.har ./-output.har`. This works on both
-v0.3.0 and `main`.
+v0.3.0 and v0.4.0.
 
 `har redact` preserves endpoint metadata such as request method, origin/path,
 response status and timings. Page IDs and request references stay intact. It removes request and response header, cookie, query,

@@ -1,6 +1,6 @@
 # Playback
 
-> This guide follows [`main`](../README.md#build-from-source). [v0.3.0 guide](https://github.com/agisilaos/pocketcastsctl/blob/v0.3.0/docs/playback.md) · [Upgrading from v0.2.0](../README.md#upgrading-from-v020)
+> [v0.4.0 guide](https://github.com/agisilaos/pocketcastsctl/blob/v0.4.0/docs/playback.md) · Upgrading from [v0.3.0](../README.md#upgrading-from-v030) or [v0.2.0](../README.md#upgrading-from-v020)
 
 Use `local` to play audio on your Mac and `web` to control a browser tab. Both can play at once. [See the combined dashboard](#now-playing) to check each source.
 
@@ -15,18 +15,13 @@ brew install mpv
 ```
 
 If `local play` or `local pick` finds [one consistent saved position](queue.md#queue-safety)
-and `mpv` is missing, the behavior depends on your version.
-
-- **v0.3.0** can start the episode from the beginning with a fallback player.
-  Even without `mpv`, `pocketcastsctl local play 1 --dry-run` still shows
-  the saved position for the first episode.
-- **Builds from `main`** exit 1 and leave current playback unchanged. Add
-  `--from-start` to start over deliberately.
+and `mpv` is missing, the command exits 1 and leaves playback unchanged.
+Add `--from-start` to start over deliberately. In v0.3.0 a fallback player
+could start from the beginning even when `--dry-run` showed a saved position.
 
 With `mpv`, the displayed time is the requested position. The CLI cannot
 confirm where audio actually started. Use `local resume` to unpause an
-existing player. [`continue --local`](#continue-listening) requires `mpv`
-on both versions.
+existing player. [`continue --local`](#continue-listening) requires `mpv`.
 
 ```bash
 pocketcastsctl local pick
@@ -41,7 +36,7 @@ pocketcastsctl local status --json
 
 ### Players and streaming
 
-Without `mpv`, the CLI can play from the beginning using the native player or `afplay`. When the system `afplay` is available, the native player can stream MP3, compatible M4A with AAC audio, and AAC-LC in ADTS frames through macOS Audio Queue Services. Fast-start files put playback metadata near the beginning. On `main`, [`local status`](automation.md#output-modes) identifies the native player as `audioqueue` while playing or paused.
+Without `mpv`, the CLI can play from the beginning using the native player or `afplay`. When the system `afplay` is available, the native player can stream MP3, compatible M4A with AAC audio, and AAC-LC in ADTS frames through macOS Audio Queue Services. Fast-start files put playback metadata near the beginning. [`local status`](automation.md#output-modes) identifies the native player as `audioqueue` while playing or paused.
 
 The player checks the opening bytes for generic or missing media types and primes the native decoder before replacing playback. Streaming uses a bounded buffer and needs a working connection during playback. A broken connection can end playback early.
 
@@ -53,29 +48,34 @@ If the layout or format is unsupported, or the decoder cannot prepare the stream
 
 ### Process management and upgrades
 
+> [!WARNING]
+> **Upgrading from v0.3.0 with [`POCKETCASTS_CONFIG`](configuration.md#environment-overrides)**
+>
+> End any v0.3.0 `now --watch` loop with Ctrl-C and pause scheduled dashboard checks.
+> Let playback finish or quit the player directly. Avoid the old CLI’s `now`
+> and `local` commands, including `stop`, `resume` and shortcuts with `--local`.
+> Even `local status` and `local stop` can delete a file named `state.json`
+> beside your config, including the config itself if it has that name.
+> Check `pocketcastsctl version` before restarting scheduled checks.
+
+In v0.4.0 each custom profile stores its playback record and lock under
+`.pocketcastsctl-state/<profile filename>/` beside the config file. Use the
+same profile to control that player. The CLI ignores the old shared
+`state.json` for custom profiles, so it cannot control a player started
+from that file. The default profile keeps its original `state.json`.
+
+If a custom profile occupies the default playback file, move that profile
+and update `POCKETCASTS_CONFIG` before using default playback.
+
 The player runs independently of the command that starts it. Local lifecycle commands are serialized across concurrent CLI processes, verify that a PID still refers to the player originally launched by pocketcastsctl, and observe the live process rather than trusting a saved paused flag. `local stop` is idempotent and confirms termination before returning.
 
 Audio preparation may take up to two minutes when the `afplay` fallback must download media. Once preparation finishes, `local play` limits pre-launch lock acquisition and replacement work to five seconds.
 
-On `main`, Ctrl-C can cancel playback before the player launches. If the player has already launched, the CLI finishes saving its state or stops it before returning. Use `local status` to check and `local stop` to end playback.
-
-**If you set [`POCKETCASTS_CONFIG`](configuration.md#environment-overrides),
-run `pocketcastsctl local stop` with the old CLI and the same profile before
-switching builds.** The default profile keeps its existing `state.json`.
-
-- v0.3.0 uses a shared `state.json` beside the config file.
-- Builds from `main` store each custom profile’s playback record and lock
-  under `.pocketcastsctl-state/<profile filename>/` beside the config file.
-  Use the same profile to control that player. The CLI ignores the old
-  sibling `state.json` because it could belong to another application.
-
-If a custom profile occupies the default playback file, move that profile
-and update `POCKETCASTS_CONFIG` before using default playback. The CLI
-preserves unrecognized, unversioned JSON documents at the state path.
+Ctrl-C can cancel playback before the player launches. If the player has already launched, the CLI finishes saving its state or stops it before returning. Use `local status` to check and `local stop` to end playback.
 
 Existing version 1 records for `mpv` and `afplay` still work in the default profile. Native streams use version 2 so older CLIs will refuse to manage them. Stop a native stream before downgrading.
 
-Legacy PID-only files do not contain a verifiable process identity. The first local command after upgrading discards that state without signaling its PID and prints a warning; a player started by an older version may continue until it exits. Downloaded `afplay` media is removed after stop or when a later lifecycle command reconciles naturally completed playback.
+If the CLI finds a legacy PID-only record at the active state path, it discards the record and prints a warning. It cannot verify the process identity, so it leaves the player running. Downloaded `afplay` media is removed after stop or when a later lifecycle command reconciles naturally completed playback.
 
 ## Web Player
 
@@ -109,7 +109,7 @@ On macOS, the CLI sends Apple Events directly to Google Chrome. Other browsers u
 
 When a Chrome read finds no matching tab, the CLI checks again briefly. Two identical, fully loaded tab lists confirm the miss. Loading tabs, `about:blank` documents, and changing tab lists keep the longer retry window. The CLI can miss a tab that opens or starts navigating after the second check.
 
-After navigating to an episode, `queue api play` and `queue api pick` wait up to ten seconds for Play on the requested page. A redirect to a different URL can prevent playback. If a click may already have happened, the CLI stops and reports the error. Check the player before retrying.
+After navigating to an episode, `queue api play` and `queue api pick` wait up to ten seconds for Play on the requested page. The CLI checks the destination URL before clicking Play. Native Chrome control also checks the tab ID. A redirect to a different URL can prevent playback. If a click may already have happened, the CLI stops and reports the error. Check the player before retrying.
 
 Rich Web Player playback details also require the browser to allow JavaScript from Apple Events. Safari exposes this in Settings > Developer. Dia must be launched with `--enable-applescript-javascript`; `web login --browser dia` adds the flag automatically when Dia is not already running. If Dia is already running without it, quit Dia and rerun the login command. Dia supports rich status inspection, but some versions refuse scripted playback actions; the CLI verifies those actions and recommends Safari or Chrome instead of reporting false success. Dia must expose the current navigation entry ID for playback verification. The CLI reads Dia’s player state before clicking and checks the same document again after the click handler returns. If the change is unclear, the CLI rechecks status for half a second without repeating the click. Other browser applications are best effort and may not expose a compatible AppleScript interface.
 
@@ -151,7 +151,7 @@ Recommended next actions:
 
 Watch mode starts immediately and fetches fresh data on every update. The interval (default 5 seconds) includes collection and rendering time. Slow updates skip missed intervals without overlapping or catching up. Watch leaves at least half an interval idle and waits at least one interval from the latest request, including a retry or authenticated replay. A shorter interval increases API traffic. After a queue failure, watch waits a full interval after rendering and honors longer `Retry-After` delays. An invalid or ambiguous delay, or one over 20 seconds, stops watch with an error before another request. Press Ctrl-C to cancel.
 
-On v0.3.0, restart watch after logout or a change of account. Builds from `main` check the saved API session before each update. After `auth logout`, the next update shows `MISSING` and skips the queue request unless an environment token is still active. Watch stops if it cannot read the profile or the API base URL changes. Restart it to use the new endpoint.
+`now --watch` checks the saved API session before each update. After `auth logout`, the next update shows `MISSING` and skips the queue request unless an environment token is still active. Watch stops if it cannot read the profile or the API base URL changes. Restart it to use the new endpoint.
 
 Use `--max-updates N` to stop watch mode after N snapshots; `0` (the default) is unlimited.
 

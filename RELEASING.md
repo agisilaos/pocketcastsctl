@@ -19,27 +19,31 @@ The agent updates only the new top section of `CHANGELOG.md` and must:
 - call out breaking changes explicitly;
 - preserve all existing release sections.
 
-Use commit messages, changed-file evidence, and PR metadata to understand impact. Never infer a PR association without evidence. Review the generated section, then commit it before running release checks.
+Verify each claim against the changes and their tests. Check merged pull requests before using commit links. Confirm the release date and [refresh the README and guides](docs/development.md#release) for the same version. Review the diff and commit the approved notes and documentation before running release checks.
 
 ## Validate and publish
 
-For a standalone readiness assessment, run `make release-check VERSION=vX.Y.Z`.
-To prepare and publish a release, run these commands in order:
+Check the exact candidate from a clean macOS checkout. For a standalone readiness check, run `make release-check VERSION=vX.Y.Z`. It validates the version, changelog, module metadata, formatting, tests, documentation and version-stamped binary.
+
+### Rehearse the release
 
 ```bash
 make release-dry-run VERSION=vX.Y.Z
+```
+
+The dry run and publication both check the branch, clean checkout and local tag availability before running `scripts/release-check.sh`. The dry run allows other branches with a warning. Publishing requires `main`.
+
+Inspect both macOS archives, `dist/SHA256SUMS`, the extracted changelog section in `dist/NOTES.md` and the rendered Homebrew formula. The dry run stops before cloning the tap and makes no remote changes.
+
+### Publish after approval
+
+Confirm the reviewed commit matches `origin/main`, its CI run passed and the tag is still unused on the remote. From the clean `main` checkout, run the following command only after release approval.
+
+```bash
 make release VERSION=vX.Y.Z
 ```
 
-`release-check` validates the clean worktree, version, changelog, tests, documentation, module metadata, formatting, and version-stamped binary. `release-dry-run` builds both macOS archives and checksums, extracts the approved changelog section as release notes, and renders the Homebrew formula without remote writes.
-
-Both dry-run and publish validate arguments, branch and checkout before invoking the shared `scripts/release-check.sh` readiness gate. Publish then requires `main`; dry-run permits other branches with a warning. The execution script rechecks tag conflicts after building, before creating a tag or reporting the dry-run plan.
-
-For CI validation, use `make release-check-ci` (or `scripts/release-check.sh --ci`). It validates the top changelog version even when that tag exists; release mode additionally requires a new tag and traceable changelog bullets.
-
-The automatic `ci` workflow owns PR and push validation: it runs this gate once, followed by the focused lifecycle race tests and snapshot benchmarks. The separate `release-check` workflow runs only on manual dispatch. The gate's full package test run includes script tests; `make test-scripts` remains available for focused local iteration.
-
-The final command creates and pushes the tag, publishes the GitHub Release with the approved changelog section, and updates the configured Homebrew tap.
+Publication rebuilds the artifacts and prepares the tap update locally. It rechecks the commit, checkout and local tag availability immediately before creating the tag. It then pushes the tag, publishes the GitHub release with the approved notes and assets, and pushes the tap update. Verify the published files against the checksums from this run. Rebuilding can change timestamps and checksums.
 
 `HOMEBREW_TAP_BRANCH` selects the existing tap branch to check out and update (default: `main`). The formula commit is based on that branch, even when the tap's default branch differs.
 
@@ -50,6 +54,10 @@ The final command creates and pushes the tag, publishes the GitHub Release with 
 - Treat the reviewed changelog section as the source of truth for GitHub release notes.
 
 ## Local verification and recovery
+
+`make release-check-ci` (or `scripts/release-check.sh --ci`) validates the top changelog version even when the tag exists. Release mode also requires an unused local tag and traceable changelog bullets.
+
+The automatic `ci` workflow runs the CI check on pull requests and pushes, followed by focused lifecycle race tests and snapshot benchmarks. The separate `release-check` workflow runs only on manual dispatch. The full package tests include script tests. Use `make test-scripts` to run those separately.
 
 Run `make verify` while iterating. It checks the pinned helper bundle and
 disposable Go module metadata before formatting, vet, tests and docs/help.

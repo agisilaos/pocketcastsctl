@@ -158,9 +158,13 @@ The recorder runs the CLI in a temporary home with a loopback queue, a fake toke
 
 ## Release
 
-Follow the [release runbook](../RELEASING.md). When a release ships, update
-the README version and the tagged links in the [user guides](../README.md#docs).
-Move shipped items from Coming next into the relevant sections and guides.
-Remove that section and its navigation link when empty.
+Follow the [release runbook](../RELEASING.md). Before tagging, update the README
+examples and links to the tagged README and all seven [user guides](../README.md#docs).
+Keep earlier upgrade instructions and link to any new migration steps before
+installation. Move shipped items from “Coming next” into the relevant sections
+and guides. Remove the empty section and all links to it.
+
+Run `go test ./cmd/pocketcastsctl -run '^TestReleaseDocs'` to check that the
+README and guides target the version at the top of `CHANGELOG.md`.
 
 [All guides](../README.md#docs) · [Quick start](../README.md#quick-start)

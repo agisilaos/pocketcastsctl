@@ -1,10 +1,11 @@
 # Shell completion
 
-> This guide follows [`main`](../README.md#build-from-source). [v0.3.0 guide](https://github.com/agisilaos/pocketcastsctl/blob/v0.3.0/docs/shell-completion.md) · [Upgrading from v0.2.0](../README.md#upgrading-from-v020)
+> [v0.4.0 guide](https://github.com/agisilaos/pocketcastsctl/blob/v0.4.0/docs/shell-completion.md) · Upgrading from [v0.3.0](../README.md#upgrading-from-v030) or [v0.2.0](../README.md#upgrading-from-v020)
 
 Generate a script with `pocketcastsctl completion bash`, `zsh`, or `fish`.
 Completions suggest flags for the current command, browser names where
-supported, and diagnostic codes for `doctor explain`.
+supported, and diagnostic codes for `doctor explain`. After upgrading, regenerate
+the script and reload your shell to pick up the new checks for incompatible flags.
 
 ## Bash
 

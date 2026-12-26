@@ -18,8 +18,18 @@ func releaseDoc(t *testing.T, path string) string {
 func TestReleaseDocsNavigation(t *testing.T) {
 	readme := releaseDoc(t, "README.md")
 	intro, _, _ := strings.Cut(readme, "## Install")
-	if !strings.Contains(intro, "v0.3.0") || !strings.Contains(intro, "/tree/v0.2.0") {
-		t.Error("identify the target version and link the v0.2.0 instructions before installation")
+	_, releases, _ := strings.Cut(releaseDoc(t, "CHANGELOG.md"), "\n## [")
+	version, _, ok := strings.Cut(releases, "]")
+	if !ok || !strings.Contains(intro, "/tree/"+version+"#readme") {
+		t.Errorf("link the current release %q before installation", version)
+	}
+	for _, previous := range []string{"v0.3.0", "v0.2.0"} {
+		if !strings.Contains(intro, "/tree/"+previous+"#readme") {
+			t.Errorf("missing instructions for %s", previous)
+		}
+	}
+	if !strings.Contains(intro, "#upgrading-from-v030") || !strings.Contains(intro, "POCKETCASTS_CONFIG") {
+		t.Error("warn custom profile users before installation")
 	}
 	_, upgrade, ok := strings.Cut(readme, "## Upgrading from v0.2.0\n")
 	upgrade, _, _ = strings.Cut(upgrade, "\n## ")
@@ -29,11 +39,34 @@ func TestReleaseDocsNavigation(t *testing.T) {
 	for _, name := range []string{"authentication", "automation", "configuration", "playback", "queue", "shell-completion", "troubleshooting"} {
 		path := "docs/" + name + ".md"
 		guide := releaseDoc(t, path)
-		if !strings.Contains(readme, "("+path+")") || !strings.Contains(guide, "../README.md#upgrading-from-v020") {
-			t.Errorf("%s: missing README or upgrade link", path)
+		if !strings.Contains(readme, "("+path+")") || !strings.Contains(guide, "/blob/"+version+"/"+path+")") {
+			t.Errorf("%s: missing README entry or link to %s guide", path, version)
+		}
+		for _, anchor := range []string{"upgrading-from-v030", "upgrading-from-v020"} {
+			if !strings.Contains(guide, "../README.md#"+anchor) {
+				t.Errorf("%s: missing upgrade link to %s", path, anchor)
+			}
 		}
 		if strings.Contains(guide, "#coming-next") || strings.Contains(guide, "after v0.2.0") {
 			t.Errorf("%s: stale preview notice", path)
+		}
+	}
+}
+
+func TestReleaseDocsCustomProfileUpgrade(t *testing.T) {
+	for path, heading := range map[string]string{
+		"README.md":        "## Upgrading from v0.3.0",
+		"docs/playback.md": "### Process management and upgrades",
+	} {
+		_, section, _ := strings.Cut(releaseDoc(t, path), heading+"\n")
+		section, _, _ = strings.Cut(section, "\n##")
+		for _, term := range []string{
+			"POCKETCASTS_CONFIG", "state.json", "delete", "`now`", "`now --watch`",
+			"`local status`", "`local stop`", "`stop`", "`resume`", "`--local`",
+		} {
+			if !strings.Contains(section, term) {
+				t.Errorf("%s: missing %q in the v0.3.0 playback state warning", path, term)
+			}
 		}
 	}
 }
