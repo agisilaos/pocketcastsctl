@@ -341,8 +341,8 @@ func TestEmptyStoredCredentialsReportMissingAcrossAuthCallers(t *testing.T) {
 			}
 		}
 	}
-	if setupAuthConfigured(cfg) {
-		t.Fatal("setup treated empty credentials as configured")
+	if err := setupAuthStatus(cfg); !errors.Is(err, authn.ErrCredentialUnavailable) {
+		t.Fatalf("setup should report unavailable credentials, got %v", err)
 	}
 	if _, err := sessionReplacementPreflight(cfg); !errors.Is(err, authn.ErrCredentialUnavailable) {
 		t.Fatalf("replacement error=%v", err)

@@ -26,6 +26,7 @@ const sessionReplacementForceHelp = "skip account confirmation for a saved API s
 var errEnvironmentOverrideActive = errors.New(config.EnvAccessToken + " is the active credential source; unset it before replacing the API session (--force cannot override an environment credential)")
 
 const rejectedEnvironmentHint = "Replace or unset " + config.EnvAccessToken + ", then run `pocketcastsctl auth verify --json`."
+const keychainRecoveryHint = "restore Keychain access or run `pocketcastsctl auth logout` before retrying"
 
 func environmentTokenActive() bool {
 	return authutil.NormalizeToken(os.Getenv(config.EnvAccessToken)) != ""
@@ -122,7 +123,7 @@ func sessionReplacementPreflight(cfg config.Config) (authn.ResolvedSession, erro
 		return authn.ResolvedSession{Source: authn.SourceNone}, nil
 	}
 	if err != nil {
-		return authn.ResolvedSession{Source: authn.SourceNone}, fmt.Errorf("resolve active API session: %w; restore Keychain access or run `pocketcastsctl auth logout` before retrying", err)
+		return authn.ResolvedSession{Source: authn.SourceNone}, fmt.Errorf("resolve active API session: %w; %s", err, keychainRecoveryHint)
 	}
 	if session.Source == authn.SourceEnvironment {
 		return authn.ResolvedSession{Source: authn.SourceNone}, errEnvironmentOverrideActive

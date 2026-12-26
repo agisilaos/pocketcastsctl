@@ -6,7 +6,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"io"
+	"net/http"
 	"os"
 	"strconv"
 	"strings"
@@ -14,14 +14,16 @@ import (
 
 	"pocketcastsctl/internal/authn"
 	"pocketcastsctl/internal/config"
+	"pocketcastsctl/internal/upnextretry"
 )
 
 type authImportBrowserOptions struct {
-	browser    string
-	profile    string
-	force      bool
-	noInput    bool
-	outputMode authOutputMode
+	browser     string
+	profile     string
+	force       bool
+	noInput     bool
+	outputMode  authOutputMode
+	setupReader *bufio.Reader
 }
 
 func runAuthImportBrowser(args []string, cfg config.Config) int {
@@ -53,8 +55,8 @@ func runAuthImportBrowser(args []string, cfg config.Config) int {
 	return code
 }
 
-// Only failures while finding or selecting a browser session can be resolved
-// by switching sign-in methods. Both methods share the same session store.
+// Both sign-in methods need the API and session store. Only offer a
+// switch when the browser session itself is missing, unreadable or rejected.
 func runAuthImportBrowserWithOptions(cfg config.Config, options authImportBrowserOptions) (exitCode int, browserFailure bool) {
 	browserName := strings.ToLower(strings.TrimSpace(options.browser))
 	if browserName == "" {
@@ -82,10 +84,17 @@ func runAuthImportBrowserWithOptions(cfg config.Config, options authImportBrowse
 	if err != nil {
 		return renderAuthCommandError("auth import-browser", "auth.browser.read_failed", err, options.outputMode, 1), true
 	}
-	valid, rejected := authn.ValidBrowserCandidates(ctx, api, candidates)
+	valid, failures := authn.ValidBrowserCandidates(ctx, api, candidates)
 	if len(valid) == 0 {
+		for _, failure := range failures {
+			status := upnextretry.Status(failure)
+			if status != http.StatusUnauthorized && status != http.StatusForbidden {
+				err := errors.New("could not verify the browser session with Pocket Casts. Check your network connection and retry")
+				return renderAuthCommandError("auth import-browser", "auth.browser.verify_failed", err, options.outputMode, 1), false
+			}
+		}
 		message := fmt.Sprintf("no valid Pocket Casts session found in %s", browserName)
-		if len(candidates) > 0 && len(rejected) > 0 {
+		if len(failures) > 0 {
 			message += fmt.Sprintf("; %s has a session, but Pocket Casts rejected it—sign in there again, then retry", authn.BrowserName(browserName))
 		} else {
 			message += "; " + authn.BrowserRecoveryHint(browserName, warnings)
@@ -93,9 +102,9 @@ func runAuthImportBrowserWithOptions(cfg config.Config, options authImportBrowse
 		return renderAuthCommandError("auth import-browser", "auth.browser.session_missing", errors.New(message), options.outputMode, 1), true
 	}
 
-	selected, err := selectBrowserCandidate(valid, interactive)
+	selected, err := selectBrowserCandidate(valid, interactive, options.setupReader)
 	if err != nil {
-		return renderAuthCommandError("auth import-browser", "auth.browser.profile_required", err, options.outputMode, 2), !errors.Is(err, io.EOF)
+		return renderAuthCommandError("auth import-browser", "auth.browser.profile_required", err, options.outputMode, 2), false
 	}
 	if err := confirmSessionReplacement(current, selected.Session, options.force, interactive); err != nil {
 		return renderAuthCommandError("auth import-browser", "auth.account.replace_required", err, options.outputMode, 2), false
@@ -106,7 +115,7 @@ func runAuthImportBrowserWithOptions(cfg config.Config, options authImportBrowse
 	return renderAuthSuccess("auth import-browser", selected.Session.Metadata(), selected.Browser, authn.BrowserProfileName(selected.Profile), options.outputMode), false
 }
 
-func selectBrowserCandidate(candidates []authn.BrowserCandidate, interactive bool) (authn.BrowserCandidate, error) {
+func selectBrowserCandidate(candidates []authn.BrowserCandidate, interactive bool, setupReader *bufio.Reader) (authn.BrowserCandidate, error) {
 	if len(candidates) == 1 {
 		return candidates[0], nil
 	}
@@ -121,14 +130,23 @@ func selectBrowserCandidate(candidates []authn.BrowserCandidate, interactive boo
 	for index, candidate := range candidates {
 		fmt.Fprintf(os.Stderr, "  %d. %s\n", index+1, authn.BrowserProfileName(candidate.Profile))
 	}
-	fmt.Fprint(os.Stderr, "Choose a profile: ")
-	line, err := bufio.NewReader(os.Stdin).ReadString('\n')
-	if err != nil {
-		return authn.BrowserCandidate{}, err
+	reader := setupReader
+	if reader == nil {
+		reader = bufio.NewReader(os.Stdin)
 	}
-	selected, err := strconv.Atoi(strings.TrimSpace(line))
-	if err != nil || selected < 1 || selected > len(candidates) {
-		return authn.BrowserCandidate{}, errors.New("invalid profile selection")
+	for {
+		fmt.Fprint(os.Stderr, "Choose a profile: ")
+		line, err := reader.ReadString('\n')
+		if err != nil {
+			return authn.BrowserCandidate{}, err
+		}
+		selected, err := strconv.Atoi(strings.TrimSpace(line))
+		if err == nil && selected >= 1 && selected <= len(candidates) {
+			return candidates[selected-1], nil
+		}
+		if setupReader == nil {
+			return authn.BrowserCandidate{}, errors.New("invalid profile selection")
+		}
+		fmt.Fprintf(os.Stderr, "Choose a profile from 1 to %d.\n", len(candidates))
 	}
-	return candidates[selected-1], nil
 }

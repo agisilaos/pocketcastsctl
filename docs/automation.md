@@ -53,6 +53,8 @@ printf '%s\n' "$rows" | jq -se '
 
 On `main`, full setup can succeed when only Web Player automation is unavailable. Use `setup check` or `doctor` for strict [browser diagnostics](troubleshooting.md#setup). After verification, the full report suggests only `pocketcastsctl queue api ls`. Treat `next` as guidance and avoid executing its strings automatically.
 
+If a configured Keychain session is unavailable, setup exits 1. A fresh setup with no saved session can still skip sign-in and exit 0. For `auth import-browser`, `auth.browser.verify_failed` means verification could not complete. Check connectivity before retrying the import.
+
 ## Queue output
 
 Use `queue api ls --json` for episode objects. A recognized empty queue produces `[]` and exits 0. Stop there if the array is empty. With no episode to select, `local play 1 --dry-run` exits 2. On v0.2.0, tabs or line breaks in titles can split plain output into extra fields or rows.

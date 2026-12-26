@@ -162,7 +162,10 @@ func runSetup(args []string, cfg config.Config, loadConfig configLoader) int {
 			}))
 		}
 		cfgNow = reloaded
-		if !setupAuthConfigured(cfgNow) {
+		if err := setupAuthStatus(cfgNow); err != nil {
+			if !errors.Is(err, authn.ErrNotConfigured) {
+				return finish(addStep(setupSessionUnavailable("config", err.Error())))
+			}
 			// The usual no-input path already has an auth skip. If credentials
 			// disappeared during reload, make that warning visible as a step too.
 			if auth.step.Status != "skip" {
@@ -209,6 +212,9 @@ func setupStepCheck(cfg config.Config, command string) setupOutcome {
 		case "doctor.picker.fzf_missing":
 			notices = append(notices, "Using the basic picker without fzf.")
 		case "doctor.auth.session_missing":
+			if strings.TrimSpace(cfg.Auth.SessionKey) != "" {
+				return setupSessionUnavailable("check", check.Message)
+			}
 			notices = append(notices, "Sign-in required.")
 		case "doctor.local_player.missing":
 			noPlayer = true
@@ -250,8 +256,10 @@ func setupStepCheck(cfg config.Config, command string) setupOutcome {
 
 func setupStepAuth(cfg config.Config, opts setupOptions) setupOutcome {
 	fmt.Fprintln(os.Stderr, "setup step 2/4: ensure auth is configured")
-	if setupAuthConfigured(cfg) {
+	if err := setupAuthStatus(cfg); err == nil {
 		return setupOutcome{step: setupStep{ID: "auth", Status: "ok", Message: "auth configured"}}
+	} else if !errors.Is(err, authn.ErrNotConfigured) {
+		return setupSessionUnavailable("auth", err.Error())
 	}
 	if opts.noInput {
 		return setupOutcome{step: setupStep{
@@ -286,7 +294,7 @@ func setupStepAuth(cfg config.Config, opts setupOptions) setupOutcome {
 	if !ok {
 		return canceled
 	}
-	code, browserFailure := runAuthImportBrowserWithOptions(cfg, authImportBrowserOptions{browser: browser})
+	code, browserFailure := runAuthImportBrowserWithOptions(cfg, authImportBrowserOptions{browser: browser, setupReader: reader})
 	if code != 0 {
 		retry := fmt.Sprintf("`pocketcastsctl auth import-browser --browser %s`", browser)
 		if browserFailure && offerEmailLogin(reader) {
@@ -323,11 +331,17 @@ func setupEmailLogin(cfg config.Config, browserRetry string) setupOutcome {
 	return setupOutcome{step: setupStep{ID: "auth", Status: "ok", Message: "terminal login complete"}}
 }
 
-func setupAuthConfigured(cfg config.Config) bool {
+func setupAuthStatus(cfg config.Config) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	_, err := newAuthManager(cfg).Snapshot(ctx)
-	return err == nil
+	return err
+}
+
+func setupSessionUnavailable(step, message string) setupOutcome {
+	return setupOutcome{step: setupStep{
+		ID: step, Status: "fail", Message: message, Hint: keychainRecoveryHint,
+	}, exitCode: 1}
 }
 
 func setupStepVerify(cfg config.Config) setupOutcome {
@@ -335,6 +349,9 @@ func setupStepVerify(cfg config.Config) setupOutcome {
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	err := app.VerifyAuth(ctx, cfg)
 	cancel()
+	if errors.Is(err, authn.ErrCredentialUnavailable) {
+		return setupSessionUnavailable("verify", err.Error())
+	}
 	if err != nil {
 		hint := "run `pocketcastsctl auth login` or import a browser session"
 		if app.KindOf(err) == app.KindTransient {

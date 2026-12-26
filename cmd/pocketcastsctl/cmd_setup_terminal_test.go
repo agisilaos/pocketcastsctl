@@ -16,10 +16,16 @@ import (
 	"pocketcastsctl/internal/config"
 )
 
-func TestSetupAuthSwitchToEmail(t *testing.T) {
-	setupEnvironmentForTest(t, false, false)
+func setupSignedOutForTest(t *testing.T) *commandMemoryStore {
+	t.Helper()
+	store := setupEnvironmentForTest(t, false, false)
 	t.Setenv(config.EnvAccessToken, "")
 	useCommandBrowserReader(t, commandBrowserReader{})
+	return store
+}
+
+func TestSetupAuthSwitchToEmail(t *testing.T) {
+	setupSignedOutForTest(t)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/user/login_pocket_casts":
@@ -51,9 +57,7 @@ func TestSetupAuthSwitchToEmail(t *testing.T) {
 }
 
 func TestSetupDeclineEmailKeepsImportError(t *testing.T) {
-	setupEnvironmentForTest(t, false, false)
-	t.Setenv(config.EnvAccessToken, "")
-	useCommandBrowserReader(t, commandBrowserReader{})
+	setupSignedOutForTest(t)
 	for _, response := range []string{"n\n", "\n", "\x04"} {
 		code, stdout, stderr := runSetupTerminal(t, []string{"setup"}, "2\nsafari\n"+response)
 		if code != 1 || stdout != "" || !strings.Contains(stderr, "email and password instead? [y/N]") ||
@@ -65,9 +69,7 @@ func TestSetupDeclineEmailKeepsImportError(t *testing.T) {
 }
 
 func TestSetupSwitchEmailFailure(t *testing.T) {
-	setupEnvironmentForTest(t, false, false)
-	t.Setenv(config.EnvAccessToken, "")
-	useCommandBrowserReader(t, commandBrowserReader{})
+	setupSignedOutForTest(t)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusUnauthorized)
 	}))
@@ -87,9 +89,7 @@ func TestSetupSwitchEmailFailure(t *testing.T) {
 }
 
 func TestSetupEmailOfferOnlyInGuidedSetup(t *testing.T) {
-	setupEnvironmentForTest(t, false, false)
-	t.Setenv(config.EnvAccessToken, "")
-	useCommandBrowserReader(t, commandBrowserReader{})
+	setupSignedOutForTest(t)
 	for command, wantCode := range map[string]int{
 		"auth import-browser --browser safari": 1,
 		"setup --no-input":                     0,
@@ -105,15 +105,69 @@ func TestSetupEmailOfferOnlyInGuidedSetup(t *testing.T) {
 }
 
 func TestSetupImportBlockedForBothMethods(t *testing.T) {
-	setupEnvironmentForTest(t, false, false)
-	t.Setenv(config.EnvAccessToken, "")
-	useCommandBrowserReader(t, commandBrowserReader{})
+	setupSignedOutForTest(t)
 	configureAPIBaseURLForTest(t, "https://saved.example")
 	t.Setenv(config.EnvAPIBaseURL, "https://temporary.example")
 	code, _, stderr := runSetupTerminal(t, []string{"setup"}, "2\nsafari\ny\n")
 	if code != 1 || !strings.Contains(stderr, "API base URL is overridden") ||
 		strings.Contains(stderr, "email and password instead?") || strings.Contains(stderr, "auth login:") {
 		t.Fatalf("exit=%d stderr=%q", code, stderr)
+	}
+}
+
+func TestSetupBrowserVerificationFailure(t *testing.T) {
+	for _, status := range []int{http.StatusUnauthorized, http.StatusServiceUnavailable} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			setupSignedOutForTest(t)
+			useCommandBrowserReader(t, commandBrowserReader{
+				profiles: []string{"Default"},
+				values:   map[string][]string{"Default": {`{"accessToken":"test-cookie","expiresIn":3600}`}},
+			})
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(status)
+			}))
+			defer server.Close()
+			configureAPIBaseURLForTest(t, server.URL)
+
+			code, stdout, stderr := runSetupTerminal(t, []string{"setup"}, "2\nchrome\nn\n")
+			rejected := status == http.StatusUnauthorized
+			if code != 1 || stdout != "" || strings.Contains(stderr, "test-cookie") ||
+				strings.Contains(stderr, "email and password instead?") != rejected ||
+				strings.Contains(stderr, "rejected") != rejected ||
+				(!rejected && !strings.Contains(stderr, "network")) {
+				t.Fatalf("exit=%d stdout=%q stderr=%q", code, stdout, stderr)
+			}
+		})
+	}
+}
+
+func TestSetupBrowserProfileRetry(t *testing.T) {
+	store := setupSignedOutForTest(t)
+	useCommandBrowserReader(t, commandBrowserReader{
+		profiles: []string{"Default", "Profile 1"},
+		values: map[string][]string{
+			"Default":   {`{"accessToken":"first","expiresIn":3600}`},
+			"Profile 1": {`{"accessToken":"second","expiresIn":3600}`},
+		},
+	})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprint(w, `{"episodes":[]}`)
+	}))
+	defer server.Close()
+	configureAPIBaseURLForTest(t, server.URL)
+
+	code, _, stderr := runSetupTerminal(t, []string{"setup", "auth"}, "2\nchrome\n9\n\x04")
+	if code != 2 || strings.Count(stderr, "Choose a profile:") != 2 || strings.Contains(stderr, "email and password instead?") {
+		t.Fatalf("closed input exit=%d stderr=%q", code, stderr)
+	}
+	code, stdout, stderr := runSetupTerminal(t, []string{"setup", "auth"}, "2\nchrome\ntypo\n2\n")
+	if code != 0 || !strings.Contains(stdout, "auth import-browser: OK") ||
+		strings.Count(stderr, "Choose a profile:") != 2 || strings.Contains(stderr, "email and password instead?") {
+		t.Fatalf("exit=%d stdout=%q stderr=%q", code, stdout, stderr)
+	}
+	saved, err := config.Load()
+	if err != nil || store.saves != 1 || store.credentials[saved.Auth.SessionKey].AccessToken != "second" {
+		t.Fatalf("expected only the selected profile to be saved, saves=%d err=%v", store.saves, err)
 	}
 }
 

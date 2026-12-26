@@ -16,11 +16,15 @@ import (
 )
 
 // Use only synthetic credentials, an HTTP fixture, and scratch executables.
-func setupEnvironmentForTest(t *testing.T, warning, blocking bool) {
+func setupEnvironmentForTest(t *testing.T, warning, blocking bool) *commandMemoryStore {
 	t.Helper()
 	t.Setenv(config.EnvConfigPath, filepath.Join(t.TempDir(), "config.json"))
+	t.Setenv(config.EnvBrowser, "")
+	t.Setenv(config.EnvBrowserApp, "")
+	t.Setenv(config.EnvURLContains, "")
+	t.Setenv(config.EnvAPIBaseURL, "")
 	t.Setenv(config.EnvAccessToken, "synthetic-setup-token")
-	useCommandMemoryStore(t)
+	store := useCommandMemoryStore(t)
 	bin := t.TempDir()
 	for _, name := range []string{"osascript", "mpv", "fzf"} {
 		if (warning && name == "fzf") || (blocking && name == "osascript") {
@@ -34,6 +38,7 @@ func setupEnvironmentForTest(t *testing.T, warning, blocking bool) {
 	previous := applicationAvailable
 	applicationAvailable = func(string) bool { return true }
 	t.Cleanup(func() { applicationAvailable = previous })
+	return store
 }
 
 func TestSetupWithoutWebPlayer(t *testing.T) {
@@ -69,6 +74,23 @@ func TestSetupWithoutWebPlayer(t *testing.T) {
 	if code != 0 || !strings.Contains(stderr, "Chrome") || !strings.Contains(stderr, "Web Player") ||
 		!strings.Contains(stderr, "step 2/4") {
 		t.Fatalf("signed out: exit=%d stderr=%q", code, stderr)
+	}
+}
+
+func TestSetupUnavailableKeychain(t *testing.T) {
+	setupEnvironmentForTest(t, false, false)
+	t.Setenv(config.EnvAccessToken, "")
+	cfg := config.Default()
+	cfg.Auth.SessionKey = "unavailable"
+	writeEffectiveConfigForTest(t, cfg)
+	for _, command := range []string{"setup", "setup --json", "setup check --json", "setup auth --plain"} {
+		code, stdout, stderr := runForTest(t, strings.Fields(command), "")
+		output := stdout + stderr
+		if code != 1 || !strings.Contains(output, "active Keychain session is unavailable") ||
+			!strings.Contains(output, "restore Keychain access") || strings.Contains(output, "auth login") ||
+			strings.Contains(output, "Sign-in required") || strings.Contains(output, "import-browser") {
+			t.Errorf("%s exit=%d stdout=%q stderr=%q", command, code, stdout, stderr)
+		}
 	}
 }
 

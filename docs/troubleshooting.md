@@ -33,7 +33,9 @@ For transient API or network warnings, check connectivity and retry verification
 
 **On main after v0.2.0**, full setup warns about a missing browser, unavailable AppleScript or disabled Dia JavaScript and continues to sign-in. If the session verifies, this changes the exit code from 1 to 0 for those failures. `setup check` and `doctor` still fail on those conditions. Invalid settings still block setup. Importing a session never selects a playback browser.
 
-If interactive `setup` or `setup auth` can’t read or find a valid browser session, enter `y` to sign in with your Pocket Casts email and password in the same run. Press Return or enter `n` to stop and keep the browser retry instructions. The standalone `auth import-browser` command and unattended runs never offer this switch.
+If interactive `setup` or `setup auth` can’t read a browser session or Pocket Casts rejects it, enter `y` to sign in with your Pocket Casts email and password in the same run. Press Return or enter `n` to stop and keep the browser retry instructions. If you mistype a profile number, setup asks again. The standalone `auth import-browser` command and unattended runs never offer the switch to email.
+
+Both sign-in methods need API and Keychain access. If setup can’t verify a browser session, check your connection and retry. If your saved Keychain session is unavailable, restore access before retrying. To discard the saved session and start over, run `pocketcastsctl auth logout` and then `pocketcastsctl setup`.
 
 Setup modes:
 

@@ -186,13 +186,13 @@ func BrowserCandidates(ctx context.Context, reader BrowserReader, browser, profi
 	return candidates, warnings, nil
 }
 
-func ValidBrowserCandidates(ctx context.Context, api *API, candidates []BrowserCandidate) ([]BrowserCandidate, []string) {
+func ValidBrowserCandidates(ctx context.Context, api *API, candidates []BrowserCandidate) ([]BrowserCandidate, []error) {
 	valid := make([]BrowserCandidate, 0, len(candidates))
-	failed := make([]string, 0, len(candidates))
+	var failed []error
 	for _, candidate := range candidates {
 		validated, err := api.Validate(ctx, candidate.Session)
 		if err != nil {
-			failed = append(failed, fmt.Sprintf("%s profile %q: session rejected", candidate.Browser, BrowserProfileName(candidate.Profile)))
+			failed = append(failed, err)
 			continue
 		}
 		candidate.Session = validated
