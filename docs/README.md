@@ -59,7 +59,7 @@ Snapshot registry: `../scripts/help-snapshots.txt`. Generation and checks use
 - Command-contract coverage examples:
   - `go test ./cmd/pocketcastsctl -run 'TestRunQueueAPI(Add|Play|Pick)|TestRunAuth(Login|Tabs|Sync)'`
 - HTTP/API behavior tests for Pocket Casts client live in: `../internal/pocketcasts/client_http_test.go`
-- Web Player startup retries use virtual time in `../cmd/pocketcastsctl/playback_retry_test.go`. Run `go test ./cmd/pocketcastsctl -run ^TestPlaybackStart -count=100` to exercise retry decisions without browser processes. Navigation and Dia verification use fake browser processes in `../cmd/pocketcastsctl/cmd_picker_webplay_retry_test.go`.
+- Web Player startup retries use virtual time in `../cmd/pocketcastsctl/playback_retry_test.go`. Run `go test ./cmd/pocketcastsctl -run '^TestPlaybackStart' -count=100` to exercise retry decisions without browser processes. Navigation and Dia verification use fake browser processes in `../cmd/pocketcastsctl/cmd_picker_webplay_retry_test.go`.
 - Browser AppleScript execution/parsing tests with a fake `osascript` binary live in: `../internal/browsercontrol/controller_exec_test.go`
 - App-layer queue/auth status tests live in: `../internal/app/now_queue_test.go`, `../internal/app/auth_verify_test.go`
 - Shared-request, credential-rotation, deadline, and retry regressions: `../internal/app/now_probe_test.go`, `../internal/app/upnext_probe_test.go`, `../internal/app/upnext_probe_context_test.go`
