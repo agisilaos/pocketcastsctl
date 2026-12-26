@@ -1,8 +1,10 @@
 # Configuration
 
+> [v0.3.0 or a source build](../README.md#install) · [Upgrading from v0.2.0](../README.md#upgrading-from-v020)
+
 ## Inspect and change settings
 
-On `main` after v0.2.0, `config path` and `config set` accept `-h` or `--help`.
+`config path` and `config set` accept `-h` or `--help`.
 For example, `pocketcastsctl config set --help` prints the same usage as
 `pocketcastsctl help config set`, even if the config file is damaged.
 
@@ -64,8 +66,6 @@ An explicit `--browser` clears an inherited browser-application override for
 both this launch and saved settings, unless `--browser-app` is also supplied.
 
 ### Web Player browser names
-
-> Available on `main` after v0.2.0.
 
 `config set browser` and `web login --browser` save recognized names in short
 form. For example, `Google Chrome`, `google-chrome` and `google_chrome` all

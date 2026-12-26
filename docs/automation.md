@@ -1,5 +1,7 @@
 # Automation
 
+> [v0.3.0 or a source build](../README.md#install) · [Upgrading from v0.2.0](../README.md#upgrading-from-v020)
+
 [Output modes](#output-modes) · [Check setup](#check-setup) · [Queue output](#queue-output) · [Exit codes](#arguments-and-exit-codes) · [Compatibility aliases](#compatibility-aliases) · [Removed aliases](#removed-aliases)
 
 ## Output modes
@@ -30,7 +32,7 @@
 
 ## Check setup
 
-On `main` after v0.2.0, `setup`, `setup run` and `setup verify` include `api_verified` in JSON and plain reports. It is true only when this invocation verified the API session. Skipped sign-in, a blocked check or failed verification gives false. Inspect `steps` for the reason. The `check` and `auth` subcommands omit this field.
+`setup`, `setup run` and `setup verify` include `api_verified` in JSON and plain reports. It is true only when this invocation verified the API session. Skipped sign-in, a blocked check or failed verification gives false. Inspect `steps` for the reason. The `check` and `auth` subcommands omit this field.
 
 In Bash, use `pipefail` so command failures stop the check. A malformed config file exits 1 before setup can write a report. Both skipped sign-in and a verified session with warnings can return `warn` and exit 0.
 
@@ -51,7 +53,7 @@ printf '%s\n' "$rows" | jq -se '
   else error("Unexpected queue response") end'
 ```
 
-On `main`, full setup can succeed when only Web Player automation is unavailable. Use `setup check` or `doctor` for strict [browser diagnostics](troubleshooting.md#setup). After verification, the full report suggests only `pocketcastsctl queue api ls`. Treat `next` as guidance and avoid executing its strings automatically.
+Full setup can succeed when only Web Player automation is unavailable. Use `setup check` or `doctor` for strict [browser diagnostics](troubleshooting.md#setup). After verification, the full report suggests only `pocketcastsctl queue api ls`. Treat `next` as guidance and avoid executing its strings automatically.
 
 If a configured Keychain session is unavailable, setup exits 1. A fresh setup with no saved session can still skip sign-in and exit 0. For `auth import-browser`, `auth.browser.verify_failed` means verification could not complete. Check connectivity before retrying the import.
 
@@ -59,7 +61,7 @@ If a configured Keychain session is unavailable, setup exits 1. A fresh setup wi
 
 Use `queue api ls --json` for episode objects. A recognized empty queue produces `[]` and exits 0. Stop there if the array is empty. With no episode to select, `local play 1 --dry-run` exits 2. On v0.2.0, tabs or line breaks in titles can split plain output into extra fields or rows.
 
-**Plain listings on `main` after v0.2.0.** Each parsed episode occupies one line with tab-separated fields.
+**Plain listings.** Each parsed episode occupies one line with tab-separated fields.
 
 | Command | Fields in order |
 |---|---|
@@ -68,11 +70,11 @@ Use `queue api ls --json` for episode objects. A recognized empty queue produces
 
 A missing date leaves the fourth field empty, including the tab before it. Within a field, each run of tabs, carriage returns and line feeds becomes one space. Ordinary internal spaces and Unicode text are preserved by the formatter. Use `--json` to retain embedded separators in episode titles.
 
-**Breaking change on `main` after v0.2.0.** Both `queue --json` and `queue api ls --json` write an episode array on success, including `[]` when no episodes match. If the CLI cannot parse the queue, it exits 1, leaves stdout empty and prints a diagnostic and recovery hint to stderr. Invalid arguments exit 2.
+**JSON changes in v0.3.0.** Both `queue --json` and `queue api ls --json` write an episode array on success, including `[]` when no episodes match. If the CLI cannot parse the queue, it exits 1, leaves stdout empty and prints a diagnostic and recovery hint to stderr. Invalid arguments exit 2.
 
 If your script used the fallback payload, switch to `queue api ls --raw` to inspect the response. Human-readable and `--plain` listings can display malformed JSON or unknown payloads for inspection. They reject incomplete or conflicting queues.
 
-On `main`, filtered `--plain` rows keep original queue positions and ambiguous short IDs expand to full UUIDs. Use `index:N` for a displayed position or `id:UUID` for a stable episode reference. See [selector migration](queue.md#select-an-episode-by-title-or-id) for filtered result numbers.
+Filtered `--plain` rows keep original queue positions and ambiguous short IDs expand to full UUIDs. Use `index:N` for a displayed position or `id:UUID` for a stable episode reference. See [selector migration](queue.md#select-an-episode-by-title-or-id) for filtered result numbers.
 
 In Bash or Zsh, enable `pipefail` so that a failed queue command also fails the pipeline.
 
@@ -81,7 +83,7 @@ set -o pipefail
 pocketcastsctl queue --json | jq -r '.[].title'
 ```
 
-**Supporting v0.2.0.** The released `queue api ls --json` can exit 0 with malformed JSON or an unexpected object. Keep the shape check if you support that version.
+**Supporting v0.2.0.** On that version, `queue api ls --json` can exit 0 with malformed JSON or an unexpected object. Keep the shape check if you support that version.
 
 ```bash
 set -o pipefail
@@ -97,7 +99,7 @@ status 2, with a diagnostic on stderr and root help on stdout.
 
 Command flags may appear before or after positional arguments, including safety
 flags such as `queue api rm <episode-uuid> --dry-run`. Use `--` to end flag
-parsing when an argument begins with a dash. On `main` after v0.2.0, the shortcut selector `--local`
+parsing when an argument begins with a dash. The shortcut selector `--local`
 must immediately follow `play`, `pause` or `status` to choose the playback source.
 
 Help and invalid arguments do not perform local playback actions.
@@ -106,7 +108,7 @@ See [setup exit codes](troubleshooting.md#setup) and [queue safety](queue.md#que
 
 ## Compatibility aliases
 
-On `main` after v0.2.0, use `help setup` for onboarding and `help queue api rm` for removal.
+Use `help setup` for onboarding and `help queue api rm` for removal.
 Explicit help topics also accept the aliases below without warnings.
 
 | Alias | Preferred command | Direct invocation |
@@ -120,7 +122,7 @@ For example, `pocketcastsctl help queue api remove` shows the same usage as
 
 ## Removed aliases
 
-On `main` after v0.2.0, replace these commands in scripts and shell aliases.
+Replace these commands in scripts and shell aliases.
 The old names now return exit status 2.
 
 | Removed | Replacement |

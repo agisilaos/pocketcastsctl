@@ -9,3 +9,4 @@ if ! diff -u -r docs/help "$work"; then
   exit 1
 fi
 echo "help snapshots are up to date"
+go test -count=1 ./cmd/pocketcastsctl -run "^TestReleaseDocs"

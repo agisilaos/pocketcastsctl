@@ -1,10 +1,12 @@
 # pocketcastsctl
 
-Browse Up Next and play Pocket Casts episodes on your Mac or in the Web Player.
+Browse your Pocket Casts queue, continue listening where you left off, and control playback on your Mac or in the Web Player.
 
-Sign in to the CLI to read your queue. To control playback in a browser, sign in to the Web Player separately.
+Sign in to the CLI to read Up Next. Browser playback also requires a separate Web Player sign-in.
 
-[Install](#install) · [Quick start](#quick-start) · [Commands](#everyday-commands) · [Docs](#docs)
+[Install](#install) · [Quick start](#quick-start) · [Continue listening](#continue-listening) · [Commands](#everyday-commands) · [Upgrading](#upgrading-from-v020) · [Docs](#docs)
+
+> **Version guide** — The shortcuts below require v0.3.0 or a [build from `main`](#build-from-source). If Homebrew installs v0.2.0, follow the [v0.2.0 instructions](https://github.com/agisilaos/pocketcastsctl/tree/v0.2.0#readme).
 
 ## Install
 
@@ -17,10 +19,12 @@ pocketcastsctl version
 
 You can also download a macOS binary from [GitHub Releases](https://github.com/agisilaos/pocketcastsctl/releases).
 
+<a name="build-from-source"></a>
+
 <details>
 <summary>Build from source with Go 1.27.5</summary>
 
-Building from `main` includes [unreleased features](#coming-next). Check which binary your shell uses after installing.
+Build from `main` to try changes before they reach Homebrew.
 
 ```bash
 git clone https://github.com/agisilaos/pocketcastsctl.git
@@ -42,15 +46,17 @@ On first use, sign in with your Pocket Casts email and password or [import a sig
 pocketcastsctl setup
 ```
 
-You can leave the Web Player closed for Up Next and local playback. If v0.2.0 stops before sign-in because Chrome is missing, [see the Safari workaround](docs/troubleshooting.md#setup). For scripts, [check the API session](docs/automation.md#check-setup) without prompting.
+You can leave the Web Player closed for Up Next and local playback. For scripts, [check the API session](docs/automation.md#check-setup) without prompting.
 
-List your Up Next queue without starting playback.
+List Up Next without starting playback. On v0.2.0, use `pocketcastsctl queue api ls` instead.
 
 ```sh
-pocketcastsctl queue api ls
+pocketcastsctl queue
 ```
 
-You’ll see a numbered list of episodes. If Up Next is empty, add an episode in Pocket Casts and run the command again. If sign-in fails, `pocketcastsctl doctor` checks the API and browser separately.
+<a name="podcast-names-in-the-terminal"></a>
+
+You'll see a numbered list of episodes. In a terminal, [podcast names](docs/queue.md#podcast-names-in-the-terminal) move below the title in narrow windows. If the queue is empty, add an episode in Pocket Casts and try again. If sign-in fails, run `pocketcastsctl doctor` to check the API and browser separately.
 
 ### Start listening
 
@@ -61,7 +67,7 @@ Choose one player. Both examples start the first episode in your current queue. 
 Built-in playback starts from the beginning. To start at your saved position, [install `mpv`](docs/playback.md#local-playback) first.
 
 ```sh
-pocketcastsctl local play 1
+pocketcastsctl play --local 1
 ```
 
 **Play in your browser**
@@ -69,7 +75,7 @@ pocketcastsctl local play 1
 Open your signed-in [Pocket Casts tab](https://play.pocketcasts.com/) first. If the result is unclear, check the player before retrying.
 
 ```sh
-pocketcastsctl queue api play 1
+pocketcastsctl play 1
 ```
 
 <details>
@@ -79,20 +85,58 @@ pocketcastsctl queue api play 1
 
 </details>
 
+### Continue listening
+
+Preview unfinished episodes and their saved positions without starting playback.
+
+```sh
+pocketcastsctl continue --dry-run
+```
+
+Without `--dry-run`, one match starts immediately. With several matches, choose a queue number or press Enter to cancel. To resume in your signed-in Web Player, run the following command.
+
+```sh
+pocketcastsctl continue
+```
+
+To resume on your Mac, [install `mpv`](docs/playback.md#local-playback) first.
+
+```sh
+pocketcastsctl continue --local
+```
+
+See [how saved progress is checked](docs/playback.md#continue-listening) if your queue changes while you choose.
+
+<a name="everyday-shortcuts"></a>
+
 ### Everyday commands
 
-Add `pocketcastsctl` before each command. For example, `pocketcastsctl local pause` pauses local playback.
+Add `pocketcastsctl` before each command. For example, `pocketcastsctl pause --local` pauses playback on your Mac.
 
 | Action | Web Player | Local playback |
 |---|---|---|
-| Play episode 3 | `queue api play 3` | `local play 3` |
+| Play episode 3 | `play 3` | `play --local 3` |
+| Continue listening | `continue` | `continue --local` |
 | Choose an episode | `queue api pick` | `local pick` |
-| Pause | `web pause` | `local pause` |
-| Resume | `web play` | `local resume` |
-| Check status | `web status` | `local status` |
-| Next episode | `web next` | — |
-| Previous episode | `web prev` | — |
-| Stop | — | `local stop` |
+| Pause | `pause` | `pause --local` |
+| Resume | `web play` | `resume` |
+| Check status | `status` | `status --local` |
+| Next episode | `next` | — |
+| Previous episode | `prev` | — |
+| Stop | — | `stop` |
+
+The [shortcuts](docs/playback.md#everyday-shortcuts) `play`, `pause` and `status` default to the Web Player. Put `--local` immediately after the command to target your Mac. The longer `web`, `local` and `queue api` commands still work.
+
+### Optional pc alias
+
+In Zsh, load [completions](docs/shell-completion.md#zsh) first if you use them. Then load the generated `pc` function for this session. It leaves an existing `pc` command alone.
+
+```zsh
+eval "$(pocketcastsctl alias zsh)"
+type pc
+```
+
+Once you confirm that `pc` points to pocketcastsctl, try `pc queue` or `pc now`. See [Bash, Fish and persistent setup](docs/shell-completion.md#optional-pc-alias).
 
 <a name="now-playing-cockpit"></a>
 
@@ -111,14 +155,20 @@ For an interactive dashboard, use `pocketcastsctl now --interactive`.
 
 ### Find an episode
 
-[Browse Up Next](docs/queue.md#browse-the-queue) or [choose an episode interactively](docs/queue.md#choose-an-episode-interactively).
+[Search Up Next](docs/queue.md#browse-the-queue) and preview a title match without playing it.
 
 ```sh
-pocketcastsctl queue api ls --search "Design"
-pocketcastsctl queue api ls --limit 10
+pocketcastsctl queue --search "Design"
+pocketcastsctl play "Design Engineering" --dry-run
 ```
 
-To choose an episode for Web Player playback, use `pocketcastsctl queue api pick --unplayed` or `pocketcastsctl queue api pick --in-progress`.
+To play that episode on your Mac, run the following command.
+
+```sh
+pocketcastsctl play --local "Design Engineering"
+```
+
+Filtered results keep their original queue numbers. Use `index:7` for position 7 or [select by title or ID](docs/queue.md#select-an-episode-by-title-or-id). To [choose interactively](docs/queue.md#choose-an-episode-interactively), use `pocketcastsctl queue api pick --unplayed` or `pocketcastsctl queue api pick --in-progress` for Web Player playback.
 
 <a name="up-next-read-retries"></a>
 <a name="optional-cache-for-repeated-reads"></a>
@@ -228,27 +278,17 @@ pocketcastsctl help queue
 pocketcastsctl help local
 ```
 
-<a name="everyday-shortcuts"></a>
-<a name="continue-listening"></a>
-<a name="optional-pc-alias"></a>
+## Upgrading from v0.2.0
 
-## Coming next
+Check `pocketcastsctl version` before updating scripts for v0.3.0.
 
-These features are available on `main`. They aren't included in [v0.2.0](https://github.com/agisilaos/pocketcastsctl/releases/tag/v0.2.0). Run `pocketcastsctl --version` to check your installation.
-
-| Feature | Example |
+| Change | What to do |
 |---|---|
-| [Shorter commands](docs/playback.md#everyday-shortcuts) | `pocketcastsctl queue` |
-| [Play by title](docs/queue.md#select-an-episode-by-title-or-id) | `pocketcastsctl play "Design Engineering"` |
-| [Continue listening](docs/playback.md#continue-listening) | `pocketcastsctl continue` |
-| Local playback shortcuts | `pocketcastsctl play --local 3` |
-| [Optional shell alias](docs/shell-completion.md#optional-pc-alias) | `pc play 3` |
-
-<a name="podcast-names-in-the-terminal"></a>
-
-[Queue listings](docs/queue.md#podcast-names-in-the-terminal) also show podcast names and adapt to the width of your terminal.
-
-**Changes for scripts.** On `main`, `queue --json` and `queue api ls --json` exit 1 with empty stdout if the queue cannot be parsed. Check the [queue output changes](docs/automation.md#queue-output) and [replacements for seven removed aliases](docs/automation.md#removed-aliases) before upgrading.
+| Seven aliases were removed | [Replace old commands](docs/automation.md#removed-aliases) in scripts and shell aliases. |
+| Filtered results keep their queue positions | Use `index:N` for a displayed position or `id:UUID` for a [specific episode](docs/queue.md#select-an-episode-by-title-or-id). Ambiguous selectors exit 2. |
+| [Queue JSON](docs/automation.md#queue-output) is stricter | Check the exit status. An unreadable queue exits 1 with empty stdout. An empty queue returns `[]` and exits 0. |
+| [Web Player listings](docs/queue.md#read-the-web-player-tab) reject conflicting flags | Choose either `--plain` or `--json` for `queue ls`. |
+| Setup can succeed with browser warnings | Check [`api_verified`](docs/automation.md#check-setup) for API access and [`doctor`](docs/troubleshooting.md#setup) for browser readiness. |
 
 ## Release
 
@@ -274,6 +314,7 @@ The Makefile calls `scripts/changelog-context.sh`, `scripts/release-check.sh` an
 | I want to… | Guide |
 |---|---|
 | Sign in or import my browser session | [Authentication](docs/authentication.md) |
+| Resume an unfinished episode | [Continue listening](docs/playback.md#continue-listening) |
 | Listen locally or control the Web Player | [Playback](docs/playback.md) |
 | Search and manage Up Next | [Queue](docs/queue.md) |
 | Choose an episode interactively | [Interactive picker](docs/queue.md#choose-an-episode-interactively) |

@@ -1,5 +1,7 @@
 # Playback
 
+> [v0.3.0 or a source build](../README.md#install) · [Upgrading from v0.2.0](../README.md#upgrading-from-v020)
+
 Use `local` to play audio on your Mac and `web` to control a browser tab. Both can play at once. [See the combined dashboard](#now-playing) to check each source.
 
 [Local playback](#local-playback) · [Web Player](#web-player) · [Now playing](#now-playing) · [Shortcuts](#everyday-shortcuts) · [Continue listening](#continue-listening)
@@ -129,8 +131,6 @@ The combined API check has a six-second budget, including credential lookup and 
 
 ## Everyday shortcuts
 
-> Available on `main` after v0.2.0. See [Coming next](../README.md#coming-next).
-
 Run `pocketcastsctl queue` to list Up Next. It accepts the same flags as
 `queue api ls`, including `--search`, `--limit`, `--json`, `--plain` and `--raw`.
 For group help use `queue --help` or `help queue`. The existing `queue ls`
@@ -152,13 +152,9 @@ The longer `local`, `web` and `queue api` commands remain available.
 
 ## Continue listening
 
-> Available on `main` after v0.2.0. See [Coming next](../README.md#coming-next).
-
-```bash
-pocketcastsctl continue --dry-run
-pocketcastsctl continue
-pocketcastsctl continue --local
-```
+Preview unfinished episodes with `pocketcastsctl continue --dry-run`.
+Choose one player. Run `pocketcastsctl continue` for the Web Player or
+`pocketcastsctl continue --local` for local playback with `mpv`.
 
 With the optional alias, use `pc continue`. The command checks live Up Next
 for unfinished episodes with saved progress. One match starts immediately.

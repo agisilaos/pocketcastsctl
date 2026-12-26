@@ -1,5 +1,7 @@
 # Up Next
 
+> [v0.3.0 or a source build](../README.md#install) · [Upgrading from v0.2.0](../README.md#upgrading-from-v020)
+
 Browse, search and manage your Pocket Casts queue.
 
 [Browse](#browse-the-queue) · [Pick an episode](#choose-an-episode-interactively) · [Play](#play-by-position) · [Queue safety](#queue-safety) · [Remove](#remove-episodes) · [Add](#add-an-episode)
@@ -8,23 +10,23 @@ Browse, search and manage your Pocket Casts queue.
 
 This path calls Pocket Casts’ private API (`up_next/list`, `up_next/play_next`, and `up_next/remove`) with the active API session.
 
-If Up Next is empty, add an episode in Pocket Casts and run `pocketcastsctl queue api ls` again. On `main` after v0.2.0, human listings distinguish an empty queue from a search with no matches. Both produce `[]` in JSON and zero rows in plain output. Once an episode is listed, use its number with `local play` for this Mac or `queue api play` for a signed-in Web Player tab.
+If Up Next is empty, add an episode in Pocket Casts and run `pocketcastsctl queue` again. Human listings distinguish an empty queue from a search with no matches. Both produce `[]` in JSON and zero rows in plain output. Once an episode is listed, use its number with `play --local` for this Mac or `play` for a signed-in Web Player tab.
 
 ```bash
 pocketcastsctl auth verify
-pocketcastsctl queue api ls
-pocketcastsctl queue api play 1
-pocketcastsctl queue api pick --in-progress --recent
+pocketcastsctl queue
+pocketcastsctl play 1 --dry-run
+pocketcastsctl queue api pick --in-progress --recent --no-play
 pocketcastsctl queue api bump 5 --dry-run
 pocketcastsctl queue api move 5 2 --dry-run
 pocketcastsctl queue api dedupe --dry-run
 ```
 
-In v0.2.0, filtered results are numbered from 1. Use the same search with `queue api play` to select a result. Preview before playing if your queue may have changed.
+Search results keep the original queue positions. If you see a match at position 7, preview it with `index:7`. In v0.2.0, filtered results were numbered from 1. See [how to migrate selectors](#select-an-episode-by-title-or-id).
 
 ```bash
-pocketcastsctl queue api ls --search "Design"
-pocketcastsctl queue api play 1 --search "Design" --dry-run
+pocketcastsctl queue --search "Design"
+pocketcastsctl play index:7 --search "Design" --dry-run
 ```
 
 ## Read the Web Player tab
@@ -37,7 +39,7 @@ pocketcastsctl queue ls --search "Design" --limit 5
 pocketcastsctl queue ls --json
 ```
 
-On `main` after v0.2.0, use `--search` for a title and choose at most one output format, `--json` or `--plain`. Extra positional arguments and conflicting formats now exit 2 before any browser checks. The CLI writes the diagnostic to stderr and leaves stdout empty. Earlier versions ignored extra arguments and preferred JSON when both formats were enabled.
+Use `--search` for a title and choose at most one output format, `--json` or `--plain`. Extra positional arguments and conflicting formats now exit 2 before any browser checks. The CLI writes the diagnostic to stderr and leaves stdout empty. Earlier versions ignored extra arguments and preferred JSON when both formats were enabled.
 
 ## Choose an episode interactively
 
@@ -76,7 +78,7 @@ Numeric selectors address a specific queue occurrence. A UUID selector addresses
 
 For a recognized empty queue, `queue api ls --json` prints `[]`, the plain listing prints no items, and `now` reports the queue as empty. Playback and reorder commands report a parse failure if they cannot read the queue.
 
-On `main` after v0.2.0, [JSON listings](automation.md#queue-output) report a parse failure with exit status 1 and empty stdout. Human-readable and `--plain` listings can still display malformed JSON or an unknown response with no readable episodes for inspection. Use `queue api ls --raw` for the original response.
+[JSON listings](automation.md#queue-output) report a parse failure with exit status 1 and empty stdout. Human-readable and `--plain` listings can still display malformed JSON or an unknown response with no readable episodes for inspection. Use `queue api ls --raw` for the original response.
 
 Queue listings, playback, pickers and reorder previews require one complete
 Up Next list. Partial HTTP responses, malformed queue entries, competing queue
@@ -134,8 +136,6 @@ Each read resolves credentials normally. Snapshots are encrypted and bound to th
 
 ## Select an episode by title or ID
 
-> Available on `main` after v0.2.0. See [Coming next](../README.md#coming-next).
-
 ```bash
 pocketcastsctl queue --search "Design"
 pocketcastsctl play "Design Engineering" --dry-run
@@ -175,8 +175,6 @@ the episode leaves the queue. Use `title:cafe` or `title:1984` to search for
 an ID-like or numeric title. Queue edits do not accept titles.
 
 ## Podcast names in the terminal
-
-> Available on `main` after v0.2.0. See [Coming next](../README.md#coming-next).
 
 `queue api ls` shows the podcast beside the episode at 90 columns or more.
 The podcast column grows with the longest visible show name, up to 40% of

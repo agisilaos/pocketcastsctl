@@ -1,5 +1,7 @@
 # Authentication
 
+> [v0.3.0 or a source build](../README.md#install) · [Upgrading from v0.2.0](../README.md#upgrading-from-v020)
+
 Use an API session to read Up Next or start local playback. To control a browser tab, [sign in to the Web Player](playback.md#web-player) separately.
 
 ## Sign in
@@ -46,7 +48,7 @@ installation can take up to three additional seconds. See
 [the auth persistence decision](adr/0005-serialize-saved-api-session-writes.md)
 for lock ownership and partial-success behavior.
 
-On `main` after v0.2.0, use `auth import-browser --browser <name>` instead of
+Use `auth import-browser --browser <name>` instead of
 `auth sync`, `web tabs` instead of `auth tabs`, and `auth logout` instead of
 `auth clear`. The old commands have been removed.
 

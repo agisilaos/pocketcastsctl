@@ -1,5 +1,7 @@
 # Troubleshooting
 
+> [v0.3.0 or a source build](../README.md#install) · [Upgrading from v0.2.0](../README.md#upgrading-from-v020)
+
 Start with `pocketcastsctl doctor --quick`. If the API works but playback fails, check the [Web Player permissions](playback.md#permissions-and-browser-behavior). If Up Next fails, [verify your session](authentication.md#check-or-refresh-a-session).
 
 [Doctor](#doctor) · [Setup](#setup) · [Configuration errors](#configuration-errors) · [HAR diagnostics](#har-diagnostics)
@@ -31,7 +33,7 @@ For transient API or network warnings, check connectivity and retry verification
 
 **On v0.2.0**, if setup stops before sign-in, run `pocketcastsctl doctor --quick`. If Chrome is missing and Safari is installed, run `POCKETCASTS_BROWSER=safari pocketcastsctl setup` to select Safari for this command only.
 
-**On main after v0.2.0**, full setup warns about a missing browser, unavailable AppleScript or disabled Dia JavaScript and continues to sign-in. If the session verifies, this changes the exit code from 1 to 0 for those failures. `setup check` and `doctor` still fail on those conditions. Invalid settings still block setup. Importing a session never selects a playback browser.
+**In v0.3.0**, full setup warns about a missing browser, unavailable AppleScript or disabled Dia JavaScript and continues to sign-in. If the session verifies, this changes the exit code from 1 to 0 for those failures. `setup check` and `doctor` still fail on those conditions. Invalid settings still block setup. Importing a session never selects a playback browser.
 
 If interactive `setup` or `setup auth` can’t read a browser session or Pocket Casts rejects it, enter `y` to sign in with your Pocket Casts email and password in the same run. Press Return or enter `n` to stop and keep the browser retry instructions. If you mistype a profile number, setup asks again. The standalone `auth import-browser` command and unattended runs never offer the switch to email.
 

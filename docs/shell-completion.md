@@ -1,5 +1,7 @@
 # Shell completion
 
+> [v0.3.0 or a source build](../README.md#install) · [Upgrading from v0.2.0](../README.md#upgrading-from-v020)
+
 Generate a script with `pocketcastsctl completion bash`, `zsh`, or `fish`.
 Completions suggest flags for the current command, browser names where
 supported, and diagnostic codes for `doctor explain`.
@@ -46,9 +48,8 @@ Try pressing Tab after `pocketcastsctl queue api rm <episode-uuid> --d` (replace
 
 ## Optional pc alias
 
-> Available on `main` after v0.2.0. See [Coming next](../README.md#coming-next).
-
-Run the line for your shell after loading completions. Add the same line to
+After loading completions, check for an existing command with `type pc`.
+Run the line for your shell. Add the same line to
 your shell startup file to keep it across sessions.
 
 | Shell | Command |
