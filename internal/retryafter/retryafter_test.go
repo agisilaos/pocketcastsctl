@@ -35,3 +35,32 @@ func TestServerClockAndBudget(t *testing.T) {
 		}
 	})
 }
+
+func TestPreserveRetryDecision(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		values []string
+		want   time.Duration
+		retry  bool
+	}{
+		{"absent", nil, time.Second, true},
+		{"zero", []string{"0"}, time.Second, true},
+		{"server delay", []string{"3"}, 3 * time.Second, true},
+		{"ambiguous", []string{"0", "3"}, 0, false},
+		{"invalid", []string{"-1"}, 0, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			header := http.Header{}
+			for _, value := range tc.values {
+				header.Add("Retry-After", value)
+			}
+			original := Wrap(errors.New("original"), header)
+			cause := errors.New("replacement")
+			preserved := Preserve(original, cause)
+			delay, ok := Delay(preserved, time.Second, time.Time{})
+			if !errors.Is(preserved, cause) || delay != tc.want || ok != tc.retry {
+				t.Fatalf("error=%v delay=%v retry=%t", preserved, delay, ok)
+			}
+		})
+	}
+}

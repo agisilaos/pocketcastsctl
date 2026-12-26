@@ -5,18 +5,12 @@ import (
 	"errors"
 	"net/http"
 	"strings"
-	"time"
 
 	"pocketcastsctl/internal/authn"
 	"pocketcastsctl/internal/config"
 	"pocketcastsctl/internal/pocketcasts"
 	"pocketcastsctl/internal/upnextretry"
 )
-
-type upNextRetryPolicy struct {
-	attempts  int
-	baseDelay time.Duration
-}
 
 // One probe holds both the request outcome and the credential metadata from the
 // manager that performed it. Queue parsing does not determine authentication.
@@ -26,7 +20,9 @@ type upNextProbeResult struct {
 	err      error
 }
 
-func probeUpNext(ctx context.Context, cfg config.Config, opts authn.ManagerOptions, policy upNextRetryPolicy) upNextProbeResult {
+func probeUpNext(ctx context.Context, cfg config.Config, opts authn.ManagerOptions, policy upnextretry.Policy) upNextProbeResult {
+	ctx, cancel := policy.Begin(ctx)
+	defer cancel()
 	result := upNextProbeResult{auth: NowAuthStatus{Status: "missing"}}
 	if err := ctx.Err(); err != nil {
 		result.err = classifyUpNextError(err)
@@ -43,7 +39,7 @@ func probeUpNext(ctx context.Context, cfg config.Config, opts authn.ManagerOptio
 		return result
 	}
 
-	snapshot, _, err := upnextretry.Fetch(ctx, client, "0", policy.attempts, policy.baseDelay)
+	snapshot, _, err := policy.Fetch(ctx, client, "0")
 	result.snapshot = snapshot
 	result.err = classifyUpNextError(err)
 	// AccessToken or a 401 replay may have rotated the session. Snapshot reads

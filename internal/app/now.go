@@ -12,6 +12,7 @@ import (
 	"pocketcastsctl/internal/config"
 	"pocketcastsctl/internal/localplayback"
 	"pocketcastsctl/internal/upnextcache"
+	"pocketcastsctl/internal/upnextretry"
 )
 
 type NowOptions struct {
@@ -189,12 +190,10 @@ func (result upNextProbeResult) nowStatus(opts NowOptions) (NowAuthStatus, NowQu
 }
 
 func probeNowAPI(ctx context.Context, cfg config.Config, opts NowOptions, managerOpts authn.ManagerOptions) upNextProbeResult {
-	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
-	defer cancel()
-	policy := upNextRetryPolicy{attempts: 1}
+	policy := upnextretry.Dashboard()
 	if opts.VerifyAuth {
 		ctx = upnextcache.Live(ctx)
-		policy = upNextRetryPolicy{attempts: 2, baseDelay: 150 * time.Millisecond}
+		policy = upnextretry.VerifiedDashboard()
 	}
 	return probeUpNext(ctx, cfg, managerOpts, policy)
 }

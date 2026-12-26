@@ -32,7 +32,7 @@ func TestNoRedirectedQueuePOST(t *testing.T) {
 			var err error
 			switch op {
 			case "list":
-				_, _, err = Fetch(context.Background(), client, "0", 3, time.Millisecond)
+				_, _, err = fetch(context.Background(), client, "0", 3, time.Millisecond)
 			case "add":
 				_, err = client.UpNextPlayNext(context.Background(), pocketcasts.UpNextEpisode{}, "0")
 			case "remove":
@@ -82,7 +82,7 @@ func TestRefreshIsNotAListRetry(t *testing.T) {
 				return res, nil
 			})
 			client := pocketcasts.New(pocketcasts.Options{TokenSource: source, HTTP: &http.Client{Transport: rt}})
-			_, attempts, err := Fetch(context.Background(), client, "0", 3, time.Millisecond)
+			_, attempts, err := fetch(context.Background(), client, "0", 3, time.Millisecond)
 			if err == nil || n != tc.requests || attempts != 1 || source.refreshes != tc.refreshes || (tc.failure != nil && !errors.Is(err, tc.failure)) {
 				t.Fatalf("requests=%d attempts=%d refreshes=%d err=%v", n, attempts, source.refreshes, err)
 			}

@@ -12,28 +12,32 @@ import (
 type hint struct {
 	error
 	delay time.Duration
+	valid bool
 }
 
 func (h *hint) Unwrap() error { return h.error }
 
-// Wrap retains neither the response nor untrusted header text. A negative
-// delay marks an ambiguous or excessive hint: do not schedule another request.
+// Wrap retains neither the response nor untrusted header text. No header
+// leaves the error unchanged. An invalid hint blocks retries, even when
+// the ordinary backoff would permit one.
 func Wrap(err error, header http.Header) error {
 	values := header.Values("Retry-After")
 	if len(values) == 0 {
 		return err
 	}
-	h := &hint{err, -1}
+	h := &hint{error: err}
 	if len(values) != 1 {
 		return h
 	}
 	value := strings.Trim(values[0], " \t")
 	if n, e := strconv.ParseUint(value, 10, 31); e == nil {
 		h.delay = time.Duration(n) * time.Second
+		h.valid = true
 	} else if date, e := http.ParseTime(value); e == nil {
 		// An ahead-of-server local clock must not shorten a rate limit.
 		// Never let an untrusted Date shorten the local wait either.
 		h.delay = max(0, time.Until(date))
+		h.valid = true
 		if server, err := http.ParseTime(header.Get("Date")); err == nil {
 			h.delay = max(h.delay, date.Sub(server))
 		}
@@ -46,7 +50,7 @@ func Wrap(err error, header http.Header) error {
 func Preserve(original, cause error) error {
 	var h *hint
 	if errors.As(original, &h) {
-		return &hint{cause, h.delay}
+		return &hint{error: cause, delay: h.delay, valid: h.valid}
 	}
 	return cause
 }
@@ -59,7 +63,7 @@ func Delay(err error, backoff time.Duration, deadline time.Time) (time.Duration,
 		return backoff, true
 	}
 	delay := max(backoff, h.delay)
-	if h.delay < 0 || (deadline.IsZero() && delay > 20*time.Second) || (!deadline.IsZero() && delay >= time.Until(deadline)) {
+	if !h.valid || (deadline.IsZero() && delay > 20*time.Second) || (!deadline.IsZero() && delay >= time.Until(deadline)) {
 		return 0, false
 	}
 	return delay, true

@@ -13,6 +13,7 @@ import (
 	"pocketcastsctl/internal/config"
 	"pocketcastsctl/internal/localplayback"
 	"pocketcastsctl/internal/pocketcasts"
+	"pocketcastsctl/internal/upnextretry"
 )
 
 const localPlaybackOperationTimeout = 5 * time.Second
@@ -78,10 +79,7 @@ func runLocalPick(args []string, cfg config.Config) int {
 	}
 
 	client, _ := newAuthenticatedClient(cfg)
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
-
-	snapshot, err := client.UpNextList(ctx, "0")
+	snapshot, _, err := upnextretry.LocalPlayback().Fetch(context.Background(), client, "0")
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "local pick: failed to fetch queue: %v\n", err)
 		return 1
@@ -131,10 +129,7 @@ func runLocalPlay(args []string, cfg config.Config) int {
 	}
 
 	client, _ := newAuthenticatedClient(cfg)
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
-
-	snapshot, err := client.UpNextList(ctx, "0")
+	snapshot, _, err := upnextretry.LocalPlayback().Fetch(context.Background(), client, "0")
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "local play: failed to fetch queue: %v\n", err)
 		return 1

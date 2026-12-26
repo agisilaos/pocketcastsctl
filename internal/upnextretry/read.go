@@ -5,6 +5,7 @@ package upnextretry
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -16,8 +17,8 @@ import (
 	"pocketcastsctl/internal/retryafter"
 )
 
-// Fetch returns the actual number of list attempts, excluding token refresh.
-func Fetch(ctx context.Context, client *pocketcasts.Client, modified string, attempts int, base time.Duration) (pocketcasts.UpNextSnapshot, int, error) {
+// fetch returns the actual number of list attempts, excluding token refresh.
+func fetch(ctx context.Context, client *pocketcasts.Client, modified string, attempts int, base time.Duration) (pocketcasts.UpNextSnapshot, int, error) {
 	calls := 0
 	var saved time.Duration
 	for {
@@ -27,6 +28,10 @@ func Fetch(ctx context.Context, client *pocketcasts.Client, modified string, att
 		calls++
 		snapshot, err := client.UpNextList(ctx, modified)
 		if cause := ctx.Err(); cause != nil {
+			// Cancellation stops the read, but cannot undo a credential write.
+			if _, applied := errors.AsType[*authn.PartialPersistenceError](err); applied {
+				return pocketcasts.UpNextSnapshot{}, calls, fmt.Errorf("%w: %w", cause, err)
+			}
 			return pocketcasts.UpNextSnapshot{}, calls, retryafter.Preserve(err, cause)
 		}
 		if err == nil || calls >= attempts || !Retryable(err) {
@@ -70,6 +75,10 @@ func disconnected(err error) bool {
 func Retryable(err error) bool {
 	if err == nil || errors.Is(err, context.Canceled) || errors.Is(err, authn.ErrNotConfigured) ||
 		errors.Is(err, authn.ErrCredentialUnavailable) || errors.Is(err, authn.ErrSessionChanged) {
+		return false
+	}
+	// A second request could hide a partially saved rotation.
+	if _, applied := errors.AsType[*authn.PartialPersistenceError](err); applied {
 		return false
 	}
 	var terminal interface{ StopUpNextRetry() bool }

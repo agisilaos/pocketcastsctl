@@ -80,7 +80,7 @@ func TestReadSchedule(t *testing.T) {
 					return res, nil
 				})
 				client := pocketcasts.New(pocketcasts.Options{HTTP: &http.Client{Transport: rt}})
-				snapshot, calls, err := Fetch(ctx, client, "77", 3, 200*time.Millisecond)
+				snapshot, calls, err := fetch(ctx, client, "77", 3, 200*time.Millisecond)
 				if !slices.Equal(times, tc.want) || calls != len(times) || Status(err) != tc.status || (tc.status == 0 && (err != nil || snapshot.ParseError != nil || len(snapshot.RawResponse()) == 0)) {
 					t.Fatalf("attempts=%v calls=%d err=%v parse=%v", times, calls, err, snapshot.ParseError)
 				}
@@ -103,7 +103,7 @@ func TestNoRetryOfAmbiguousCredentialExchange(t *testing.T) {
 	for _, proactive := range []bool{true, false} {
 		rt := transport(func(*http.Request) (*http.Response, error) { return response(401, ""), nil })
 		client := pocketcasts.New(pocketcasts.Options{HTTP: &http.Client{Transport: rt}, TokenSource: brokenTokens{proactive}})
-		_, calls, err := Fetch(context.Background(), client, "0", 3, time.Millisecond)
+		_, calls, err := fetch(context.Background(), client, "0", 3, time.Millisecond)
 		if calls != 1 || !(errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF)) {
 			t.Fatalf("proactive=%v calls=%d err=%v", proactive, calls, err)
 		}
@@ -120,7 +120,7 @@ func TestRetryAfterDateAndCancellation(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
 		time.AfterFunc(500*time.Millisecond, cancel)
-		_, calls, err := Fetch(ctx, client, "0", 3, 200*time.Millisecond)
+		_, calls, err := fetch(ctx, client, "0", 3, 200*time.Millisecond)
 		if !errors.Is(err, context.Canceled) || calls != 1 || time.Since(start) != 500*time.Millisecond {
 			t.Fatalf("calls=%d err=%v time=%v", calls, err, time.Since(start))
 		}
@@ -134,7 +134,7 @@ func TestNoRetryOfMisroutedList(t *testing.T) {
 			return nil, io.EOF
 		})
 		client := pocketcasts.New(pocketcasts.Options{BaseURL: "https://example.test/up_next/remove" + suffix, HTTP: &http.Client{Transport: rt}})
-		_, calls, err := Fetch(context.Background(), client, "0", 3, time.Millisecond)
+		_, calls, err := fetch(context.Background(), client, "0", 3, time.Millisecond)
 		if err == nil || calls != 1 {
 			t.Fatalf("calls=%d err=%v", calls, err)
 		}
@@ -156,7 +156,7 @@ func TestRetryAfterSurvivesFailedRead(t *testing.T) {
 				return res, nil
 			})
 			client := pocketcasts.New(pocketcasts.Options{HTTP: &http.Client{Transport: rt}})
-			_, calls, err := Fetch(ctx, client, "0", 2, time.Millisecond)
+			_, calls, err := fetch(ctx, client, "0", 2, time.Millisecond)
 			delay, ok := retryafter.Delay(err, 0, time.Time{})
 			if calls != 1 || !ok || delay != 15*time.Second || (code != 307 && !errors.Is(err, context.DeadlineExceeded)) {
 				t.Fatalf("status=%d calls=%d err=%v delay=%v ok=%t", code, calls, err, delay, ok)

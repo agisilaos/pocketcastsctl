@@ -54,3 +54,15 @@ func TestQueueRetryUsesHTTPStatus(t *testing.T) {
 		})
 	}
 }
+
+func TestQueueAuthRecoveryRequiresRejection(t *testing.T) {
+	t.Setenv(config.EnvAccessToken, "fixture")
+	// An invalid port fails URL parsing before sending a request.
+	const base = "https://example.invalid:401unauthorized"
+	t.Setenv(config.EnvAPIBaseURL, base)
+	writeSmokeConfig(t, base)
+	code, out, stderr := runForTest(t, []string{"queue", "--json"}, "")
+	if code != 1 || out != "" || !strings.Contains(stderr, "invalid port") || strings.Contains(stderr, "next:") {
+		t.Fatalf("code=%d stdout=%q stderr=%q", code, out, stderr)
+	}
+}

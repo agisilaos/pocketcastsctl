@@ -13,6 +13,7 @@ import (
 
 	"pocketcastsctl/internal/authn"
 	"pocketcastsctl/internal/config"
+	"pocketcastsctl/internal/upnextretry"
 )
 
 func TestUpNextProbeCancellationAndDeadlines(t *testing.T) {
@@ -58,7 +59,7 @@ func TestUpNextProbeCancellationAndDeadlines(t *testing.T) {
 				cfg := config.Config{Auth: config.AuthConfig{SessionKey: "active"}}
 				finished := make(chan upNextProbeResult, 1)
 				go func() {
-					finished <- probeUpNext(ctx, cfg, authn.ManagerOptions{Store: store, HTTP: client}, upNextRetryPolicy{attempts: 3, baseDelay: time.Hour})
+					finished <- probeUpNext(ctx, cfg, authn.ManagerOptions{Store: store, HTTP: client}, upnextretry.Policy{Attempts: 3, BaseDelay: time.Hour})
 				}()
 				if phase != "before probe" && !deadline {
 					select {
@@ -178,7 +179,7 @@ func TestUpNextProbeBackoffTimingAndCancellation(t *testing.T) {
 				})}
 				finished := make(chan upNextProbeResult, 1)
 				go func() {
-					finished <- probeUpNext(ctx, config.Config{}, authn.ManagerOptions{HTTP: client}, upNextRetryPolicy{attempts: 3, baseDelay: 200 * time.Millisecond})
+					finished <- probeUpNext(ctx, config.Config{}, authn.ManagerOptions{HTTP: client}, upnextretry.Policy{Attempts: 3, BaseDelay: 200 * time.Millisecond})
 				}()
 				synctest.Wait()
 				attemptsMu.Lock()
