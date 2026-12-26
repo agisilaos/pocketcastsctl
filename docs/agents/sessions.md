@@ -60,6 +60,23 @@ credentials, Keychain, browser profiles, queues and playback. Clearly separate
 fixture evidence from live results. Save redacted evidence outside the checkout
 in `~/Library/Logs/pocketcastsctl/threads/<name>/`.
 
+### Long-running experiments
+
+When elapsed time matters, keep the full run. Put timed actions and checkpoint
+checks in the harness so a late agent response cannot shift a pause or stall.
+For playback, follow the [fixture isolation guide](../../.agents/skills/pocketcasts-playback-verification/SKILL.md#isolate-the-run).
+
+Start the harness once in a background task with completion notifications.
+For a terminal tool that returns a session ID, use a short initial yield and
+keep the ID with the command, revision and evidence path. Capture redacted
+output and preserve the exit code. Continue independent work that will not
+distort the measurement. Avoid sleeping in the chat until each checkpoint.
+
+On completion, collect the original task’s exit status and verify every
+expected checkpoint and final artifact. If notifications are unavailable,
+recheck that same task when a decision depends on it. If the task disappears
+without a final result, report the gap before considering a rerun.
+
 ## Review with Agis
 
 For each proposed fix or design decision, link one self-contained local review
