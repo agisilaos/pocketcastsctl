@@ -34,8 +34,8 @@ func TestCollectNowSnapshotSharesOneRequest(t *testing.T) {
 			}))
 			defer server.Close()
 			cfg := config.Config{APIBaseURL: server.URL, Browser: "unsupported-test-browser"}
-			snapshot := CollectNowSnapshot(context.Background(), cfg, NowOptions{VerifyAuth: verify})
-			wantAuth := "configured"
+			snapshot := (Runtime{}).CollectNowSnapshot(context.Background(), cfg, NowOptions{VerifyAuth: verify})
+			wantAuth := AuthConfigured
 			if verify {
 				wantAuth = "verified"
 			}
@@ -66,7 +66,7 @@ func TestNowProbeRetryBudget(t *testing.T) {
 					return probeResponse(503, "unavailable"), nil
 				})}
 				auth, queue := collectNowAPIStatus(context.Background(), config.Config{}, NowOptions{VerifyAuth: verify}, authn.ManagerOptions{HTTP: httpClient})
-				wantCalls, wantAuth, wantQueue := 1, "configured", "unavailable"
+				wantCalls, wantAuth, wantQueue := 1, AuthConfigured, QueueUnavailable
 				if verify {
 					wantCalls, wantAuth = 2, "unverified"
 					if recover {
@@ -155,7 +155,7 @@ func TestNowProbeUsesOneManagerThroughRefresh(t *testing.T) {
 					}
 				})}
 				auth, queue := collectNowAPIStatus(context.Background(), cfg, NowOptions{VerifyAuth: verify}, authn.ManagerOptions{Store: store, HTTP: httpClient, Now: func() time.Time { return now }})
-				wantAuth, wantRequests := "configured", 2
+				wantAuth, wantRequests := AuthConfigured, 2
 				if verify {
 					wantAuth = "verified"
 				}
@@ -189,7 +189,7 @@ func TestNowProbeCredentialLoadFailureDoesNotFallBack(t *testing.T) {
 		})}
 		cfg := config.Config{Auth: config.AuthConfig{SessionKey: "active"}, APIHeaders: map[string]string{"Authorization": "Bearer legacy-token"}}
 		auth, queue := collectNowAPIStatus(context.Background(), cfg, NowOptions{VerifyAuth: true}, authn.ManagerOptions{Store: store, HTTP: client})
-		if loads != 1 || requests != 0 || auth.Status != "missing" || auth.AuthorizationExists || queue.Status != "unavailable" || auth.Error == "" {
+		if loads != 1 || requests != 0 || auth.Status != "unavailable" || auth.AuthorizationExists || queue.Status != "unavailable" || auth.Error == "" {
 			t.Fatalf("loads=%d requests=%d auth=%+v queue=%+v", loads, requests, auth, queue)
 		}
 	}
@@ -222,7 +222,7 @@ func TestNowProbeRefreshFailuresKeepStructuredClassification(t *testing.T) {
 				return probeResponse(401, "rejected"), nil
 			})}
 			auth, queue := collectNowAPIStatus(context.Background(), cfg, NowOptions{VerifyAuth: true}, authn.ManagerOptions{Store: store, HTTP: client})
-			wantAuth, wantQueue, wantCalls := "unverified", "unavailable", 1
+			wantAuth, wantQueue, wantCalls := AuthUnverified, QueueUnavailable, 1
 			if status == 401 {
 				wantAuth, wantQueue = "unauthorized", "unauthorized"
 			}

@@ -56,18 +56,18 @@ func TestErrorStringAndUnwrap(t *testing.T) {
 }
 
 func TestSuggestNowActions(t *testing.T) {
-	actions := suggestNowActions(NowSnapshot{
+	actions := (NowSnapshot{
 		Auth:  NowAuthStatus{Status: "missing"},
 		Web:   NowWebPlaybackSnapshot{State: "paused"},
 		Local: NowLocalStatus{Status: "stopped"},
-		Queue: NowQueueStatus{Status: "ready", Total: 2},
-	})
-	want := []string{
-		"pocketcastsctl auth login",
-		"pocketcastsctl auth import-browser --browser dia",
-		"pocketcastsctl web toggle",
-		"pocketcastsctl local pick --in-progress --recent",
-		"pocketcastsctl queue api pick --recent",
+		Queue: NowQueueStatus{Status: "ready", Total: 2, InProgressCount: 1},
+	}).SuggestedCommands()
+	want := [][]string{
+		{"auth", "login"},
+		{"auth", "import-browser", "--browser", "dia"},
+		{"web", "toggle"},
+		{"local", "pick", "--in-progress", "--recent"},
+		{"queue", "api", "pick", "--recent"},
 	}
 	if !reflect.DeepEqual(actions, want) {
 		t.Fatalf("actions = %#v, want %#v", actions, want)

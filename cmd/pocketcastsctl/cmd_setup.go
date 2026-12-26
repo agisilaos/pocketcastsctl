@@ -347,7 +347,7 @@ func setupSessionUnavailable(step, message string) setupOutcome {
 func setupStepVerify(cfg config.Config) setupOutcome {
 	fmt.Fprintln(os.Stderr, "setup step 3/4: verify auth with API")
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
-	err := app.VerifyAuth(ctx, cfg)
+	err := (app.Runtime{}).VerifyAuth(ctx, cfg)
 	cancel()
 	if errors.Is(err, authn.ErrCredentialUnavailable) {
 		return setupSessionUnavailable("verify", err.Error())

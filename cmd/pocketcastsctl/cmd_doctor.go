@@ -644,7 +644,7 @@ func doctorCodeCatalogForBrowser(fallbackBrowser string, target browserTarget) d
 func verifyAuthWithAPI(cfg config.Config) (bool, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
-	err := app.VerifyAuth(ctx, cfg)
+	err := (app.Runtime{}).VerifyAuth(ctx, cfg)
 	if err != nil {
 		return false, err
 	}

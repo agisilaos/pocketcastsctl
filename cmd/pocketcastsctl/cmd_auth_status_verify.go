@@ -181,7 +181,7 @@ func runAuthVerify(args []string, cfg config.Config) int {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
-	err := app.VerifyAuth(ctx, cfg)
+	err := (app.Runtime{}).VerifyAuth(ctx, cfg)
 
 	status := map[string]any{
 		"verified": false,

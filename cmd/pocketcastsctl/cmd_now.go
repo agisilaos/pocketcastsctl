@@ -79,7 +79,7 @@ func runNow(args []string, cfg config.Config) int {
 		unregister := context.AfterFunc(ctx, stop)
 		defer unregister()
 		err := watchNow(ctx, *interval, *maxUpdates, func(ctx context.Context) (app.NowSnapshot, error) {
-			return app.CollectLiveNowSnapshot(ctx, cfg, opts)
+			return (app.Runtime{}).CollectLiveNowSnapshot(ctx, cfg, opts)
 		}, func(s app.NowSnapshot) {
 			if stdoutIsTTY() {
 				fmt.Print("\033[H\033[2J")
@@ -100,11 +100,11 @@ func runNow(args []string, cfg config.Config) int {
 	if !*interactive && !*verifyAuth {
 		ctx = upnextcache.ReadOnly(ctx, cfg, upnextcache.Dashboard)
 	}
-	s := app.CollectNowSnapshot(ctx, cfg, opts)
+	s := (app.Runtime{}).CollectNowSnapshot(ctx, cfg, opts)
 	cancel()
 	render(s)
 	if *interactive {
-		return runNowInteractive(s.Actions)
+		return runNowInteractive(s.SuggestedCommands())
 	}
 	return 0
 }
@@ -147,7 +147,7 @@ func watchNow(ctx context.Context, interval time.Duration, limit int, collect fu
 		if remaining := interval - (elapsed - time.Duration(lastWrite.Load())); remaining > wait {
 			wait = remaining
 		}
-		if apiErr != nil || (s.Queue.Status != "ready" && s.Queue.Status != "empty") {
+		if apiErr != nil || !s.Queue.Status.Known() {
 			// Failed probes retain the full post-render pause.
 			delay, ok := retryafter.Delay(apiErr, 0, time.Time{})
 			if !ok {
@@ -166,7 +166,7 @@ func watchNow(ctx context.Context, interval time.Duration, limit int, collect fu
 	}
 }
 
-func runNowInteractive(actions []string) int {
+func runNowInteractive(actions [][]string) int {
 	if len(actions) == 0 {
 		fmt.Fprintln(os.Stderr, "now: no suggested actions available")
 		return 0
@@ -183,9 +183,7 @@ func runNowInteractive(actions []string) int {
 		fmt.Fprintln(os.Stderr, "now: invalid selection")
 		return 2
 	}
-	action := strings.TrimSpace(actions[n-1])
-	action = strings.TrimPrefix(action, "pocketcastsctl ")
-	actionArgs := strings.Fields(action)
+	actionArgs := actions[n-1]
 	if len(actionArgs) == 0 {
 		fmt.Fprintln(os.Stderr, "now: selected action is empty")
 		return 2
@@ -210,23 +208,26 @@ func printNowHuman(s app.NowSnapshot, cfg config.Config) {
 		fmt.Println("         next:", webHint)
 	}
 	printPlaybackDetailsHuman(s.Web.PlaybackDetails)
-	local := strings.ToUpper(s.Local.Status)
+	local := strings.ToUpper(string(s.Local.Status))
 	if strings.TrimSpace(s.Local.Title) != "" {
 		local += " - " + strings.TrimSpace(s.Local.Title)
 	}
 	fmt.Printf("Local  : %s%s\n", local, formatInlineErr(s.Local.Error))
-	queue := fmt.Sprintf("%s (%d items", strings.ToUpper(s.Queue.Status), s.Queue.Total)
-	if s.Queue.InProgressCount > 0 {
-		queue += fmt.Sprintf(", %d in progress", s.Queue.InProgressCount)
-	}
-	queue += ")"
-	if strings.TrimSpace(s.Queue.NextTitle) != "" {
-		queue += " | next: " + strings.TrimSpace(s.Queue.NextTitle)
+	queue := strings.ToUpper(string(s.Queue.Status))
+	if s.Queue.Status.Known() {
+		queue += fmt.Sprintf(" (%d items", s.Queue.Total)
+		if s.Queue.InProgressCount > 0 {
+			queue += fmt.Sprintf(", %d in progress", s.Queue.InProgressCount)
+		}
+		queue += ")"
+		if strings.TrimSpace(s.Queue.NextTitle) != "" {
+			queue += " | next: " + strings.TrimSpace(s.Queue.NextTitle)
+		}
 	}
 	fmt.Printf("Queue  : %s%s\n", queue, formatInlineErr(s.Queue.Error))
-	authLine := fmt.Sprintf("%s", strings.ToUpper(s.Auth.Status))
-	if strings.TrimSpace(s.Auth.Source) != "" {
-		authLine += " | source " + s.Auth.Source
+	authLine := fmt.Sprintf("%s", strings.ToUpper(string(s.Auth.Status)))
+	if s.Auth.Source != "" {
+		authLine += " | source " + string(s.Auth.Source)
 	}
 	if s.Auth.TokenExpiryKnown {
 		authLine += fmt.Sprintf(" | expiry %s", formatRelativeExpiry(s.Auth.TokenExpiryUnix))
@@ -234,20 +235,12 @@ func printNowHuman(s app.NowSnapshot, cfg config.Config) {
 	fmt.Printf("Auth   : %s%s\n", authLine, formatInlineErr(s.Auth.Error))
 	fmt.Println(strings.Repeat("-", 72))
 	fmt.Println("Recommended next actions:")
-	for i, a := range s.Actions {
-		fmt.Printf("  %d. %s\n", i+1, displaySuggestedAction(a))
+	for i, args := range s.SuggestedCommands() {
+		fmt.Printf("  %d. %s\n", i+1, cliCommand(strings.Join(args, " ")))
 		if i >= 4 {
 			break
 		}
 	}
-}
-
-func displaySuggestedAction(action string) string {
-	action = strings.TrimSpace(action)
-	if args := strings.TrimPrefix(action, "pocketcastsctl "); args != action {
-		return cliCommand(args)
-	}
-	return action
 }
 
 func printNowPlain(s app.NowSnapshot) {
@@ -269,7 +262,7 @@ func printNowPlain(s app.NowSnapshot) {
 	}
 	fmt.Printf("auth_status\t%s\n", s.Auth.Status)
 	fmt.Printf("auth_present\t%v\n", s.Auth.AuthorizationExists)
-	if strings.TrimSpace(s.Auth.Source) != "" {
+	if s.Auth.Source != "" {
 		fmt.Printf("auth_source\t%s\n", s.Auth.Source)
 	}
 	for i, a := range s.Actions {

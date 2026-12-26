@@ -87,8 +87,12 @@ func TestUpNextProbeCancellationAndDeadlines(t *testing.T) {
 					if result.queueStatus().Status != "unavailable" {
 						t.Fatalf("cancelled queue=%+v", result.queueStatus())
 					}
-					if wantRequests > 0 && result.authStatus(true).Status != "unverified" {
-						t.Fatalf("cancelled auth=%+v", result.authStatus(true))
+					wantAuth := AuthUnavailable
+					if wantRequests > 0 {
+						wantAuth = "unverified"
+					}
+					if got := result.authStatus(true); got.Status != wantAuth || got.Error == "" {
+						t.Fatalf("cancelled auth=%+v, want %s and a reason", got, wantAuth)
 					}
 				case <-time.After(collectorTestTimeout):
 					t.Fatal("probe did not stop promptly")
@@ -148,7 +152,7 @@ func TestNowProbeSharesDeadlineAcrossCredentialsAndRequests(t *testing.T) {
 func TestVerifyAuthPreservesParentCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if err := VerifyAuth(ctx, config.Config{}); !errors.Is(err, context.Canceled) || KindOf(err) != KindTransient {
+	if err := (Runtime{}).VerifyAuth(ctx, config.Config{}); !errors.Is(err, context.Canceled) || KindOf(err) != KindTransient {
 		t.Fatalf("error=%v, want transient cancellation", err)
 	}
 }
@@ -209,4 +213,25 @@ func TestUpNextProbeBackoffTimingAndCancellation(t *testing.T) {
 			})
 		})
 	}
+}
+
+func TestVerificationBoundsCredentialLookupAtEntry(t *testing.T) {
+	t.Setenv(config.EnvAccessToken, "")
+	synctest.Test(t, func(t *testing.T) {
+		for _, parent := range []time.Duration{time.Minute, time.Second} {
+			ctx, cancel := context.WithTimeout(context.Background(), parent)
+			defer cancel()
+			want := time.Now().Add(min(parent, 8*time.Second))
+			store := probeStore{load: func(ctx context.Context) (authn.Credentials, error) {
+				if deadline, ok := ctx.Deadline(); !ok || !deadline.Equal(want) {
+					t.Errorf("credential deadline = %v, want %v", deadline, want)
+				}
+				return authn.Credentials{}, errors.New("stop before network")
+			}}
+			err := (Runtime{Store: store}).VerifyAuth(ctx, config.Config{Auth: config.AuthConfig{SessionKey: "test"}})
+			if !errors.Is(err, authn.ErrCredentialUnavailable) {
+				t.Fatalf("verification skipped the local credential check: %v", err)
+			}
+		}
+	})
 }

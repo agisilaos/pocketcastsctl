@@ -15,6 +15,14 @@ import (
 	"pocketcastsctl/internal/upnextretry"
 )
 
+// Runtime supplies the command's credential store, tool lookup and browser adapter to
+// verification and dashboard reads. Its zero value uses platform defaults.
+type Runtime struct {
+	Store            authn.Store
+	LookPath         func(string) (string, error)
+	NewWebController func(browsercontrol.Options) (*browsercontrol.Controller, error)
+}
+
 type NowOptions struct {
 	VerifyAuth bool
 }
@@ -22,7 +30,7 @@ type NowOptions struct {
 type nowCollectorFuncs struct {
 	web   func(context.Context) NowWebPlaybackSnapshot
 	local func(context.Context) (NowLocalStatus, []string)
-	api   func(context.Context) (NowAuthStatus, NowQueueStatus)
+	api   func(context.Context) (NowAuthStatus, NowQueueStatus, error)
 }
 
 type NowSnapshot struct {
@@ -42,66 +50,94 @@ type NowWebPlaybackSnapshot struct {
 	Error string `json:"error,omitempty"`
 }
 
+type LocalState string
+
+const (
+	LocalPlaying LocalState = LocalState(localplayback.StatusPlaying)
+	LocalPaused  LocalState = LocalState(localplayback.StatusPaused)
+	LocalStopped LocalState = LocalState(localplayback.StatusStopped)
+	LocalError   LocalState = "error"
+)
+
 type NowLocalStatus struct {
-	Status string `json:"status"` // playing|paused|stopped|error
-	Title  string `json:"title,omitempty"`
-	Error  string `json:"error,omitempty"`
+	Status LocalState `json:"status"`
+	Title  string     `json:"title,omitempty"`
+	Error  string     `json:"error,omitempty"`
 }
+
+type QueueState string
+
+const (
+	QueueReady        QueueState = "ready"
+	QueueEmpty        QueueState = "empty"
+	QueueUnauthorized QueueState = "unauthorized"
+	QueueUnavailable  QueueState = "unavailable"
+)
+
+func (s QueueState) Known() bool { return s == QueueReady || s == QueueEmpty }
 
 type NowQueueStatus struct {
-	Status          string `json:"status"` // ready|unauthorized|empty|unavailable
-	Total           int    `json:"total"`
-	NextTitle       string `json:"next_title,omitempty"`
-	InProgressCount int    `json:"in_progress_count"`
-	Error           string `json:"error,omitempty"`
+	Status          QueueState `json:"status"`
+	Total           int        `json:"total"`
+	NextTitle       string     `json:"next_title,omitempty"`
+	InProgressCount int        `json:"in_progress_count"`
+	Error           string     `json:"error,omitempty"`
 }
+
+type AuthState string
+
+const (
+	AuthMissing      AuthState = "missing"     // No configured credential.
+	AuthUnavailable  AuthState = "unavailable" // Credential lookup failed or was cancelled.
+	AuthConfigured   AuthState = "configured"
+	AuthVerified     AuthState = "verified"
+	AuthUnauthorized AuthState = "unauthorized"
+	AuthUnverified   AuthState = "unverified" // Loaded, but verification was inconclusive.
+)
 
 type NowAuthStatus struct {
-	Status              string `json:"status"` // configured|missing|verified|unauthorized|unverified
-	AuthorizationExists bool   `json:"authorization_present"`
-	Source              string `json:"source,omitempty"`
-	Method              string `json:"method,omitempty"`
-	TokenExpiryKnown    bool   `json:"token_expiry_known"`
-	TokenExpiryUnix     int64  `json:"token_expiry_unix,omitempty"`
-	Error               string `json:"error,omitempty"`
+	Status              AuthState    `json:"status"`
+	AuthorizationExists bool         `json:"authorization_present"`
+	Source              authn.Source `json:"source,omitempty"`
+	Method              string       `json:"method,omitempty"`
+	TokenExpiryKnown    bool         `json:"token_expiry_known"`
+	TokenExpiryUnix     int64        `json:"token_expiry_unix,omitempty"`
+	Error               string       `json:"error,omitempty"`
 }
 
-func CollectNowSnapshot(ctx context.Context, cfg config.Config, opts NowOptions) NowSnapshot {
-	snapshot, _ := collectNow(ctx, cfg, opts)
+func (r Runtime) CollectNowSnapshot(ctx context.Context, cfg config.Config, opts NowOptions) NowSnapshot {
+	snapshot, _ := r.collectNow(ctx, cfg, opts)
 	return snapshot
 }
 
 // CollectLiveNowSnapshot keeps the typed API failure available to the watch
 // scheduler without putting transport details in the display snapshot.
-func CollectLiveNowSnapshot(ctx context.Context, cfg config.Config, opts NowOptions) (NowSnapshot, error) {
-	return collectNow(upnextcache.Live(ctx), cfg, opts)
+func (r Runtime) CollectLiveNowSnapshot(ctx context.Context, cfg config.Config, opts NowOptions) (NowSnapshot, error) {
+	return r.collectNow(upnextcache.Live(ctx), cfg, opts)
 }
 
-func collectNow(ctx context.Context, cfg config.Config, opts NowOptions) (NowSnapshot, error) {
-	var apiErr error
-	snapshot := collectNowSnapshot(ctx, config.Path(), nowCollectorFuncs{
+func (r Runtime) collectNow(ctx context.Context, cfg config.Config, opts NowOptions) (NowSnapshot, error) {
+	return collectNowSnapshot(ctx, config.Path(), nowCollectorFuncs{
 		web: func(ctx context.Context) NowWebPlaybackSnapshot {
-			return collectWebPlaybackSnapshot(ctx, cfg)
+			return r.collectWebPlaybackSnapshot(ctx, cfg)
 		},
-		local: func(ctx context.Context) (NowLocalStatus, []string) {
-			return collectLocalStatus(ctx)
-		},
-		api: func(ctx context.Context) (NowAuthStatus, NowQueueStatus) {
-			result := probeNowAPI(ctx, cfg, opts, authn.ManagerOptions{})
-			apiErr = result.err
-			return result.nowStatus(opts)
+		local: collectLocalStatus,
+		api: func(ctx context.Context) (NowAuthStatus, NowQueueStatus, error) {
+			result := probeNowAPI(ctx, cfg, opts, authn.ManagerOptions{Store: r.Store})
+			auth, queue := result.nowStatus(opts)
+			return auth, queue, result.err
 		},
 	})
-	return snapshot, apiErr
 }
 
-func collectNowSnapshot(ctx context.Context, configPath string, collectors nowCollectorFuncs) NowSnapshot {
+func collectNowSnapshot(ctx context.Context, configPath string, collectors nowCollectorFuncs) (NowSnapshot, error) {
 	generatedAt := time.Now()
 	var web NowWebPlaybackSnapshot
 	var local NowLocalStatus
 	var localWarnings []string
 	var auth NowAuthStatus
 	var queue NowQueueStatus
+	var apiErr error
 	var wg sync.WaitGroup
 	wg.Add(3)
 	go func() {
@@ -114,7 +150,7 @@ func collectNowSnapshot(ctx context.Context, configPath string, collectors nowCo
 	}()
 	go func() {
 		defer wg.Done()
-		auth, queue = collectors.api(ctx)
+		auth, queue, apiErr = collectors.api(ctx)
 	}()
 	wg.Wait()
 
@@ -129,15 +165,25 @@ func collectNowSnapshot(ctx context.Context, configPath string, collectors nowCo
 			"config_path": configPath,
 		},
 	}
-	s.Actions = suggestNowActions(s)
-	return s
+	for _, args := range s.SuggestedCommands() {
+		s.Actions = append(s.Actions, "pocketcastsctl "+strings.Join(args, " "))
+	}
+	return s, apiErr
 }
 
-func collectWebPlaybackSnapshot(ctx context.Context, cfg config.Config) NowWebPlaybackSnapshot {
-	if _, err := exec.LookPath("osascript"); err != nil {
+func (r Runtime) collectWebPlaybackSnapshot(ctx context.Context, cfg config.Config) NowWebPlaybackSnapshot {
+	lookPath := r.LookPath
+	if lookPath == nil {
+		lookPath = exec.LookPath
+	}
+	if _, err := lookPath("osascript"); err != nil {
 		return NowWebPlaybackSnapshot{State: browsercontrol.PlaybackStateUnknown, Error: "osascript not found"}
 	}
-	controller, err := browsercontrol.New(browsercontrol.Options{
+	newWebController := r.NewWebController
+	if newWebController == nil {
+		newWebController = browsercontrol.New
+	}
+	controller, err := newWebController(browsercontrol.Options{
 		Browser:     cfg.Browser,
 		BrowserApp:  cfg.BrowserApp,
 		URLContains: cfg.URLContains,
@@ -163,13 +209,13 @@ func collectLocalStatus(ctx context.Context) (NowLocalStatus, []string) {
 		UserAgent: "pocketcastsctl",
 	})
 	if err != nil {
-		return NowLocalStatus{Status: "error", Error: err.Error()}, nil
+		return NowLocalStatus{Status: LocalError, Error: err.Error()}, nil
 	}
 	localCtx, cancel := context.WithTimeout(ctx, 250*time.Millisecond)
 	defer cancel()
 	snapshot, err := controller.Snapshot(localCtx)
 	if err != nil {
-		return NowLocalStatus{Status: "error", Error: err.Error()}, snapshot.Warnings
+		return NowLocalStatus{Status: LocalError, Error: err.Error()}, snapshot.Warnings
 	}
 	return localStatusFromSnapshot(snapshot), snapshot.Warnings
 }
@@ -177,11 +223,13 @@ func collectLocalStatus(ctx context.Context) (NowLocalStatus, []string) {
 func localStatusFromSnapshot(snapshot localplayback.Snapshot) NowLocalStatus {
 	switch snapshot.Status {
 	case localplayback.StatusPlaying:
-		return NowLocalStatus{Status: "playing", Title: strings.TrimSpace(snapshot.Title)}
+		return NowLocalStatus{Status: LocalPlaying, Title: strings.TrimSpace(snapshot.Title)}
 	case localplayback.StatusPaused:
-		return NowLocalStatus{Status: "paused", Title: strings.TrimSpace(snapshot.Title)}
+		return NowLocalStatus{Status: LocalPaused, Title: strings.TrimSpace(snapshot.Title)}
+	case localplayback.StatusStopped:
+		return NowLocalStatus{Status: LocalStopped}
 	default:
-		return NowLocalStatus{Status: "stopped"}
+		return NowLocalStatus{Status: LocalError, Error: "unknown local playback state"}
 	}
 }
 
@@ -198,41 +246,42 @@ func probeNowAPI(ctx context.Context, cfg config.Config, opts NowOptions, manage
 	return probeUpNext(ctx, cfg, managerOpts, policy)
 }
 
-func suggestNowActions(s NowSnapshot) []string {
-	actions := make([]string, 0, 6)
-	add := func(v string) {
-		for _, existing := range actions {
-			if existing == v {
-				return
-			}
-		}
-		actions = append(actions, v)
-	}
+// SuggestedCommands returns arguments for the interactive picker. The strings
+// in the JSON report are for display only and never parsed for execution.
+func (s NowSnapshot) SuggestedCommands() [][]string {
+	var actions [][]string
+	add := func(args ...string) { actions = append(actions, args) }
 
-	if s.Auth.Status == "missing" || s.Auth.Status == "unauthorized" {
-		add("pocketcastsctl auth login")
-		add("pocketcastsctl auth import-browser --browser dia")
+	switch {
+	case s.Auth.Status == AuthUnavailable:
+		add("auth", "status")
+	case s.Auth.Status == AuthMissing, s.Auth.Status == AuthUnauthorized, s.Queue.Status == QueueUnauthorized:
+		if s.Auth.Source == authn.SourceEnvironment {
+			add("auth", "verify")
+		} else {
+			add("auth", "login")
+			add("auth", "import-browser", "--browser", "dia")
+		}
 	}
-	if s.Web.State == "paused" {
-		add("pocketcastsctl web toggle")
+	switch s.Web.State {
+	case browsercontrol.PlaybackStatePaused:
+		add("web", "toggle")
+	case browsercontrol.PlaybackStatePlaying:
+		add("web", "next")
 	}
-	if s.Web.State == "playing" {
-		add("pocketcastsctl web next")
+	switch s.Local.Status {
+	case LocalPaused:
+		add("local", "resume")
+	case LocalStopped:
+		if s.Queue.Status == QueueReady && s.Queue.InProgressCount > 0 {
+			add("local", "pick", "--in-progress", "--recent")
+		}
 	}
-	if s.Local.Status == "paused" {
-		add("pocketcastsctl local resume")
+	if s.Queue.Status == QueueReady {
+		add("queue", "api", "pick", "--recent")
 	}
-	if s.Local.Status == "stopped" && s.Queue.Total > 0 {
-		add("pocketcastsctl local pick --in-progress --recent")
-	}
-	if s.Queue.Status == "ready" {
-		add("pocketcastsctl queue api pick --recent")
-	}
-	if s.Queue.Status == "empty" {
-		add("pocketcastsctl queue api ls")
-	}
-	if len(actions) == 0 {
-		add("pocketcastsctl queue api ls")
+	if s.Queue.Status == QueueEmpty || len(actions) == 0 {
+		add("queue", "api", "ls")
 	}
 	return actions
 }

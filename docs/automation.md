@@ -57,6 +57,17 @@ Full setup can succeed when only Web Player automation is unavailable. Use `setu
 
 If a configured Keychain session is unavailable, setup exits 1. A fresh setup with no saved session can still skip sign-in and exit 0. For `auth import-browser`, `auth.browser.verify_failed` means verification could not complete. Check connectivity before retrying the import.
 
+## Session and dashboard results
+
+For `now --json`, read `queue.status` before using the counts. Only `ready` and
+`empty` establish a queue size. The numeric fields stay zero for `unauthorized`
+and `unavailable`. With `--verify-auth`, the same response can verify the API
+session and still contain an unreadable queue.
+
+`auth.status` is `missing` if no credential is configured and `unavailable` if
+lookup fails or is interrupted. A loaded session is `configured` until
+verification reports `verified`, `unauthorized` or `unverified` (inconclusive).
+
 ## Queue output
 
 Use `queue api ls --json` for episode objects. A recognized empty queue produces `[]` and exits 0. Stop there if the array is empty. With no episode to select, `local play 1 --dry-run` exits 2. On v0.2.0, tabs or line breaks in titles can split plain output into extra fields or rows.

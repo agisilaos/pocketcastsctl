@@ -16,9 +16,6 @@ func TestCLICommandPreservesLocalInvocation(t *testing.T) {
 	if got := cliCommand("doctor --quick"); got != "./pocketcastsctl doctor --quick" {
 		t.Fatalf("cliCommand() = %q", got)
 	}
-	if got := displaySuggestedAction("pocketcastsctl auth refresh"); got != "./pocketcastsctl auth refresh" {
-		t.Fatalf("displaySuggestedAction() = %q", got)
-	}
 }
 
 func TestBrowserAutomationFailureExplainsRecovery(t *testing.T) {

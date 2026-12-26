@@ -23,18 +23,19 @@ type upNextProbeResult struct {
 func probeUpNext(ctx context.Context, cfg config.Config, opts authn.ManagerOptions, policy upnextretry.Policy) upNextProbeResult {
 	ctx, cancel := policy.Begin(ctx)
 	defer cancel()
-	result := upNextProbeResult{auth: NowAuthStatus{Status: "missing"}}
+	var result upNextProbeResult
 	if err := ctx.Err(); err != nil {
+		result.auth = authStatusFromSession(authn.ResolvedSession{}, err)
 		result.err = classifyUpNextError(err)
 		return result
 	}
 	client, manager := authn.NewPocketCastsClient(cfg, opts)
 	session, loadErr := manager.Snapshot(ctx)
 	if loadErr != nil {
-		result.auth = authStatusFromSession(session, loadErr)
 		if ctx.Err() != nil {
 			loadErr = ctx.Err()
 		}
+		result.auth = authStatusFromSession(session, loadErr)
 		result.err = classifyUpNextError(loadErr)
 		return result
 	}
@@ -64,16 +65,14 @@ func (result upNextProbeResult) verificationError() error {
 }
 
 func authStatusFromSession(session authn.ResolvedSession, err error) NowAuthStatus {
-	auth := NowAuthStatus{Status: "missing"}
-	if err != nil {
-		if !errors.Is(err, authn.ErrNotConfigured) {
-			auth.Error = err.Error()
-		}
-		return auth
+	if errors.Is(err, authn.ErrNotConfigured) {
+		return NowAuthStatus{Status: AuthMissing}
 	}
-	auth.Status = "configured"
-	auth.AuthorizationExists = true
-	auth.Source = string(session.Source)
+	if err != nil {
+		return NowAuthStatus{Status: AuthUnavailable, Error: err.Error()}
+	}
+	auth := NowAuthStatus{Status: AuthConfigured, AuthorizationExists: true}
+	auth.Source = session.Source
 	auth.Method = session.Method
 	if session.ExpiresAt > 0 {
 		auth.TokenExpiryKnown = true
@@ -89,11 +88,11 @@ func (result upNextProbeResult) authStatus(verify bool) NowAuthStatus {
 	}
 	switch KindOf(result.err) {
 	case "":
-		auth.Status = "verified"
+		auth.Status = AuthVerified
 	case KindUnauthorized:
-		auth.Status = "unauthorized"
+		auth.Status = AuthUnauthorized
 	default:
-		auth.Status = "unverified"
+		auth.Status = AuthUnverified
 	}
 	if result.err != nil {
 		auth.Error = result.verificationError().Error()
@@ -104,18 +103,20 @@ func (result upNextProbeResult) authStatus(verify bool) NowAuthStatus {
 func (result upNextProbeResult) queueStatus() NowQueueStatus {
 	if result.err != nil {
 		if errors.Is(result.err, authn.ErrNotConfigured) {
-			return NowQueueStatus{Status: "unauthorized", Error: "API authentication is not configured"}
+			return NowQueueStatus{Status: QueueUnauthorized, Error: "API authentication is not configured"}
 		}
 		if KindOf(result.err) == KindUnauthorized {
-			return NowQueueStatus{Status: "unauthorized", Error: "API returned 401 Unauthorized"}
+			return NowQueueStatus{Status: QueueUnauthorized, Error: "API returned 401 Unauthorized"}
 		}
-		return NowQueueStatus{Status: "unavailable", Error: result.err.Error()}
+		return NowQueueStatus{Status: QueueUnavailable, Error: result.err.Error()}
 	}
-	if result.snapshot.ParseError != nil {
-		return NowQueueStatus{Status: "unavailable", Error: "failed to parse queue"}
+	// A diagnostic parse may recover unrelated metadata. Only a complete
+	// queue establishes membership, the first occurrence or a known empty list.
+	if result.snapshot.RequireCompleteQueue() != nil {
+		return NowQueueStatus{Status: QueueUnavailable, Error: "failed to parse queue"}
 	}
 	if len(result.snapshot.Episodes) == 0 {
-		return NowQueueStatus{Status: "empty"}
+		return NowQueueStatus{Status: QueueEmpty}
 	}
 	inProgress := 0
 	seen := make(map[string]bool, len(result.snapshot.Episodes))
@@ -127,7 +128,7 @@ func (result upNextProbeResult) queueStatus() NowQueueStatus {
 		seen[id] = true
 	}
 	return NowQueueStatus{
-		Status:          "ready",
+		Status:          QueueReady,
 		Total:           len(result.snapshot.Episodes),
 		NextTitle:       strings.TrimSpace(result.snapshot.Episodes[0].Title),
 		InProgressCount: inProgress,

@@ -42,7 +42,7 @@ func TestVerificationIgnoresDisplayPermission(t *testing.T) {
 			}
 			switch mode {
 			case "verify":
-				if VerifyAuth(ctx, cfg) == nil {
+				if (Runtime{}).VerifyAuth(ctx, cfg) == nil {
 					t.Error("verified using display data")
 				}
 			case "dashboard":

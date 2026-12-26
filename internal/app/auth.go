@@ -10,6 +10,6 @@ import (
 )
 
 // VerifyAuth verifies the active API session without requiring a readable queue.
-func VerifyAuth(ctx context.Context, cfg config.Config) error {
-	return probeUpNext(upnextcache.Live(ctx), cfg, authn.ManagerOptions{}, upnextretry.Verification()).verificationError()
+func (r Runtime) VerifyAuth(ctx context.Context, cfg config.Config) error {
+	return probeUpNext(upnextcache.Live(ctx), cfg, authn.ManagerOptions{Store: r.Store}, upnextretry.Verification()).verificationError()
 }

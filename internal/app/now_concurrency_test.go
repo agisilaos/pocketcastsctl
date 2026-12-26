@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"testing"
 	"time"
@@ -30,14 +31,15 @@ func TestNowSnapshotStartsIndependentCollectorsConcurrently(t *testing.T) {
 			wait("local")
 			return NowLocalStatus{Status: "stopped"}, []string{"local warning"}
 		},
-		api: func(context.Context) (NowAuthStatus, NowQueueStatus) {
+		api: func(context.Context) (NowAuthStatus, NowQueueStatus, error) {
 			wait("api")
-			return NowAuthStatus{Status: "configured", AuthorizationExists: true}, NowQueueStatus{Status: "ready", Total: 1}
+			return NowAuthStatus{Status: "configured", AuthorizationExists: true}, NowQueueStatus{Status: "ready", Total: 1}, nil
 		},
 	}
 	done := make(chan NowSnapshot, 1)
 	go func() {
-		done <- collectNowSnapshot(context.Background(), "test-config.json", collectors)
+		s, _ := collectNowSnapshot(context.Background(), "test-config.json", collectors)
+		done <- s
 	}()
 
 	started := map[string]bool{}
@@ -75,7 +77,7 @@ func TestNowSnapshotCancellationReachesAllCollectors(t *testing.T) {
 	}
 	finished := make(chan NowSnapshot, 1)
 	go func() {
-		finished <- collectNowSnapshot(ctx, "test-config.json", nowCollectorFuncs{
+		s, err := collectNowSnapshot(ctx, "test-config.json", nowCollectorFuncs{
 			web: func(ctx context.Context) NowWebPlaybackSnapshot {
 				wait(ctx)
 				return NowWebPlaybackSnapshot{State: "unknown", Error: ctx.Err().Error()}
@@ -84,11 +86,16 @@ func TestNowSnapshotCancellationReachesAllCollectors(t *testing.T) {
 				wait(ctx)
 				return NowLocalStatus{Status: "error", Error: ctx.Err().Error()}, []string{"local warning"}
 			},
-			api: func(ctx context.Context) (NowAuthStatus, NowQueueStatus) {
+			api: func(ctx context.Context) (NowAuthStatus, NowQueueStatus, error) {
 				wait(ctx)
-				return collectNowAPIStatus(ctx, config.Config{}, NowOptions{VerifyAuth: true}, authn.ManagerOptions{})
+				r := probeNowAPI(ctx, config.Config{}, NowOptions{VerifyAuth: true}, authn.ManagerOptions{})
+				return r.authStatus(true), r.queueStatus(), r.err
 			},
 		})
+		if !errors.Is(err, context.Canceled) {
+			t.Errorf("API error = %v, want cancellation", err)
+		}
+		finished <- s
 	}()
 	for range 3 {
 		select {

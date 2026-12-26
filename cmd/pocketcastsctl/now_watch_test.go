@@ -23,9 +23,10 @@ func TestWatchNowCadence(t *testing.T) {
 	const ms = time.Millisecond
 	busy := errors.New("busy")
 	for _, tc := range []struct {
-		name, status string
-		err          error
-		work, gap    time.Duration
+		name      string
+		status    app.QueueState
+		err       error
+		work, gap time.Duration
 	}{
 		{"fast", "ready", nil, 100 * ms, 250 * ms},
 		{"near miss", "ready", nil, 229 * ms, 374 * ms},

@@ -39,14 +39,17 @@ func TestUpNextProbeClassificationAndRetries(t *testing.T) {
 		body      string
 		err       error
 		missing   bool
-		wantAuth  string
-		wantQueue string
+		wantAuth  AuthState
+		wantQueue QueueState
 		wantKind  ErrorKind
 		wantCalls int
 	}{
 		{name: "ready", status: 200, body: `{"episodes":[{"uuid":"94c87775-4f63-42db-9684-e3b1b5fbac08","title":" Episode "}]}`, wantAuth: "verified", wantQueue: "ready", wantCalls: 1},
 		{name: "empty", status: 200, body: `{"episodes":[]}`, wantAuth: "verified", wantQueue: "empty", wantCalls: 1},
 		{name: "unknown queue", status: 200, body: `{"unexpected":"shape"}`, wantAuth: "verified", wantQueue: "unavailable", wantCalls: 1},
+		{name: "inferred metadata only", status: 200, body: `{"related":[{"uuid":"94c87775-4f63-42db-9684-e3b1b5fbac08","title":"Not queued"}]}`, wantAuth: "verified", wantQueue: "unavailable", wantCalls: 1},
+		{name: "competing queues", status: 200, body: `{"episodes":[{"uuid":"94c87775-4f63-42db-9684-e3b1b5fbac08","title":"First"}],"up_next":{"episodes":[]}}`, wantAuth: "verified", wantQueue: "unavailable", wantCalls: 1},
+		{name: "duplicate queue field", status: 200, body: `{"episodes":null,"episodes":[]}`, wantAuth: "verified", wantQueue: "unavailable", wantCalls: 1},
 		{name: "malformed JSON", status: 200, body: `{`, wantAuth: "verified", wantQueue: "unavailable", wantCalls: 1},
 		{name: "missing", missing: true, wantAuth: "missing", wantQueue: "unauthorized", wantKind: KindUnauthorized},
 		{name: "unauthorized", status: 401, body: "timeout EOF", wantAuth: "unauthorized", wantQueue: "unauthorized", wantKind: KindUnauthorized, wantCalls: 1},
@@ -135,7 +138,7 @@ func TestVerifyAuthRetriesUntilSuccessOrLimit(t *testing.T) {
 				w.WriteHeader(http.StatusServiceUnavailable)
 			}))
 			defer server.Close()
-			err := VerifyAuth(context.Background(), config.Config{APIBaseURL: server.URL})
+			err := (Runtime{}).VerifyAuth(context.Background(), config.Config{APIBaseURL: server.URL})
 			if succeeds {
 				if err != nil || calls.Load() != 2 {
 					t.Fatalf("error=%v calls=%d, want success in two calls", err, calls.Load())
