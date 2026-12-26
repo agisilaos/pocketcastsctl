@@ -77,4 +77,5 @@ Snapshot registry: `../scripts/help-snapshots.txt`. Generation and checks use
 
 ## Research Notes
 
+- [Why Up Next reordering is preview-only](research/queue-sync.md)
 - Web Player playback snapshot evidence: `research/web-player-playback-snapshot-2026-08-22.md`
