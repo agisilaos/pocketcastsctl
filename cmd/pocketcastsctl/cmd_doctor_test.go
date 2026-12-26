@@ -49,11 +49,13 @@ func TestClassifyAuthValidationError(t *testing.T) {
 // Keep all emitted diagnostic literals covered, including platform-specific
 // branches that cannot all be reached on a single review host.
 func TestDoctorEmittedCodesResolve(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+
 	file, err := parser.ParseFile(token.NewFileSet(), "cmd_doctor.go", nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	catalog := doctorCodeCatalog("")
+	catalog := cli.doctorCodeCatalog("")
 	for _, decl := range file.Decls {
 		fn, ok := decl.(*ast.FuncDecl)
 		if !ok || (fn.Name.Name != "collectDoctorChecks" && fn.Name.Name != "classifyAuthValidationError") {
@@ -76,13 +78,15 @@ func TestDoctorEmittedCodesResolve(t *testing.T) {
 }
 
 func TestDoctorExplainAndSuggestionsUseDescriptors(t *testing.T) {
-	fallback, _ := browserFallback("")
-	for code, entry := range doctorCodeCatalog(fallback) {
+	cli := newInvocation("pocketcastsctl")
+
+	fallback, _ := cli.browserFallback("")
+	for code, entry := range cli.doctorCodeCatalog(fallback) {
 		t.Run(code, func(t *testing.T) {
 			if entry.Title == "" || entry.Description == "" || entry.Hint == "" {
 				t.Fatalf("incomplete descriptor: %+v", entry)
 			}
-			exit, stdout, stderr := runForTest(t, []string{"doctor", "explain", code, "--json"}, "")
+			exit, stdout, stderr := cli.runForTest(t, []string{"doctor", "explain", code, "--json"}, "")
 			var got map[string]string
 			if exit != 0 || stderr != "" || json.Unmarshal([]byte(stdout), &got) != nil {
 				t.Fatalf("explain: exit=%d stdout=%q stderr=%q", exit, stdout, stderr)
@@ -92,11 +96,11 @@ func TestDoctorExplainAndSuggestionsUseDescriptors(t *testing.T) {
 				t.Fatalf("explain = %v, want %v", got, want)
 			}
 			checks := []doctorCheck{{Code: code, Status: "warn"}, {Code: code, Status: "fail"}}
-			commands := doctorSuggestedFixes(checks, doctorCodeCatalog(fallback))
+			commands := doctorSuggestedFixes(checks, cli.doctorCodeCatalog(fallback))
 			if len(commands) != len(entry.Commands) || (len(commands) > 0 && !reflect.DeepEqual(commands, entry.Commands)) {
 				t.Fatalf("suggestions = %v, want %v", commands, entry.Commands)
 			}
-			if got := doctorSuggestedFixes([]doctorCheck{{Code: code, Status: "ok"}}, doctorCodeCatalog("")); len(got) != 0 {
+			if got := doctorSuggestedFixes([]doctorCheck{{Code: code, Status: "ok"}}, cli.doctorCodeCatalog("")); len(got) != 0 {
 				t.Fatalf("healthy check suggests repairs: %v", got)
 			}
 		})
@@ -104,6 +108,8 @@ func TestDoctorExplainAndSuggestionsUseDescriptors(t *testing.T) {
 }
 
 func TestDoctorAuthValidationGuidance(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+
 	t.Setenv(config.EnvAccessToken, "disposable-test-token")
 	t.Setenv(config.EnvConfigPath, filepath.Join(t.TempDir(), "missing.json"))
 	for _, tt := range []struct {
@@ -111,9 +117,9 @@ func TestDoctorAuthValidationGuidance(t *testing.T) {
 		code   string
 		want   []string
 	}{
-		{http.StatusUnauthorized, "doctor.auth.invalid", []string{cliCommand("auth verify --json")}},
-		{http.StatusServiceUnavailable, "doctor.auth.api.unavailable", []string{cliCommand("queue api ls --raw")}},
-		{http.StatusBadRequest, "doctor.auth.unverified", []string{cliCommand("auth verify")}},
+		{http.StatusUnauthorized, "doctor.auth.invalid", []string{cli.cliCommand("auth verify --json")}},
+		{http.StatusServiceUnavailable, "doctor.auth.api.unavailable", []string{cli.cliCommand("queue api ls --raw")}},
+		{http.StatusBadRequest, "doctor.auth.unverified", []string{cli.cliCommand("auth verify")}},
 	} {
 		t.Run(tt.code, func(t *testing.T) {
 			var requests atomic.Int32
@@ -125,7 +131,7 @@ func TestDoctorAuthValidationGuidance(t *testing.T) {
 			cfg := config.Default()
 			cfg.Browser = "invalid"
 			cfg.APIBaseURL = server.URL
-			quick, _ := collectDoctorChecks(cfg, false)
+			quick, _ := cli.collectDoctorChecks(cfg, false)
 			if requests.Load() != 0 {
 				t.Fatalf("quick mode contacted API %d times", requests.Load())
 			}
@@ -134,7 +140,7 @@ func TestDoctorAuthValidationGuidance(t *testing.T) {
 					t.Fatal("quick mode emitted auth validation")
 				}
 			}
-			checks, catalog := collectDoctorChecks(cfg, true)
+			checks, catalog := cli.collectDoctorChecks(cfg, true)
 			if requests.Load() == 0 {
 				t.Fatal("full mode did not validate auth")
 			}
@@ -144,7 +150,7 @@ func TestDoctorAuthValidationGuidance(t *testing.T) {
 					validation = c
 				}
 			}
-			if validation.Code != tt.code || validation.Hint != doctorCodeCatalog("")[tt.code].Hint {
+			if validation.Code != tt.code || validation.Hint != cli.doctorCodeCatalog("")[tt.code].Hint {
 				t.Fatalf("validation = %+v, want code %s and owned hint", validation, tt.code)
 			}
 			if got := doctorSuggestedFixes([]doctorCheck{validation}, catalog); !reflect.DeepEqual(got, tt.want) {
@@ -161,9 +167,11 @@ func TestDoctorAuthValidationGuidance(t *testing.T) {
 }
 
 func TestDoctorNetworkGuidanceDoesNotReplaceSession(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+
 	for _, err := range []error{nil, errors.New("timeout"), errors.New("no such host"), errors.New("http 503"), errors.New("temporary failure")} {
 		code, _ := classifyAuthValidationError(err)
-		commands := doctorSuggestedFixes([]doctorCheck{{ID: "auth_validation", Code: code, Status: "warn"}}, doctorCodeCatalog(""))
+		commands := doctorSuggestedFixes([]doctorCheck{{ID: "auth_validation", Code: code, Status: "warn"}}, cli.doctorCodeCatalog(""))
 		if len(commands) != 1 || strings.Contains(commands[0], "auth login") || strings.Contains(commands[0], "import-browser") {
 			t.Fatalf("transient %v suggests credential replacement: %v", err, commands)
 		}
@@ -171,12 +179,14 @@ func TestDoctorNetworkGuidanceDoesNotReplaceSession(t *testing.T) {
 }
 
 func TestDoctorLegacyMigrationGuidance(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+
 	t.Setenv(config.EnvAccessToken, "")
 	t.Setenv(config.EnvConfigPath, filepath.Join(t.TempDir(), "missing.json"))
 	cfg := config.Default()
 	cfg.Browser = "invalid"
 	cfg.APIHeaders["Authorization"] = "Bearer disposable-legacy-token"
-	checks, _ := collectDoctorChecks(cfg, false)
+	checks, _ := cli.collectDoctorChecks(cfg, false)
 	for _, check := range checks {
 		if check.ID != "api_session" {
 			continue
@@ -184,7 +194,7 @@ func TestDoctorLegacyMigrationGuidance(t *testing.T) {
 		if check.Code != "doctor.auth.legacy_config" || check.Status != "warn" {
 			t.Fatalf("legacy session = %+v", check)
 		}
-		if !strings.Contains(check.Hint, cliCommand("auth login")) || !strings.Contains(check.Hint, cliCommand("auth import-browser --browser dia")) {
+		if !strings.Contains(check.Hint, cli.cliCommand("auth login")) || !strings.Contains(check.Hint, cli.cliCommand("auth import-browser --browser dia")) {
 			t.Fatalf("legacy migration hint lost: %q", check.Hint)
 		}
 		return
@@ -193,27 +203,31 @@ func TestDoctorLegacyMigrationGuidance(t *testing.T) {
 }
 
 func TestDoctorBrowserFallbackGuidance(t *testing.T) {
-	previous := applicationAvailable
-	t.Cleanup(func() { applicationAvailable = previous })
+	cli := newInvocation("pocketcastsctl")
+
+	previous := cli.applicationAvailable
+	t.Cleanup(func() { cli.applicationAvailable = previous })
 	for _, tt := range []struct{ installed, command string }{
 		{"Safari", "config set browser safari"},
 		{"Google Chrome", "config set browser chrome"},
 		{"", ""},
 	} {
-		applicationAvailable = func(name string) bool { return name == tt.installed && name != "" }
-		fallback, _ := browserFallback("")
-		entry := doctorCodeCatalog(fallback)["doctor.browser.app_missing"]
+		cli.applicationAvailable = func(name string) bool { return name == tt.installed && name != "" }
+		fallback, _ := cli.browserFallback("")
+		entry := cli.doctorCodeCatalog(fallback)["doctor.browser.app_missing"]
 		if tt.command == "" {
 			if len(entry.Commands) != 0 || !strings.Contains(entry.Hint, "install") {
 				t.Fatalf("no installed fallback: %+v", entry)
 			}
-		} else if !reflect.DeepEqual(entry.Commands, []string{cliCommand(tt.command)}) || !strings.Contains(entry.Hint, cliCommand(tt.command)) {
+		} else if !reflect.DeepEqual(entry.Commands, []string{cli.cliCommand(tt.command)}) || !strings.Contains(entry.Hint, cli.cliCommand(tt.command)) {
 			t.Fatalf("fallback %s: %+v", tt.installed, entry)
 		}
 	}
 }
 
 func TestDoctorQuickOutputContractAndDryGuidance(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+
 	t.Setenv("PATH", t.TempDir())
 	t.Setenv(config.EnvAccessToken, "")
 	path := filepath.Join(t.TempDir(), "config.json")
@@ -230,7 +244,7 @@ func TestDoctorQuickOutputContractAndDryGuidance(t *testing.T) {
 	}
 	for _, mode := range []string{"quick", "full"} {
 		args := []string{"--" + mode, "--fix", "--json"}
-		exit, stdout, stderr := runForTestWithRunner(t, args, "", func(args []string) int { return runDoctor(args, cfg) })
+		exit, stdout, stderr := cli.runForTestWithRunner(t, args, "", func(cli invocation, args []string) int { return cli.runDoctor(args, cfg) })
 		var got map[string]json.RawMessage
 		if exit != 1 || stderr != "" || json.Unmarshal([]byte(stdout), &got) != nil {
 			t.Fatalf("JSON result exit=%d stdout=%q stderr=%q", exit, stdout, stderr)
@@ -263,7 +277,7 @@ func TestDoctorQuickOutputContractAndDryGuidance(t *testing.T) {
 			t.Fatalf("suggestion ordering changed: %v", suggestions)
 		}
 	}
-	exit, stdout, stderr := runForTestWithRunner(t, []string{"--quick", "--plain"}, "", func(args []string) int { return runDoctor(args, cfg) })
+	exit, stdout, stderr := cli.runForTestWithRunner(t, []string{"--quick", "--plain"}, "", func(cli invocation, args []string) int { return cli.runDoctor(args, cfg) })
 	var wantPlain strings.Builder
 	for _, c := range wantChecks {
 		fmt.Fprintf(&wantPlain, "%s\t%s\t%s\t%s\n", c.Status, c.ID, c.Code, c.Message)
@@ -277,10 +291,12 @@ func TestDoctorQuickOutputContractAndDryGuidance(t *testing.T) {
 }
 
 func TestDoctorUsesOneBrowserFallbackObservation(t *testing.T) {
-	previous := applicationAvailable
-	t.Cleanup(func() { applicationAvailable = previous })
+	cli := newInvocation("pocketcastsctl")
+
+	previous := cli.applicationAvailable
+	t.Cleanup(func() { cli.applicationAvailable = previous })
 	fallbackProbes := 0
-	applicationAvailable = func(name string) bool {
+	cli.applicationAvailable = func(name string) bool {
 		if name == "Safari" {
 			fallbackProbes++
 			return fallbackProbes == 1
@@ -289,8 +305,8 @@ func TestDoctorUsesOneBrowserFallbackObservation(t *testing.T) {
 	}
 	t.Setenv(config.EnvAccessToken, "")
 	t.Setenv(config.EnvConfigPath, filepath.Join(t.TempDir(), "config.json"))
-	exit, stdout, stderr := runForTestWithRunner(t, []string{"--quick", "--fix", "--apply", "--json"}, "", func(args []string) int {
-		return runDoctor(args, config.Default())
+	exit, stdout, stderr := cli.runForTestWithRunner(t, []string{"--quick", "--fix", "--apply", "--json"}, "", func(cli invocation, args []string) int {
+		return cli.runDoctor(args, config.Default())
 	})
 	if exit != 1 || stderr != "" || fallbackProbes != 1 {
 		t.Fatalf("exit=%d stderr=%q fallback probes=%d", exit, stderr, fallbackProbes)
@@ -317,13 +333,15 @@ func TestDoctorUsesOneBrowserFallbackObservation(t *testing.T) {
 }
 
 func TestDoctorExplainUnrelatedCodeDoesNotProbeBrowsers(t *testing.T) {
-	previous := applicationAvailable
-	t.Cleanup(func() { applicationAvailable = previous })
-	applicationAvailable = func(string) bool {
+	cli := newInvocation("pocketcastsctl")
+
+	previous := cli.applicationAvailable
+	t.Cleanup(func() { cli.applicationAvailable = previous })
+	cli.applicationAvailable = func(string) bool {
 		t.Error("unrelated explanation probed browser availability")
 		return false
 	}
-	exit, _, stderr := runForTest(t, []string{"doctor", "explain", "doctor.auth.network.timeout"}, "")
+	exit, _, stderr := cli.runForTest(t, []string{"doctor", "explain", "doctor.auth.network.timeout"}, "")
 	if exit != 0 || stderr != "" {
 		t.Fatalf("explain exit=%d stderr=%q", exit, stderr)
 	}

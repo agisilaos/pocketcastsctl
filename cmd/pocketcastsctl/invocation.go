@@ -1,0 +1,52 @@
+package main
+
+import (
+	"pocketcastsctl/internal/app"
+	"pocketcastsctl/internal/authn"
+	"pocketcastsctl/internal/browsercontrol"
+	"pocketcastsctl/internal/upnextcache"
+)
+
+// Each dispatch gets a value copy so probing flags and running a suggested
+// action can narrow the execution mode without changing their caller.
+type invocation struct {
+	commandHost
+	browserEnvironment
+	helpProbe              *flagHelpProbeState
+	listing                upnextcache.Display
+	credentialStoreFactory func() authn.Store
+	browserReaderFactory   func() authn.BrowserReader
+	webControllerFactory   func(browsercontrol.Options) (*browsercontrol.Controller, error)
+	openWebLoginBrowser    func(string, string, ...string) error
+}
+
+// Browser diagnostics and recovery hints use the same environment as the
+// command, including the executable spelling used to launch it.
+type browserEnvironment struct {
+	invokedCommand       string
+	applicationAvailable func(string) bool
+	inspectDiaProcess    func(string) diaProcessState
+}
+
+func newInvocation(command string) invocation {
+	return invocation{
+		commandHost: systemHost(),
+		browserEnvironment: browserEnvironment{
+			invokedCommand:       command,
+			applicationAvailable: macOSApplicationAvailable,
+			inspectDiaProcess:    detectDiaProcess,
+		},
+		listing:                upnextcache.Listing,
+		credentialStoreFactory: authn.NewKeyringStore,
+		browserReaderFactory:   func() authn.BrowserReader { return authn.NewSweetCookieReader() },
+		webControllerFactory:   browsercontrol.New,
+	}
+}
+
+func (cli invocation) appRuntime() app.Runtime {
+	return app.Runtime{
+		Store:            cli.credentialStoreFactory(),
+		LookPath:         cli.lookPath,
+		NewWebController: cli.webControllerFactory,
+	}
+}

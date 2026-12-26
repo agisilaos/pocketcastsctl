@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -16,16 +15,18 @@ import (
 	"pocketcastsctl/internal/config"
 )
 
-func setupSignedOutForTest(t *testing.T) *commandMemoryStore {
+func (cli *invocation) setupSignedOutForTest(t *testing.T) *commandMemoryStore {
 	t.Helper()
-	store := setupEnvironmentForTest(t, false, false)
+	store := cli.setupEnvironmentForTest(t, false, false)
 	t.Setenv(config.EnvAccessToken, "")
-	useCommandBrowserReader(t, commandBrowserReader{})
+	cli.useCommandBrowserReader(t, commandBrowserReader{})
 	return store
 }
 
 func TestSetupAuthSwitchToEmail(t *testing.T) {
-	setupSignedOutForTest(t)
+	cli := newInvocation("pocketcastsctl")
+
+	cli.setupSignedOutForTest(t)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/user/login_pocket_casts":
@@ -40,7 +41,7 @@ func TestSetupAuthSwitchToEmail(t *testing.T) {
 	defer server.Close()
 	configureAPIBaseURLForTest(t, server.URL)
 
-	code, stdout, stderr := runSetupTerminal(t, []string{"setup", "auth"}, "2\nsafari\nmaybe\nYES\nperson@example.invalid\ntest-password\n")
+	code, stdout, stderr := cli.runSetupTerminal(t, []string{"setup", "auth"}, "2\nsafari\nmaybe\nYES\nperson@example.invalid\ntest-password\n")
 	if code != 0 || !strings.Contains(stdout, "auth login: OK") ||
 		!strings.Contains(stderr, "no valid Pocket Casts session") ||
 		strings.Count(stderr, "email and password instead?") != 2 ||
@@ -57,9 +58,11 @@ func TestSetupAuthSwitchToEmail(t *testing.T) {
 }
 
 func TestSetupDeclineEmailKeepsImportError(t *testing.T) {
-	setupSignedOutForTest(t)
+	cli := newInvocation("pocketcastsctl")
+
+	cli.setupSignedOutForTest(t)
 	for _, response := range []string{"n\n", "\n", "\x04"} {
-		code, stdout, stderr := runSetupTerminal(t, []string{"setup"}, "2\nsafari\n"+response)
+		code, stdout, stderr := cli.runSetupTerminal(t, []string{"setup"}, "2\nsafari\n"+response)
 		if code != 1 || stdout != "" || !strings.Contains(stderr, "email and password instead? [y/N]") ||
 			!strings.Contains(stderr, "auth import-browser --browser safari") ||
 			strings.Contains(stderr, "Pocket Casts email:") || strings.Contains(stderr, "step 3/4") {
@@ -69,18 +72,20 @@ func TestSetupDeclineEmailKeepsImportError(t *testing.T) {
 }
 
 func TestSetupSwitchEmailFailure(t *testing.T) {
-	setupSignedOutForTest(t)
+	cli := newInvocation("pocketcastsctl")
+
+	cli.setupSignedOutForTest(t)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusUnauthorized)
 	}))
 	defer server.Close()
 	configureAPIBaseURLForTest(t, server.URL)
 
-	code, _, stderr := runSetupTerminal(t, []string{"setup"}, "2\ndia\ny\n\x04")
+	code, _, stderr := cli.runSetupTerminal(t, []string{"setup"}, "2\ndia\ny\n\x04")
 	if code != 2 || !strings.Contains(stderr, "sign-in canceled") || strings.Contains(stderr, "terminal login failed") {
 		t.Errorf("canceled email prompt exit=%d stderr=%q", code, stderr)
 	}
-	code, _, stderr = runSetupTerminal(t, []string{"setup"}, "2\ndia\ny\nperson@example.invalid\ntest-password\n")
+	code, _, stderr = cli.runSetupTerminal(t, []string{"setup"}, "2\ndia\ny\nperson@example.invalid\ntest-password\n")
 	if code != 1 || !strings.Contains(stderr, "email or password") ||
 		!strings.Contains(stderr, "pocketcastsctl auth login") || !strings.Contains(stderr, "auth import-browser --browser dia") ||
 		strings.Contains(stderr, "step 3/4") {
@@ -89,14 +94,16 @@ func TestSetupSwitchEmailFailure(t *testing.T) {
 }
 
 func TestSetupEmailOfferOnlyInGuidedSetup(t *testing.T) {
-	setupSignedOutForTest(t)
+	cli := newInvocation("pocketcastsctl")
+
+	cli.setupSignedOutForTest(t)
 	for command, wantCode := range map[string]int{
 		"auth import-browser --browser safari": 1,
 		"setup --no-input":                     0,
 		"setup --json":                         0,
 		"setup --plain":                        0,
 	} {
-		code, stdout, stderr := runSetupTerminal(t, strings.Fields(command), "2\nsafari\ny\n")
+		code, stdout, stderr := cli.runSetupTerminal(t, strings.Fields(command), "2\nsafari\ny\n")
 		if code != wantCode || strings.Contains(stdout+stderr, "email and password instead?") ||
 			strings.Contains(stderr, "Pocket Casts email:") {
 			t.Errorf("%s exit=%d stdout=%q stderr=%q", command, code, stdout, stderr)
@@ -105,10 +112,12 @@ func TestSetupEmailOfferOnlyInGuidedSetup(t *testing.T) {
 }
 
 func TestSetupImportBlockedForBothMethods(t *testing.T) {
-	setupSignedOutForTest(t)
+	cli := newInvocation("pocketcastsctl")
+
+	cli.setupSignedOutForTest(t)
 	configureAPIBaseURLForTest(t, "https://saved.example")
 	t.Setenv(config.EnvAPIBaseURL, "https://temporary.example")
-	code, _, stderr := runSetupTerminal(t, []string{"setup"}, "2\nsafari\ny\n")
+	code, _, stderr := cli.runSetupTerminal(t, []string{"setup"}, "2\nsafari\ny\n")
 	if code != 1 || !strings.Contains(stderr, "API base URL is overridden") ||
 		strings.Contains(stderr, "email and password instead?") || strings.Contains(stderr, "auth login:") {
 		t.Fatalf("exit=%d stderr=%q", code, stderr)
@@ -116,10 +125,12 @@ func TestSetupImportBlockedForBothMethods(t *testing.T) {
 }
 
 func TestSetupBrowserVerificationFailure(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+
 	for _, status := range []int{http.StatusUnauthorized, http.StatusServiceUnavailable} {
 		t.Run(http.StatusText(status), func(t *testing.T) {
-			setupSignedOutForTest(t)
-			useCommandBrowserReader(t, commandBrowserReader{
+			cli.setupSignedOutForTest(t)
+			cli.useCommandBrowserReader(t, commandBrowserReader{
 				profiles: []string{"Default"},
 				values:   map[string][]string{"Default": {`{"accessToken":"test-cookie","expiresIn":3600}`}},
 			})
@@ -129,7 +140,7 @@ func TestSetupBrowserVerificationFailure(t *testing.T) {
 			defer server.Close()
 			configureAPIBaseURLForTest(t, server.URL)
 
-			code, stdout, stderr := runSetupTerminal(t, []string{"setup"}, "2\nchrome\nn\n")
+			code, stdout, stderr := cli.runSetupTerminal(t, []string{"setup"}, "2\nchrome\nn\n")
 			rejected := status == http.StatusUnauthorized
 			if code != 1 || stdout != "" || strings.Contains(stderr, "test-cookie") ||
 				strings.Contains(stderr, "email and password instead?") != rejected ||
@@ -142,8 +153,10 @@ func TestSetupBrowserVerificationFailure(t *testing.T) {
 }
 
 func TestSetupBrowserProfileRetry(t *testing.T) {
-	store := setupSignedOutForTest(t)
-	useCommandBrowserReader(t, commandBrowserReader{
+	cli := newInvocation("pocketcastsctl")
+
+	store := cli.setupSignedOutForTest(t)
+	cli.useCommandBrowserReader(t, commandBrowserReader{
 		profiles: []string{"Default", "Profile 1"},
 		values: map[string][]string{
 			"Default":   {`{"accessToken":"first","expiresIn":3600}`},
@@ -156,11 +169,11 @@ func TestSetupBrowserProfileRetry(t *testing.T) {
 	defer server.Close()
 	configureAPIBaseURLForTest(t, server.URL)
 
-	code, _, stderr := runSetupTerminal(t, []string{"setup", "auth"}, "2\nchrome\n9\n\x04")
+	code, _, stderr := cli.runSetupTerminal(t, []string{"setup", "auth"}, "2\nchrome\n9\n\x04")
 	if code != 2 || strings.Count(stderr, "Choose a profile:") != 2 || strings.Contains(stderr, "email and password instead?") {
 		t.Fatalf("closed input exit=%d stderr=%q", code, stderr)
 	}
-	code, stdout, stderr := runSetupTerminal(t, []string{"setup", "auth"}, "2\nchrome\ntypo\n2\n")
+	code, stdout, stderr := cli.runSetupTerminal(t, []string{"setup", "auth"}, "2\nchrome\ntypo\n2\n")
 	if code != 0 || !strings.Contains(stdout, "auth import-browser: OK") ||
 		strings.Count(stderr, "Choose a profile:") != 2 || strings.Contains(stderr, "email and password instead?") {
 		t.Fatalf("exit=%d stdout=%q stderr=%q", code, stdout, stderr)
@@ -171,7 +184,7 @@ func TestSetupBrowserProfileRetry(t *testing.T) {
 	}
 }
 
-func runSetupTerminal(t *testing.T, args []string, answers string) (int, string, string) {
+func (cli *invocation) runSetupTerminal(t *testing.T, args []string, answers string) (int, string, string) {
 	t.Helper()
 	master, slave, err := pty.Open()
 	if err != nil {
@@ -185,8 +198,8 @@ func runSetupTerminal(t *testing.T, args []string, answers string) (int, string,
 	if _, err := master.WriteString(answers); err != nil {
 		t.Fatal(err)
 	}
-	return runForTestWithRunner(t, args, "", func(args []string) int {
-		os.Stdin = slave
-		return run(args)
+	return cli.runForTestWithRunner(t, args, "", func(cli invocation, args []string) int {
+		cli.stdin = slave
+		return cli.run(args)
 	})
 }

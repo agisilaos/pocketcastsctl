@@ -2,12 +2,11 @@ package main
 
 import (
 	"fmt"
-	"os"
 	"os/exec"
 	"strings"
 )
 
-func openInBrowser(appName, url string, launchArgs ...string) error {
+func (cli commandHost) openInBrowser(appName, url string, launchArgs ...string) error {
 	url = strings.TrimSpace(url)
 	if url == "" {
 		return fmt.Errorf("url cannot be empty")
@@ -21,8 +20,12 @@ func openInBrowser(appName, url string, launchArgs ...string) error {
 		args = append(args, "--args")
 		args = append(args, launchArgs...)
 	}
-	cmd := exec.Command("open", args...)
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
+	path, err := cli.lookPath("open")
+	if err != nil {
+		return err
+	}
+	cmd := exec.Command(path, args...)
+	cmd.Stdout = cli.stdout
+	cmd.Stderr = cli.stderr
 	return cmd.Run()
 }

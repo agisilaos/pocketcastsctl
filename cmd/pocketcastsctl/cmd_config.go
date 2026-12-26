@@ -12,74 +12,74 @@ import (
 	"pocketcastsctl/internal/config"
 )
 
-func runConfig(args []string) int {
+func (cli invocation) runConfig(args []string) int {
 	if len(args) == 0 || isHelpArg(args[0]) {
-		printConfigHelp()
+		cli.printConfigHelp()
 		return 0
 	}
 
 	if len(args) == 2 && (args[0] == "set" || args[0] == "path") && (args[1] == "-h" || args[1] == "--help") {
-		printUsage("config " + args[0])
+		cli.printUsage("config " + args[0])
 		return 0
 	}
 
 	switch args[0] {
 	case "init":
-		return runConfigInit(args[1:])
+		return cli.runConfigInit(args[1:])
 	case "path":
 		if len(args) != 1 {
-			fmt.Fprintln(os.Stderr, "usage: pocketcastsctl config path")
+			fmt.Fprintln(cli.stderr, "usage: pocketcastsctl config path")
 			return 2
 		}
-		fmt.Println(config.Path())
+		fmt.Fprintln(cli.stdout, config.Path())
 		return 0
 	case "show":
-		return runConfigShow(args[1:])
+		return cli.runConfigShow(args[1:])
 	case "set":
-		return runConfigSet(args[1:])
+		return cli.runConfigSet(args[1:])
 	default:
-		fmt.Fprintf(os.Stderr, "unknown config subcommand: %s\n", args[0])
+		fmt.Fprintf(cli.stderr, "unknown config subcommand: %s\n", args[0])
 		return 2
 	}
 }
 
-func runConfigInit(args []string) int {
+func (cli invocation) runConfigInit(args []string) int {
 	fs := flag.NewFlagSet("config init", flag.ContinueOnError)
-	fs.SetOutput(os.Stderr)
+	fs.SetOutput(cli.stderr)
 	force := fs.Bool("force", false, "replace an existing config file")
-	if err := parseCommandFlags(fs, args); err != nil {
+	if err := cli.parseCommandFlags(fs, args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
 		}
 		return 2
 	}
 	if fs.NArg() != 0 {
-		fmt.Fprintln(os.Stderr, "usage: pocketcastsctl config init [--force]")
+		fmt.Fprintln(cli.stderr, "usage: pocketcastsctl config init [--force]")
 		return 2
 	}
 	if err := config.Init(*force); err != nil {
-		fmt.Fprintf(os.Stderr, "failed to write config: %v\n", err)
+		fmt.Fprintf(cli.stderr, "failed to write config: %v\n", err)
 		return 1
 	}
-	fmt.Println("wrote config:", config.Path())
+	fmt.Fprintln(cli.stdout, "wrote config:", config.Path())
 	return 0
 }
 
-func runConfigShow(args []string) int {
+func (cli invocation) runConfigShow(args []string) int {
 	fs := flag.NewFlagSet("config show", flag.ContinueOnError)
-	fs.SetOutput(os.Stderr)
+	fs.SetOutput(cli.stderr)
 	jsonOut := fs.Bool("json", false, "output JSON")
 	reveal := fs.Bool("reveal-secrets", false, "show raw api_headers values")
 	saved := fs.Bool("saved", false, "show persisted values without defaults or environment settings")
-	if err := parseCommandFlags(fs, args); err != nil {
+	if err := cli.parseCommandFlags(fs, args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
 		}
-		fmt.Fprintf(os.Stderr, "failed to parse flags: %v\n", err)
+		fmt.Fprintf(cli.stderr, "failed to parse flags: %v\n", err)
 		return 2
 	}
 	if fs.NArg() != 0 {
-		fmt.Fprintln(os.Stderr, "usage: pocketcastsctl config show [--saved] [--json] [--reveal-secrets]")
+		fmt.Fprintln(cli.stderr, "usage: pocketcastsctl config show [--saved] [--json] [--reveal-secrets]")
 		return 2
 	}
 
@@ -90,115 +90,115 @@ func runConfigShow(args []string) int {
 			if errors.Is(err, os.ErrNotExist) {
 				initCommand = "config init"
 			}
-			fmt.Fprintf(os.Stderr, "failed to load saved config: %v; run `%s` to create or replace it\n", err, cliCommand(initCommand))
+			fmt.Fprintf(cli.stderr, "failed to load saved config: %v; run `%s` to create or replace it\n", err, cli.cliCommand(initCommand))
 			return 1
 		}
 		outCfg := redactedSavedConfig(cfg, *reveal)
 		if *jsonOut {
 			b, _ := json.MarshalIndent(outCfg, "", "  ")
-			fmt.Println(string(b))
+			fmt.Fprintln(cli.stdout, string(b))
 			return 0
 		}
-		printSavedConfig(outCfg)
+		cli.printSavedConfig(outCfg)
 		return 0
 	}
 
 	cfg, err := config.Load()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "failed to load config: %v\n", err)
+		fmt.Fprintf(cli.stderr, "failed to load config: %v\n", err)
 		return 1
 	}
 	outCfg := redactedConfig(cfg, *reveal)
 	if *jsonOut {
 		b, _ := json.MarshalIndent(outCfg, "", "  ")
-		fmt.Println(string(b))
+		fmt.Fprintln(cli.stdout, string(b))
 		return 0
 	}
-	printEffectiveConfig(outCfg)
+	cli.printEffectiveConfig(outCfg)
 	return 0
 }
 
-func runConfigSet(args []string) int {
+func (cli invocation) runConfigSet(args []string) int {
 	if len(args) != 2 || args[0] != "browser" || strings.TrimSpace(args[1]) == "" {
-		fmt.Fprintln(os.Stderr, "usage: pocketcastsctl config set browser <name>")
+		fmt.Fprintln(cli.stderr, "usage: pocketcastsctl config set browser <name>")
 		return 2
 	}
 	cfg, err := config.Load()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "failed to load config: %v\n", err)
+		fmt.Fprintf(cli.stderr, "failed to load config: %v\n", err)
 		return 1
 	}
-	target := newBrowserTarget(args[1], "", cfg.URLContains)
+	target := cli.newBrowserTarget(args[1], "", cfg.URLContains)
 	if err := target.Validate(); err != nil {
-		fmt.Fprintln(os.Stderr, "config set:", err)
-		fmt.Fprintln(os.Stderr, "next:", cliCommand("web login --browser chromium --browser-app <name>"))
+		fmt.Fprintln(cli.stderr, "config set:", err)
+		fmt.Fprintln(cli.stderr, "next:", cli.cliCommand("web login --browser chromium --browser-app <name>"))
 		return 2
 	}
 	if err := target.applicationError(); err != nil {
-		target.printFailure("config set", err)
+		target.printFailure(cli.stderr, "config set", err)
 		return 1
 	}
 	emptyApp := ""
 	if _, err := config.UpdateBrowser(config.BrowserUpdate{Browser: &target.Name, BrowserApp: &emptyApp}); err != nil {
-		fmt.Fprintf(os.Stderr, "config set failed: %v\n", err)
+		fmt.Fprintf(cli.stderr, "config set failed: %v\n", err)
 		return 1
 	}
-	fmt.Println("browser:", target.Name)
-	fmt.Println("saved:", redactUserPath(config.Path()))
+	fmt.Fprintln(cli.stdout, "browser:", target.Name)
+	fmt.Fprintln(cli.stdout, "saved:", redactUserPath(config.Path()))
 	if !target.Dedicated {
-		fmt.Fprintln(os.Stderr, "warning: Safari, Chrome, and Dia are the supported automation targets; other browsers are best effort")
+		fmt.Fprintln(cli.stderr, "warning: Safari, Chrome, and Dia are the supported automation targets; other browsers are best effort")
 	}
-	if override := strings.TrimSpace(os.Getenv(config.EnvBrowser)); override != "" {
-		fmt.Fprintf(os.Stderr, "warning: %s=%s overrides the saved browser in this shell\n", config.EnvBrowser, override)
+	if override := strings.TrimSpace(cli.getenv(config.EnvBrowser)); override != "" {
+		fmt.Fprintf(cli.stderr, "warning: %s=%s overrides the saved browser in this shell\n", config.EnvBrowser, override)
 	}
-	if override := strings.TrimSpace(os.Getenv(config.EnvBrowserApp)); override != "" {
-		fmt.Fprintf(os.Stderr, "warning: %s=%s overrides the saved browser application in this shell\n", config.EnvBrowserApp, override)
+	if override := strings.TrimSpace(cli.getenv(config.EnvBrowserApp)); override != "" {
+		fmt.Fprintf(cli.stderr, "warning: %s=%s overrides the saved browser application in this shell\n", config.EnvBrowserApp, override)
 	}
-	fmt.Println("next:", cliCommand("doctor --quick"))
+	fmt.Fprintln(cli.stdout, "next:", cli.cliCommand("doctor --quick"))
 	return 0
 }
 
-func printEffectiveConfig(cfg config.Config) {
-	fmt.Println("browser:", cfg.Browser)
-	fmt.Println("browser_app:", cfg.BrowserApp)
-	fmt.Println("url_contains:", cfg.URLContains)
-	fmt.Println("api_base_url:", cfg.APIBaseURL)
-	printAPIHeaders(cfg.APIHeaders)
+func (cli commandHost) printEffectiveConfig(cfg config.Config) {
+	fmt.Fprintln(cli.stdout, "browser:", cfg.Browser)
+	fmt.Fprintln(cli.stdout, "browser_app:", cfg.BrowserApp)
+	fmt.Fprintln(cli.stdout, "url_contains:", cfg.URLContains)
+	fmt.Fprintln(cli.stdout, "api_base_url:", cfg.APIBaseURL)
+	cli.printAPIHeaders(cfg.APIHeaders)
 }
 
-func printSavedConfig(cfg config.SavedConfig) {
-	printSavedString("browser", cfg.Browser)
-	printSavedString("browser_app", cfg.BrowserApp)
-	printSavedString("url_contains", cfg.URLContains)
-	printSavedString("api_base_url", cfg.APIBaseURL)
+func (cli commandHost) printSavedConfig(cfg config.SavedConfig) {
+	cli.printSavedString("browser", cfg.Browser)
+	cli.printSavedString("browser_app", cfg.BrowserApp)
+	cli.printSavedString("url_contains", cfg.URLContains)
+	cli.printSavedString("api_base_url", cfg.APIBaseURL)
 	if cfg.APIHeaders == nil {
-		fmt.Println("api_headers: (absent)")
+		fmt.Fprintln(cli.stdout, "api_headers: (absent)")
 		return
 	}
-	printAPIHeaders(*cfg.APIHeaders)
+	cli.printAPIHeaders(*cfg.APIHeaders)
 }
 
-func printSavedString(name string, value *string) {
+func (cli commandHost) printSavedString(name string, value *string) {
 	if value == nil {
-		fmt.Printf("%s: (absent)\n", name)
+		fmt.Fprintf(cli.stdout, "%s: (absent)\n", name)
 		return
 	}
-	fmt.Printf("%s: %s\n", name, *value)
+	fmt.Fprintf(cli.stdout, "%s: %s\n", name, *value)
 }
 
-func printAPIHeaders(headers map[string]string) {
-	fmt.Println("api_headers:")
+func (cli commandHost) printAPIHeaders(headers map[string]string) {
+	fmt.Fprintln(cli.stdout, "api_headers:")
 	keys := make([]string, 0, len(headers))
 	for key := range headers {
 		keys = append(keys, key)
 	}
 	sort.Strings(keys)
 	if len(keys) == 0 {
-		fmt.Println("  (none)")
+		fmt.Fprintln(cli.stdout, "  (none)")
 		return
 	}
 	for _, key := range keys {
-		fmt.Printf("  %s: %s\n", key, headers[key])
+		fmt.Fprintf(cli.stdout, "  %s: %s\n", key, headers[key])
 	}
 }
 

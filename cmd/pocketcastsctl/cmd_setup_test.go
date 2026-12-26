@@ -16,7 +16,7 @@ import (
 )
 
 // Use only synthetic credentials, an HTTP fixture, and scratch executables.
-func setupEnvironmentForTest(t *testing.T, warning, blocking bool) *commandMemoryStore {
+func (cli *invocation) setupEnvironmentForTest(t *testing.T, warning, blocking bool) *commandMemoryStore {
 	t.Helper()
 	t.Setenv(config.EnvConfigPath, filepath.Join(t.TempDir(), "config.json"))
 	t.Setenv(config.EnvBrowser, "")
@@ -24,7 +24,7 @@ func setupEnvironmentForTest(t *testing.T, warning, blocking bool) *commandMemor
 	t.Setenv(config.EnvURLContains, "")
 	t.Setenv(config.EnvAPIBaseURL, "")
 	t.Setenv(config.EnvAccessToken, "synthetic-setup-token")
-	store := useCommandMemoryStore(t)
+	store := cli.useCommandMemoryStore(t)
 	bin := t.TempDir()
 	for _, name := range []string{"osascript", "mpv", "fzf"} {
 		if (warning && name == "fzf") || (blocking && name == "osascript") {
@@ -35,30 +35,32 @@ func setupEnvironmentForTest(t *testing.T, warning, blocking bool) *commandMemor
 		}
 	}
 	t.Setenv("PATH", bin)
-	previous := applicationAvailable
-	applicationAvailable = func(string) bool { return true }
-	t.Cleanup(func() { applicationAvailable = previous })
+	previous := cli.applicationAvailable
+	cli.applicationAvailable = func(string) bool { return true }
+	t.Cleanup(func() { cli.applicationAvailable = previous })
 	return store
 }
 
 func TestSetupWithoutWebPlayer(t *testing.T) {
-	setupEnvironmentForTest(t, false, false)
-	applicationAvailable = func(name string) bool { return name == "Safari" }
+	cli := newInvocation("pocketcastsctl")
+
+	cli.setupEnvironmentForTest(t, false, false)
+	cli.applicationAvailable = func(name string) bool { return name == "Safari" }
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, `{"episodes":[]}`)
 	}))
 	defer server.Close()
 	configureAPIBaseURLForTest(t, server.URL)
 
-	if code, _, _ := runForTest(t, []string{"doctor", "--quick"}, ""); code != 1 {
+	if code, _, _ := cli.runForTest(t, []string{"doctor", "--quick"}, ""); code != 1 {
 		t.Errorf("doctor should still report missing Chrome, exit=%d", code)
 	}
-	if code, output, _ := runForTest(t, []string{"setup", "check", "--json"}, ""); code != 1 ||
+	if code, output, _ := cli.runForTest(t, []string{"setup", "check", "--json"}, ""); code != 1 ||
 		!strings.Contains(output, "Chrome") || !strings.Contains(output, "Web Player") ||
 		!strings.Contains(output, "pocketcastsctl setup --json") {
 		t.Errorf("strict check should explain browser failure and local alternative, exit=%d output=%s", code, output)
 	}
-	code, stdout, stderr := runForTest(t, []string{"setup", "--json"}, "")
+	code, stdout, stderr := cli.runForTest(t, []string{"setup", "--json"}, "")
 	var report setupReport
 	if err := json.Unmarshal([]byte(stdout), &report); err != nil || code != 0 || report.Status != "warn" ||
 		len(report.Steps) != 4 || report.Steps[3].ID != "ready" ||
@@ -70,7 +72,7 @@ func TestSetupWithoutWebPlayer(t *testing.T) {
 		t.Fatalf("setup changed the playback browser to %q, err=%v", cfg.Browser, err)
 	}
 	t.Setenv(config.EnvAccessToken, "")
-	code, _, stderr = runForTest(t, []string{"setup"}, "")
+	code, _, stderr = cli.runForTest(t, []string{"setup"}, "")
 	if code != 0 || !strings.Contains(stderr, "Chrome") || !strings.Contains(stderr, "Web Player") ||
 		!strings.Contains(stderr, "step 2/4") {
 		t.Fatalf("signed out: exit=%d stderr=%q", code, stderr)
@@ -78,13 +80,15 @@ func TestSetupWithoutWebPlayer(t *testing.T) {
 }
 
 func TestSetupUnavailableKeychain(t *testing.T) {
-	setupEnvironmentForTest(t, false, false)
+	cli := newInvocation("pocketcastsctl")
+
+	cli.setupEnvironmentForTest(t, false, false)
 	t.Setenv(config.EnvAccessToken, "")
 	cfg := config.Default()
 	cfg.Auth.SessionKey = "unavailable"
 	writeEffectiveConfigForTest(t, cfg)
 	for _, command := range []string{"setup", "setup --json", "setup check --json", "setup auth --plain"} {
-		code, stdout, stderr := runForTest(t, strings.Fields(command), "")
+		code, stdout, stderr := cli.runForTest(t, strings.Fields(command), "")
 		output := stdout + stderr
 		if code != 1 || !strings.Contains(output, "active Keychain session is unavailable") ||
 			!strings.Contains(output, "restore Keychain access") || strings.Contains(output, "auth login") ||
@@ -95,20 +99,24 @@ func TestSetupUnavailableKeychain(t *testing.T) {
 }
 
 func TestSetupCheckGuidance(t *testing.T) {
-	setupEnvironmentForTest(t, true, false)
+	cli := newInvocation("pocketcastsctl")
+
+	cli.setupEnvironmentForTest(t, true, false)
 	cfg := config.Default()
-	result := setupStepCheck(cfg, "run")
+	result := cli.setupStepCheck(cfg, "run")
 	if result.step.Status != "warn" || !strings.Contains(result.step.Message, "fzf") ||
 		!strings.Contains(result.step.Message, "default settings") {
 		t.Errorf("unexplained optional warnings: %+v", result)
 	}
 	cfg.URLContains = ""
-	if result := setupStepCheck(cfg, "run"); result.exitCode != 1 || !strings.Contains(result.step.Message, "url-contains") {
+	if result := cli.setupStepCheck(cfg, "run"); result.exitCode != 1 || !strings.Contains(result.step.Message, "url-contains") {
 		t.Errorf("invalid browser configuration should block setup: %+v", result)
 	}
 }
 
 func TestSetupReportOutcomes(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+
 	tests := []struct {
 		name         string
 		command      string
@@ -142,7 +150,7 @@ func TestSetupReportOutcomes(t *testing.T) {
 	for _, tt := range tests {
 		for _, mode := range []string{"json", "plain", "human"} {
 			t.Run(tt.name+"/"+mode, func(t *testing.T) {
-				setupEnvironmentForTest(t, tt.warning, tt.blocking)
+				cli.setupEnvironmentForTest(t, tt.warning, tt.blocking)
 				if tt.missingAuth || tt.lostAuth {
 					t.Setenv(config.EnvAccessToken, "")
 				}
@@ -187,8 +195,8 @@ func TestSetupReportOutcomes(t *testing.T) {
 				if mode != "human" {
 					args = append(args, "--"+mode)
 				}
-				code, stdout, stderr := runForTestWithRunner(t, args, "", func(args []string) int {
-					return runSetup(args, cfg, loader)
+				code, stdout, stderr := cli.runForTestWithRunner(t, args, "", func(cli invocation, args []string) int {
+					return cli.runSetup(args, cfg, loader)
 				})
 				if code != tt.wantCode || (requests > 0) != tt.wantRequests {
 					t.Fatalf("code=%d requests=%d stdout=%q stderr=%q", code, requests, stdout, stderr)
@@ -287,7 +295,9 @@ func TestSetupReportOutcomes(t *testing.T) {
 }
 
 func TestRejectedEnvironmentTokenRecovery(t *testing.T) {
-	setupEnvironmentForTest(t, false, false)
+	cli := newInvocation("pocketcastsctl")
+
+	cli.setupEnvironmentForTest(t, false, false)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusUnauthorized)
 	}))
@@ -295,7 +305,7 @@ func TestRejectedEnvironmentTokenRecovery(t *testing.T) {
 	configureAPIBaseURLForTest(t, server.URL)
 	for _, command := range []string{"setup", "setup --json", "setup verify --plain", "auth verify", "queue api ls", "doctor --full --fix"} {
 		t.Run(command, func(t *testing.T) {
-			code, stdout, stderr := runForTest(t, strings.Fields(command), "")
+			code, stdout, stderr := cli.runForTest(t, strings.Fields(command), "")
 			output := stdout + stderr
 			if code != 1 || !strings.Contains(output, "Replace or unset POCKETCASTS_ACCESS_TOKEN") ||
 				strings.Contains(output, "auth login") || strings.Contains(output, "import-browser") ||
@@ -307,9 +317,11 @@ func TestRejectedEnvironmentTokenRecovery(t *testing.T) {
 }
 
 func TestSetupImportKeepsPlaybackBrowser(t *testing.T) {
-	setupEnvironmentForTest(t, false, false)
+	cli := newInvocation("pocketcastsctl")
+
+	cli.setupEnvironmentForTest(t, false, false)
 	t.Setenv(config.EnvAccessToken, "")
-	useCommandBrowserReader(t, commandBrowserReader{
+	cli.useCommandBrowserReader(t, commandBrowserReader{
 		profiles: []string{"Default"},
 		values:   map[string][]string{"Default": {`{"accessToken":"imported-session","expiresIn":3600,"tokenType":"Bearer"}`}},
 	})
@@ -325,8 +337,8 @@ func TestSetupImportKeepsPlaybackBrowser(t *testing.T) {
 	cfg := config.Default()
 	cfg.Browser, cfg.APIBaseURL = "safari", server.URL
 	writeEffectiveConfigForTest(t, cfg)
-	code, stdout, stderr := runForTestWithRunner(t, nil, "2\nfirefox\nchrome\n", func([]string) int {
-		return setupStepAuth(cfg, setupOptions{}).exitCode
+	code, stdout, stderr := cli.runForTestWithRunner(t, nil, "2\nfirefox\nchrome\n", func(cli invocation, _ []string) int {
+		return cli.setupStepAuth(cfg, setupOptions{}).exitCode
 	})
 	if code != 0 || strings.Contains(stdout+stderr, "imported-session") {
 		t.Fatalf("browser import failed or exposed credentials, exit=%d", code)
@@ -335,13 +347,15 @@ func TestSetupImportKeepsPlaybackBrowser(t *testing.T) {
 	if err != nil || saved.Browser != "safari" || saved.Auth.Method != "browser-chrome" {
 		t.Fatalf("browser=%q method=%q err=%v", saved.Browser, saved.Auth.Method, err)
 	}
-	code, stdout, stderr = runForTest(t, []string{"queue", "api", "ls", "--json"}, "")
+	code, stdout, stderr = cli.runForTest(t, []string{"queue", "api", "ls", "--json"}, "")
 	if code != 0 || strings.TrimSpace(stdout) != "[]" {
 		t.Fatalf("could not list with imported session, exit=%d stdout=%q stderr=%q", code, stdout, stderr)
 	}
 }
 
 func TestSetupAuthFailureOutcome(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+
 	for _, tt := range []struct {
 		name, input, message, hint string
 		wantCode                   int
@@ -353,12 +367,12 @@ func TestSetupAuthFailureOutcome(t *testing.T) {
 		{name: "browser session missing", input: "2\nchrome\n", wantCode: 1, message: "browser session import failed", hint: "run `pocketcastsctl auth import-browser --browser chrome`"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			setupEnvironmentForTest(t, false, false)
+			cli.setupEnvironmentForTest(t, false, false)
 			t.Setenv(config.EnvAccessToken, "")
-			useCommandBrowserReader(t, commandBrowserReader{})
+			cli.useCommandBrowserReader(t, commandBrowserReader{})
 			var outcome setupOutcome
-			code, stdout, stderr := runForTestWithRunner(t, nil, tt.input, func([]string) int {
-				outcome = setupStepAuth(config.Default(), setupOptions{})
+			code, stdout, stderr := cli.runForTestWithRunner(t, nil, tt.input, func(cli invocation, _ []string) int {
+				outcome = cli.setupStepAuth(config.Default(), setupOptions{})
 				return outcome.exitCode
 			})
 			if code != tt.wantCode || stdout != "" || !strings.Contains(stderr, "How would you like to sign in?") ||

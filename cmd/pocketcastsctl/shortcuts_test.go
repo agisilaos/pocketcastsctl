@@ -65,11 +65,13 @@ func TestShortcutPlaybackAndQueue(t *testing.T) {
 }
 
 func TestShortcutsSkipConfigForHelpAndLocalControls(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+
 	for _, args := range []string{"help play", "help pause", "help status", "help next", "help alias", "queue --help", "queue --json --help", "play 3 --help", "play --local 3 --help", "status --local --json", "alias zsh", "stop extra", "resume extra", "pause --local extra"} {
 		t.Run(args, func(t *testing.T) {
 			t.Setenv(config.EnvConfigPath, filepath.Join(t.TempDir(), "config.json"))
-			code, out, errOut := runForTestWithRunner(t, strings.Fields(args), "", func(argv []string) int {
-				return runWithConfigLoader(argv, func() (config.Config, error) { t.Fatal("loaded config"); return config.Config{}, nil })
+			code, out, errOut := cli.runForTestWithRunner(t, strings.Fields(args), "", func(cli invocation, argv []string) int {
+				return cli.runWithConfigLoader(argv, func() (config.Config, error) { t.Fatal("loaded config"); return config.Config{}, nil })
 			})
 			want := 0
 			if strings.HasSuffix(args, " extra") {
@@ -185,15 +187,17 @@ func TestQueueShortcutRejectsUnexpectedArgumentsBeforeFetch(t *testing.T) {
 }
 
 func TestShortcutBrowserIsolation(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+
 	t.Setenv(config.EnvConfigPath, filepath.Join(t.TempDir(), "config.json"))
 	state := []byte(`{"pid":1234}`)
 	if err := os.WriteFile(config.StatePath(), state, 0600); err != nil {
 		t.Fatal(err)
 	}
-	probe := installWebRuntimeProbe(t)
+	probe := cli.installWebRuntimeProbe(t)
 	for _, name := range []string{"pause", "status", "next", "prev", "toggle"} {
 		before := len(probe.controllerOptions)
-		code, _, errOut := runForTest(t, []string{name, "--browser", "safari", "--url-contains", "--local"}, "")
+		code, _, errOut := cli.runForTest(t, []string{name, "--browser", "safari", "--url-contains", "--local"}, "")
 		if code != 2 || !strings.Contains(errOut, "web controller probe") || len(probe.controllerOptions) != before+1 {
 			t.Fatalf("%s: %d %q", name, code, errOut)
 		}
@@ -202,7 +206,7 @@ func TestShortcutBrowserIsolation(t *testing.T) {
 		}
 	}
 	for _, args := range []string{"pause --local --browser chrome", "status --local --details", "next --local", "resume --browser safari", "stop --help"} {
-		code, _, _ := runForTest(t, strings.Fields(args), "")
+		code, _, _ := cli.runForTest(t, strings.Fields(args), "")
 		want := 2
 		if args == "stop --help" {
 			want = 0

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"strings"
 	"time"
 )
@@ -135,10 +134,10 @@ func isRetryableTransientError(err error) bool {
 	return false
 }
 
-func printAuthRecoveryHint() {
+func (cli commandHost) printAuthRecoveryHint() {
 	if environmentTokenActive() {
-		fmt.Fprintln(os.Stderr, "next:", rejectedEnvironmentHint)
+		fmt.Fprintln(cli.stderr, "next:", rejectedEnvironmentHint)
 		return
 	}
-	fmt.Fprintln(os.Stderr, "next: run `pocketcastsctl auth login` or import a fresh browser session")
+	fmt.Fprintln(cli.stderr, "next: run `pocketcastsctl auth login` or import a fresh browser session")
 }

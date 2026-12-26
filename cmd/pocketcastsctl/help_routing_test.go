@@ -40,6 +40,8 @@ func TestHelpExactUsageTopics(t *testing.T) {
 }
 
 func TestQueueReorderHelp(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+
 	for _, tc := range []struct {
 		action, description, example string
 	}{
@@ -50,8 +52,8 @@ func TestQueueReorderHelp(t *testing.T) {
 		topic := "queue api " + tc.action
 		for _, command := range []string{"help " + topic, topic + " --help"} {
 			t.Run(command, func(t *testing.T) {
-				code, out, stderr := runForTestWithRunner(t, strings.Fields(command), "", func(args []string) int {
-					return runWithConfigLoader(args, func() (config.Config, error) {
+				code, out, stderr := cli.runForTestWithRunner(t, strings.Fields(command), "", func(cli invocation, args []string) int {
+					return cli.runWithConfigLoader(args, func() (config.Config, error) {
 						t.Fatal("help tried to load config")
 						return config.Config{}, nil
 					})
@@ -169,7 +171,9 @@ func TestHelpSetupAliases(t *testing.T) {
 }
 
 func TestHelpRejectsExtraWordsAndMissingTopicsWithoutConfig(t *testing.T) {
-	_, root, _ := runForTest(t, []string{"help"}, "")
+	cli := newInvocation("pocketcastsctl")
+
+	_, root, _ := cli.runForTest(t, []string{"help"}, "")
 	topics := []string{"missing", "auth missing", "queue api missing", "config set browser", "login", "queue api remove extra", "start unexpected", "getting-started unexpected", "version"}
 	for topic := range helpTopics {
 		if topic != "" {
@@ -183,8 +187,8 @@ func TestHelpRejectsExtraWordsAndMissingTopicsWithoutConfig(t *testing.T) {
 	for _, args := range arguments {
 		t.Run(fmt.Sprintf("%q", args), func(t *testing.T) {
 			loads := 0
-			code, stdout, stderr := runForTestWithRunner(t, append([]string{"help"}, args...), "", func(args []string) int {
-				return runWithConfigLoader(args, func() (config.Config, error) {
+			code, stdout, stderr := cli.runForTestWithRunner(t, append([]string{"help"}, args...), "", func(cli invocation, args []string) int {
+				return cli.runWithConfigLoader(args, func() (config.Config, error) {
 					loads++
 					return config.Config{}, errors.New("malformed config")
 				})
@@ -198,11 +202,13 @@ func TestHelpRejectsExtraWordsAndMissingTopicsWithoutConfig(t *testing.T) {
 }
 
 func TestAllExplicitHelpSkipsConfigLoader(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+
 	for topic := range helpTopics {
 		t.Run(topic, func(t *testing.T) {
 			loads := 0
-			code, stdout, stderr := runForTestWithRunner(t, append([]string{"help"}, strings.Fields(topic)...), "", func(args []string) int {
-				return runWithConfigLoader(args, func() (config.Config, error) {
+			code, stdout, stderr := cli.runForTestWithRunner(t, append([]string{"help"}, strings.Fields(topic)...), "", func(cli invocation, args []string) int {
+				return cli.runWithConfigLoader(args, func() (config.Config, error) {
 					loads++
 					return config.Config{}, errors.New("config must not load")
 				})
@@ -240,13 +246,15 @@ func TestConfigLeafHelp(t *testing.T) {
 }
 
 func TestCompatibilityHelp(t *testing.T) {
-	oldStore, oldBrowser := credentialStoreFactory, browserReaderFactory
-	t.Cleanup(func() { credentialStoreFactory, browserReaderFactory = oldStore, oldBrowser })
-	credentialStoreFactory = func() authn.Store { t.Error("help constructed credential store"); return newCommandMemoryStore() }
-	browserReaderFactory = func() authn.BrowserReader { t.Error("help constructed browser reader"); return commandBrowserReader{} }
+	cli := newInvocation("pocketcastsctl")
+
+	oldStore, oldBrowser := cli.credentialStoreFactory, cli.browserReaderFactory
+	t.Cleanup(func() { cli.credentialStoreFactory, cli.browserReaderFactory = oldStore, oldBrowser })
+	cli.credentialStoreFactory = func() authn.Store { t.Error("help constructed credential store"); return newCommandMemoryStore() }
+	cli.browserReaderFactory = func() authn.BrowserReader { t.Error("help constructed browser reader"); return commandBrowserReader{} }
 	runHelpOnly := func(t *testing.T, cmd string) (int, string, string) {
-		return runForTestWithRunner(t, strings.Fields(cmd), "", func(args []string) int {
-			return runWithConfigLoader(args, func() (config.Config, error) {
+		return cli.runForTestWithRunner(t, strings.Fields(cmd), "", func(cli invocation, args []string) int {
+			return cli.runWithConfigLoader(args, func() (config.Config, error) {
 				t.Error("help loaded config")
 				return config.Config{}, errors.New("bad config")
 			})
@@ -276,5 +284,20 @@ func TestCompatibilityHelp(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestQueueFlagHelpSkipsCredentialSetup(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+
+	previous := cli.credentialStoreFactory
+	t.Cleanup(func() { cli.credentialStoreFactory = previous })
+	cli.credentialStoreFactory = func() authn.Store {
+		t.Error("queue help constructed a credential store")
+		return newCommandMemoryStore()
+	}
+	code, stdout, stderr := cli.runForTest(t, []string{"queue", "api", "ls", "--help"}, "")
+	if code != 0 || stdout != "" || !strings.Contains(stderr, "-plain") {
+		t.Fatalf("exit=%d stdout=%q stderr=%q", code, stdout, stderr)
 	}
 }

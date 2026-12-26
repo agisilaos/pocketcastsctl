@@ -50,6 +50,8 @@ func TestRequiresConfigFailsClosed(t *testing.T) {
 }
 
 func TestConfigIndependentDispatchSkipsLoader(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+
 	sentinel := errors.New("config loader must not run")
 	tests := []struct {
 		name string
@@ -76,8 +78,8 @@ func TestConfigIndependentDispatchSkipsLoader(t *testing.T) {
 				loadCalls++
 				return config.Config{}, sentinel
 			}
-			code, stdout, stderr := runForTestWithRunner(t, tt.args, "", func(args []string) int {
-				return runWithConfigLoader(args, loader)
+			code, stdout, stderr := cli.runForTestWithRunner(t, tt.args, "", func(cli invocation, args []string) int {
+				return cli.runWithConfigLoader(args, loader)
 			})
 			if code != tt.code || loadCalls != 0 || strings.Contains(stdout+stderr, sentinel.Error()) {
 				t.Fatalf("code=%d loadCalls=%d stdout=%q stderr=%q", code, loadCalls, stdout, stderr)
@@ -87,13 +89,15 @@ func TestConfigIndependentDispatchSkipsLoader(t *testing.T) {
 }
 
 func TestConfigDependentDispatchLoadsOnceBeforeRuntime(t *testing.T) {
-	originalCredentialStoreFactory := credentialStoreFactory
+	cli := newInvocation("pocketcastsctl")
+
+	originalCredentialStoreFactory := cli.credentialStoreFactory
 	credentialStoreCalls := 0
-	credentialStoreFactory = func() authn.Store {
+	cli.credentialStoreFactory = func() authn.Store {
 		credentialStoreCalls++
 		return originalCredentialStoreFactory()
 	}
-	t.Cleanup(func() { credentialStoreFactory = originalCredentialStoreFactory })
+	t.Cleanup(func() { cli.credentialStoreFactory = originalCredentialStoreFactory })
 
 	failures := []struct {
 		name string
@@ -126,8 +130,8 @@ func TestConfigDependentDispatchLoadsOnceBeforeRuntime(t *testing.T) {
 						loadCalls++
 						return config.Config{}, failure.err
 					}
-					code, stdout, stderr := runForTestWithRunner(t, args, "", func(args []string) int {
-						return runWithConfigLoader(args, loader)
+					code, stdout, stderr := cli.runForTestWithRunner(t, args, "", func(cli invocation, args []string) int {
+						return cli.runWithConfigLoader(args, loader)
 					})
 					if code != 1 || stdout != "" || loadCalls != 1 || credentialStoreCalls != 0 {
 						t.Fatalf("code=%d loadCalls=%d credentialStoreCalls=%d stdout=%q stderr=%q", code, loadCalls, credentialStoreCalls, stdout, stderr)
@@ -142,6 +146,8 @@ func TestConfigDependentDispatchLoadsOnceBeforeRuntime(t *testing.T) {
 }
 
 func TestSetupReloadFailureStopsBeforeVerification(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+
 	cfg := config.Default()
 	cfg.APIHeaders["Authorization"] = "Bearer legacy-token"
 	sentinel := errors.New("reload config: permission denied")
@@ -151,8 +157,8 @@ func TestSetupReloadFailureStopsBeforeVerification(t *testing.T) {
 		return config.Config{}, sentinel
 	}
 
-	code, stdout, stderr := runForTestWithRunner(t, []string{"run", "--json", "--no-input"}, "", func(args []string) int {
-		return runSetup(args, cfg, loader)
+	code, stdout, stderr := cli.runForTestWithRunner(t, []string{"run", "--json", "--no-input"}, "", func(cli invocation, args []string) int {
+		return cli.runSetup(args, cfg, loader)
 	})
 	if code != 1 || loadCalls != 1 {
 		t.Fatalf("code=%d loadCalls=%d stdout=%q stderr=%q", code, loadCalls, stdout, stderr)

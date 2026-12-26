@@ -3,47 +3,46 @@ package main
 import (
 	"encoding/json"
 	"fmt"
-	"os"
 )
 
-func outln(a ...any) {
-	fmt.Println(a...)
+func (cli commandHost) outln(a ...any) {
+	fmt.Fprintln(cli.stdout, a...)
 }
 
-func outprintf(format string, a ...any) {
-	fmt.Printf(format, a...)
+func (cli commandHost) outprintf(format string, a ...any) {
+	fmt.Fprintf(cli.stdout, format, a...)
 }
 
-func errln(a ...any) {
-	fmt.Fprintln(os.Stderr, a...)
+func (cli commandHost) errln(a ...any) {
+	fmt.Fprintln(cli.stderr, a...)
 }
 
-func errf(format string, a ...any) {
-	fmt.Fprintf(os.Stderr, format, a...)
+func (cli commandHost) errf(format string, a ...any) {
+	fmt.Fprintf(cli.stderr, format, a...)
 }
 
-func printJSON(v any) error {
+func (cli commandHost) printJSON(v any) error {
 	b, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
 		return err
 	}
-	outln(string(b))
+	cli.outln(string(b))
 	return nil
 }
 
-func printRawOrPrettyJSON(body []byte, raw bool) {
+func (cli commandHost) printRawOrPrettyJSON(body []byte, raw bool) {
 	if raw {
-		outln(string(body))
+		cli.outln(string(body))
 		return
 	}
 	if len(body) == 0 {
-		outln("ok")
+		cli.outln("ok")
 		return
 	}
 	var v any
 	if err := json.Unmarshal(body, &v); err != nil {
-		outln(string(body))
+		cli.outln(string(body))
 		return
 	}
-	_ = printJSON(v)
+	_ = cli.printJSON(v)
 }

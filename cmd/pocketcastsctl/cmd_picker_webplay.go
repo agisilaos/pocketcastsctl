@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"os/exec"
 	"strconv"
 	"strings"
@@ -18,39 +17,39 @@ import (
 
 var errPickerCanceled = errors.New("canceled")
 
-func playEpisodeInWebPlayer(ctx context.Context, browser, browserApp, urlContains, webBase string, ep pocketcasts.UpNextEpisode) int {
-	code := startWebEpisode(ctx, browser, browserApp, urlContains, webBase, ep)
+func (cli invocation) playEpisodeInWebPlayer(ctx context.Context, browser, browserApp, urlContains, webBase string, ep pocketcasts.UpNextEpisode) int {
+	code := cli.startWebEpisode(ctx, browser, browserApp, urlContains, webBase, ep)
 	if code == 0 {
-		fmt.Printf("playing: %s\n", strings.TrimSpace(ep.Title))
+		fmt.Fprintf(cli.stdout, "playing: %s\n", strings.TrimSpace(ep.Title))
 	}
 	return code
 }
 
-func startWebEpisode(ctx context.Context, browser, browserApp, urlContains, webBase string, ep pocketcasts.UpNextEpisode) int {
-	target := newBrowserTarget(browser, browserApp, urlContains)
-	controller, err := browsercontrol.New(browsercontrol.Options{
+func (cli invocation) startWebEpisode(ctx context.Context, browser, browserApp, urlContains, webBase string, ep pocketcasts.UpNextEpisode) int {
+	target := cli.newBrowserTarget(browser, browserApp, urlContains)
+	controller, err := cli.webControllerFactory(browsercontrol.Options{
 		Browser:     browser,
 		BrowserApp:  browserApp,
 		URLContains: urlContains,
 	})
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "invalid browser options: %v\n", err)
+		fmt.Fprintf(cli.stderr, "invalid browser options: %v\n", err)
 		return 2
 	}
 	if err := target.applicationError(); err != nil {
-		target.printFailure("web player playback", err)
+		target.printFailure(cli.stderr, "web player playback", err)
 		return 1
 	}
 
 	episodeURL := strings.TrimRight(strings.TrimSpace(webBase), "/") + "/episode/" + ep.UUID
 	destination, err := controller.NavigateForPlayback(ctx, episodeURL)
 	if err != nil {
-		target.printFailure("web player navigation", err)
+		target.printFailure(cli.stderr, "web player navigation", err)
 		return 1
 	}
 
 	if err := startPlayback(ctx, destination); err != nil {
-		target.printFailure("web player playback", err)
+		target.printFailure(cli.stderr, "web player playback", err)
 		return 1
 	}
 	return 0
@@ -96,24 +95,24 @@ func retryPlaybackStart(ctx context.Context, play func(context.Context) error) e
 	}
 }
 
-func pickEpisodeInteractive(candidates []queueOccurrence) (queueOccurrence, error) {
-	fzfPath, err := exec.LookPath("fzf")
+func (cli commandHost) pickEpisodeInteractive(candidates []queueOccurrence) (queueOccurrence, error) {
+	fzfPath, err := cli.lookPath("fzf")
 	if err != nil {
-		return pickWithPrompt(candidates)
+		return cli.pickWithPrompt(candidates)
 	}
 
-	occurrence, err := pickWithFZF(fzfPath, candidates)
+	occurrence, err := cli.pickWithFZF(fzfPath, candidates)
 	if errors.Is(err, errPickerCanceled) {
 		return queueOccurrence{}, err
 	}
 	if err != nil {
 		// If fzf fails (e.g. not running in a TTY), fall back to prompt mode.
-		return pickWithPrompt(candidates)
+		return cli.pickWithPrompt(candidates)
 	}
 	return occurrence, nil
 }
 
-func pickWithFZF(fzfPath string, candidates []queueOccurrence) (queueOccurrence, error) {
+func (cli commandHost) pickWithFZF(fzfPath string, candidates []queueOccurrence) (queueOccurrence, error) {
 	cmd := exec.Command(fzfPath, "--prompt=Play> ", "--no-multi", "--ansi")
 	in, err := cmd.StdinPipe()
 	if err != nil {
@@ -123,7 +122,7 @@ func pickWithFZF(fzfPath string, candidates []queueOccurrence) (queueOccurrence,
 	if err != nil {
 		return queueOccurrence{}, err
 	}
-	cmd.Stderr = os.Stderr
+	cmd.Stderr = cli.stderr
 
 	if err := cmd.Start(); err != nil {
 		return queueOccurrence{}, err
@@ -169,8 +168,8 @@ func pickWithFZF(fzfPath string, candidates []queueOccurrence) (queueOccurrence,
 	return candidates[n-1], nil
 }
 
-func pickWithPrompt(candidates []queueOccurrence) (queueOccurrence, error) {
-	return pickWithPromptIO(candidates, os.Stdin, os.Stderr, os.Stderr)
+func (cli commandHost) pickWithPrompt(candidates []queueOccurrence) (queueOccurrence, error) {
+	return pickWithPromptIO(candidates, cli.stdin, cli.stderr, cli.stderr)
 }
 
 func pickWithPromptIO(candidates []queueOccurrence, input io.Reader, output, prompt io.Writer) (queueOccurrence, error) {

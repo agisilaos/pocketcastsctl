@@ -6,46 +6,45 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"os/exec"
 	"strings"
 	"time"
 
-	"pocketcastsctl/internal/app"
+	"pocketcastsctl/internal/authn"
 	"pocketcastsctl/internal/authutil"
 	"pocketcastsctl/internal/browsercontrol"
 	"pocketcastsctl/internal/config"
 )
 
-func runDoctor(args []string, cfg config.Config) int {
+func (cli invocation) runDoctor(args []string, cfg config.Config) int {
 	if len(args) > 0 && args[0] == "explain" {
-		return runDoctorExplain(args[1:])
+		return cli.runDoctorExplain(args[1:])
 	}
 
 	fs := flag.NewFlagSet("doctor", flag.ContinueOnError)
-	fs.SetOutput(os.Stderr)
+	fs.SetOutput(cli.stderr)
 	jsonOut := fs.Bool("json", false, "output JSON")
 	plain := fs.Bool("plain", false, "plain tab-separated output")
 	quick := fs.Bool("quick", false, "skip API validation checks")
 	full := fs.Bool("full", false, "run full checks including API validation")
 	fix := fs.Bool("fix", false, "print suggested fix commands (no changes are made)")
 	apply := fs.Bool("apply", false, "apply supported doctor fixes (use with --fix)")
-	if err := parseCommandFlags(fs, args); err != nil {
+	if err := cli.parseCommandFlags(fs, args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
 		}
-		fmt.Fprintf(os.Stderr, "failed to parse flags: %v\n", err)
+		fmt.Fprintf(cli.stderr, "failed to parse flags: %v\n", err)
 		return 2
 	}
 	if *quick && *full {
-		fmt.Fprintln(os.Stderr, "doctor: use only one of --quick or --full")
+		fmt.Fprintln(cli.stderr, "doctor: use only one of --quick or --full")
 		return 2
 	}
 	if *apply && !*fix {
-		fmt.Fprintln(os.Stderr, "doctor: --apply requires --fix")
+		fmt.Fprintln(cli.stderr, "doctor: --apply requires --fix")
 		return 2
 	}
 	if fs.NArg() != 0 {
-		fmt.Fprintln(os.Stderr, "usage: pocketcastsctl doctor [--json|--plain] [--quick|--full] [--fix [--apply]]")
+		fmt.Fprintln(cli.stderr, "usage: pocketcastsctl doctor [--json|--plain] [--quick|--full] [--fix [--apply]]")
 		return 2
 	}
 	includeAPIValidation := true
@@ -54,13 +53,13 @@ func runDoctor(args []string, cfg config.Config) int {
 	}
 	if !*jsonOut && !*plain {
 		if includeAPIValidation {
-			fmt.Fprintln(os.Stderr, "doctor: running full checks (includes API auth validation; this may take a few seconds)")
+			fmt.Fprintln(cli.stderr, "doctor: running full checks (includes API auth validation; this may take a few seconds)")
 		} else {
-			fmt.Fprintln(os.Stderr, "doctor: running quick checks (skips API auth validation)")
+			fmt.Fprintln(cli.stderr, "doctor: running quick checks (skips API auth validation)")
 		}
 	}
 
-	checks, catalog := collectDoctorChecks(cfg, includeAPIValidation)
+	checks, catalog := cli.collectDoctorChecks(cfg, includeAPIValidation)
 	okCount, warnCount, failCount := summarizeDoctorChecks(checks)
 	overall := "ok"
 	if failCount > 0 {
@@ -89,8 +88,8 @@ func runDoctor(args []string, cfg config.Config) int {
 		if len(appliedFixes) > 0 {
 			out["applied_fixes"] = appliedFixes
 		}
-		if err := printJSON(out); err != nil {
-			errf("failed to render doctor JSON: %v\n", err)
+		if err := cli.printJSON(out); err != nil {
+			cli.errf("failed to render doctor JSON: %v\n", err)
 			return 1
 		}
 		if failCount > 0 || hasFailedDoctorFix(appliedFixes) {
@@ -100,11 +99,11 @@ func runDoctor(args []string, cfg config.Config) int {
 	}
 	if *plain {
 		for _, c := range checks {
-			fmt.Printf("%s\t%s\t%s\t%s\n", c.Status, c.ID, c.Code, c.Message)
+			fmt.Fprintf(cli.stdout, "%s\t%s\t%s\t%s\n", c.Status, c.ID, c.Code, c.Message)
 		}
 		if len(appliedFixes) > 0 {
 			for _, fx := range appliedFixes {
-				fmt.Printf("%s\t%s\t%s\t%s\n", fx.Status, "doctor_fix", fx.Action, fx.Message)
+				fmt.Fprintf(cli.stdout, "%s\t%s\t%s\t%s\n", fx.Status, "doctor_fix", fx.Action, fx.Message)
 			}
 		}
 		if failCount > 0 || hasFailedDoctorFix(appliedFixes) {
@@ -113,35 +112,35 @@ func runDoctor(args []string, cfg config.Config) int {
 		return 0
 	}
 
-	fmt.Println("doctor status:", strings.ToUpper(overall))
+	fmt.Fprintln(cli.stdout, "doctor status:", strings.ToUpper(overall))
 	if includeAPIValidation {
-		fmt.Println("doctor mode: FULL")
+		fmt.Fprintln(cli.stdout, "doctor mode: FULL")
 	} else {
-		fmt.Println("doctor mode: QUICK")
+		fmt.Fprintln(cli.stdout, "doctor mode: QUICK")
 	}
-	fmt.Printf("checks: %d ok, %d warn, %d fail\n", okCount, warnCount, failCount)
+	fmt.Fprintf(cli.stdout, "checks: %d ok, %d warn, %d fail\n", okCount, warnCount, failCount)
 	for _, c := range checks {
-		fmt.Printf("[%s] %s: %s\n", strings.ToUpper(c.Status), c.ID, c.Message)
+		fmt.Fprintf(cli.stdout, "[%s] %s: %s\n", strings.ToUpper(c.Status), c.ID, c.Message)
 		if strings.TrimSpace(c.Hint) != "" {
-			fmt.Printf("      next: %s\n", c.Hint)
+			fmt.Fprintf(cli.stdout, "      next: %s\n", c.Hint)
 		}
 	}
 	if *fix {
 		if len(fixes) > 0 {
-			fmt.Println("suggested fixes (dry guidance):")
+			fmt.Fprintln(cli.stdout, "suggested fixes (dry guidance):")
 			for _, cmd := range fixes {
-				fmt.Println("  ", cmd)
+				fmt.Fprintln(cli.stdout, "  ", cmd)
 			}
 		} else {
-			fmt.Println("suggested fixes: none")
+			fmt.Fprintln(cli.stdout, "suggested fixes: none")
 		}
 		if *apply {
 			if len(appliedFixes) == 0 {
-				fmt.Println("applied fixes: none")
+				fmt.Fprintln(cli.stdout, "applied fixes: none")
 			} else {
-				fmt.Println("applied fixes:")
+				fmt.Fprintln(cli.stdout, "applied fixes:")
 				for _, fx := range appliedFixes {
-					fmt.Printf("  [%s] %s - %s\n", strings.ToUpper(fx.Status), fx.Command, fx.Message)
+					fmt.Fprintf(cli.stdout, "  [%s] %s - %s\n", strings.ToUpper(fx.Status), fx.Command, fx.Message)
 				}
 			}
 		}
@@ -202,11 +201,11 @@ func hasFailedDoctorFix(results []doctorFixResult) bool {
 	return false
 }
 
-func collectDoctorChecks(cfg config.Config, includeAPIValidation bool) ([]doctorCheck, doctorCatalog) {
+func (cli invocation) collectDoctorChecks(cfg config.Config, includeAPIValidation bool) ([]doctorCheck, doctorCatalog) {
 	var fallbackBrowser string
 	checks := make([]doctorCheck, 0, 9)
 
-	if _, err := exec.LookPath("osascript"); err != nil {
+	if _, err := cli.lookPath("osascript"); err != nil {
 		checks = append(checks, doctorCheck{
 			ID:      "macos_automation",
 			Status:  "fail",
@@ -221,8 +220,8 @@ func collectDoctorChecks(cfg config.Config, includeAPIValidation bool) ([]doctor
 		})
 	}
 
-	target := newBrowserTarget(cfg.Browser, cfg.BrowserApp, cfg.URLContains)
-	if _, err := browsercontrol.New(browsercontrol.Options{
+	target := cli.newBrowserTarget(cfg.Browser, cfg.BrowserApp, cfg.URLContains)
+	if _, err := cli.webControllerFactory(browsercontrol.Options{
 		Browser:     cfg.Browser,
 		BrowserApp:  cfg.BrowserApp,
 		URLContains: cfg.URLContains,
@@ -242,7 +241,7 @@ func collectDoctorChecks(cfg config.Config, includeAPIValidation bool) ([]doctor
 
 		appName := target.AppName
 		if err := target.applicationError(); err != nil {
-			fallbackBrowser, _ = browserFallback(appName)
+			fallbackBrowser, _ = cli.browserFallback(appName)
 			checks = append(checks, doctorCheck{
 				ID:      "browser_application",
 				Status:  "fail",
@@ -256,16 +255,21 @@ func collectDoctorChecks(cfg config.Config, includeAPIValidation bool) ([]doctor
 				Message: fmt.Sprintf("%s installed", appName),
 			})
 			if target.isDia() {
-				state := inspectDiaProcess(appName)
-				switch {
-				case !state.Running:
+				state := cli.inspectDiaProcess(appName)
+				switch state {
+				case diaUnknown:
+					checks = append(checks, doctorCheck{
+						ID: "browser_javascript", Status: "warn",
+						Code: "doctor.browser.dia_unknown", Message: "Could not inspect Dia launch settings",
+					})
+				case diaNotRunning:
 					checks = append(checks, doctorCheck{
 						ID:      "browser_javascript",
 						Status:  "warn",
 						Code:    "doctor.browser.dia_not_running",
 						Message: "Dia is not running",
 					})
-				case !state.AppleScriptJavaScript:
+				case diaJavaScriptDisabled:
 					checks = append(checks, doctorCheck{
 						ID:      "browser_javascript",
 						Status:  "fail",
@@ -298,12 +302,12 @@ func collectDoctorChecks(cfg config.Config, includeAPIValidation bool) ([]doctor
 		})
 	}
 
-	authManager := newAuthManager(cfg)
+	authManager := cli.newAuthManager(cfg)
 	authCtx, authCancel := context.WithTimeout(context.Background(), 5*time.Second)
 	authSession, authErr := authManager.Snapshot(authCtx)
 	authCancel()
 	authConfigured := authErr == nil
-	if authConfigured && string(authSession.Source) != "legacy_config" {
+	if authConfigured && authSession.Source != authn.SourceLegacy {
 		checks = append(checks, doctorCheck{
 			ID:      "api_session",
 			Status:  "ok",
@@ -317,20 +321,24 @@ func collectDoctorChecks(cfg config.Config, includeAPIValidation bool) ([]doctor
 			Message: "legacy plaintext Authorization config is in use",
 		})
 	} else {
-		message := "API session missing"
-		if authErr != nil {
-			message = authErr.Error()
+		code := "doctor.auth.session_unavailable"
+		if errors.Is(authErr, authn.ErrNotConfigured) {
+			code = "doctor.auth.session_missing"
+		} else if errors.Is(authErr, context.Canceled) || errors.Is(authErr, context.DeadlineExceeded) {
+			code = "doctor.auth.lookup_interrupted"
+		} else if _, conflict := errors.AsType[*authutil.ConflictingAuthorizationError](authErr); conflict {
+			code = "doctor.auth.conflicting_headers"
 		}
 		checks = append(checks, doctorCheck{
 			ID:      "api_session",
 			Status:  "warn",
-			Code:    "doctor.auth.session_missing",
-			Message: message,
+			Code:    code,
+			Message: authErr.Error(),
 		})
 	}
 
 	if authConfigured && includeAPIValidation {
-		if ok, err := verifyAuthWithAPI(cfg); err != nil || !ok {
+		if err := cli.appRuntime().VerifyAuth(context.Background(), cfg); err != nil {
 			if authutil.IsUnauthorizedError(err) {
 				checks = append(checks, doctorCheck{
 					ID:      "auth_validation",
@@ -356,13 +364,13 @@ func collectDoctorChecks(cfg config.Config, includeAPIValidation bool) ([]doctor
 		}
 	}
 
-	if _, err := exec.LookPath("mpv"); err == nil {
+	if _, err := cli.lookPath("mpv"); err == nil {
 		checks = append(checks, doctorCheck{
 			ID:      "local_player",
 			Status:  "ok",
 			Message: "mpv available",
 		})
-	} else if _, err := exec.LookPath("afplay"); err == nil {
+	} else if _, err := cli.lookPath("afplay"); err == nil {
 		checks = append(checks, doctorCheck{
 			ID:      "local_player",
 			Status:  "ok",
@@ -377,7 +385,7 @@ func collectDoctorChecks(cfg config.Config, includeAPIValidation bool) ([]doctor
 		})
 	}
 
-	if _, err := exec.LookPath("fzf"); err != nil {
+	if _, err := cli.lookPath("fzf"); err != nil {
 		checks = append(checks, doctorCheck{
 			ID:      "picker_optional",
 			Status:  "warn",
@@ -392,7 +400,7 @@ func collectDoctorChecks(cfg config.Config, includeAPIValidation bool) ([]doctor
 		})
 	}
 
-	catalog := doctorCodeCatalogForBrowser(fallbackBrowser, target)
+	catalog := cli.doctorCodeCatalogForBrowser(fallbackBrowser, target)
 	for i := range checks {
 		checks[i].Hint = catalog[checks[i].Code].Hint
 	}
@@ -453,7 +461,7 @@ func planDoctorFixes(checks []doctorCheck, catalog doctorCatalog) []doctorFixAct
 	return actions
 }
 
-func runDoctorExplain(args []string) int {
+func (cli invocation) runDoctorExplain(args []string) int {
 	// Allow bool flags to appear before or after positional args.
 	reordered := make([]string, 0, len(args))
 	positionals := make([]string, 0, len(args))
@@ -467,27 +475,27 @@ func runDoctorExplain(args []string) int {
 	reordered = append(reordered, positionals...)
 
 	fs := flag.NewFlagSet("doctor explain", flag.ContinueOnError)
-	fs.SetOutput(os.Stderr)
+	fs.SetOutput(cli.stderr)
 	jsonOut := fs.Bool("json", false, "output JSON")
-	if err := parseCommandFlags(fs, reordered); err != nil {
+	if err := cli.parseCommandFlags(fs, reordered); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
 		}
-		fmt.Fprintf(os.Stderr, "failed to parse flags: %v\n", err)
+		fmt.Fprintf(cli.stderr, "failed to parse flags: %v\n", err)
 		return 2
 	}
 	if fs.NArg() != 1 {
-		fmt.Fprintln(os.Stderr, "usage: pocketcastsctl doctor explain <code> [--json]")
+		fmt.Fprintln(cli.stderr, "usage: pocketcastsctl doctor explain <code> [--json]")
 		return 2
 	}
 	code := strings.TrimSpace(fs.Arg(0))
 	var fallbackBrowser string
 	if code == "doctor.browser.app_missing" {
-		fallbackBrowser, _ = browserFallback("")
+		fallbackBrowser, _ = cli.browserFallback("")
 	}
-	entry, ok := doctorCodeCatalog(fallbackBrowser)[code]
+	entry, ok := cli.doctorCodeCatalog(fallbackBrowser)[code]
 	if !ok {
-		fmt.Fprintf(os.Stderr, "doctor explain: unknown code %q\n", code)
+		fmt.Fprintf(cli.stderr, "doctor explain: unknown code %q\n", code)
 		return 2
 	}
 	if *jsonOut {
@@ -497,16 +505,16 @@ func runDoctorExplain(args []string) int {
 			"description": entry.Description,
 			"fix":         entry.Hint,
 		}
-		if err := printJSON(out); err != nil {
-			errf("failed to render doctor explain JSON: %v\n", err)
+		if err := cli.printJSON(out); err != nil {
+			cli.errf("failed to render doctor explain JSON: %v\n", err)
 			return 1
 		}
 		return 0
 	}
-	fmt.Printf("code: %s\n", code)
-	fmt.Printf("title: %s\n", entry.Title)
-	fmt.Printf("description: %s\n", entry.Description)
-	fmt.Printf("fix: %s\n", entry.Hint)
+	fmt.Fprintf(cli.stdout, "code: %s\n", code)
+	fmt.Fprintf(cli.stdout, "title: %s\n", entry.Title)
+	fmt.Fprintf(cli.stdout, "description: %s\n", entry.Description)
+	fmt.Fprintf(cli.stdout, "fix: %s\n", entry.Hint)
 	return 0
 }
 
@@ -522,13 +530,13 @@ type doctorCodeEntry struct {
 type doctorCatalog map[string]doctorCodeEntry
 
 // fallbackBrowser is a direct probe observation, not a catalog callback.
-func doctorCodeCatalog(fallbackBrowser string) doctorCatalog {
-	return doctorCodeCatalogForBrowser(fallbackBrowser, browserTarget{})
+func (cli invocation) doctorCodeCatalog(fallbackBrowser string) doctorCatalog {
+	return cli.doctorCodeCatalogForBrowser(fallbackBrowser, browserTarget{})
 }
 
-func doctorCodeCatalogForBrowser(fallbackBrowser string, target browserTarget) doctorCatalog {
+func (cli invocation) doctorCodeCatalogForBrowser(fallbackBrowser string, target browserTarget) doctorCatalog {
 	if !target.isDia() {
-		target = newBrowserTarget("dia", "", "")
+		target = cli.newBrowserTarget("dia", "", "")
 	}
 	diaCommand := target.loginCommand()
 	var diaCommands []string
@@ -539,14 +547,14 @@ func doctorCodeCatalogForBrowser(fallbackBrowser string, target browserTarget) d
 	browserHint := "install the configured browser or select an installed browser with `--browser`"
 	var browserCommands []string
 	if fallbackBrowser != "" {
-		browserCommands = []string{cliCommand("config set browser " + fallbackBrowser)}
+		browserCommands = []string{cli.cliCommand("config set browser " + fallbackBrowser)}
 		browserHint = fmt.Sprintf("run `%s`", browserCommands[0])
 	}
-	rejectedHint := fmt.Sprintf("run `%s` or import a fresh browser session", cliCommand("auth login"))
-	rejectedCommands := []string{cliCommand("auth login"), cliCommand("auth import-browser --browser dia")}
+	rejectedHint := fmt.Sprintf("run `%s` or import a fresh browser session", cli.cliCommand("auth login"))
+	rejectedCommands := []string{cli.cliCommand("auth login"), cli.cliCommand("auth import-browser --browser dia")}
 	if environmentTokenActive() {
 		rejectedHint = rejectedEnvironmentHint
-		rejectedCommands = []string{cliCommand("auth verify --json")}
+		rejectedCommands = []string{cli.cliCommand("auth verify --json")}
 	}
 	return doctorCatalog{
 		"doctor.macos.automation.missing": {
@@ -565,6 +573,11 @@ func doctorCodeCatalogForBrowser(fallbackBrowser string, target browserTarget) d
 			Hint:        browserHint,
 			Commands:    browserCommands,
 		},
+		"doctor.browser.dia_unknown": {
+			Title:       "Dia launch settings unavailable",
+			Description: "The running process list could not be read.",
+			Hint:        "check access to /bin/ps and retry the browser check",
+		},
 		"doctor.browser.dia_not_running": {
 			Title:       "Dia is not running",
 			Description: "Dia must be launched with AppleScript JavaScript support before Web Player automation can run.",
@@ -580,21 +593,36 @@ func doctorCodeCatalogForBrowser(fallbackBrowser string, target browserTarget) d
 		"doctor.config.missing": {
 			Title:       "Config file missing",
 			Description: "No config file was found at the expected location.",
-			Hint:        fmt.Sprintf("run `%s`", cliCommand("config init")),
-			Commands:    []string{cliCommand("config init")},
+			Hint:        fmt.Sprintf("run `%s`", cli.cliCommand("config init")),
+			Commands:    []string{cli.cliCommand("config init")},
 			Repair:      doctorRepairConfigInit,
 		},
 		"doctor.auth.session_missing": {
 			Title:       "API session missing",
 			Description: "No environment, Keychain, or legacy API credential is available.",
-			Hint:        fmt.Sprintf("run `%s` or `%s`", cliCommand("auth login"), cliCommand("auth import-browser --browser dia")),
-			Commands:    []string{cliCommand("auth login"), cliCommand("auth import-browser --browser dia")},
+			Hint:        fmt.Sprintf("run `%s` or `%s`", cli.cliCommand("auth login"), cli.cliCommand("auth import-browser --browser dia")),
+			Commands:    []string{cli.cliCommand("auth login"), cli.cliCommand("auth import-browser --browser dia")},
+		},
+		"doctor.auth.lookup_interrupted": {
+			Title:       "Credential lookup interrupted",
+			Description: "The local credential check was cancelled or timed out.",
+			Hint:        credentialRetryHint,
+		},
+		"doctor.auth.session_unavailable": {
+			Title:       "API session unavailable",
+			Description: "The active credential could not be read.",
+			Hint:        keychainRecoveryHint,
+		},
+		"doctor.auth.conflicting_headers": {
+			Title:       "Conflicting Authorization headers",
+			Description: "The legacy configuration contains different credentials for the same header.",
+			Hint:        headerConflictHint,
 		},
 		"doctor.auth.legacy_config": {
 			Title:       "Legacy plaintext credential",
 			Description: "The CLI is using a deprecated Authorization header from the JSON config.",
-			Hint:        fmt.Sprintf("run `%s` or `%s`", cliCommand("auth login"), cliCommand("auth import-browser --browser dia")),
-			Commands:    []string{cliCommand("auth login"), cliCommand("auth import-browser --browser dia")},
+			Hint:        fmt.Sprintf("run `%s` or `%s`", cli.cliCommand("auth login"), cli.cliCommand("auth import-browser --browser dia")),
+			Commands:    []string{cli.cliCommand("auth login"), cli.cliCommand("auth import-browser --browser dia")},
 		},
 		"doctor.auth.invalid": {
 			Title:       "API session rejected",
@@ -605,26 +633,26 @@ func doctorCodeCatalogForBrowser(fallbackBrowser string, target browserTarget) d
 		"doctor.auth.unverified": {
 			Title:       "Auth not verified",
 			Description: "Auth could not be validated due to transient/API issues right now.",
-			Hint:        fmt.Sprintf("retry `%s`", cliCommand("auth verify")),
-			Commands:    []string{cliCommand("auth verify")},
+			Hint:        fmt.Sprintf("retry `%s`", cli.cliCommand("auth verify")),
+			Commands:    []string{cli.cliCommand("auth verify")},
 		},
 		"doctor.auth.network.timeout": {
 			Title:       "Auth validation timeout",
 			Description: "API validation timed out before a response was received.",
-			Hint:        fmt.Sprintf("check connectivity/VPN and retry `%s`", cliCommand("auth verify")),
-			Commands:    []string{cliCommand("auth verify")},
+			Hint:        fmt.Sprintf("check connectivity/VPN and retry `%s`", cli.cliCommand("auth verify")),
+			Commands:    []string{cli.cliCommand("auth verify")},
 		},
 		"doctor.auth.network.unreachable": {
 			Title:       "Auth validation network issue",
 			Description: "API validation failed due to DNS/connectivity/network transport errors.",
-			Hint:        "check network access to Pocket Casts API and retry `" + cliCommand("auth verify") + "`",
-			Commands:    []string{cliCommand("auth verify")},
+			Hint:        "check network access to Pocket Casts API and retry `" + cli.cliCommand("auth verify") + "`",
+			Commands:    []string{cli.cliCommand("auth verify")},
 		},
 		"doctor.auth.api.unavailable": {
 			Title:       "Auth validation API unavailable",
 			Description: "Pocket Casts API returned transient server errors during auth validation.",
-			Hint:        fmt.Sprintf("retry later; if persistent, inspect with `%s`", cliCommand("queue api ls --raw")),
-			Commands:    []string{cliCommand("queue api ls --raw")},
+			Hint:        fmt.Sprintf("retry later; if persistent, inspect with `%s`", cli.cliCommand("queue api ls --raw")),
+			Commands:    []string{cli.cliCommand("queue api ls --raw")},
 		},
 		"doctor.local_player.missing": {
 			Title:       "No local player found",
@@ -639,16 +667,6 @@ func doctorCodeCatalogForBrowser(fallbackBrowser string, target browserTarget) d
 			Commands:    []string{"brew install fzf"},
 		},
 	}
-}
-
-func verifyAuthWithAPI(cfg config.Config) (bool, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
-	defer cancel()
-	err := (app.Runtime{}).VerifyAuth(ctx, cfg)
-	if err != nil {
-		return false, err
-	}
-	return true, nil
 }
 
 func classifyAuthValidationError(err error) (code, message string) {

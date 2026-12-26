@@ -8,6 +8,8 @@ import (
 )
 
 func TestWebLoginLaunchesExplicitBrowserOverInheritedApp(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+
 	for _, tc := range []struct {
 		name string
 		args []string
@@ -21,15 +23,15 @@ func TestWebLoginLaunchesExplicitBrowserOverInheritedApp(t *testing.T) {
 			t.Setenv(config.EnvBrowser, "")
 			t.Setenv(config.EnvBrowserApp, "")
 			writeSavedConfigForTest(t, map[string]any{"browser": "safari", "browser_app": "Safari"})
-			previousAvailable, previousOpen := applicationAvailable, openWebLoginBrowser
-			applicationAvailable = func(string) bool { return true }
+			previousAvailable, previousOpen := cli.applicationAvailable, cli.openWebLoginBrowser
+			cli.applicationAvailable = func(string) bool { return true }
 			opened := ""
-			openWebLoginBrowser = func(app, url string, args ...string) error {
+			cli.openWebLoginBrowser = func(app, url string, args ...string) error {
 				opened = app
 				return nil
 			}
-			t.Cleanup(func() { applicationAvailable, openWebLoginBrowser = previousAvailable, previousOpen })
-			code, stdout, stderr := runForTest(t, append([]string{"web", "login"}, tc.args...), "")
+			t.Cleanup(func() { cli.applicationAvailable, cli.openWebLoginBrowser = previousAvailable, previousOpen })
+			code, stdout, stderr := cli.runForTest(t, append([]string{"web", "login"}, tc.args...), "")
 			if code != 0 || opened != tc.app {
 				t.Fatalf("code=%d opened=%q want=%q stdout=%q stderr=%q", code, opened, tc.app, stdout, stderr)
 			}
@@ -37,7 +39,7 @@ func TestWebLoginLaunchesExplicitBrowserOverInheritedApp(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if target := newBrowserTarget(cfg.Browser, cfg.BrowserApp, cfg.URLContains); target.AppName != opened {
+			if target := cli.newBrowserTarget(cfg.Browser, cfg.BrowserApp, cfg.URLContains); target.AppName != opened {
 				t.Fatalf("saved application %q differs from launched %q", target.AppName, opened)
 			}
 		})

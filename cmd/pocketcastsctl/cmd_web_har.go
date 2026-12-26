@@ -6,7 +6,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"os"
 	"strings"
 	"time"
 
@@ -15,28 +14,26 @@ import (
 	"pocketcastsctl/internal/har"
 )
 
-func runWeb(args []string, cfg config.Config) int {
+func (cli invocation) runWeb(args []string, cfg config.Config) int {
 	if len(args) == 0 || isHelpArg(args[0]) {
-		printWebHelp()
+		cli.printWebHelp()
 		return 0
 	}
 
 	switch args[0] {
 	case "login":
-		return runWebLogin(args[1:], cfg)
+		return cli.runWebLogin(args[1:], cfg)
 	case "tabs":
-		return runWebTabs(args[1:], cfg)
+		return cli.runWebTabs(args[1:], cfg)
 	case "play", "pause", "toggle", "next", "prev":
-		return runWebPlaybackAction(browsercontrol.Action(args[0]), args[1:], cfg)
+		return cli.runWebPlaybackAction(browsercontrol.Action(args[0]), args[1:], cfg)
 	case "status":
-		return runWebStatus(args[1:], cfg)
+		return cli.runWebStatus(args[1:], cfg)
 	default:
-		fmt.Fprintf(os.Stderr, "unknown web subcommand: %s\n", args[0])
+		fmt.Fprintf(cli.stderr, "unknown web subcommand: %s\n", args[0])
 		return 2
 	}
 }
-
-var webControllerFactory = browsercontrol.New
 
 type webControlFlags struct {
 	browser     string
@@ -66,68 +63,68 @@ func (f webControlFlags) controllerOptions() browsercontrol.Options {
 	}
 }
 
-func (f webControlFlags) target() browserTarget {
-	return newBrowserTarget(f.browser, f.browserApp, f.urlContains)
+func (cli invocation) webTarget(f webControlFlags) browserTarget {
+	return cli.newBrowserTarget(f.browser, f.browserApp, f.urlContains)
 }
 
-func runWebPlaybackAction(action browsercontrol.Action, args []string, cfg config.Config) int {
+func (cli invocation) runWebPlaybackAction(action browsercontrol.Action, args []string, cfg config.Config) int {
 	command := "web " + string(action)
 	fs := flag.NewFlagSet(command, flag.ContinueOnError)
-	fs.SetOutput(os.Stderr)
+	fs.SetOutput(cli.stderr)
 	controlFlags := newWebControlFlags(cfg)
 	controlFlags.register(fs)
-	if ok, code := parseFlagsOrExit(fs, args); !ok {
+	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
 		return code
 	}
-	if ok, code := requireNoPositionalArgsOrExit(fs, "usage: "+usageText[command]); !ok {
+	if ok, code := cli.requireNoPositionalArgsOrExit(fs, "usage: "+usageText[command]); !ok {
 		return code
 	}
 
-	controller, err := webControllerFactory(controlFlags.controllerOptions())
+	controller, err := cli.webControllerFactory(controlFlags.controllerOptions())
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "invalid browser options: %v\n", err)
+		fmt.Fprintf(cli.stderr, "invalid browser options: %v\n", err)
 		return 2
 	}
-	target := controlFlags.target()
+	target := cli.webTarget(controlFlags)
 	if err := target.applicationError(); err != nil {
-		target.printFailure(string(action), err)
+		target.printFailure(cli.stderr, string(action), err)
 		return 1
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	return runWebAction(ctx, controller, action, target)
+	return cli.runWebAction(ctx, controller, action, target)
 }
 
-func runWebStatus(args []string, cfg config.Config) int {
+func (cli invocation) runWebStatus(args []string, cfg config.Config) int {
 	const command = "web status"
 	fs := flag.NewFlagSet(command, flag.ContinueOnError)
-	fs.SetOutput(os.Stderr)
+	fs.SetOutput(cli.stderr)
 	controlFlags := newWebControlFlags(cfg)
 	controlFlags.register(fs)
 	jsonOut := fs.Bool("json", false, "output JSON")
 	plain := fs.Bool("plain", false, "plain output")
 	details := fs.Bool("details", false, "show rich playback details")
-	if ok, code := parseFlagsOrExit(fs, args); !ok {
+	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
 		return code
 	}
-	if ok, code := requireNoPositionalArgsOrExit(fs, "usage: "+usageText[command]); !ok {
+	if ok, code := cli.requireNoPositionalArgsOrExit(fs, "usage: "+usageText[command]); !ok {
 		return code
 	}
 	if *jsonOut && *plain {
-		fmt.Fprintln(os.Stderr, "web status: use only one of --json or --plain")
+		fmt.Fprintln(cli.stderr, "web status: use only one of --json or --plain")
 		return 2
 	}
 
-	controller, err := webControllerFactory(controlFlags.controllerOptions())
+	controller, err := cli.webControllerFactory(controlFlags.controllerOptions())
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "invalid browser options: %v\n", err)
+		fmt.Fprintf(cli.stderr, "invalid browser options: %v\n", err)
 		return 2
 	}
-	target := controlFlags.target()
+	target := cli.webTarget(controlFlags)
 	if err := target.applicationError(); err != nil {
-		target.printFailure("status", err)
+		target.printFailure(cli.stderr, "status", err)
 		return 1
 	}
 
@@ -141,136 +138,136 @@ func runWebStatus(args []string, cfg config.Config) int {
 		return statusErr
 	})
 	if err != nil {
-		target.printFailure("status", err)
+		target.printFailure(cli.stderr, "status", err)
 		return 1
 	}
 	if *jsonOut {
-		_ = printJSON(st)
+		_ = cli.printJSON(st)
 		return 0
 	}
 	if *plain {
 		if *details {
-			printWebStatusDetailsPlain(st)
+			cli.printWebStatusDetailsPlain(st)
 			return 0
 		}
-		fmt.Println(st.State)
+		fmt.Fprintln(cli.stdout, st.State)
 		return 0
 	}
 	if *details {
-		printWebStatusDetails(st)
+		cli.printWebStatusDetails(st)
 		return 0
 	}
-	fmt.Println(st.State)
+	fmt.Fprintln(cli.stdout, st.State)
 	return 0
 }
 
-func runWebAction(ctx context.Context, controller *browsercontrol.Controller, action browsercontrol.Action, target browserTarget) int {
+func (cli commandHost) runWebAction(ctx context.Context, controller *browsercontrol.Controller, action browsercontrol.Action, target browserTarget) int {
 	res, err := controller.Do(ctx, action)
 	if err != nil {
-		target.printFailure(string(action), err)
+		target.printFailure(cli.stderr, string(action), err)
 		return 1
 	}
 	if res.Label != "" {
-		fmt.Println(res.Label)
+		fmt.Fprintln(cli.stdout, res.Label)
 		return 0
 	}
-	fmt.Println("ok")
+	fmt.Fprintln(cli.stdout, "ok")
 	return 0
 }
 
-func runHAR(args []string) int {
+func (cli invocation) runHAR(args []string) int {
 	if len(args) == 0 || isHelpArg(args[0]) {
-		printHARHelp()
+		cli.printHARHelp()
 		return 0
 	}
 
 	switch args[0] {
 	case "summarize":
-		return runHARSummarize(args[1:])
+		return cli.runHARSummarize(args[1:])
 	case "graphql":
-		return runHARGraphQL(args[1:])
+		return cli.runHARGraphQL(args[1:])
 	case "redact":
-		return runHARRedact(args[1:])
+		return cli.runHARRedact(args[1:])
 	default:
-		fmt.Fprintf(os.Stderr, "unknown har subcommand: %s\n", args[0])
+		fmt.Fprintf(cli.stderr, "unknown har subcommand: %s\n", args[0])
 		return 2
 	}
 }
 
-func runHARSummarize(args []string) int {
+func (cli invocation) runHARSummarize(args []string) int {
 	fs := flag.NewFlagSet("har summarize", flag.ContinueOnError)
-	fs.SetOutput(os.Stderr)
+	fs.SetOutput(cli.stderr)
 	host := fs.String("host", "api.pocketcasts.com", "filter requests by host (empty = no filter)")
 	jsonOut := fs.Bool("json", false, "output JSON")
-	if err := parseCommandFlags(fs, args); err != nil {
+	if err := cli.parseCommandFlags(fs, args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
 		}
-		fmt.Fprintf(os.Stderr, "failed to parse flags: %v\n", err)
+		fmt.Fprintf(cli.stderr, "failed to parse flags: %v\n", err)
 		return 2
 	}
 	if fs.NArg() != 1 {
-		fmt.Fprintln(os.Stderr, "usage: pocketcastsctl har summarize [--host host] [--json] <file.har>")
+		fmt.Fprintln(cli.stderr, "usage: pocketcastsctl har summarize [--host host] [--json] <file.har>")
 		return 2
 	}
 
 	f := fs.Arg(0)
 	sum, err := har.SummarizeFile(f, har.SummarizeOptions{Host: strings.TrimSpace(*host)})
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "summarize failed: %v\n", err)
+		fmt.Fprintf(cli.stderr, "summarize failed: %v\n", err)
 		return 1
 	}
 
 	if *jsonOut {
 		b, _ := json.MarshalIndent(sum, "", "  ")
-		fmt.Println(string(b))
+		fmt.Fprintln(cli.stdout, string(b))
 		return 0
 	}
-	fmt.Print(har.FormatSummaryText(sum))
+	fmt.Fprint(cli.stdout, har.FormatSummaryText(sum))
 	return 0
 }
 
-func runHARRedact(args []string) int {
+func (cli commandHost) runHARRedact(args []string) int {
 	if len(args) != 2 {
-		fmt.Fprintln(os.Stderr, "usage: pocketcastsctl har redact <in.har> <out.har>")
+		fmt.Fprintln(cli.stderr, "usage: pocketcastsctl har redact <in.har> <out.har>")
 		return 2
 	}
 	if err := har.RedactFile(args[0], args[1], har.DefaultRedactOptions()); err != nil {
-		fmt.Fprintf(os.Stderr, "redact failed: %v\n", err)
+		fmt.Fprintf(cli.stderr, "redact failed: %v\n", err)
 		return 1
 	}
-	fmt.Println("wrote:", args[1])
+	fmt.Fprintln(cli.stdout, "wrote:", args[1])
 	return 0
 }
 
-func runHARGraphQL(args []string) int {
+func (cli invocation) runHARGraphQL(args []string) int {
 	fs := flag.NewFlagSet("har graphql", flag.ContinueOnError)
-	fs.SetOutput(os.Stderr)
+	fs.SetOutput(cli.stderr)
 	host := fs.String("host", "api.pocketcasts.com", "filter requests by host (empty = no filter)")
 	jsonOut := fs.Bool("json", false, "output JSON")
-	if err := parseCommandFlags(fs, args); err != nil {
+	if err := cli.parseCommandFlags(fs, args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
 		}
-		fmt.Fprintf(os.Stderr, "failed to parse flags: %v\n", err)
+		fmt.Fprintf(cli.stderr, "failed to parse flags: %v\n", err)
 		return 2
 	}
 	if fs.NArg() != 1 {
-		fmt.Fprintln(os.Stderr, "usage: pocketcastsctl har graphql [--host host] [--json] <file.har>")
+		fmt.Fprintln(cli.stderr, "usage: pocketcastsctl har graphql [--host host] [--json] <file.har>")
 		return 2
 	}
 
 	f := fs.Arg(0)
 	sum, err := har.GraphQLOpsFile(f, har.GraphQLOpsOptions{Host: strings.TrimSpace(*host)})
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "graphql failed: %v\n", err)
+		fmt.Fprintf(cli.stderr, "graphql failed: %v\n", err)
 		return 1
 	}
 	if *jsonOut {
 		b, _ := json.MarshalIndent(sum, "", "  ")
-		fmt.Println(string(b))
+		fmt.Fprintln(cli.stdout, string(b))
 		return 0
 	}
-	fmt.Print(har.FormatGraphQLOpsText(sum))
+	fmt.Fprint(cli.stdout, har.FormatGraphQLOpsText(sum))
 	return 0
 }

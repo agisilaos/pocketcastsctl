@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"pocketcastsctl/internal/authn"
@@ -25,8 +26,8 @@ func TestAuthLoginEmailPrompt(t *testing.T) {
 		{"\ndemo\nuser@\nDemo+tag@Example.invalid\n", "demo+tag@example.invalid", 4},
 		{"demo\n", "", 2},
 	} {
-		_, stdout, stderr := runForTestWithRunner(t, nil, tt.input, func([]string) int {
-			email, ok := promptLoginEmail()
+		_, stdout, stderr := newInvocation("pocketcastsctl").runForTestWithRunner(t, nil, tt.input, func(cli invocation, _ []string) int {
+			email, ok := cli.promptLoginEmail()
 			if email != tt.email || ok != (tt.email != "") {
 				t.Errorf("email=%q ok=%v", email, ok)
 			}
@@ -81,17 +82,19 @@ func (s *commandMemoryStore) Delete(_ context.Context, key string) error {
 	return nil
 }
 
-func useCommandMemoryStore(t *testing.T) *commandMemoryStore {
+func (cli *invocation) useCommandMemoryStore(t *testing.T) *commandMemoryStore {
 	t.Helper()
 	store := newCommandMemoryStore()
-	previous := credentialStoreFactory
-	credentialStoreFactory = func() authn.Store { return store }
-	t.Cleanup(func() { credentialStoreFactory = previous })
+	previous := cli.credentialStoreFactory
+	cli.credentialStoreFactory = func() authn.Store { return store }
+	t.Cleanup(func() { cli.credentialStoreFactory = previous })
 	return store
 }
 
 func TestAuthLoginUsesTerminalExchangeAndDoesNotLeakSecrets(t *testing.T) {
-	store := useCommandMemoryStore(t)
+	cli := newInvocation("pocketcastsctl")
+
+	store := cli.useCommandMemoryStore(t)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/user/login_pocket_casts":
@@ -120,7 +123,7 @@ func TestAuthLoginUsesTerminalExchangeAndDoesNotLeakSecrets(t *testing.T) {
 	defer server.Close()
 
 	configureAPIBaseURLForTest(t, server.URL)
-	code, stdout, stderr := runForTest(t, []string{"auth", "login", "--email", "person@example.com", "--password-stdin", "--json"}, "very-secret\n")
+	code, stdout, stderr := cli.runForTest(t, []string{"auth", "login", "--email", "person@example.com", "--password-stdin", "--json"}, "very-secret\n")
 	if code != 0 {
 		t.Fatalf("exit code = %d; stdout=%q stderr=%q", code, stdout, stderr)
 	}
@@ -168,17 +171,19 @@ func (r commandBrowserReader) Read(_ context.Context, _, profile string) ([]stri
 	return values, nil, nil
 }
 
-func useCommandBrowserReader(t *testing.T, reader authn.BrowserReader) {
+func (cli *invocation) useCommandBrowserReader(t *testing.T, reader authn.BrowserReader) {
 	t.Helper()
-	previous := browserReaderFactory
-	browserReaderFactory = func() authn.BrowserReader { return reader }
-	t.Cleanup(func() { browserReaderFactory = previous })
+	previous := cli.browserReaderFactory
+	cli.browserReaderFactory = func() authn.BrowserReader { return reader }
+	t.Cleanup(func() { cli.browserReaderFactory = previous })
 }
 
 func TestAuthImportBrowserIsExplicitAndDoesNotLeakCookie(t *testing.T) {
-	store := useCommandMemoryStore(t)
+	cli := newInvocation("pocketcastsctl")
+
+	store := cli.useCommandMemoryStore(t)
 	cookie := url.PathEscape(`{"accessToken":"cookie-secret-access","refreshToken":"cookie-secret-refresh","expiresIn":3600,"tokenType":"Bearer"}`)
-	useCommandBrowserReader(t, commandBrowserReader{profiles: []string{"Default"}, values: map[string][]string{"Default": {cookie}}})
+	cli.useCommandBrowserReader(t, commandBrowserReader{profiles: []string{"Default"}, values: map[string][]string{"Default": {cookie}}})
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/up_next/list" {
 			t.Fatalf("path = %q", r.URL.Path)
@@ -188,7 +193,7 @@ func TestAuthImportBrowserIsExplicitAndDoesNotLeakCookie(t *testing.T) {
 	defer server.Close()
 	configureAPIBaseURLForTest(t, server.URL)
 
-	code, stdout, stderr := runForTest(t, []string{"auth", "import-browser", "--browser", "dia", "--json"}, "")
+	code, stdout, stderr := cli.runForTest(t, []string{"auth", "import-browser", "--browser", "dia", "--json"}, "")
 	if code != 0 {
 		t.Fatalf("exit code = %d; stdout=%q stderr=%q", code, stdout, stderr)
 	}
@@ -204,9 +209,11 @@ func TestAuthImportBrowserIsExplicitAndDoesNotLeakCookie(t *testing.T) {
 }
 
 func TestAuthImportBrowserRequiresProfileWhenSeveralAreValidNonInteractive(t *testing.T) {
-	useCommandMemoryStore(t)
+	cli := newInvocation("pocketcastsctl")
+
+	cli.useCommandMemoryStore(t)
 	cookie := url.PathEscape(`{"accessToken":"cookie-access","refreshToken":"cookie-refresh"}`)
-	useCommandBrowserReader(t, commandBrowserReader{
+	cli.useCommandBrowserReader(t, commandBrowserReader{
 		profiles: []string{"Default", "Profile 1"},
 		values: map[string][]string{
 			"Default":   {cookie},
@@ -219,7 +226,7 @@ func TestAuthImportBrowserRequiresProfileWhenSeveralAreValidNonInteractive(t *te
 	defer server.Close()
 	configureAPIBaseURLForTest(t, server.URL)
 
-	code, stdout, stderr := runForTest(t, []string{"auth", "import-browser", "--browser", "dia", "--json"}, "")
+	code, stdout, stderr := cli.runForTest(t, []string{"auth", "import-browser", "--browser", "dia", "--json"}, "")
 	if code != 2 {
 		t.Fatalf("exit code = %d; stdout=%q stderr=%q", code, stdout, stderr)
 	}
@@ -229,7 +236,9 @@ func TestAuthImportBrowserRequiresProfileWhenSeveralAreValidNonInteractive(t *te
 }
 
 func TestAuthLogoutRemovesKeychainAndLegacyCredential(t *testing.T) {
-	store := useCommandMemoryStore(t)
+	cli := newInvocation("pocketcastsctl")
+
+	store := cli.useCommandMemoryStore(t)
 	t.Setenv(config.EnvConfigPath, filepath.Join(t.TempDir(), "config.json"))
 	store.credentials["active"] = authn.Credentials{AccessToken: "secret-access"}
 	cfg := config.Default()
@@ -237,7 +246,7 @@ func TestAuthLogoutRemovesKeychainAndLegacyCredential(t *testing.T) {
 	cfg.APIHeaders["Authorization"] = "Bearer legacy-secret"
 	writeEffectiveConfigForTest(t, cfg)
 
-	code, stdout, stderr := runForTest(t, []string{"auth", "logout", "--json"}, "")
+	code, stdout, stderr := cli.runForTest(t, []string{"auth", "logout", "--json"}, "")
 	if code != 0 {
 		t.Fatalf("exit code = %d; stdout=%q stderr=%q", code, stdout, stderr)
 	}
@@ -257,7 +266,9 @@ func TestAuthLogoutRemovesKeychainAndLegacyCredential(t *testing.T) {
 }
 
 func TestAuthStatusReportsAccountMethodScopeAndExpiry(t *testing.T) {
-	store := useCommandMemoryStore(t)
+	cli := newInvocation("pocketcastsctl")
+
+	store := cli.useCommandMemoryStore(t)
 	t.Setenv(config.EnvConfigPath, filepath.Join(t.TempDir(), "config.json"))
 	store.credentials["active"] = authn.Credentials{AccessToken: "access"}
 	cfg := config.Default()
@@ -271,7 +282,7 @@ func TestAuthStatusReportsAccountMethodScopeAndExpiry(t *testing.T) {
 	}
 	writeEffectiveConfigForTest(t, cfg)
 
-	code, stdout, stderr := runForTest(t, []string{"auth", "status", "--json"}, "")
+	code, stdout, stderr := cli.runForTest(t, []string{"auth", "status", "--json"}, "")
 	if code != 0 || stderr != "" {
 		t.Fatalf("code=%d stderr=%q", code, stderr)
 	}
@@ -283,9 +294,11 @@ func TestAuthStatusReportsAccountMethodScopeAndExpiry(t *testing.T) {
 }
 
 func TestAuthLogoutReportsEnvironmentOverride(t *testing.T) {
-	useCommandMemoryStore(t)
+	cli := newInvocation("pocketcastsctl")
+
+	cli.useCommandMemoryStore(t)
 	t.Setenv(config.EnvAccessToken, "process-only-token")
-	code, stdout, stderr := runForTest(t, []string{"auth", "logout", "--json"}, "")
+	code, stdout, stderr := cli.runForTest(t, []string{"auth", "logout", "--json"}, "")
 	if code != 0 || stderr != "" {
 		t.Fatalf("code=%d stderr=%q", code, stderr)
 	}
@@ -302,10 +315,12 @@ func (emptySuccessfulCommandStore) Load(context.Context, string) (authn.Credenti
 	return authn.Credentials{RefreshToken: "hidden-refresh"}, nil
 }
 
-func TestEmptyStoredCredentialsReportMissingAcrossAuthCallers(t *testing.T) {
+func TestEmptyStoredCredentialsReportUnavailableAcrossAuthCallers(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+
 	t.Setenv(config.EnvAccessToken, "")
-	store := useCommandMemoryStore(t)
-	credentialStoreFactory = func() authn.Store { return emptySuccessfulCommandStore{Store: store} }
+	store := cli.useCommandMemoryStore(t)
+	cli.credentialStoreFactory = func() authn.Store { return emptySuccessfulCommandStore{Store: store} }
 	cfg := config.Default()
 	cfg.Auth = config.AuthConfig{SessionKey: "active", Email: "saved@example.com", Method: "password"}
 	cfg.APIHeaders["Authorization"] = "Bearer hidden-legacy"
@@ -322,7 +337,7 @@ func TestEmptyStoredCredentialsReportMissingAcrossAuthCallers(t *testing.T) {
 		if mode != "" {
 			args = append(args, mode)
 		}
-		code, stdout, stderr := runForTest(t, args, "")
+		code, stdout, stderr := cli.runForTest(t, args, "")
 		if code != 0 || !strings.Contains(stdout, "active Keychain session is unavailable") {
 			t.Fatalf("mode=%q code=%d stdout=%q stderr=%q", mode, code, stdout, stderr)
 		}
@@ -341,19 +356,19 @@ func TestEmptyStoredCredentialsReportMissingAcrossAuthCallers(t *testing.T) {
 			}
 		}
 	}
-	if err := setupAuthStatus(cfg); !errors.Is(err, authn.ErrCredentialUnavailable) {
+	if err := cli.setupAuthStatus(cfg); !errors.Is(err, authn.ErrCredentialUnavailable) {
 		t.Fatalf("setup should report unavailable credentials, got %v", err)
 	}
-	if _, err := sessionReplacementPreflight(cfg); !errors.Is(err, authn.ErrCredentialUnavailable) {
+	if _, err := cli.sessionReplacementPreflight(cfg); !errors.Is(err, authn.ErrCredentialUnavailable) {
 		t.Fatalf("replacement error=%v", err)
 	}
 	foundSession := false
-	checks, _ := collectDoctorChecks(cfg, false)
+	checks, _ := cli.collectDoctorChecks(cfg, false)
 	for _, check := range checks {
 		if check.ID == "api_session" {
 			foundSession = true
 		}
-		if check.ID == "api_session" && (check.Status != "warn" || check.Code != "doctor.auth.session_missing" || !strings.Contains(check.Message, "active Keychain session is unavailable")) {
+		if check.ID == "api_session" && (check.Status != "warn" || check.Code != "doctor.auth.session_unavailable" || !strings.Contains(check.Message, "active Keychain session is unavailable")) {
 			t.Fatalf("doctor check=%+v", check)
 		}
 	}
@@ -363,11 +378,13 @@ func TestEmptyStoredCredentialsReportMissingAcrossAuthCallers(t *testing.T) {
 }
 
 func TestAuthRefreshOutputsUpdatedMetadataWithoutCredentials(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+
 	t.Setenv(config.EnvAccessToken, "")
 	t.Setenv(config.EnvAPIBaseURL, "")
 	for _, mode := range []string{"--json", "--plain", ""} {
 		t.Run(mode, func(t *testing.T) {
-			store := useCommandMemoryStore(t)
+			store := cli.useCommandMemoryStore(t)
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.URL.Path != "/user/token" {
 					t.Errorf("unexpected path %s", r.URL.Path)
@@ -394,7 +411,7 @@ func TestAuthRefreshOutputsUpdatedMetadataWithoutCredentials(t *testing.T) {
 			if mode != "" {
 				args = append(args, mode)
 			}
-			code, stdout, stderr := runForTest(t, args, "")
+			code, stdout, stderr := cli.runForTest(t, args, "")
 			if code != 0 || stderr != "" {
 				t.Fatalf("code=%d stdout=%q stderr=%q", code, stdout, stderr)
 			}
@@ -430,11 +447,13 @@ func TestAuthRefreshOutputsUpdatedMetadataWithoutCredentials(t *testing.T) {
 }
 
 func TestQueueRefreshStatus(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+
 	t.Setenv(config.EnvAccessToken, "")
 	t.Setenv(config.EnvAPIBaseURL, "")
 	for _, command := range []string{"play 1 --dry-run", "local play 1 --dry-run", "continue --dry-run", "queue api bump 1 --dry-run", "queue --plain"} {
 		t.Run(command, func(t *testing.T) {
-			store := useCommandMemoryStore(t)
+			store := cli.useCommandMemoryStore(t)
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				switch r.URL.Path {
 				case "/up_next/list":
@@ -458,10 +477,67 @@ func TestQueueRefreshStatus(t *testing.T) {
 			cfg.Auth = config.AuthConfig{SessionKey: "active", Method: "password", Scope: authn.ScopeWebPlayer}
 			writeEffectiveConfigForTest(t, cfg)
 			store.credentials["active"] = authn.Credentials{AccessToken: "initial", RefreshToken: "old"}
-			code, out, stderr := runForTest(t, strings.Fields(command), "")
+			code, out, stderr := cli.runForTest(t, strings.Fields(command), "")
 			saved := store.credentials["active"]
 			if code != 0 || out == "" || saved.AccessToken != "rotated" || saved.RefreshToken != "replacement" {
 				t.Fatalf("exit %d, saved replacement=%t, stderr=%q", code, saved.RefreshToken == "replacement", stderr)
+			}
+		})
+	}
+}
+
+func TestAuthInstallReportsValidatedMetadata(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+
+	const candidate = `{"accessToken":"candidate-secret","refreshToken":"refresh-secret","email":"before@example.invalid","expiresIn":3600}`
+	for _, method := range []string{"login", "import-browser"} {
+		t.Run(method, func(t *testing.T) {
+			t.Setenv(config.EnvConfigPath, filepath.Join(t.TempDir(), "config.json"))
+			t.Setenv(config.EnvAccessToken, "")
+			t.Setenv(config.EnvAPIBaseURL, "")
+			store := cli.useCommandMemoryStore(t)
+			args := []string{"auth", "login", "--email", "before@example.invalid", "--password-stdin", "--json"}
+			if method == "import-browser" {
+				args = []string{"auth", method, "--browser", "dia", "--json"}
+				cli.useCommandBrowserReader(t, commandBrowserReader{profiles: []string{"Default"}, values: map[string][]string{"Default": {url.PathEscape(candidate)}}})
+			}
+
+			// A browser import verifies each profile before the final install.
+			// Reject the candidate only during installation in both flows.
+			var probes atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/user/login_pocket_casts":
+					_, _ = w.Write([]byte(candidate))
+				case "/up_next/list":
+					if r.Header.Get("Authorization") == "Bearer candidate-secret" && !(method == "import-browser" && probes.Add(1) == 1) {
+						w.WriteHeader(http.StatusUnauthorized)
+						return
+					}
+					_, _ = w.Write([]byte(`{"episodes":[]}`))
+				case "/user/token":
+					_, _ = w.Write([]byte(`{"accessToken":"installed-secret","email":"after@example.invalid","expiresIn":7200}`))
+				default:
+					t.Errorf("unexpected path %s", r.URL.Path)
+					w.WriteHeader(http.StatusNotFound)
+				}
+			}))
+			defer server.Close()
+			configureAPIBaseURLForTest(t, server.URL)
+			code, stdout, stderr := cli.runForTest(t, args, "synthetic-password\n")
+			if code != 0 || stderr != "" || strings.Contains(stdout, "-secret") {
+				t.Fatalf("unexpected install output or leaked credentials, code=%d", code)
+			}
+			cfg, err := config.Load()
+			if err != nil || cfg.Auth.Email != "after@example.invalid" || store.credentials[cfg.Auth.SessionKey].AccessToken != "installed-secret" {
+				t.Fatalf("expected a rotated session after installation, err=%v", err)
+			}
+			var result map[string]any
+			if err := json.Unmarshal([]byte(stdout), &result); err != nil {
+				t.Fatal(err)
+			}
+			if result["email"] != cfg.Auth.Email || result["expires_at"] != float64(cfg.Auth.ExpiresAt) {
+				t.Fatalf("reported email=%v expiry=%v, installed email=%q expiry=%d", result["email"], result["expires_at"], cfg.Auth.Email, cfg.Auth.ExpiresAt)
 			}
 		})
 	}

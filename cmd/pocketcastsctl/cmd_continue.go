@@ -7,7 +7,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"os"
 	"strconv"
 	"strings"
 
@@ -24,17 +23,17 @@ type continueCandidate struct {
 
 var errNoUnfinished = errors.New("no unfinished episodes")
 
-func runContinue(args []string, cfg config.Config) int {
+func (cli invocation) runContinue(args []string, cfg config.Config) int {
 	fs := flag.NewFlagSet("continue", flag.ContinueOnError)
 	local := fs.Bool("local", false, "continue locally with mpv instead of the Web Player")
 	dry := fs.Bool("dry-run", false, "list unfinished episodes and saved positions without starting playback")
 	web := newWebControlFlags(cfg)
 	web.register(fs)
 	base := fs.String("web-base", "https://play.pocketcasts.com", "web player base URL")
-	if ok, code := parseFlagsOrExit(fs, args); !ok {
+	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
 		return code
 	}
-	if ok, code := requireNoPositionalArgsOrExit(fs, "usage: "+usageText["continue"]); !ok {
+	if ok, code := cli.requireNoPositionalArgsOrExit(fs, "usage: "+usageText["continue"]); !ok {
 		return code
 	}
 	if *local {
@@ -45,27 +44,27 @@ func runContinue(args []string, cfg config.Config) int {
 			}
 		})
 		if conflict {
-			fmt.Fprintln(os.Stderr, "continue: --local cannot be combined with browser options")
+			fmt.Fprintln(cli.stderr, "continue: --local cannot be combined with browser options")
 			return 2
 		}
 	}
 
-	client, _ := newAuthenticatedClient(cfg)
+	client, _ := cli.newAuthenticatedClient(cfg)
 	rows, err := loadContinueCandidates(client)
 	if err != nil {
-		return reportContinueError(err)
+		return cli.reportContinueError(err)
 	}
 	if len(rows) == 0 {
-		return emptyContinue()
+		return cli.emptyContinue()
 	}
-	interactive := playbackTerminal()
+	interactive := cli.playbackTerminal()
 	picked := len(rows) > 1
 	var view continueView
 	if interactive {
-		view = newContinueView(client, rows, *local, *dry || picked)
+		view = cli.newContinueView(client, rows, *local, *dry || picked)
 	}
 	if *dry && interactive {
-		view.list(os.Stdout, rows, true)
+		view.list(cli.stdout, rows, true)
 		return 0
 	}
 	if *dry {
@@ -73,19 +72,19 @@ func runContinue(args []string, cfg config.Config) int {
 		if *local {
 			route = "local audio (requires mpv)"
 		}
-		fmt.Printf("dry-run: continue with %s\n", route)
-		printContinueRows(os.Stdout, rows)
+		fmt.Fprintf(cli.stdout, "dry-run: continue with %s\n", route)
+		printContinueRows(cli.stdout, rows)
 		return 0
 	}
 	chosen := rows[0]
 	if picked {
 		if !interactive {
-			printContinueRows(os.Stderr, rows)
+			printContinueRows(cli.stderr, rows)
 			command := "pocketcastsctl continue"
 			if *local {
 				command += " --local"
 			}
-			fmt.Fprintf(os.Stderr, "continue: multiple unfinished episodes. Run %s in a terminal to choose one.\n", command)
+			fmt.Fprintf(cli.stderr, "continue: multiple unfinished episodes. Run %s in a terminal to choose one.\n", command)
 			return 2
 		}
 
@@ -94,22 +93,22 @@ func runContinue(args []string, cfg config.Config) int {
 			return 0
 		}
 		if errors.Is(err, errNoUnfinished) {
-			return emptyContinue()
+			return cli.emptyContinue()
 		}
 		if err != nil {
-			return reportContinueError(err)
+			return cli.reportContinueError(err)
 		}
 	}
 	if *local {
 		if strings.TrimSpace(chosen.Episode.URL) == "" {
-			fmt.Fprintln(os.Stderr, "continue: missing audio URL. Use the Web Player with pocketcastsctl continue.")
+			fmt.Fprintln(cli.stderr, "continue: missing audio URL. Use the Web Player with pocketcastsctl continue.")
 			return 1
 		}
 		p := chosen.progress
 		if !interactive {
-			return playLocalEpisode(chosen.Episode, p.WholeSeconds(), true)
+			return cli.playLocalEpisode(chosen.Episode, p.WholeSeconds(), true)
 		}
-		if _, ok := launchLocalEpisode(chosen.Episode, p.WholeSeconds(), true); !ok {
+		if _, ok := cli.launchLocalEpisode(chosen.Episode, p.WholeSeconds(), true); !ok {
 			return 1
 		}
 		view.success(chosen, picked)
@@ -119,9 +118,9 @@ func runContinue(args []string, cfg config.Config) int {
 	playback, stop := context.WithTimeout(context.Background(), queueAPIOperationTimeout)
 	defer stop()
 	if !interactive {
-		return playEpisodeInWebPlayer(playback, web.browser, web.browserApp, web.urlContains, *base, chosen.Episode)
+		return cli.playEpisodeInWebPlayer(playback, web.browser, web.browserApp, web.urlContains, *base, chosen.Episode)
 	}
-	code := startWebEpisode(playback, web.browser, web.browserApp, web.urlContains, *base, chosen.Episode)
+	code := cli.startWebEpisode(playback, web.browser, web.browserApp, web.urlContains, *base, chosen.Episode)
 	if code == 0 {
 		view.success(chosen, picked)
 	}
@@ -130,15 +129,15 @@ func runContinue(args []string, cfg config.Config) int {
 
 func (view continueView) pick(client *pocketcasts.Client, rows []continueCandidate) (continueCandidate, error) {
 	for refreshed := false; ; refreshed = true {
-		view.list(os.Stderr, rows, false)
+		view.list(view.stderr, rows, false)
 		// Only accept a fresh choice on a replacement list. Discard input queued
 		// during the fetch or redraw and never reuse the previous buffered reader.
 		if refreshed {
-			if err := flushPickerInput(int(os.Stdin.Fd())); err != nil {
+			if err := flushPickerInput(terminalFD(view.stdin)); err != nil {
 				return continueCandidate{}, fmt.Errorf("cannot safely refresh selection: %w", err)
 			}
 		}
-		selected, err := promptContinue(bufio.NewReader(os.Stdin), rows)
+		selected, err := view.promptContinue(bufio.NewReader(view.stdin), rows)
 		if err != nil {
 			return continueCandidate{}, err
 		}
@@ -152,31 +151,31 @@ func (view continueView) pick(client *pocketcasts.Client, rows []continueCandida
 		if found {
 			return chosen, nil
 		}
-		fmt.Fprintln(os.Stderr, "This episode is no longer in progress.")
+		fmt.Fprintln(view.stderr, "This episode is no longer in progress.")
 		if len(rows) == 0 {
 			return continueCandidate{}, errNoUnfinished
 		}
-		fmt.Fprint(os.Stderr, "Refreshing unfinished episodes…\n\n")
+		fmt.Fprint(view.stderr, "Refreshing unfinished episodes…\n\n")
 	}
 }
 
-func reportContinueError(err error) int {
-	fmt.Fprintf(os.Stderr, "continue: %v\n", err)
+func (cli commandHost) reportContinueError(err error) int {
+	fmt.Fprintf(cli.stderr, "continue: %v\n", err)
 	var progressErr *pocketcasts.ProgressError
 	if errors.As(err, &progressErr) {
-		fmt.Fprintln(os.Stderr, "Saved progress could not be verified.\n\nRun `pocketcastsctl queue` to inspect your queue.")
+		fmt.Fprintln(cli.stderr, "Saved progress could not be verified.\n\nRun `pocketcastsctl queue` to inspect your queue.")
 	} else if authutil.IsUnauthorizedError(err) {
-		printAuthRecoveryHint()
+		cli.printAuthRecoveryHint()
 	}
 	return 1
 }
 
-func emptyContinue() int {
-	if playbackTerminal() {
-		fmt.Fprintln(os.Stderr, "No unfinished episodes in Up Next.\n\nRun `pocketcastsctl queue` to find something to play.")
+func (cli commandHost) emptyContinue() int {
+	if cli.playbackTerminal() {
+		fmt.Fprintln(cli.stderr, "No unfinished episodes in Up Next.\n\nRun `pocketcastsctl queue` to find something to play.")
 		return 1
 	}
-	fmt.Fprintln(os.Stderr, "continue: no unfinished episodes with saved progress in Up Next")
+	fmt.Fprintln(cli.stderr, "continue: no unfinished episodes with saved progress in Up Next")
 	return 1
 }
 
@@ -226,14 +225,14 @@ func printContinueRows(out io.Writer, rows []continueCandidate) {
 	}
 }
 
-func promptContinue(in *bufio.Reader, rows []continueCandidate) (continueCandidate, error) {
+func (cli commandHost) promptContinue(in *bufio.Reader, rows []continueCandidate) (continueCandidate, error) {
 	for {
-		fmt.Fprint(os.Stderr, "\nEnter queue number (Enter to cancel) › ")
+		fmt.Fprint(cli.stderr, "\nEnter queue number (Enter to cancel) › ")
 		row, err := readQueuePosition(rows, in)
 		if !errors.Is(err, errInvalidPosition) {
 			return row, err
 		}
-		fmt.Fprintln(os.Stderr, continueChoices(rows))
+		fmt.Fprintln(cli.stderr, continueChoices(rows))
 	}
 }
 

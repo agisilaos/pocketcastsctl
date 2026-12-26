@@ -9,22 +9,24 @@ import (
 )
 
 func TestAuthOutputModeMatrix(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+
 	store := newCommandMemoryStore()
 	credentialStoreCalls := 0
-	previousCredentialStoreFactory := credentialStoreFactory
-	credentialStoreFactory = func() authn.Store {
+	previousCredentialStoreFactory := cli.credentialStoreFactory
+	cli.credentialStoreFactory = func() authn.Store {
 		credentialStoreCalls++
 		return store
 	}
-	t.Cleanup(func() { credentialStoreFactory = previousCredentialStoreFactory })
+	t.Cleanup(func() { cli.credentialStoreFactory = previousCredentialStoreFactory })
 
 	browserReaderCalls := 0
-	previousBrowserReaderFactory := browserReaderFactory
-	browserReaderFactory = func() authn.BrowserReader {
+	previousBrowserReaderFactory := cli.browserReaderFactory
+	cli.browserReaderFactory = func() authn.BrowserReader {
 		browserReaderCalls++
 		return commandBrowserReader{}
 	}
-	t.Cleanup(func() { browserReaderFactory = previousBrowserReaderFactory })
+	t.Cleanup(func() { cli.browserReaderFactory = previousBrowserReaderFactory })
 
 	commands := []struct {
 		name                string
@@ -93,7 +95,7 @@ func TestAuthOutputModeMatrix(t *testing.T) {
 				browserReaderCalls = 0
 				args := append(append([]string{}, command.args...), mode.flags...)
 
-				code, stdout, stderr := runForTest(t, args, "")
+				code, stdout, stderr := cli.runForTest(t, args, "")
 				wantCode := command.wantCode
 				if mode.conflict {
 					wantCode = 2

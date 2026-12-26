@@ -13,27 +13,29 @@ type webRuntimeProbe struct {
 	applicationNames  []string
 }
 
-func installWebRuntimeProbe(t *testing.T) *webRuntimeProbe {
+func (cli *invocation) installWebRuntimeProbe(t *testing.T) *webRuntimeProbe {
 	t.Helper()
 	probe := &webRuntimeProbe{}
-	previousControllerFactory := webControllerFactory
-	previousApplicationAvailable := applicationAvailable
-	webControllerFactory = func(options browsercontrol.Options) (*browsercontrol.Controller, error) {
+	previousControllerFactory := cli.webControllerFactory
+	previousApplicationAvailable := cli.applicationAvailable
+	cli.webControllerFactory = func(options browsercontrol.Options) (*browsercontrol.Controller, error) {
 		probe.controllerOptions = append(probe.controllerOptions, options)
 		return nil, errors.New("web controller probe")
 	}
-	applicationAvailable = func(appName string) bool {
+	cli.applicationAvailable = func(appName string) bool {
 		probe.applicationNames = append(probe.applicationNames, appName)
 		return false
 	}
 	t.Cleanup(func() {
-		webControllerFactory = previousControllerFactory
-		applicationAvailable = previousApplicationAvailable
+		cli.webControllerFactory = previousControllerFactory
+		cli.applicationAvailable = previousApplicationAvailable
 	})
 	return probe
 }
 
 func TestWebLeavesAcceptOnlyTheirDocumentedFlags(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+
 	tests := []struct {
 		name                  string
 		args                  []string
@@ -123,8 +125,8 @@ func TestWebLeavesAcceptOnlyTheirDocumentedFlags(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			probe := installWebRuntimeProbe(t)
-			code, stdout, stderr := runForTest(t, tt.args, "")
+			probe := cli.installWebRuntimeProbe(t)
+			code, stdout, stderr := cli.runForTest(t, tt.args, "")
 			if stdout != "" {
 				t.Fatalf("stdout = %q, want empty", stdout)
 			}
@@ -156,6 +158,8 @@ func TestWebLeavesAcceptOnlyTheirDocumentedFlags(t *testing.T) {
 }
 
 func TestWebLeavesRejectUsageBeforeRuntimeSetup(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+
 	tests := []struct {
 		name       string
 		args       []string
@@ -188,8 +192,8 @@ func TestWebLeavesRejectUsageBeforeRuntimeSetup(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			probe := installWebRuntimeProbe(t)
-			code, stdout, stderr := runForTest(t, tt.args, "")
+			probe := cli.installWebRuntimeProbe(t)
+			code, stdout, stderr := cli.runForTest(t, tt.args, "")
 			if code != 2 {
 				t.Fatalf("exit code = %d, want 2; stdout=%q stderr=%q", code, stdout, stderr)
 			}
@@ -210,6 +214,8 @@ func TestWebLeavesRejectUsageBeforeRuntimeSetup(t *testing.T) {
 }
 
 func TestWebLeafHelpAvoidsRuntimeSetup(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+
 	tests := []struct {
 		leaf      string
 		wantFlag  string
@@ -227,8 +233,8 @@ func TestWebLeafHelpAvoidsRuntimeSetup(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.leaf, func(t *testing.T) {
-			probe := installWebRuntimeProbe(t)
-			code, stdout, stderr := runForTest(t, []string{"web", tt.leaf, "--help"}, "")
+			probe := cli.installWebRuntimeProbe(t)
+			code, stdout, stderr := cli.runForTest(t, []string{"web", tt.leaf, "--help"}, "")
 			if code != 0 {
 				t.Fatalf("exit code = %d, want 0; stdout=%q stderr=%q", code, stdout, stderr)
 			}

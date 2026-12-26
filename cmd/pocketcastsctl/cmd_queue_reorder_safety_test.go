@@ -145,14 +145,15 @@ func TestQueueReorderRejectsUnreliableList(t *testing.T) {
 }
 
 func TestQueueDedupeUsesNormalizedIdentity(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
 
 	duplicate := strings.ToUpper(testEpisodeA)
-	continueFixture(t, `{"episodes":[
+	cli.continueFixture(t, `{"episodes":[
 		{"uuid":"`+testEpisodeA+`","title":"First A"},
 		{"uuid":"`+testEpisodeB+`","title":"B"},
 		{"uuid":"`+duplicate+`","title":"Second A"}
 	]}`)
-	code, out, stderr := runForTest(t, strings.Fields("queue api dedupe --dry-run --json"), "")
+	code, out, stderr := cli.runForTest(t, strings.Fields("queue api dedupe --dry-run --json"), "")
 	var plan struct {
 		Changed     bool     `json:"changed"`
 		TargetCount int      `json:"target_count"`

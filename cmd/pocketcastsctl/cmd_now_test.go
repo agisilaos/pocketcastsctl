@@ -26,6 +26,8 @@ func TestPrintNowWarningsFormatsDiagnostics(t *testing.T) {
 }
 
 func TestNowVerifyAuthOutputUsesOneRequest(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+
 	t.Setenv(config.EnvAccessToken, "token")
 	for _, mode := range []string{"json", "plain", "human"} {
 		t.Run(mode, func(t *testing.T) {
@@ -42,7 +44,7 @@ func TestNowVerifyAuthOutputUsesOneRequest(t *testing.T) {
 			if mode != "human" {
 				args = append(args, "--"+mode)
 			}
-			code, stdout, stderr := runForTestWithRunner(t, args, "", func(args []string) int { return runNow(args, cfg) })
+			code, stdout, stderr := cli.runForTestWithRunner(t, args, "", func(cli invocation, args []string) int { return cli.runNow(args, cfg) })
 			if code != 0 || calls.Load() != 1 || stderr != "" {
 				t.Fatalf("code=%d calls=%d stderr=%q", code, calls.Load(), stderr)
 			}

@@ -7,7 +7,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -18,23 +17,23 @@ import (
 	"pocketcastsctl/internal/config"
 )
 
-func terminalList(t *testing.T, width uint16, flags ...string) string {
+func (cli *invocation) terminalList(t *testing.T, width uint16, flags ...string) string {
 	t.Helper()
-	code, out := terminalCommand(t, width, "", append([]string{"queue", "api", "ls"}, flags...)...)
+	code, out := cli.terminalCommand(t, width, "", append([]string{"queue", "api", "ls"}, flags...)...)
 	if code != 0 {
 		t.Fatalf("exit %d: %s", code, out)
 	}
 	return out
 }
 
-func terminalCommand(t *testing.T, width uint16, input string, args ...string) (int, string) {
+func (cli *invocation) terminalCommand(t *testing.T, width uint16, input string, args ...string) (int, string) {
 	t.Helper()
-	return terminalSession(t, width, input, nil, args...)
+	return cli.terminalSession(t, width, input, nil, args...)
 }
 
 type terminalReply struct{ after, input string }
 
-func terminalSession(t *testing.T, width uint16, input string, replies []terminalReply, args ...string) (int, string) {
+func (cli invocation) terminalSession(t *testing.T, width uint16, input string, replies []terminalReply, args ...string) (int, string) {
 	t.Helper()
 	master, slave, err := pty.Open()
 	if err != nil {
@@ -76,16 +75,14 @@ func terminalSession(t *testing.T, width uint16, input string, replies []termina
 			}
 		}
 	}()
-	in, outFile, errFile := os.Stdin, os.Stdout, os.Stderr
-	defer func() { os.Stdin, os.Stdout, os.Stderr = in, outFile, errFile }()
-	os.Stdin, os.Stdout, os.Stderr = slave, slave, slave
+	cli.stdin, cli.stdout, cli.stderr = slave, slave, slave
 	if _, err := master.WriteString(input); err != nil {
 		t.Fatal(err)
 	}
 	// A prompt change must fail this fixture instead of stalling the suite.
 	timeout := time.AfterFunc(12*time.Second, func() { master.WriteString("\n") })
 	defer timeout.Stop()
-	code := run(args)
+	code := cli.run(args)
 	timedOut := !timeout.Stop()
 	// Keep the slave open until all bytes have reached the master on macOS.
 	if _, err := slave.WriteString("\x04"); err != nil {
@@ -121,11 +118,13 @@ func queueFixture(t *testing.T, raw string, batch http.HandlerFunc) {
 const firstID = "11111111-1111-4111-8111-111111111111"
 
 func TestQueueTerminalLayout(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+
 	queueFixture(t, `{"episodes":[{"uuid":"`+firstID+`","title":"LEGO","published":"2026-12-20T10:00:00Z"}]}`, func(http.ResponseWriter, *http.Request) { t.Error("missing podcast UUID should skip batch") })
-	if got := terminalList(t, 90); got != " 1. Unknown podcast   LEGO"+strings.Repeat(" ", 44)+"11111111  2026-12-20\n" {
+	if got := cli.terminalList(t, 90); got != " 1. Unknown podcast   LEGO"+strings.Repeat(" ", 44)+"11111111  2026-12-20\n" {
 		t.Errorf("wide: %q", got)
 	}
-	if got := terminalList(t, 89); got != " 1. LEGO\n    Unknown podcast   11111111  2026-12-20\n" {
+	if got := cli.terminalList(t, 89); got != " 1. LEGO\n    Unknown podcast   11111111  2026-12-20\n" {
 		t.Errorf("narrow: %q", got)
 	}
 }
@@ -141,6 +140,8 @@ const (
 )
 
 func TestQueueTerminalBatch(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+
 	var calls atomic.Int32
 	queueFixture(t, `{"episodes":[`+legoRow+","+otherRow+","+legoRow+"]}", func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
@@ -151,13 +152,15 @@ func TestQueueTerminalBatch(t *testing.T) {
 		}
 		io.WriteString(w, "\x08\x02\x12\x52\x0a\x24"+secondID+"\x5a\x24"+showB+"\x62\x04News"+acquired)
 	})
-	got := terminalList(t, 60)
+	got := cli.terminalList(t, 60)
 	if calls.Load() != 1 || got != " 1. LEGO\n    Acquired          11111111\n 2. Other\n    News              22222222\n 3. LEGO\n    Acquired          11111111\n" {
 		t.Fatalf("calls=%d got %q", calls.Load(), got)
 	}
 }
 
 func TestQueueTerminalScripts(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+
 	raw := `{"episodes":[` + legoRow + "]}"
 	queueFixture(t, raw, func(http.ResponseWriter, *http.Request) { t.Error("unexpected enrichment") })
 	for flag, want := range map[string]string{"--plain": "1\tLEGO\t11111111\t\n", "--raw": raw + "\n", "--json": `[
@@ -170,16 +173,18 @@ func TestQueueTerminalScripts(t *testing.T) {
   }
 ]
 `} {
-		if got := terminalList(t, 60, flag); got != want {
+		if got := cli.terminalList(t, 60, flag); got != want {
 			t.Errorf("%s: %q", flag, got)
 		}
 	}
-	if code, out, err := runForTest(t, []string{"queue", "api", "ls"}, ""); code != 0 || out != " 1. LEGO  (11111111)\n" || err != "" {
+	if code, out, err := cli.runForTest(t, []string{"queue", "api", "ls"}, ""); code != 0 || out != " 1. LEGO  (11111111)\n" || err != "" {
 		t.Errorf("%d %q %q", code, out, err)
 	}
 }
 
 func TestQueueTerminalCache(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+
 	var calls atomic.Int32
 	queueFixture(t, `{"episodes":[`+otherRow+","+legoRow+"]}", func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
@@ -199,45 +204,50 @@ func TestQueueTerminalCache(t *testing.T) {
 		}
 	})
 	for _, width := range []uint16{60, 100} {
-		got := terminalList(t, width, "--search", "lego", "--limit", "1")
+		got := cli.terminalList(t, width, "--search", "lego", "--limit", "1")
 		if !strings.HasPrefix(got, " 2. ") || !strings.Contains(got, "Acquired") || calls.Load() != 1 {
 			t.Errorf("calls=%d got %q", calls.Load(), got)
 		}
 	}
-	if got := terminalList(t, 60); !strings.Contains(got, "Acquired") || !strings.Contains(got, "Unknown podcast") || calls.Load() != 2 {
+	if got := cli.terminalList(t, 60); !strings.Contains(got, "Acquired") || !strings.Contains(got, "Unknown podcast") || calls.Load() != 2 {
 		t.Errorf("partial cache: %q, calls=%d", got, calls.Load())
 	}
 	t.Setenv(config.EnvAccessToken, "another-account")
-	if got := terminalList(t, 60); strings.Contains(got, "Acquired") || calls.Load() != 3 {
+	if got := cli.terminalList(t, 60); strings.Contains(got, "Acquired") || calls.Load() != 3 {
 		t.Errorf("other account: %q, calls=%d", got, calls.Load())
 	}
 }
 
 func TestQueueTerminalLongTitles(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+
 	raw := `{"episodes":[{"uuid":"` + firstID + `","title":"` + strings.Repeat("🎧", 45) + `","published":"2026-12-20"},{"uuid":"` + secondID + `","title":"Other"}]}`
 	queueFixture(t, raw, func(http.ResponseWriter, *http.Request) { t.Error("unexpected enrichment") })
-	got := terminalList(t, 90)
+	got := cli.terminalList(t, 90)
 	if want := " 1. Unknown podcast   " + strings.Repeat("🎧", 22) + "…   11111111  2026-12-20\n 2. Unknown podcast   Other" + strings.Repeat(" ", 43) + "22222222\n"; got != want {
 		t.Errorf("wide: %q", got)
 	}
-	if got := terminalList(t, 40, "--limit", "1"); got != " 1. "+strings.Repeat("🎧", 17)+"…\n    Unknown podca…  11111111  2026-12-20\n" {
+	if got := cli.terminalList(t, 40, "--limit", "1"); got != " 1. "+strings.Repeat("🎧", 17)+"…\n    Unknown podca…  11111111  2026-12-20\n" {
 		t.Errorf("narrow: %q", got)
 	}
 }
 
 func TestQueueTerminalRejectsBadMetadata(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+
 	for label, body := range map[string]string{
-		"invalid tag in group": acquired + "\x1b\x80\x80\x80\x80\x10\x00\x1c",
-		"episode group":        "\x12\x58" + acquired[2:] + "\x1b\x1c",
-		"invalid trailing tag": acquired + "\x80\x80\x80\x80\x10\x00",
-		"invalid nested tag":   "\x12\x5c" + acquired[2:] + "\x80\x80\x80\x80\x10\x00",
-		"truncated":            acquired + "\x12\x7f",
-		"unrelated":            strings.Replace(acquired, firstID, secondID, 1),
-		"conflicting":          acquired + strings.Replace(acquired, "Acquired", "Another!", 1),
+		"invalid tag in group":  acquired + "\x1b\x80\x80\x80\x80\x10\x00\x1c",
+		"episode group":         "\x12\x58" + acquired[2:] + "\x1b\x1c",
+		"invalid trailing tag":  acquired + "\x80\x80\x80\x80\x10\x00",
+		"invalid nested tag":    "\x12\x5c" + acquired[2:] + "\x80\x80\x80\x80\x10\x00",
+		"truncated":             acquired + "\x12\x7f",
+		"unrelated":             strings.Replace(acquired, firstID, secondID, 1),
+		"conflicting":           acquired + strings.Replace(acquired, "Acquired", "Another!", 1),
+		"repeat after conflict": acquired + strings.Replace(acquired, "Acquired", "Another!", 1) + acquired,
 	} {
 		t.Run(label, func(t *testing.T) {
 			queueFixture(t, `{"episodes":[`+legoRow+"]}", func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, body) })
-			if got := terminalList(t, 60); !strings.Contains(got, "Unknown podcast") {
+			if got := cli.terminalList(t, 60); !strings.Contains(got, "Unknown podcast") {
 				t.Errorf("bad metadata: %q", got)
 			}
 		})
@@ -245,29 +255,33 @@ func TestQueueTerminalRejectsBadMetadata(t *testing.T) {
 }
 
 func TestQueueTerminalAdaptiveShowWidth(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+
 	const show = "The Knowledge Project Extended"
 	const metadata = "11111111  2026-12-20"
 	raw := `{"episodes":[{"uuid":"` + firstID + `","podcast":"` + showA + `","title":"` + strings.Repeat("X", 60) + `","published":"2026-12-20"},` + otherRow + "]}"
 	queueFixture(t, raw, func(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, "\x12\x6c\x0a\x24"+firstID+"\x5a\x24"+showA+"\x62\x1e"+show)
 	})
-	wide := terminalList(t, 100)
+	wide := cli.terminalList(t, 100)
 	if !strings.HasPrefix(wide, " 1. The Knowledge Project Exten…  "+strings.Repeat("X", 43)+"…  "+metadata+"\n 2. Unknown podcast"+strings.Repeat(" ", 15)+"Other") {
 		t.Errorf("100 columns: %q", wide)
 	}
-	narrow := terminalList(t, 60)
+	narrow := cli.terminalList(t, 60)
 	if !strings.Contains(narrow, "\n    "+show+"  "+metadata+"\n 2. Other\n    Unknown podcast"+strings.Repeat(" ", 17)+"22222222\n") {
 		t.Errorf("60 columns: %q", narrow)
 	}
-	if got := terminalList(t, 120); !strings.HasPrefix(got, " 1. "+show+"  XXX") {
+	if got := cli.terminalList(t, 120); !strings.HasPrefix(got, " 1. "+show+"  XXX") {
 		t.Errorf("120 columns: %q", got)
 	}
-	if got := terminalList(t, 60, "--search", "Other"); got != " 2. Other\n    Unknown podcast   22222222\n" {
+	if got := cli.terminalList(t, 60, "--search", "Other"); got != " 2. Other\n    Unknown podcast   22222222\n" {
 		t.Errorf("filtered: %q", got)
 	}
 }
 
 func TestQueueTerminalEquivalentUUIDs(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+
 	const id = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
 	mixed := strings.ToUpper(id)
 	raw := `{"episodes":[{"uuid":"\n ` + mixed + ` ","title":"Test","podcast":" ` + strings.ToUpper(showA) + ` "},{"uuid":"` + id + `","title":"Again","podcast":"` + showA + `"}]}`
@@ -281,23 +295,25 @@ func TestQueueTerminalEquivalentUUIDs(t *testing.T) {
 		io.WriteString(w, strings.NewReplacer(firstID, mixed, showA, strings.ToUpper(showA)).Replace(acquired))
 	})
 	for width, lines := range map[uint16]int{100: 2, 60: 4} {
-		got := terminalList(t, width)
+		got := cli.terminalList(t, width)
 		if strings.Count(got, "Acquired") != 2 || strings.Count(got, "\n") != lines || !strings.Contains(got, "CCCCCCCC\n") || !strings.Contains(got, "cccccccc\n") {
 			t.Errorf("wrong show, short ID or row count at %d columns: %q", width, got)
 		}
 	}
-	if code, out, err := runForTest(t, []string{"queue", "api", "play", "--dry-run", "CCCCCCCC"}, ""); code != 0 || !strings.Contains(out, "Test (") {
+	if code, out, err := cli.runForTest(t, []string{"queue", "api", "play", "--dry-run", "CCCCCCCC"}, ""); code != 0 || !strings.Contains(out, "Test (") {
 		t.Errorf("displayed prefix selected wrong row: %d %q %q", code, out, err)
 	}
 	if calls.Load() != 1 {
 		t.Errorf("got %d batches", calls.Load())
 	}
-	if got := terminalList(t, 60, "--json"); !strings.Contains(got, `\n `+mixed+" ") || !strings.Contains(got, " "+strings.ToUpper(showA)+" ") {
+	if got := cli.terminalList(t, 60, "--json"); !strings.Contains(got, `\n `+mixed+" ") || !strings.Contains(got, " "+strings.ToUpper(showA)+" ") {
 		t.Errorf("changed scripted IDs: %q", got)
 	}
 }
 
 func TestQueueTerminalBatchUnknownFields(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+
 	// 128-byte title and 211-byte episode, plus an unknown varint in the
 	// episode and an unknown length-delimited field in the envelope.
 	title := "Large show " + strings.Repeat("x", 117)
@@ -305,12 +321,14 @@ func TestQueueTerminalBatchUnknownFields(t *testing.T) {
 	queueFixture(t, `{"episodes":[`+legoRow+"]}", func(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, "\x1a\x03new\x12\xd3\x01"+row)
 	})
-	if got := terminalList(t, 60); !strings.Contains(got, "Large show ") {
+	if got := cli.terminalList(t, 60); !strings.Contains(got, "Large show ") {
 		t.Fatalf("missing show: %q", got)
 	}
 }
 
 func TestQueueTerminalRetriesUnusableNames(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+
 	// Each replacement has the same eight-byte wire length as "Acquired".
 	for label, bad := range map[string]string{
 		"controls":      "\x00\t\x00\n\r\x00\x01 ",
@@ -327,11 +345,11 @@ func TestQueueTerminalRetriesUnusableNames(t *testing.T) {
 				}
 				io.WriteString(w, acquired)
 			})
-			if got := terminalList(t, 60); !strings.Contains(got, "Unknown podcast") {
+			if got := cli.terminalList(t, 60); !strings.Contains(got, "Unknown podcast") {
 				t.Errorf("unusable name displayed: %q", got)
 			}
 			for range 2 {
-				if got := terminalList(t, 60); !strings.Contains(got, "Acquired") {
+				if got := cli.terminalList(t, 60); !strings.Contains(got, "Acquired") {
 					t.Errorf("missing corrected name: %q", got)
 				}
 			}
@@ -343,32 +361,38 @@ func TestQueueTerminalRetriesUnusableNames(t *testing.T) {
 }
 
 func TestQueueTerminalNormalizesBeforeComparingNames(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+
 	queueFixture(t, `{"episodes":[`+legoRow+"]}", func(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, strings.Replace(acquired, "Acquired", "My\n\tShow", 1)+strings.Replace(acquired, "Acquired", "My  Show", 1))
 	})
-	if got := terminalList(t, 60); got != " 1. LEGO\n    My Show           11111111\n" {
+	if got := cli.terminalList(t, 60); got != " 1. LEGO\n    My Show           11111111\n" {
 		t.Errorf("normalized title: %q", got)
 	}
 }
 
 func TestQueueTerminalLargeListing(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+
 	const count = 1024
 	raw := `{"episodes":[` + strings.Repeat(legoRow+",", count-1) + legoRow + "]}"
 	queueFixture(t, raw, func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, acquired) })
-	got := terminalList(t, 100)
+	got := cli.terminalList(t, 100)
 	if strings.Count(got, "\n") != count || !strings.Contains(got, "1024. Acquired") {
 		t.Fatalf("incomplete terminal listing (%d bytes)", len(got))
 	}
 }
 
 func TestQueueTerminalFullIDFits(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+
 	const id = "00000001-4444-4444-4444-444444444444"
 	queueFixture(t, `{"episodes":[{"uuid":"`+id+`","title":"Test","published":"2026-12-20"}]}`, func(http.ResponseWriter, *http.Request) { t.Error("unexpected name request") })
 	for _, tc := range []struct {
 		width            uint16
 		wantID, wantDate bool
 	}{{40, false, false}, {60, true, false}, {90, true, true}} {
-		out := terminalList(t, tc.width)
+		out := cli.terminalList(t, tc.width)
 		if strings.Contains(out, id) != tc.wantID || strings.Contains(out, "2026-12-20") != tc.wantDate || (!tc.wantID && strings.Contains(out, "00000001")) {
 			t.Errorf("%d columns: %q", tc.width, out)
 		}
@@ -376,13 +400,15 @@ func TestQueueTerminalFullIDFits(t *testing.T) {
 }
 
 func TestQueueTerminalFilteredReferences(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+
 	selectionFixture(t)
 	for _, tc := range []struct{ search, position, id string }{
 		{"Engineering", " 2. ", "abcdefab-2222-2222-2222-222222222222"},
 		{"1984", " 4. ", "00000001-4444-4444-4444-444444444444"},
 	} {
 		for _, width := range []uint16{60, 100} {
-			out := terminalList(t, width, "--search", tc.search, "--limit", "1")
+			out := cli.terminalList(t, width, "--search", tc.search, "--limit", "1")
 			if !strings.HasPrefix(out, tc.position) || !strings.Contains(out, tc.id) {
 				t.Errorf("%d columns: %q", width, out)
 			}

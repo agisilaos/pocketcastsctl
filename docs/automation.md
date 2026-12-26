@@ -67,6 +67,8 @@ session and still contain an unreadable queue.
 `auth.status` is `missing` if no credential is configured and `unavailable` if
 lookup fails or is interrupted. A loaded session is `configured` until
 verification reports `verified`, `unauthorized` or `unverified` (inconclusive).
+For `doctor.auth.conflicting_headers`, remove conflicting Authorization entries
+in `api_headers`. Header names are case-insensitive.
 
 ## Queue output
 

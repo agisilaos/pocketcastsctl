@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"maps"
-	"os"
 	"slices"
 	"sort"
 	"strings"
@@ -11,22 +10,22 @@ import (
 	"pocketcastsctl/internal/browsercontrol"
 )
 
-func runCompletion(args []string) int {
+func (cli invocation) runCompletion(args []string) int {
 	if len(args) == 0 || isHelpArg(args[0]) {
-		printCompletionHelp()
+		cli.printCompletionHelp()
 		return 0
 	}
 	if len(args) != 1 {
-		fmt.Fprintln(os.Stderr, "usage: pocketcastsctl completion <bash|zsh|fish>")
+		fmt.Fprintln(cli.stderr, "usage: pocketcastsctl completion <bash|zsh|fish>")
 		return 2
 	}
 	shell := strings.ToLower(strings.TrimSpace(args[0]))
-	script, ok := completionScripts()[shell]
+	script, ok := cli.completionScripts()[shell]
 	if !ok {
-		fmt.Fprintf(os.Stderr, "unknown shell: %s (supported: bash, zsh, fish)\n", shell)
+		fmt.Fprintf(cli.stderr, "unknown shell: %s (supported: bash, zsh, fish)\n", shell)
 		return 2
 	}
-	fmt.Print(script)
+	fmt.Fprint(cli.stdout, script)
 	return 0
 }
 
@@ -46,7 +45,7 @@ type completionOption struct {
 	values     []string
 }
 
-func completionTree() completionCommand {
+func (cli invocation) completionTree() completionCommand {
 	browsers := browsercontrol.BrowserNames()
 	imports := []string{"chrome", "dia", "safari"}
 	flags := func(names ...string) []completionOption {
@@ -84,7 +83,7 @@ func completionTree() completionCommand {
 	reorder := flags("dry-run", "json", "raw")
 	picker := []completionOption{value("search"), value("limit"), {name: "recent"}, {name: "unplayed"}, {name: "in-progress"}}
 	var doctorCodes []string
-	for code := range doctorCodeCatalog("") {
+	for code := range cli.doctorCodeCatalog("") {
 		doctorCodes = append(doctorCodes, code)
 	}
 	sort.Strings(doctorCodes)
@@ -409,8 +408,8 @@ complete -c pocketcastsctl -f -a '(__pocketcastsctl_candidates)'
 	return b.String()
 }
 
-func completionScripts() map[string]string {
-	tree := completionTree()
+func (cli invocation) completionScripts() map[string]string {
+	tree := cli.completionTree()
 	resolver := renderArrayCompletion(tree)
 	return map[string]string{
 		"bash": "#!/usr/bin/env bash\n" + resolver + `_pocketcastsctl_completions() {

@@ -21,6 +21,8 @@ Snapshot registry: `../scripts/help-snapshots.txt`. Generation and checks use
 ## CLI Command Layout
 
 - Entry and shared helpers: `../cmd/pocketcastsctl/main.go`
+- Per-command dependencies, browser environment and help probes live in `../cmd/pocketcastsctl/invocation.go`.
+- `../cmd/pocketcastsctl/terminal.go` binds input, output, diagnostics, executable lookup and display environment access. Tests supply streams per invocation.
 - Config command handling: `../cmd/pocketcastsctl/cmd_config.go`
 - Setup/start flows: `../cmd/pocketcastsctl/cmd_setup.go`
 - Now dashboard flow: `../cmd/pocketcastsctl/cmd_now.go`
@@ -31,12 +33,15 @@ Snapshot registry: `../scripts/help-snapshots.txt`. Generation and checks use
 - Web-player launch and interactive picker helpers: `../cmd/pocketcastsctl/cmd_picker_webplay.go`
 - Auth handlers: `../cmd/pocketcastsctl/cmd_auth.go`, `../cmd/pocketcastsctl/cmd_auth_login.go`, `../cmd/pocketcastsctl/cmd_auth_import_browser.go`, `../cmd/pocketcastsctl/cmd_auth_logout.go`, `../cmd/pocketcastsctl/cmd_auth_status_verify.go`, and `../cmd/pocketcastsctl/cmd_auth_refresh.go`
 - API-session lifecycle, Keychain storage, and browser-cookie import: `../internal/authn/`
+- Credential precedence lives in `../internal/authutil/source.go` and partial writes in `../internal/authn/persistence_error.go`.
 - Auth persistence ownership and partial-success semantics: `adr/0005-serialize-saved-api-session-writes.md`
+- Config writers share the directory lock and publication states in `../internal/config/writer.go`.
 - Queue handlers: `../cmd/pocketcastsctl/cmd_queue_dispatch.go`, `../cmd/pocketcastsctl/cmd_queue_api_ls.go`, `../cmd/pocketcastsctl/cmd_queue_api_mutations.go`, `../cmd/pocketcastsctl/cmd_queue_api_play_pick.go`, `../cmd/pocketcastsctl/cmd_queue_api_reorder.go`, `../cmd/pocketcastsctl/cmd_queue_helpers.go`, `../cmd/pocketcastsctl/cmd_queue_fetch.go`
-- Optional Up Next display cache: `../internal/upnextcache/`. Only the listing and one-shot dashboard grant cache access.
+- The display and podcast name caches share location, clock and eligibility rules in `../internal/upnextcache/policy.go`. Only listings and one-shot dashboards can reuse a queue.
 - Browser retry and auth recovery helpers: `../cmd/pocketcastsctl/cmd_retry.go`
 - Up Next auth and queue probe: `../internal/app/upnext_probe.go`
-- Up Next read retry policy and server delays: `../internal/upnextretry/`, `../internal/retryafter/`
+- Dashboard states and suggested command arguments live in `../internal/app/now.go`. See [automation results](automation.md#session-and-dashboard-results).
+- [Read budgets](queue.md#up-next-read-retries) live in `../internal/upnextretry/policy.go`. Server delays are handled in `../internal/retryafter/`.
 - Shared flag parsing/usage helpers: `../cmd/pocketcastsctl/flag_helpers.go`
 - Managed local-playback lifecycle, process identity, persistence, and locking: `../internal/localplayback/`
 - Other command handlers: `../cmd/pocketcastsctl/cmd_local.go`, `../cmd/pocketcastsctl/cmd_doctor.go`, `../cmd/pocketcastsctl/help.go`

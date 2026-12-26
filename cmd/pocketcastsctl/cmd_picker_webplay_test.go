@@ -96,8 +96,8 @@ func runPickerForTest(t *testing.T, candidates []queueOccurrence, stdin string) 
 	t.Helper()
 	var chosen queueOccurrence
 	var pickErr error
-	_, stdout, stderr := runForTestWithRunner(t, nil, stdin, func([]string) int {
-		chosen, pickErr = pickEpisodeInteractive(candidates)
+	_, stdout, stderr := newInvocation("pocketcastsctl").runForTestWithRunner(t, nil, stdin, func(cli invocation, _ []string) int {
+		chosen, pickErr = cli.pickEpisodeInteractive(candidates)
 		return 0
 	})
 	return chosen, pickErr, stdout, stderr

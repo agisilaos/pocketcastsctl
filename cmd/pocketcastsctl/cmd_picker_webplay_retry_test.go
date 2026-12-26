@@ -13,6 +13,8 @@ import (
 )
 
 func TestWebPlayerStartupRetriesOnlyMissingControls(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+
 	for _, tc := range []struct {
 		name, reply string
 		wantCode    int
@@ -22,9 +24,9 @@ func TestWebPlayerStartupRetriesOnlyMissingControls(t *testing.T) {
 		{"conflicting flags", `{"clicked":true,"clicked":false,"clickedLabel":""}`, 1, "NP"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			previous := applicationAvailable
-			t.Cleanup(func() { applicationAvailable = previous })
-			applicationAvailable = func(app string) bool { return app == "Google Chrome" }
+			previous := cli.applicationAvailable
+			t.Cleanup(func() { cli.applicationAvailable = previous })
+			cli.applicationAvailable = func(app string) bool { return app == "Google Chrome" }
 			t.Setenv("FIRST_REPLY", tc.reply)
 			dir := t.TempDir()
 			t.Setenv("CALLS", filepath.Join(dir, "calls"))
@@ -47,7 +49,7 @@ esac
 			}
 			ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 			defer cancel()
-			code := playEpisodeInWebPlayer(ctx, "chrome", "", "example.org", "https://example.org", pocketcasts.UpNextEpisode{UUID: "episode", Title: "Test"})
+			code := cli.playEpisodeInWebPlayer(ctx, "chrome", "", "example.org", "https://example.org", pocketcasts.UpNextEpisode{UUID: "episode", Title: "Test"})
 			calls, err := os.ReadFile(os.Getenv("CALLS"))
 			if err != nil || string(calls) != tc.wantCalls || code != tc.wantCode || ctx.Err() != nil {
 				t.Fatalf("code=%d calls=%q (N=navigate, P=Play) err=%v context=%v", code, calls, err, ctx.Err())

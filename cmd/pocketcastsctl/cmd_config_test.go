@@ -49,13 +49,15 @@ func TestRunConfigShowJSONRedactsSecrets(t *testing.T) {
 }
 
 func TestRunConfigSetBrowserPersistsSelection(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+
 	cfgPath := filepath.Join(t.TempDir(), "config.json")
 	t.Setenv(config.EnvConfigPath, cfgPath)
-	previous := applicationAvailable
-	applicationAvailable = func(appName string) bool { return appName == "Safari" }
-	t.Cleanup(func() { applicationAvailable = previous })
+	previous := cli.applicationAvailable
+	cli.applicationAvailable = func(appName string) bool { return appName == "Safari" }
+	t.Cleanup(func() { cli.applicationAvailable = previous })
 
-	code, stdout, stderr := runForTest(t, []string{"config", "set", "browser", "safari"}, "")
+	code, stdout, stderr := cli.runForTest(t, []string{"config", "set", "browser", "safari"}, "")
 	if code != 0 {
 		t.Fatalf("exit code = %d, want 0; stderr=%q", code, stderr)
 	}
@@ -73,11 +75,13 @@ func TestRunConfigSetBrowserPersistsSelection(t *testing.T) {
 }
 
 func TestRunConfigSetBrowserRejectsMissingApplication(t *testing.T) {
-	previous := applicationAvailable
-	applicationAvailable = func(string) bool { return false }
-	t.Cleanup(func() { applicationAvailable = previous })
+	cli := newInvocation("pocketcastsctl")
 
-	code, _, stderr := runForTest(t, []string{"config", "set", "browser", "chrome"}, "")
+	previous := cli.applicationAvailable
+	cli.applicationAvailable = func(string) bool { return false }
+	t.Cleanup(func() { cli.applicationAvailable = previous })
+
+	code, _, stderr := cli.runForTest(t, []string{"config", "set", "browser", "chrome"}, "")
 	if code != 1 {
 		t.Fatalf("exit code = %d, want 1", code)
 	}
@@ -87,6 +91,8 @@ func TestRunConfigSetBrowserRejectsMissingApplication(t *testing.T) {
 }
 
 func TestRunConfigSetBrowserDoesNotPersistRuntimeSettings(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+
 	path := filepath.Join(t.TempDir(), "config.json")
 	t.Setenv(config.EnvConfigPath, path)
 	writeSavedConfigForTest(t, map[string]any{
@@ -98,11 +104,11 @@ func TestRunConfigSetBrowserDoesNotPersistRuntimeSettings(t *testing.T) {
 	t.Setenv(config.EnvBrowserApp, "Temporary App")
 	t.Setenv(config.EnvURLContains, "temporary.example")
 	t.Setenv(config.EnvAPIBaseURL, "https://temporary.example")
-	previous := applicationAvailable
-	applicationAvailable = func(appName string) bool { return appName == "Safari" }
-	t.Cleanup(func() { applicationAvailable = previous })
+	previous := cli.applicationAvailable
+	cli.applicationAvailable = func(appName string) bool { return appName == "Safari" }
+	t.Cleanup(func() { cli.applicationAvailable = previous })
 
-	code, _, stderr := runForTest(t, []string{"config", "set", "browser", "safari"}, "")
+	code, _, stderr := cli.runForTest(t, []string{"config", "set", "browser", "safari"}, "")
 	if code != 0 {
 		t.Fatalf("code=%d stderr=%q", code, stderr)
 	}
@@ -116,13 +122,15 @@ func TestRunConfigSetBrowserDoesNotPersistRuntimeSettings(t *testing.T) {
 }
 
 func TestRuntimeSettingCombinationsNeverPersistFromCLI(t *testing.T) {
-	previousAvailable := applicationAvailable
-	previousOpen := openWebLoginBrowser
-	applicationAvailable = func(string) bool { return true }
-	openWebLoginBrowser = func(string, string, ...string) error { return nil }
+	cli := newInvocation("pocketcastsctl")
+
+	previousAvailable := cli.applicationAvailable
+	previousOpen := cli.openWebLoginBrowser
+	cli.applicationAvailable = func(string) bool { return true }
+	cli.openWebLoginBrowser = func(string, string, ...string) error { return nil }
 	t.Cleanup(func() {
-		applicationAvailable = previousAvailable
-		openWebLoginBrowser = previousOpen
+		cli.applicationAvailable = previousAvailable
+		cli.openWebLoginBrowser = previousOpen
 	})
 
 	for mask := 0; mask < 16; mask++ {
@@ -143,7 +151,7 @@ func TestRuntimeSettingCombinationsNeverPersistFromCLI(t *testing.T) {
 					"future":       true,
 				})
 				setRuntimeSettingMask(t, mask)
-				code, _, stderr := runForTest(t, command.args, "")
+				code, _, stderr := cli.runForTest(t, command.args, "")
 				if code != 0 {
 					t.Fatalf("code=%d stderr=%q", code, stderr)
 				}
@@ -244,26 +252,28 @@ func TestConfigBootstrapErrorsFailClosedButRecoveryCommandsWork(t *testing.T) {
 }
 
 func TestConfigConsumingCommandsRejectInvalidConfig(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+
 	t.Run("malformed", func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "config.json")
 		if err := os.WriteFile(path, []byte("{broken\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		assertConfigConsumingCommandsRejectPath(t, path)
+		cli.assertConfigConsumingCommandsRejectPath(t, path)
 	})
 	t.Run("read failure", func(t *testing.T) {
-		assertConfigConsumingCommandsRejectPath(t, t.TempDir())
+		cli.assertConfigConsumingCommandsRejectPath(t, t.TempDir())
 	})
 }
 
-func assertConfigConsumingCommandsRejectPath(t *testing.T, path string) {
+func (cli *invocation) assertConfigConsumingCommandsRejectPath(t *testing.T, path string) {
 	t.Helper()
 	t.Setenv(config.EnvConfigPath, path)
 	for _, args := range [][]string{
 		{"config", "show"},
 		{"config", "set", "browser", "safari"},
 	} {
-		code, stdout, stderr := runForTest(t, args, "")
+		code, stdout, stderr := cli.runForTest(t, args, "")
 		if code != 1 || stdout != "" || !strings.Contains(stderr, "failed to load config") {
 			t.Fatalf("args=%v code=%d stdout=%q stderr=%q", args, code, stdout, stderr)
 		}
@@ -271,6 +281,8 @@ func assertConfigConsumingCommandsRejectPath(t *testing.T, path string) {
 }
 
 func TestRunWebLoginPersistsOnlyExplicitBrowserFlags(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+
 	tests := []struct {
 		name           string
 		args           []string
@@ -297,16 +309,16 @@ func TestRunWebLoginPersistsOnlyExplicitBrowserFlags(t *testing.T) {
 			t.Setenv(config.EnvBrowserApp, "Temporary App")
 			t.Setenv(config.EnvURLContains, "temporary.example")
 			t.Setenv(config.EnvAPIBaseURL, "https://temporary.example")
-			previousAvailable := applicationAvailable
-			previousOpen := openWebLoginBrowser
-			applicationAvailable = func(string) bool { return true }
-			openWebLoginBrowser = func(string, string, ...string) error { return nil }
+			previousAvailable := cli.applicationAvailable
+			previousOpen := cli.openWebLoginBrowser
+			cli.applicationAvailable = func(string) bool { return true }
+			cli.openWebLoginBrowser = func(string, string, ...string) error { return nil }
 			t.Cleanup(func() {
-				applicationAvailable = previousAvailable
-				openWebLoginBrowser = previousOpen
+				cli.applicationAvailable = previousAvailable
+				cli.openWebLoginBrowser = previousOpen
 			})
 
-			code, _, stderr := runForTest(t, append([]string{"web", "login"}, tt.args...), "")
+			code, _, stderr := cli.runForTest(t, append([]string{"web", "login"}, tt.args...), "")
 			if code != 0 || stderr != "" {
 				t.Fatalf("code=%d stderr=%q", code, stderr)
 			}
@@ -322,7 +334,9 @@ func TestRunWebLoginPersistsOnlyExplicitBrowserFlags(t *testing.T) {
 }
 
 func TestRunAuthLoginRejectsTemporaryAPIBaseBeforeNetwork(t *testing.T) {
-	store := useCommandMemoryStore(t)
+	cli := newInvocation("pocketcastsctl")
+
+	store := cli.useCommandMemoryStore(t)
 	var apiCalls int
 	server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 		apiCalls++
@@ -331,7 +345,7 @@ func TestRunAuthLoginRejectsTemporaryAPIBaseBeforeNetwork(t *testing.T) {
 	configureAPIBaseURLForTest(t, "https://saved.example")
 	t.Setenv(config.EnvAPIBaseURL, server.URL)
 
-	code, stdout, stderr := runForTest(t, []string{"auth", "login", "--email", "person@example.com", "--password-stdin", "--json"}, "secret\n")
+	code, stdout, stderr := cli.runForTest(t, []string{"auth", "login", "--email", "person@example.com", "--password-stdin", "--json"}, "secret\n")
 	if code != 1 || stderr != "" || !strings.Contains(stdout, "API base URL is overridden") {
 		t.Fatalf("code=%d stdout=%q stderr=%q", code, stdout, stderr)
 	}
@@ -341,12 +355,14 @@ func TestRunAuthLoginRejectsTemporaryAPIBaseBeforeNetwork(t *testing.T) {
 }
 
 func TestRunAuthImportRejectsTemporaryAPIBaseBeforeBrowserRead(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+
 	reader := &countingBrowserReader{}
-	useCommandBrowserReader(t, reader)
+	cli.useCommandBrowserReader(t, reader)
 	configureAPIBaseURLForTest(t, "https://saved.example")
 	t.Setenv(config.EnvAPIBaseURL, "https://temporary.example")
 
-	code, stdout, stderr := runForTest(t, []string{"auth", "import-browser", "--browser", "dia", "--no-input", "--json"}, "")
+	code, stdout, stderr := cli.runForTest(t, []string{"auth", "import-browser", "--browser", "dia", "--no-input", "--json"}, "")
 	if code != 1 || stderr != "" || !strings.Contains(stdout, "API base URL is overridden") {
 		t.Fatalf("code=%d stdout=%q stderr=%q", code, stdout, stderr)
 	}

@@ -1,11 +1,11 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -19,15 +19,7 @@ import (
 )
 
 func TestFormatVersion(t *testing.T) {
-	prevVersion, prevCommit, prevDate := version, commit, date
-	version = "v1.2.3"
-	commit = "abc123"
-	date = "2025-01-02"
-	t.Cleanup(func() {
-		version, commit, date = prevVersion, prevCommit, prevDate
-	})
-
-	got := formatVersion()
+	got := formatVersion("v1.2.3", "abc123", "2025-01-02")
 	want := "pocketcastsctl v1.2.3 (abc123) 2025-01-02"
 	if got != want {
 		t.Fatalf("formatVersion() = %q, want %q", got, want)
@@ -438,6 +430,8 @@ func TestRunDoctorExplainKnownCode(t *testing.T) {
 }
 
 func TestRunDoctorRejectsConfiguredBrowserThatIsNotInstalled(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+
 	cfgPath := filepath.Join(t.TempDir(), "config.json")
 	t.Setenv(config.EnvConfigPath, cfgPath)
 	if err := os.WriteFile(cfgPath, []byte(`{
@@ -448,11 +442,11 @@ func TestRunDoctorRejectsConfiguredBrowserThatIsNotInstalled(t *testing.T) {
 }`), 0o600); err != nil {
 		t.Fatalf("write config: %v", err)
 	}
-	previous := applicationAvailable
-	applicationAvailable = func(appName string) bool { return appName == "Safari" }
-	t.Cleanup(func() { applicationAvailable = previous })
+	previous := cli.applicationAvailable
+	cli.applicationAvailable = func(appName string) bool { return appName == "Safari" }
+	t.Cleanup(func() { cli.applicationAvailable = previous })
 
-	code, stdout, stderr := runForTest(t, []string{"doctor", "--quick"}, "")
+	code, stdout, stderr := cli.runForTest(t, []string{"doctor", "--quick"}, "")
 	if code != 1 {
 		t.Fatalf("exit code = %d, want 1; stderr=%q", code, stderr)
 	}
@@ -467,6 +461,8 @@ func TestRunDoctorRejectsConfiguredBrowserThatIsNotInstalled(t *testing.T) {
 }
 
 func TestRunDoctorExplainsDiaLaunchRequirement(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+
 	cfgPath := filepath.Join(t.TempDir(), "config.json")
 	t.Setenv(config.EnvConfigPath, cfgPath)
 	if err := os.WriteFile(cfgPath, []byte(`{
@@ -477,18 +473,18 @@ func TestRunDoctorExplainsDiaLaunchRequirement(t *testing.T) {
 }`), 0o600); err != nil {
 		t.Fatalf("write config: %v", err)
 	}
-	previousAvailable := applicationAvailable
-	previousInspect := inspectDiaProcess
-	applicationAvailable = func(appName string) bool { return appName == "Dia" }
-	inspectDiaProcess = func(string) diaProcessState {
-		return diaProcessState{Running: true, AppleScriptJavaScript: false}
+	previousAvailable := cli.applicationAvailable
+	previousInspect := cli.inspectDiaProcess
+	cli.applicationAvailable = func(appName string) bool { return appName == "Dia" }
+	cli.inspectDiaProcess = func(string) diaProcessState {
+		return diaJavaScriptDisabled
 	}
 	t.Cleanup(func() {
-		applicationAvailable = previousAvailable
-		inspectDiaProcess = previousInspect
+		cli.applicationAvailable = previousAvailable
+		cli.inspectDiaProcess = previousInspect
 	})
 
-	code, stdout, stderr := runForTest(t, []string{"doctor", "--quick"}, "")
+	code, stdout, stderr := cli.runForTest(t, []string{"doctor", "--quick"}, "")
 	if code != 1 {
 		t.Fatalf("exit code = %d, want 1; stderr=%q", code, stderr)
 	}
@@ -936,60 +932,25 @@ func TestAliasBootstrapFailureEmitsOneDiagnostic(t *testing.T) {
 }
 
 func runForTest(t *testing.T, args []string, stdin string) (int, string, string) {
-	return runForTestWithRunner(t, args, stdin, run)
+	t.Helper()
+	cli := newInvocation("pocketcastsctl")
+	return cli.runForTest(t, args, stdin)
 }
 
-func runForTestWithRunner(t *testing.T, args []string, stdin string, runner func([]string) int) (int, string, string) {
+func (cli invocation) runForTest(t *testing.T, args []string, stdin string) (int, string, string) {
+	t.Helper()
+	return cli.runForTestWithRunner(t, args, stdin, invocation.run)
+}
+
+func (cli invocation) runForTestWithRunner(t *testing.T, args []string, stdin string, runner func(invocation, []string) int) (int, string, string) {
 	t.Helper()
 	if os.Getenv(config.EnvConfigPath) == "" {
 		t.Setenv(config.EnvConfigPath, filepath.Join(t.TempDir(), "config.json"))
 	}
-
-	origStdout := os.Stdout
-	origStderr := os.Stderr
-	origStdin := os.Stdin
-	defer func() {
-		os.Stdout = origStdout
-		os.Stderr = origStderr
-		os.Stdin = origStdin
-	}()
-
-	outR, outW, err := os.Pipe()
-	if err != nil {
-		t.Fatalf("stdout pipe: %v", err)
-	}
-	errR, errW, err := os.Pipe()
-	if err != nil {
-		t.Fatalf("stderr pipe: %v", err)
-	}
-	inR, inW, err := os.Pipe()
-	if err != nil {
-		t.Fatalf("stdin pipe: %v", err)
-	}
-
-	if stdin != "" {
-		if _, err := io.WriteString(inW, stdin); err != nil {
-			t.Fatalf("stdin write: %v", err)
-		}
-	}
-	_ = inW.Close()
-
-	os.Stdout = outW
-	os.Stderr = errW
-	os.Stdin = inR
-
-	code := runner(args)
-
-	_ = outW.Close()
-	_ = errW.Close()
-
-	outBytes, _ := io.ReadAll(outR)
-	errBytes, _ := io.ReadAll(errR)
-	_ = outR.Close()
-	_ = errR.Close()
-	_ = inR.Close()
-
-	return code, string(outBytes), string(errBytes)
+	var out, diagnostics bytes.Buffer
+	cli.stdin, cli.stdout, cli.stderr = strings.NewReader(stdin), &out, &diagnostics
+	code := runner(cli, args)
+	return code, out.String(), diagnostics.String()
 }
 
 func configureAPIBaseURLForTest(t *testing.T, apiBaseURL string) {

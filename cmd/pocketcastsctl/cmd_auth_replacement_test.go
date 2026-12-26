@@ -19,10 +19,12 @@ import (
 )
 
 func TestSessionReplacementPreflightUsesResolvedSession(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+
 	t.Setenv(config.EnvAccessToken, "")
 
 	t.Run("keychain session overrides stale metadata and legacy", func(t *testing.T) {
-		store := useCommandMemoryStore(t)
+		store := cli.useCommandMemoryStore(t)
 		store.credentials["active"] = authn.Credentials{
 			AccessToken: "x." + base64.RawURLEncoding.EncodeToString([]byte(`{"sub":"resolved-account","email":"resolved@example.com"}`)) + ".y",
 		}
@@ -34,14 +36,14 @@ func TestSessionReplacementPreflightUsesResolvedSession(t *testing.T) {
 		}
 		cfg.APIHeaders["Authorization"] = "Bearer legacy-token"
 
-		current, err := sessionReplacementPreflight(cfg)
+		current, err := cli.sessionReplacementPreflight(cfg)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if current.AccountID != "resolved-account" || current.Email != "resolved@example.com" {
 			t.Fatalf("resolved account = (%q, %q)", current.AccountID, current.Email)
 		}
-		if err := confirmSessionReplacement(current, authn.Session{AccountID: "resolved-account"}, false, false); err != nil {
+		if err := systemHost().confirmSessionReplacement(current, authn.Session{AccountID: "resolved-account"}, false, false); err != nil {
 			t.Fatalf("same resolved account requires confirmation: %v", err)
 		}
 		if store.loads != 1 {
@@ -50,29 +52,29 @@ func TestSessionReplacementPreflightUsesResolvedSession(t *testing.T) {
 	})
 
 	t.Run("legacy JWT supplies account identity", func(t *testing.T) {
-		useCommandMemoryStore(t)
+		cli.useCommandMemoryStore(t)
 		payload := base64.RawURLEncoding.EncodeToString([]byte(`{"sub":"account-1","email":"Person@Example.com"}`))
 		cfg := config.Default()
 		cfg.APIHeaders["Authorization"] = "Bearer x." + payload + ".y"
 
-		current, err := sessionReplacementPreflight(cfg)
+		current, err := cli.sessionReplacementPreflight(cfg)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if current.AccountID != "account-1" || current.Email != "person@example.com" {
 			t.Fatalf("resolved legacy account = (%q, %q)", current.AccountID, current.Email)
 		}
-		if err := confirmSessionReplacement(current, authn.Session{AccountID: "account-1"}, false, false); err != nil {
+		if err := systemHost().confirmSessionReplacement(current, authn.Session{AccountID: "account-1"}, false, false); err != nil {
 			t.Fatalf("same legacy account requires confirmation: %v", err)
 		}
 	})
 
 	t.Run("missing configured session fails closed", func(t *testing.T) {
-		store := useCommandMemoryStore(t)
+		store := cli.useCommandMemoryStore(t)
 		cfg := config.Default()
 		cfg.Auth.SessionKey = "missing"
 
-		_, err := sessionReplacementPreflight(cfg)
+		_, err := cli.sessionReplacementPreflight(cfg)
 		if !errors.Is(err, authn.ErrCredentialUnavailable) {
 			t.Fatalf("error = %v, want ErrCredentialUnavailable", err)
 		}
@@ -126,7 +128,7 @@ func TestConfirmSessionReplacementUsesResolvedAccount(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := confirmSessionReplacement(tt.current, tt.candidate, tt.force, false)
+			err := systemHost().confirmSessionReplacement(tt.current, tt.candidate, tt.force, false)
 			if (err != nil) != tt.wantError {
 				t.Fatalf("error = %v, wantError = %v", err, tt.wantError)
 			}
@@ -135,6 +137,8 @@ func TestConfirmSessionReplacementUsesResolvedAccount(t *testing.T) {
 }
 
 func TestAuthCommandsRefuseEnvironmentOverrideBeforeCandidateWork(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+
 	tests := []struct {
 		name    string
 		args    []string
@@ -153,7 +157,7 @@ func TestAuthCommandsRefuseEnvironmentOverrideBeforeCandidateWork(t *testing.T) 
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			store := useCommandMemoryStore(t)
+			store := cli.useCommandMemoryStore(t)
 			store.credentials["dormant"] = authn.Credentials{AccessToken: "dormant-token"}
 			configPath := filepath.Join(t.TempDir(), "config.json")
 			t.Setenv(config.EnvConfigPath, configPath)
@@ -177,10 +181,10 @@ func TestAuthCommandsRefuseEnvironmentOverrideBeforeCandidateWork(t *testing.T) 
 
 			reader := &countingBrowserReader{}
 			if tt.browser {
-				useCommandBrowserReader(t, reader)
+				cli.useCommandBrowserReader(t, reader)
 			}
 
-			code, stdout, stderr := runForTest(t, tt.args, "")
+			code, stdout, stderr := cli.runForTest(t, tt.args, "")
 			if code != 2 || stderr != "" {
 				t.Fatalf("code=%d stdout=%q stderr=%q", code, stdout, stderr)
 			}
@@ -211,6 +215,8 @@ func TestAuthCommandsRefuseEnvironmentOverrideBeforeCandidateWork(t *testing.T) 
 }
 
 func TestAuthLoginReplacementUsesResolvedKeychainAccount(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+
 	t.Setenv(config.EnvAccessToken, "")
 
 	tests := []struct {
@@ -227,7 +233,7 @@ func TestAuthLoginReplacementUsesResolvedKeychainAccount(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			store := useCommandMemoryStore(t)
+			store := cli.useCommandMemoryStore(t)
 			store.credentials["active"] = authn.Credentials{AccessToken: "x." + base64.RawURLEncoding.EncodeToString([]byte(`{"email":"`+tt.currentEmail+`"}`)) + ".y"}
 			t.Setenv(config.EnvConfigPath, filepath.Join(t.TempDir(), "config.json"))
 
@@ -256,7 +262,7 @@ func TestAuthLoginReplacementUsesResolvedKeychainAccount(t *testing.T) {
 			if tt.force {
 				args = append(args, "--force")
 			}
-			code, stdout, stderr := runForTest(t, args, "secret\n")
+			code, stdout, stderr := cli.runForTest(t, args, "secret\n")
 			if code != tt.wantCode || stderr != "" {
 				t.Fatalf("code=%d stdout=%q stderr=%q", code, stdout, stderr)
 			}
@@ -281,13 +287,15 @@ func TestAuthLoginReplacementUsesResolvedKeychainAccount(t *testing.T) {
 }
 
 func TestAuthImportBrowserReplacementUsesResolvedKeychainAccount(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+
 	t.Setenv(config.EnvAccessToken, "")
-	store := useCommandMemoryStore(t)
+	store := cli.useCommandMemoryStore(t)
 	store.credentials["active"] = authn.Credentials{AccessToken: "x." + base64.RawURLEncoding.EncodeToString([]byte(`{"email":"current@example.com"}`)) + ".y"}
 	t.Setenv(config.EnvConfigPath, filepath.Join(t.TempDir(), "config.json"))
 
 	cookie := url.PathEscape(`{"accessToken":"candidate-token","email":"candidate@example.com"}`)
-	useCommandBrowserReader(t, commandBrowserReader{
+	cli.useCommandBrowserReader(t, commandBrowserReader{
 		profiles: []string{"Default"},
 		values:   map[string][]string{"Default": {cookie}},
 	})
@@ -309,7 +317,7 @@ func TestAuthImportBrowserReplacementUsesResolvedKeychainAccount(t *testing.T) {
 	cfg.Auth = config.AuthConfig{SessionKey: "active", Email: "candidate@example.com"}
 	writeEffectiveConfigForTest(t, cfg)
 
-	code, stdout, stderr := runForTest(t, []string{"auth", "import-browser", "--browser", "dia", "--profile", "Default", "--no-input", "--json"}, "")
+	code, stdout, stderr := cli.runForTest(t, []string{"auth", "import-browser", "--browser", "dia", "--profile", "Default", "--no-input", "--json"}, "")
 	if code != 2 || stderr != "" {
 		t.Fatalf("code=%d stdout=%q stderr=%q", code, stdout, stderr)
 	}
@@ -322,8 +330,10 @@ func TestAuthImportBrowserReplacementUsesResolvedKeychainAccount(t *testing.T) {
 }
 
 func TestAuthLoginFailsClosedWhenSavedSessionCannotResolve(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+
 	t.Setenv(config.EnvAccessToken, "")
-	store := useCommandMemoryStore(t)
+	store := cli.useCommandMemoryStore(t)
 	t.Setenv(config.EnvConfigPath, filepath.Join(t.TempDir(), "config.json"))
 
 	var apiCalls atomic.Int32
@@ -337,7 +347,7 @@ func TestAuthLoginFailsClosedWhenSavedSessionCannotResolve(t *testing.T) {
 	cfg.Auth.SessionKey = "missing"
 	writeEffectiveConfigForTest(t, cfg)
 
-	code, stdout, stderr := runForTest(t, []string{"auth", "login", "--email", "candidate@example.com", "--password-stdin", "--json"}, "secret\n")
+	code, stdout, stderr := cli.runForTest(t, []string{"auth", "login", "--email", "candidate@example.com", "--password-stdin", "--json"}, "secret\n")
 	if code != 1 || stderr != "" {
 		t.Fatalf("code=%d stdout=%q stderr=%q", code, stdout, stderr)
 	}

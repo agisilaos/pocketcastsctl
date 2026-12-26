@@ -5,36 +5,34 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"os"
-	"strings"
 	"time"
 
 	"pocketcastsctl/internal/authn"
 	"pocketcastsctl/internal/config"
 )
 
-func runAuthLogout(args []string, cfg config.Config) int {
+func (cli invocation) runAuthLogout(args []string, cfg config.Config) int {
 	fs := flag.NewFlagSet("auth logout", flag.ContinueOnError)
-	fs.SetOutput(os.Stderr)
+	fs.SetOutput(cli.stderr)
 	var outputFlags authOutputFlags
 	outputFlags.register(fs)
-	if ok, code := parseFlagsOrExit(fs, args); !ok {
+	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
 		return code
 	}
-	mode, code := outputFlags.resolveOrReport("auth logout")
+	mode, code := outputFlags.resolveOrReport(cli.commandHost, "auth logout")
 	if code != 0 {
 		return code
 	}
 	if fs.NArg() != 0 {
-		return renderAuthCommandError("auth logout", "auth.usage", errors.New("usage: pocketcastsctl auth logout [--json|--plain]"), mode, 2)
+		return cli.renderAuthCommandError("auth logout", "auth.usage", errors.New("usage: pocketcastsctl auth logout [--json|--plain]"), mode, 2)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if _, err := authn.Logout(ctx, cfg, credentialStoreFactory()); err != nil {
-		return renderAuthCommandError("auth logout", "auth.logout.failed", err, mode, 1)
+	if _, err := authn.Logout(ctx, cfg, cli.credentialStoreFactory()); err != nil {
+		return cli.renderAuthCommandError("auth logout", "auth.logout.failed", err, mode, 1)
 	}
 	warning := ""
-	if strings.TrimSpace(os.Getenv(config.EnvAccessToken)) != "" {
+	if environmentTokenActive() {
 		warning = config.EnvAccessToken + " still overrides saved sessions; unset it to finish logging out"
 	}
 	switch mode {
@@ -43,19 +41,19 @@ func runAuthLogout(args []string, cfg config.Config) int {
 		if warning != "" {
 			result["warning"] = warning
 		}
-		_ = printJSON(result)
+		_ = cli.printJSON(result)
 		return 0
 	case authOutputPlain:
-		fmt.Println("status\tok")
-		fmt.Println("command\tauth logout")
+		fmt.Fprintln(cli.stdout, "status\tok")
+		fmt.Fprintln(cli.stdout, "command\tauth logout")
 		if warning != "" {
-			fmt.Printf("warning\t%s\n", warning)
+			fmt.Fprintf(cli.stdout, "warning\t%s\n", warning)
 		}
 		return 0
 	default:
-		fmt.Println("auth logout: OK")
+		fmt.Fprintln(cli.stdout, "auth logout: OK")
 		if warning != "" {
-			fmt.Println("warning:", warning)
+			fmt.Fprintln(cli.stdout, "warning:", warning)
 		}
 		return 0
 	}

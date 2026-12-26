@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"math"
-	"os"
 	"strings"
 	"time"
 
@@ -16,19 +15,20 @@ import (
 )
 
 type continueView struct {
+	commandHost
 	width  int
 	styled bool
 	route  string
 	names  map[string]string
 }
 
-func newContinueView(client *pocketcasts.Client, rows []continueCandidate, local, fetchNames bool) continueView {
-	v := continueView{route: "Web Player"}
-	v.width, _, _ = term.GetSize(int(os.Stdout.Fd()))
+func (cli commandHost) newContinueView(client *pocketcasts.Client, rows []continueCandidate, local, fetchNames bool) continueView {
+	v := continueView{commandHost: cli, route: "Web Player"}
+	v.width, _, _ = term.GetSize(terminalFD(cli.stdout))
 	if v.width <= 0 {
 		v.width = 80
 	}
-	v.styled = os.Getenv("NO_COLOR") == "" && os.Getenv("TERM") != "" && os.Getenv("TERM") != "dumb"
+	v.styled = cli.getenv("NO_COLOR") == "" && cli.getenv("TERM") != "" && cli.getenv("TERM") != "dumb"
 	if local {
 		v.route = "Local"
 	}
@@ -97,7 +97,7 @@ func (v continueView) details(ep pocketcasts.UpNextEpisode, p pocketcasts.SavedP
 
 func progressText(p pocketcasts.SavedProgress) string {
 	elapsed := p.Offset
-	known := p.Duration > 0 && p.Duration <= math.MaxInt32
+	known := p.HasDuration() && p.Duration <= math.MaxInt32
 	played := "Just started"
 	if p.Offset >= 60 {
 		if !known {
@@ -133,14 +133,14 @@ func compactTime(seconds float64) string {
 func (v continueView) success(chosen continueCandidate, picked bool) {
 	ep, p := chosen.Episode, chosen.progress
 	if picked {
-		fmt.Println()
+		fmt.Fprintln(v.stdout)
 	}
 	room := v.width - uniseg.StringWidth("Continuing  · "+v.route)
 	title := queueText(ep.Title, "(untitled)")
 	if room < 4 {
-		fmt.Printf("Continuing%s%s\n%s\n", v.separator(), v.route, v.bold(queueFit(title, v.width)))
+		fmt.Fprintf(v.stdout, "Continuing%s%s\n%s\n", v.separator(), v.route, v.bold(queueFit(title, v.width)))
 	} else {
-		fmt.Printf("Continuing %s%s%s\n", v.bold(queueFit(title, room)), v.separator(), v.route)
+		fmt.Fprintf(v.stdout, "Continuing %s%s%s\n", v.bold(queueFit(title, room)), v.separator(), v.route)
 	}
-	fmt.Println(v.details(ep, p, ""))
+	fmt.Fprintln(v.stdout, v.details(ep, p, ""))
 }

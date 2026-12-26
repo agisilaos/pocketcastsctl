@@ -133,6 +133,8 @@ func TestQueueCommandsDistinguishEmptyAndUnknownSnapshot(t *testing.T) {
 }
 
 func TestQueueRejectsConflictingSources(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+
 	const row = `{"uuid":"` + continueA + `","title":"One"}`
 	const other = `{"uuid":"` + continueB + `","title":"Other"}`
 	for name, raw := range map[string]string{
@@ -146,14 +148,14 @@ func TestQueueRejectsConflictingSources(t *testing.T) {
 		"duplicate ID":                `{"episodes":[{"uuid":"` + continueB + `","uuid":"` + continueA + `","title":"One"}]}`,
 	} {
 		t.Run(name, func(t *testing.T) {
-			continueFixture(t, raw)
+			cli.continueFixture(t, raw)
 			for _, cmd := range []string{"play One --dry-run", "play --local One --dry-run", "queue api bump 1 --dry-run", "queue", "queue --plain", "queue --json"} {
-				code, out, stderr := runForTest(t, strings.Fields(cmd), "")
+				code, out, stderr := cli.runForTest(t, strings.Fields(cmd), "")
 				if code != 1 || out != "" || stderr == "" {
 					t.Errorf("%s: %d %q %q", cmd, code, out, stderr)
 				}
 			}
-			if code, out, stderr := runForTest(t, []string{"queue", "--raw"}, ""); code != 0 || out != raw+"\n" {
+			if code, out, stderr := cli.runForTest(t, []string{"queue", "--raw"}, ""); code != 0 || out != raw+"\n" {
 				t.Errorf("raw: %d %q %q", code, out, stderr)
 			}
 		})
@@ -197,39 +199,43 @@ func TestQueueListingRequiresCompleteResponse(t *testing.T) {
 }
 
 func TestQueueIgnoresAmbiguousProgress(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+
 	const raw = `{"episodes":[{"uuid":"` + continueA + `","title":"One"},{"uuid":"` + continueB + `","title":"Two"}],
 		"episodeSync":[{"uuid":"` + continueA + `","episodeUuid":"` + continueB + `","playedUpTo":75},
 		{"episode_uuid":"` + continueB + `","playedUpTo":30}]}`
-	continueFixture(t, raw)
+	cli.continueFixture(t, raw)
 	for _, tc := range []struct{ cmd, want string }{
 		{"play --local 1 --dry-run", "dry-run: would play local audio: One (" + continueA + ")\n"},
 		{"play --local 2 --dry-run", "dry-run: would play local audio: Two (" + continueB + ") [from 0:30] (requires mpv)\n"},
 		{"queue api pick --in-progress --no-play", continueB + "\n"},
 		{"queue --raw", raw + "\n"},
 	} {
-		if code, out, stderr := runForTest(t, strings.Fields(tc.cmd), "1\n"); code != 0 || out != tc.want {
+		if code, out, stderr := cli.runForTest(t, strings.Fields(tc.cmd), "1\n"); code != 0 || out != tc.want {
 			t.Errorf("%s: %d %q %q, want %q", tc.cmd, code, out, stderr, tc.want)
 		}
 	}
-	if code, out, stderr := runForTest(t, []string{"continue", "--dry-run"}, ""); code != 1 || out != "" || !strings.Contains(stderr, "unknown Up Next response shape") {
+	if code, out, stderr := cli.runForTest(t, []string{"continue", "--dry-run"}, ""); code != 1 || out != "" || !strings.Contains(stderr, "unknown Up Next response shape") {
 		t.Errorf("continue: %d %q %q", code, out, stderr)
 	}
 }
 
 func TestQueueProgressUUIDSpelling(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+
 	upper := strings.ToUpper(continueA)
 	for _, tc := range []struct{ name, row, sync string }{
 		{"uppercase sync", continueA, `"uuid":"` + upper + `"`},
 		{"uppercase queue", upper, `"episode_uuid":" ` + continueA + ` "`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			continueFixture(t, `{"episodes":[{"uuid":"`+tc.row+`","title":"One"},{"uuid":"`+continueB+`","title":"Two"}],"episodeSync":[{`+tc.sync+`,"playedUpTo":75}]}`)
+			cli.continueFixture(t, `{"episodes":[{"uuid":"`+tc.row+`","title":"One"},{"uuid":"`+continueB+`","title":"Two"}],"episodeSync":[{`+tc.sync+`,"playedUpTo":75}]}`)
 			for _, check := range []struct{ cmd, want string }{
 				{"play --local 1 --dry-run", "dry-run: would play local audio: One (" + tc.row + ") [from 1:15] (requires mpv)\n"},
 				{"queue api pick --in-progress --no-play", tc.row + "\n"},
 				{"queue api pick --unplayed --no-play", continueB + "\n"},
 			} {
-				if code, out, stderr := runForTest(t, strings.Fields(check.cmd), "1\n"); code != 0 || out != check.want {
+				if code, out, stderr := cli.runForTest(t, strings.Fields(check.cmd), "1\n"); code != 0 || out != check.want {
 					t.Errorf("%s: %d %q %q, want %q", check.cmd, code, out, stderr, check.want)
 				}
 			}
@@ -238,18 +244,22 @@ func TestQueueProgressUUIDSpelling(t *testing.T) {
 }
 
 func TestQueuePublishedUTF8(t *testing.T) {
-	continueFixture(t, `{"episodes":[{"uuid":"`+continueA+`","title":"One","published":"2026-12-2éx"}]}`)
+	cli := newInvocation("pocketcastsctl")
+
+	cli.continueFixture(t, `{"episodes":[{"uuid":"`+continueA+`","title":"One","published":"2026-12-2éx"}]}`)
 	for _, tc := range []struct{ cmd, want string }{
 		{"queue --plain", "1\tOne\taaaa1111\t2026-12-2é\n"},
 		{"queue", " 1. One  (aaaa1111)  2026-12-2é\n"},
 	} {
-		if code, out, stderr := runForTest(t, strings.Fields(tc.cmd), ""); code != 0 || out != tc.want {
+		if code, out, stderr := cli.runForTest(t, strings.Fields(tc.cmd), ""); code != 0 || out != tc.want {
 			t.Errorf("%s: %d %q %q, want %q", tc.cmd, code, out, stderr, tc.want)
 		}
 	}
 }
 
 func TestQueueConflictingOffsets(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+
 	const unplayed = "cccc3333-3333-3333-3333-333333333333"
 	for _, key := range []string{"uuid", "episode_uuid"} {
 		t.Run(key, func(t *testing.T) {
@@ -258,22 +268,37 @@ func TestQueueConflictingOffsets(t *testing.T) {
 				{"uuid":"` + unplayed + `","title":"Three","playedUpTo":0}],
 				"episodeSync":[{"` + key + `":"` + strings.ToUpper(continueA) + `","playedUpTo":75},
 				{"uuid":"` + continueA + `","playedUpTo":15}]}`
-			continueFixture(t, raw)
-			if code, out, stderr := runForTest(t, strings.Fields("play --local 1 --dry-run"), ""); code != 0 || out != "dry-run: would play local audio: One ("+continueA+")\n" {
+			cli.continueFixture(t, raw)
+			if code, out, stderr := cli.runForTest(t, strings.Fields("play --local 1 --dry-run"), ""); code != 0 || out != "dry-run: would play local audio: One ("+continueA+")\n" {
 				t.Errorf("local play: %d %q %q", code, out, stderr)
 			}
 			for flag, want := range map[string]string{"--in-progress": continueB, "--unplayed": unplayed} {
-				if code, out, stderr := runForTest(t, []string{"queue", "api", "pick", flag, "--no-play"}, "1\n"); code != 0 || out != want+"\n" {
+				if code, out, stderr := cli.runForTest(t, []string{"queue", "api", "pick", flag, "--no-play"}, "1\n"); code != 0 || out != want+"\n" {
 					t.Errorf("queue pick %s: %d %q %q", flag, code, out, stderr)
 				}
 				// Search only the disputed episode and cancel if prompted.
-				if code, _, stderr := runForTest(t, []string{"local", "pick", flag, "--search", "One"}, "\n"); code != 1 || !strings.Contains(stderr, "no episodes matched") {
+				if code, _, stderr := cli.runForTest(t, []string{"local", "pick", flag, "--search", "One"}, "\n"); code != 1 || !strings.Contains(stderr, "no episodes matched") {
 					t.Errorf("local pick %s: %d %q", flag, code, stderr)
 				}
 			}
-			if code, out, stderr := runForTest(t, strings.Fields("continue --dry-run"), ""); code != 1 || out != "" || !strings.Contains(stderr, "conflicting saved positions for Up Next episode #1.") {
+			if code, out, stderr := cli.runForTest(t, strings.Fields("continue --dry-run"), ""); code != 1 || out != "" || !strings.Contains(stderr, "conflicting saved positions for Up Next episode #1.") {
 				t.Errorf("continue: %d %q %q", code, out, stderr)
 			}
 		})
+	}
+}
+
+func TestQueueRepeatingEpisodeKeepsPrefixAmbiguous(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+
+	const other = "aaaa1111-2222-2222-2222-222222222222"
+	cli.continueFixture(t, `{"episodes":[
+		{"uuid":"`+continueA+`","title":"First"},
+		{"uuid":"`+other+`","title":"Other"},
+		{"uuid":"`+continueA+`","title":"Repeat"}
+	]}`)
+	code, out, stderr := cli.runForTest(t, strings.Fields("queue --plain --search Repeat"), "")
+	if code != 0 || stderr != "" || out != "3\tRepeat\t"+continueA+"\t\n" {
+		t.Fatalf("code=%d stdout=%q stderr=%q", code, out, stderr)
 	}
 }

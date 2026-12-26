@@ -29,8 +29,8 @@ func redactUserPath(p string) string {
 	return p
 }
 
-func cliCommand(args string) string {
-	command := strings.TrimSpace(invokedCommand)
+func (cli browserEnvironment) cliCommand(args string) string {
+	command := strings.TrimSpace(cli.invokedCommand)
 	if command == "" {
 		command = "pocketcastsctl"
 	}

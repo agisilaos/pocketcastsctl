@@ -9,8 +9,10 @@ import (
 )
 
 func TestContinueTerminalLocalStart(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+
 	t.Setenv("NO_COLOR", "1")
-	calls := continueFixture(t, continueMany, strings.Replace(continueOne, "95", "180", 1))
+	calls := cli.continueFixture(t, continueMany, strings.Replace(continueOne, "95", "180", 1))
 	dir := t.TempDir()
 	t.Setenv("PATH", dir)
 	t.Setenv("MPV_ARGS", filepath.Join(dir, "args"))
@@ -21,11 +23,11 @@ exec /bin/sleep 8
 		t.Fatal(err)
 	}
 	defer func() {
-		if code, _, stderr := runForTest(t, []string{"local", "stop"}, ""); code != 0 {
+		if code, _, stderr := cli.runForTest(t, []string{"local", "stop"}, ""); code != 0 {
 			t.Errorf("stop %d %q", code, stderr)
 		}
 	}()
-	code, out := terminalCommand(t, 80, "2\n", "continue", "--local")
+	code, out := cli.terminalCommand(t, 80, "2\n", "continue", "--local")
 	t.Logf("exit %d %q", code, out)
 	var args []byte
 	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); {

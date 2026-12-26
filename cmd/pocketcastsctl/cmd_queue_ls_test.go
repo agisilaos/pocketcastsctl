@@ -6,6 +6,8 @@ import (
 )
 
 func TestWebQueueListRejectsInvalidArgumentsBeforeBrowser(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+
 	const helpHint = "hint: Run pocketcastsctl help queue ls for usage."
 	const conflict = "error: Choose either --json or --plain.\n"
 	for _, tt := range []struct {
@@ -26,8 +28,8 @@ func TestWebQueueListRejectsInvalidArgumentsBeforeBrowser(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			writeSmokeConfig(t, "https://example.invalid")
-			probe := installWebRuntimeProbe(t)
-			code, out, err := runForTest(t, append([]string{"queue", "ls"}, tt.args...), "")
+			probe := cli.installWebRuntimeProbe(t)
+			code, out, err := cli.runForTest(t, append([]string{"queue", "ls"}, tt.args...), "")
 			if code != 2 || out != "" || err != tt.want || len(probe.applicationNames) != 0 || len(probe.controllerOptions) != 0 {
 				t.Fatalf("exit=%d stdout=%q stderr=%q browser=%+v", code, out, err, probe)
 			}
@@ -36,7 +38,9 @@ func TestWebQueueListRejectsInvalidArgumentsBeforeBrowser(t *testing.T) {
 }
 
 func TestWebQueueListHelp(t *testing.T) {
-	probe := installWebRuntimeProbe(t)
+	cli := newInvocation("pocketcastsctl")
+
+	probe := cli.installWebRuntimeProbe(t)
 	for _, tt := range []struct {
 		args []string
 		want string
@@ -44,7 +48,7 @@ func TestWebQueueListHelp(t *testing.T) {
 		{[]string{"help", "queue", "ls"}, "[--json|--plain]"},
 		{[]string{"queue", "ls", "--help"}, "cannot combine with --plain"},
 	} {
-		code, out, err := runForTest(t, tt.args, "")
+		code, out, err := cli.runForTest(t, tt.args, "")
 		if code != 0 || len(probe.applicationNames) != 0 || len(probe.controllerOptions) != 0 ||
 			!strings.Contains(out+err, tt.want) {
 			t.Errorf("%v: exit=%d stdout=%q stderr=%q browser=%+v", tt.args, code, out, err, probe)
@@ -53,8 +57,10 @@ func TestWebQueueListHelp(t *testing.T) {
 }
 
 func TestWebQueueListSearch(t *testing.T) {
-	setupWebActionFakeOsa(t, `[{"title":"History","href":"h"},{"title":"Design Notes","href":"d"},{"title":"Design Talk","href":"t"}]`)
-	code, out, err := runForTest(t, []string{"queue", "ls", "--browser", "safari", "--search", "Design", "--limit", "1", "--plain", "--json=false"}, "")
+	cli := newInvocation("pocketcastsctl")
+
+	cli.setupWebActionFakeOsa(t, `[{"title":"History","href":"h"},{"title":"Design Notes","href":"d"},{"title":"Design Talk","href":"t"}]`)
+	code, out, err := cli.runForTest(t, []string{"queue", "ls", "--browser", "safari", "--search", "Design", "--limit", "1", "--plain", "--json=false"}, "")
 	if code != 0 || out != "2\tDesign Notes\td\n" || err != "" {
 		t.Fatalf("exit=%d stdout=%q stderr=%q", code, out, err)
 	}

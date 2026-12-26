@@ -128,13 +128,13 @@ func TestPlaybackReferenceSafety(t *testing.T) {
 	if _, err := selectEpisode(rows, "Another"); err == nil {
 		t.Fatal("title accepted by reorder selector")
 	}
-	if _, _, err := selectPlayback(rows, rows, "deadbeef", true); err == nil {
+	if _, _, err := systemHost().selectPlayback(rows, rows, "deadbeef", true); err == nil {
 		t.Fatal("stale ID became a title")
 	}
-	if got, _, err := selectPlayback(rows, rows, "title:deadbeef", true); err != nil || got.QueueIndex != 0 {
+	if got, _, err := systemHost().selectPlayback(rows, rows, "title:deadbeef", true); err != nil || got.QueueIndex != 0 {
 		t.Fatal(got, err)
 	}
-	if _, _, err := selectPlayback(rows, rows, "title:AB12", true); err == nil {
+	if _, _, err := systemHost().selectPlayback(rows, rows, "title:AB12", true); err == nil {
 		t.Fatal("forced title matched an ID")
 	}
 }
@@ -171,7 +171,7 @@ func TestAmbiguousReferencesAndRepeatedTitles(t *testing.T) {
 			t.Fatalf("%q: %v", sel, err)
 		}
 	}
-	if _, _, err := selectPlayback(rows, rows, "pilot", true); err == nil || !strings.Contains(err.Error(), "queue positions 1, 2") {
+	if _, _, err := systemHost().selectPlayback(rows, rows, "pilot", true); err == nil || !strings.Contains(err.Error(), "queue positions 1, 2") {
 		t.Fatalf("duplicate exact title: %v", err)
 	}
 }
@@ -199,7 +199,7 @@ func TestFilteredReferencesFailClosed(t *testing.T) {
 
 func TestExactTitleBeforeSubstringAcrossCaseForms(t *testing.T) {
 	rows := queueOccurrences([]pocketcasts.UpNextEpisode{{Title: "ΟΣ"}, {Title: "More ος"}})
-	got, _, err := selectPlayback(rows, rows, "ος", true)
+	got, _, err := systemHost().selectPlayback(rows, rows, "ος", true)
 	if err != nil || got.QueueIndex != 0 {
 		t.Fatal(got, err)
 	}
@@ -208,7 +208,7 @@ func TestExactTitleBeforeSubstringAcrossCaseForms(t *testing.T) {
 func TestPartialTitleCaseFormsStayAmbiguous(t *testing.T) {
 	rows := queueOccurrences([]pocketcasts.UpNextEpisode{{Title: "ΚΟΣΜΟΣ 1"}, {Title: "Κοσμος 2"}})
 	for _, query := range []string{"κοσμος", "ΚΟΣΜΟΣ"} {
-		if _, _, err := selectPlayback(rows, rows, query, true); err == nil || !strings.Contains(err.Error(), "queue positions 1, 2") {
+		if _, _, err := systemHost().selectPlayback(rows, rows, query, true); err == nil || !strings.Contains(err.Error(), "queue positions 1, 2") {
 			t.Fatalf("%s: %v", query, err)
 		}
 		if got := filterQueueOccurrences(rows, query); len(got) != 2 {
@@ -294,19 +294,21 @@ func TestPlaybackRequiresCompleteQueue(t *testing.T) {
 }
 
 func TestPlaybackStaleShortID(t *testing.T) {
-	continueFixture(t, `{"episodes":[{"uuid":"abcdefab-1111-1111-1111-111111111111","title":"Cafe Society"},{"uuid":"98765432-1111-1111-1111-111111111111","title":"A-B"}]}`)
+	cli := newInvocation("pocketcastsctl")
+
+	cli.continueFixture(t, `{"episodes":[{"uuid":"abcdefab-1111-1111-1111-111111111111","title":"Cafe Society"},{"uuid":"98765432-1111-1111-1111-111111111111","title":"A-B"}]}`)
 	for _, route := range [][]string{{"play"}, {"local", "play"}} {
 		for _, sel := range []string{"cafe", "CAFE"} {
-			code, out, stderr := runForTest(t, append(route, "--dry-run", sel), "")
+			code, out, stderr := cli.runForTest(t, append(route, "--dry-run", sel), "")
 			if code != 2 || out != "" || !strings.Contains(stderr, "title:"+sel) {
 				t.Errorf("%v %s: %d %q %q", route, sel, code, out, stderr)
 			}
 		}
-		if code, out, stderr := runForTest(t, append(route, "--dry-run", "A-B"), ""); code != 0 || !strings.Contains(out, "A-B") {
+		if code, out, stderr := cli.runForTest(t, append(route, "--dry-run", "A-B"), ""); code != 0 || !strings.Contains(out, "A-B") {
 			t.Errorf("%v hyphenated title: %d %q %q", route, code, out, stderr)
 		}
 		for _, sel := range []string{"title:cafe", "abc", "id:abc", "Society"} {
-			code, out, stderr := runForTest(t, append(route, "--dry-run", sel), "")
+			code, out, stderr := cli.runForTest(t, append(route, "--dry-run", sel), "")
 			if code != 0 || !strings.Contains(out, "Cafe Society") {
 				t.Errorf("%v %s: %d %q %q", route, sel, code, out, stderr)
 			}
@@ -315,14 +317,16 @@ func TestPlaybackStaleShortID(t *testing.T) {
 }
 
 func TestFilteredRepeatedPositions(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+
 	const row = `{"uuid":"` + continueA + `","title":"Design"}`
-	continueFixture(t, `{"episodes":[{"uuid":"`+continueB+`","title":"Other"},`+row+`,`+row+`]}`)
-	code, out, stderr := runForTest(t, strings.Fields("play 2 --search Design --dry-run"), "")
+	cli.continueFixture(t, `{"episodes":[{"uuid":"`+continueB+`","title":"Other"},`+row+`,`+row+`]}`)
+	code, out, stderr := cli.runForTest(t, strings.Fields("play 2 --search Design --dry-run"), "")
 	if code != 2 || out != "" || !strings.Contains(stderr, "queue positions") || !strings.Contains(stderr, "index:2") || !strings.Contains(stderr, "index:3") {
 		t.Fatalf("expected ambiguity between queue positions even for one UUID: %d %q %q", code, out, stderr)
 	}
 	for _, sel := range []string{"index:2", "index:3"} {
-		if code, out, stderr := runForTest(t, []string{"play", sel, "--search", "Design", "--dry-run"}, ""); code != 0 || !strings.Contains(out, continueA) {
+		if code, out, stderr := cli.runForTest(t, []string{"play", sel, "--search", "Design", "--dry-run"}, ""); code != 0 || !strings.Contains(out, continueA) {
 			t.Errorf("%s: %d %q %q", sel, code, out, stderr)
 		}
 	}

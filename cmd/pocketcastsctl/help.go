@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 )
@@ -65,17 +64,17 @@ var usageText = map[string]string{
 	"har":                 "pocketcastsctl har <summarize|graphql|redact>",
 }
 
-func printUsage(topic string) {
+func (cli commandHost) printUsage(topic string) {
 	if usage, ok := usageText[topic]; ok {
-		fmt.Printf("Usage:\n  %s\n", usage)
+		fmt.Fprintf(cli.stdout, "Usage:\n  %s\n", usage)
 	}
 }
 
-func printUsageList(topics ...string) {
-	fmt.Println("Usage:")
+func (cli commandHost) printUsageList(topics ...string) {
+	fmt.Fprintln(cli.stdout, "Usage:")
 	for _, topic := range topics {
 		if usage, ok := usageText[topic]; ok {
-			fmt.Printf("  %s\n", usage)
+			fmt.Fprintf(cli.stdout, "  %s\n", usage)
 		}
 	}
 }
@@ -91,26 +90,26 @@ func isHelpArg(s string) bool {
 
 // helpTopics is private to explicit help routing; command dispatch and aliases
 // retain their own compatibility and parser rules.
-var helpTopics = map[string]func(){
-	"":                    printRootHelp,
-	"alias":               printAliasHelp,
-	"config":              printConfigHelp,
-	"auth":                printAuthHelp,
-	"web":                 printWebHelp,
-	"queue":               printQueueHelp,
-	"queue api":           printQueueAPIHelp,
-	"local":               printLocalHelp,
-	"har":                 printHARHelp,
-	"completion":          printCompletionHelp,
-	"doctor":              printDoctorHelp,
-	"setup":               printSetupHelp,
+var helpTopics = map[string]func(commandHost){
+	"":                    commandHost.printRootHelp,
+	"alias":               commandHost.printAliasHelp,
+	"config":              commandHost.printConfigHelp,
+	"auth":                commandHost.printAuthHelp,
+	"web":                 commandHost.printWebHelp,
+	"queue":               commandHost.printQueueHelp,
+	"queue api":           commandHost.printQueueAPIHelp,
+	"local":               commandHost.printLocalHelp,
+	"har":                 commandHost.printHARHelp,
+	"completion":          commandHost.printCompletionHelp,
+	"doctor":              commandHost.printDoctorHelp,
+	"setup":               commandHost.printSetupHelp,
 	"continue":            usageHelp("continue"),
-	"now":                 printNowHelp,
+	"now":                 commandHost.printNowHelp,
 	"config init":         usageHelp("config init"),
 	"config path":         usageHelp("config path"),
 	"config show":         usageHelp("config show"),
 	"config set":          usageHelp("config set"),
-	"auth login":          func() { fmt.Print(authLoginHelpText()) },
+	"auth login":          func(cli commandHost) { fmt.Fprint(cli.stdout, authLoginHelpText()) },
 	"auth import-browser": usageHelp("auth import-browser"),
 	"auth refresh":        usageHelp("auth refresh"),
 	"auth status":         usageHelp("auth status"),
@@ -149,34 +148,34 @@ var helpTopics = map[string]func(){
 	"setup verify":        usageHelp("setup verify"),
 }
 
-func usageHelp(topic string) func() {
-	return func() { printUsage(topic) }
+func usageHelp(topic string) func(commandHost) {
+	return func(cli commandHost) { cli.printUsage(topic) }
 }
 
-func runHelp(args []string) int {
+func (cli commandHost) runHelp(args []string) int {
 	for _, arg := range args {
 		if arg == "" || strings.Contains(arg, " ") {
-			return unknownHelpTopic(args)
+			return cli.unknownHelpTopic(args)
 		}
 	}
 	if len(args) == 1 {
 		if target, ok := playbackShortcuts[args[0]]; ok {
-			printPlaybackShortcut(args[0], target)
+			cli.printPlaybackShortcut(args[0], target)
 			return 0
 		}
 	}
 	canonical, _ := resolveCompatibilityAlias(args)
 	render, ok := helpTopics[strings.Join(canonical, " ")]
 	if !ok {
-		return unknownHelpTopic(args)
+		return cli.unknownHelpTopic(args)
 	}
-	render()
+	render(cli)
 	return 0
 }
 
-func unknownHelpTopic(args []string) int {
-	fmt.Fprintf(os.Stderr, "unknown help topic: %s\n\n", strings.Join(args, " "))
-	printRootHelp()
+func (cli commandHost) unknownHelpTopic(args []string) int {
+	fmt.Fprintf(cli.stderr, "unknown help topic: %s\n\n", strings.Join(args, " "))
+	cli.printRootHelp()
 	return 2
 }
 
@@ -198,18 +197,18 @@ func hasLocalVariant(name string) bool {
 	return name == "play" || name == "pause" || name == "status"
 }
 
-func printPlaybackShortcut(name, target string) {
-	fmt.Println("Usage:")
-	fmt.Println("  " + strings.Replace(usageText[target], "pocketcastsctl "+target, "pocketcastsctl "+name, 1))
+func (cli commandHost) printPlaybackShortcut(name, target string) {
+	fmt.Fprintln(cli.stdout, "Usage:")
+	fmt.Fprintln(cli.stdout, "  "+strings.Replace(usageText[target], "pocketcastsctl "+target, "pocketcastsctl "+name, 1))
 	if hasLocalVariant(name) {
-		fmt.Println("  " + strings.Replace(usageText["local "+name], "pocketcastsctl local "+name, "pocketcastsctl "+name+" --local", 1))
-		fmt.Println("Uses the Web Player by default. Put --local immediately after the command for local playback.")
+		fmt.Fprintln(cli.stdout, "  "+strings.Replace(usageText["local "+name], "pocketcastsctl local "+name, "pocketcastsctl "+name+" --local", 1))
+		fmt.Fprintln(cli.stdout, "Uses the Web Player by default. Put --local immediately after the command for local playback.")
 		if name == "play" {
-			fmt.Println("Use index:N for a displayed queue position, id:PREFIX for an ID, or title:TEXT for a numeric or hexadecimal title.")
-			fmt.Println("With --search, a bare result number that also labels a different queue position is ambiguous, even for repeated episodes.")
+			fmt.Fprintln(cli.stdout, "Use index:N for a displayed queue position, id:PREFIX for an ID, or title:TEXT for a numeric or hexadecimal title.")
+			fmt.Fprintln(cli.stdout, "With --search, a bare result number that also labels a different queue position is ambiguous, even for repeated episodes.")
 		}
 	} else {
-		fmt.Println("Runs pocketcastsctl " + target + ".")
+		fmt.Fprintln(cli.stdout, "Runs pocketcastsctl "+target+".")
 	}
 }
 
@@ -261,8 +260,8 @@ func rewriteAliases(args []string) []string {
 	return args
 }
 
-func printRootHelp() {
-	fmt.Print(strings.TrimSpace(`
+func (cli commandHost) printRootHelp() {
+	fmt.Fprint(cli.stdout, strings.TrimSpace(`
 pocketcastsctl controls Pocket Casts playback and queue workflows from macOS.
 
 Start here:
@@ -354,11 +353,11 @@ Command reference:
 
 Deprecated shortcut:
   pocketcastsctl start (use pocketcastsctl setup)
-`) + "\n")
+`)+"\n")
 }
 
-func printSetupHelp() {
-	fmt.Print(setupHelpText)
+func (cli commandHost) printSetupHelp() {
+	fmt.Fprint(cli.stdout, setupHelpText)
 }
 
 const setupHelpText = `Usage:
@@ -402,8 +401,8 @@ Check the active session with pocketcastsctl auth verify --json.
 `
 }
 
-func printNowHelp() {
-	fmt.Print(strings.TrimSpace(`
+func (cli commandHost) printNowHelp() {
+	fmt.Fprint(cli.stdout, strings.TrimSpace(`
 Usage:
   pocketcastsctl now [--watch] [--interactive] [--interval 5s] [--max-updates N] [--verify-auth] [--json|--plain]
 
@@ -415,19 +414,19 @@ Examples:
   pocketcastsctl now --json
 
 --max-updates limits snapshots in watch mode (0 = unlimited).
-`) + "\n")
+`)+"\n")
 }
 
-func printConfigHelp() {
-	printUsageList("config init", "config path", "config show", "config set")
+func (cli commandHost) printConfigHelp() {
+	cli.printUsageList("config init", "config path", "config show", "config set")
 }
 
-func printAuthHelp() {
-	printUsageList("auth login", "auth import-browser", "auth refresh", "auth status", "auth verify", "auth logout")
+func (cli commandHost) printAuthHelp() {
+	cli.printUsageList("auth login", "auth import-browser", "auth refresh", "auth status", "auth verify", "auth logout")
 }
 
-func printWebHelp() {
-	printUsageList("web login", "web tabs", "web play", "web pause", "web toggle", "web next", "web prev", "web status")
+func (cli commandHost) printWebHelp() {
+	cli.printUsageList("web login", "web tabs", "web play", "web pause", "web toggle", "web next", "web prev", "web status")
 }
 
 const queueReorderNotice = `
@@ -439,10 +438,10 @@ Queue reordering (preview only)
   Use --dry-run to preview changes. These commands never change Up Next.
 `
 
-func queueReorderHelp(topic string) func() {
-	return func() {
-		fs, _, _, _ := newQueueReorderFlags(topic)
-		fs.SetOutput(os.Stdout)
+func queueReorderHelp(topic string) func(commandHost) {
+	return func(cli commandHost) {
+		fs, _, _, _ := cli.newQueueReorderFlags(topic)
+		fs.SetOutput(cli.stdout)
 		fs.Usage()
 	}
 }
@@ -481,27 +480,27 @@ Flags:
 `, description, usageText[topic], example, example)
 }
 
-func printQueueHelp() {
-	printUsageList("queue", "queue ls", "queue api ls", "queue api add", "queue api rm", "queue api play", "queue api pick", "queue api bump", "queue api move", "queue api dedupe")
-	fmt.Print(queueReorderNotice)
+func (cli commandHost) printQueueHelp() {
+	cli.printUsageList("queue", "queue ls", "queue api ls", "queue api add", "queue api rm", "queue api play", "queue api pick", "queue api bump", "queue api move", "queue api dedupe")
+	fmt.Fprint(cli.stdout, queueReorderNotice)
 }
 
-func printQueueAPIHelp() {
-	printUsageList("queue api ls", "queue api add", "queue api rm", "queue api play", "queue api pick", "queue api bump", "queue api move", "queue api dedupe")
-	fmt.Print(queueReorderNotice)
+func (cli commandHost) printQueueAPIHelp() {
+	cli.printUsageList("queue api ls", "queue api add", "queue api rm", "queue api play", "queue api pick", "queue api bump", "queue api move", "queue api dedupe")
+	fmt.Fprint(cli.stdout, queueReorderNotice)
 }
 
-func printLocalHelp() {
-	printUsageList("local pick", "local play", "local pause", "local resume", "local stop", "local status")
+func (cli commandHost) printLocalHelp() {
+	cli.printUsageList("local pick", "local play", "local pause", "local resume", "local stop", "local status")
 }
 
-func printHARHelp() {
-	printUsageList("har summarize", "har graphql", "har redact")
+func (cli commandHost) printHARHelp() {
+	cli.printUsageList("har summarize", "har graphql", "har redact")
 }
 
-func printCompletionHelp() {
-	printUsage("completion")
-	fmt.Print(`
+func (cli commandHost) printCompletionHelp() {
+	cli.printUsage("completion")
+	fmt.Fprint(cli.stdout, `
 Install (zsh):
   mkdir -p ~/.zsh/completions
   pocketcastsctl completion zsh > ~/.zsh/completions/_pocketcastsctl
@@ -522,6 +521,6 @@ Install (fish):
 `)
 }
 
-func printDoctorHelp() {
-	printUsageList("doctor", "doctor explain")
+func (cli commandHost) printDoctorHelp() {
+	cli.printUsageList("doctor", "doctor explain")
 }

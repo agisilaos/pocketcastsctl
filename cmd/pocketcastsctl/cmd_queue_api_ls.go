@@ -5,31 +5,31 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
-	"os"
 	"strconv"
 	"strings"
 
 	"golang.org/x/term"
 
 	"pocketcastsctl/internal/authutil"
+	"pocketcastsctl/internal/config"
 	"pocketcastsctl/internal/pocketcasts"
 	"pocketcastsctl/internal/upnextcache"
 )
 
 const emptyUpNextMessage = "Up Next is empty. Add an episode in Pocket Casts, then run pocketcastsctl queue api ls again."
 
-func runQueueAPILS(args []string, client *pocketcasts.Client, ctx context.Context, serverModified string) int {
+func (cli invocation) runQueueAPILS(args []string, cfg config.Config, ctx context.Context, serverModified string) int {
 	fs := flag.NewFlagSet("queue api ls", flag.ContinueOnError)
-	fs.SetOutput(os.Stderr)
+	fs.SetOutput(cli.stderr)
 	raw := fs.Bool("raw", false, "output raw JSON response")
 	jsonOut := fs.Bool("json", false, "output simplified JSON (episodes only)")
 	plain := fs.Bool("plain", false, "plain tab-separated output (index, title, uuid, published)")
 	limit := fs.Int("limit", 0, "limit output items (0 = no limit)")
 	search := fs.String("search", "", "filter by substring in title")
-	if ok, code := parseFlagsOrExit(fs, args); !ok {
+	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
 		return code
 	}
-	if ok, code := requireNoPositionalArgsOrExit(fs, "usage: "+usageText["queue api ls"]); !ok {
+	if ok, code := cli.requireNoPositionalArgsOrExit(fs, "usage: "+usageText["queue api ls"]); !ok {
 		return code
 	}
 	outputModes := 0
@@ -43,47 +43,48 @@ func runQueueAPILS(args []string, client *pocketcasts.Client, ctx context.Contex
 		outputModes++
 	}
 	if outputModes > 1 {
-		fmt.Fprintln(os.Stderr, "queue api ls: use only one of --json, --plain, or --raw")
+		fmt.Fprintln(cli.stderr, "queue api ls: use only one of --json, --plain, or --raw")
 		return 2
 	}
 
 	if *raw {
 		ctx = upnextcache.Live(ctx)
 	}
+	client, _ := cli.newAuthenticatedClient(cfg)
 	snapshot, err := fetchUpNextWithRetry(ctx, client, serverModified)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "queue api ls failed: %v\n", err)
+		fmt.Fprintf(cli.stderr, "queue api ls failed: %v\n", err)
 		if authutil.IsUnauthorizedError(err) {
-			printAuthRecoveryHint()
+			cli.printAuthRecoveryHint()
 		}
 		return 1
 	}
 
 	if *raw {
-		fmt.Println(snapshot.RawResponse())
+		fmt.Fprintln(cli.stdout, snapshot.RawResponse())
 		return 0
 	}
 
 	if err := snapshot.RequireCompleteQueue(); err != nil {
 		if *jsonOut {
-			fmt.Fprintln(os.Stderr, "error: Could not read the Up Next queue.")
-			fmt.Fprintln(os.Stderr, "hint: Run pocketcastsctl queue --raw to inspect the response.")
+			fmt.Fprintln(cli.stderr, "error: Could not read the Up Next queue.")
+			fmt.Fprintln(cli.stderr, "hint: Run pocketcastsctl queue --raw to inspect the response.")
 			return 1
 		}
 		if diagnostic, ok := snapshot.ListingDiagnostic(); ok {
-			fmt.Println(string(diagnostic))
+			fmt.Fprintln(cli.stdout, string(diagnostic))
 			return 0
 		}
-		fmt.Fprintf(os.Stderr, "queue api ls: %v. Use --raw to inspect the response.\n", err)
+		fmt.Fprintf(cli.stderr, "queue api ls: %v. Use --raw to inspect the response.\n", err)
 		return 1
 	}
 
 	occurrences := filterQueueOccurrences(queueOccurrences(snapshot.Episodes), *search)
 	if len(occurrences) == 0 && !*plain && !*jsonOut {
 		if len(snapshot.Episodes) == 0 {
-			fmt.Println(emptyUpNextMessage)
+			fmt.Fprintln(cli.stdout, emptyUpNextMessage)
 		} else {
-			fmt.Println("No episodes matched your search. Run pocketcastsctl queue api ls to see all of Up Next.")
+			fmt.Fprintln(cli.stdout, "No episodes matched your search. Run pocketcastsctl queue api ls to see all of Up Next.")
 		}
 		return 0
 	}
@@ -93,7 +94,7 @@ func runQueueAPILS(args []string, client *pocketcasts.Client, ctx context.Contex
 
 	width := 0
 	if !*plain && !*jsonOut && len(occurrences) > 0 {
-		if columns, _, err := term.GetSize(int(os.Stdout.Fd())); err == nil {
+		if columns, _, err := term.GetSize(terminalFD(cli.stdout)); err == nil {
 			width = columns
 			if width == 0 {
 				width = 80
@@ -109,7 +110,7 @@ func runQueueAPILS(args []string, client *pocketcasts.Client, ctx context.Contex
 		}
 		if *jsonOut {
 			b, _ := json.MarshalIndent(episodes, "", "  ")
-			fmt.Println(string(b))
+			fmt.Fprintln(cli.stdout, string(b))
 			return 0
 		}
 		names = client.PodcastNames(ctx, episodes)
@@ -117,16 +118,22 @@ func runQueueAPILS(args []string, client *pocketcasts.Client, ctx context.Contex
 	}
 
 	// Check the whole snapshot. A conflicting ID may be hidden by a filter.
-	ids := make(map[string]string, len(snapshot.Episodes))
+	type prefixMatch struct {
+		uuid      string
+		ambiguous bool
+	}
+	ids := make(map[string]prefixMatch, len(snapshot.Episodes))
 	for _, ep := range snapshot.Episodes {
 		if width > 0 {
 			ep.UUID = strings.TrimSpace(ep.UUID)
 		}
 		prefix := strings.ToLower(shortUUID(ep.UUID))
-		if previous, ok := ids[prefix]; ok && !strings.EqualFold(previous, ep.UUID) {
-			ids[prefix] = ""
-		} else {
-			ids[prefix] = ep.UUID
+		match, seen := ids[prefix]
+		if !seen {
+			ids[prefix] = prefixMatch{uuid: ep.UUID}
+		} else if !strings.EqualFold(match.uuid, ep.UUID) {
+			match.ambiguous = true
+			ids[prefix] = match
 		}
 	}
 	for _, occurrence := range occurrences {
@@ -137,7 +144,7 @@ func runQueueAPILS(args []string, client *pocketcasts.Client, ctx context.Contex
 		if strings.Trim(short, "0123456789") == "" {
 			position, _ = strconv.Atoi(short)
 		}
-		if ids[strings.ToLower(short)] == "" || (position > 0 && position <= len(snapshot.Episodes)) {
+		if ids[strings.ToLower(short)].ambiguous || (position > 0 && position <= len(snapshot.Episodes)) {
 			short = ep.UUID
 		}
 		if width > 0 {
@@ -150,18 +157,18 @@ func runQueueAPILS(args []string, client *pocketcasts.Client, ctx context.Contex
 		}
 		published := queueDate(strings.TrimSpace(ep.Published))
 		if *plain {
-			fmt.Printf("%d\t%s\t%s\t%s\n", occurrence.QueueIndex+1,
+			fmt.Fprintf(cli.stdout, "%d\t%s\t%s\t%s\n", occurrence.QueueIndex+1,
 				plainQueueField(title), plainQueueField(short), plainQueueField(published))
 			continue
 		}
 		if published != "" {
-			fmt.Printf("%2d. %s  (%s)  %s\n", occurrence.QueueIndex+1, title, short, published)
+			fmt.Fprintf(cli.stdout, "%2d. %s  (%s)  %s\n", occurrence.QueueIndex+1, title, short, published)
 		} else {
-			fmt.Printf("%2d. %s  (%s)\n", occurrence.QueueIndex+1, title, short)
+			fmt.Fprintf(cli.stdout, "%2d. %s  (%s)\n", occurrence.QueueIndex+1, title, short)
 		}
 	}
 	if width > 0 {
-		printTerminalQueue(rows, names, width)
+		cli.printTerminalQueue(rows, names, width)
 	}
 	return 0
 }

@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"runtime"
@@ -15,23 +16,26 @@ import (
 const defaultWebPlayerURL = "https://pocketcasts.com/podcasts"
 const diaJavaScriptLaunchFlag = "--enable-applescript-javascript"
 
-var applicationAvailable = macOSApplicationAvailable
-var inspectDiaProcess = detectDiaProcess
+type diaProcessState uint8
 
-type diaProcessState struct {
-	Running               bool
-	AppleScriptJavaScript bool
-}
+const (
+	diaUnknown diaProcessState = iota
+	diaNotRunning
+	diaJavaScriptDisabled
+	diaJavaScriptEnabled
+)
 
 type browserTarget struct {
+	browserEnvironment
 	browsercontrol.Target
 	urlContains string
 }
 
-func newBrowserTarget(browser, app, urlContains string) browserTarget {
+func (cli browserEnvironment) newBrowserTarget(browser, app, urlContains string) browserTarget {
 	return browserTarget{
-		Target:      browsercontrol.ResolveBrowser(browser, app),
-		urlContains: strings.TrimSpace(urlContains),
+		browserEnvironment: cli,
+		Target:             browsercontrol.ResolveBrowser(browser, app),
+		urlContains:        strings.TrimSpace(urlContains),
 	}
 }
 
@@ -54,23 +58,22 @@ func macOSApplicationAvailable(appName string) bool {
 func detectDiaProcess(appName string) diaProcessState {
 	output, err := exec.Command("/bin/ps", "-axo", "command=").Output()
 	if err != nil {
-		return diaProcessState{}
+		return diaUnknown
 	}
 	appName = strings.TrimSpace(appName)
 	if appName == "" {
 		appName = "Dia"
 	}
 	appBundleMarker := "/" + appName + ".app/Contents/MacOS/"
-	state := diaProcessState{}
+	state := diaNotRunning
 	for _, command := range strings.Split(string(output), "\n") {
 		if !strings.Contains(command, appBundleMarker) {
 			continue
 		}
-		state.Running = true
+		state = diaJavaScriptDisabled
 		for _, arg := range strings.Fields(command) {
 			if arg == diaJavaScriptLaunchFlag {
-				state.AppleScriptJavaScript = true
-				return state
+				return diaJavaScriptEnabled
 			}
 		}
 	}
@@ -85,42 +88,44 @@ func (t browserTarget) launchArguments() ([]string, error) {
 	if !t.isDia() {
 		return nil, nil
 	}
-	state := inspectDiaProcess(t.AppName)
-	if state.Running && !state.AppleScriptJavaScript {
+	switch t.inspectDiaProcess(t.AppName) {
+	case diaJavaScriptDisabled:
 		return nil, fmt.Errorf("Dia is running without %s", diaJavaScriptLaunchFlag)
-	}
-	if !state.Running {
+	case diaNotRunning:
 		return []string{diaJavaScriptLaunchFlag}, nil
+	case diaJavaScriptEnabled:
+		return nil, nil
+	default:
+		return nil, errors.New("could not inspect Dia launch settings")
 	}
-	return nil, nil
 }
 
 func (t browserTarget) applicationError() error {
 	appName := t.AppName
-	if applicationAvailable(appName) {
+	if t.applicationAvailable(appName) {
 		return nil
 	}
 	return fmt.Errorf("browser application %q is not installed", appName)
 }
 
-func browserFallback(excludeApp string) (string, bool) {
+func (cli browserEnvironment) browserFallback(excludeApp string) (string, bool) {
 	for _, name := range []string{"safari", "chrome"} {
 		candidate := browsercontrol.ResolveBrowser(name, "")
 		if strings.EqualFold(candidate.AppName, strings.TrimSpace(excludeApp)) {
 			continue
 		}
-		if applicationAvailable(candidate.AppName) {
+		if cli.applicationAvailable(candidate.AppName) {
 			return candidate.Name, true
 		}
 	}
 	return "", false
 }
 
-func (t browserTarget) printFailure(operation string, err error) {
+func (t browserTarget) printFailure(stderr io.Writer, operation string, err error) {
 	message, hint := t.failure(err)
-	fmt.Fprintf(os.Stderr, "%s failed: %s\n", operation, message)
+	fmt.Fprintf(stderr, "%s failed: %s\n", operation, message)
 	if hint != "" {
-		fmt.Fprintln(os.Stderr, "next:", hint)
+		fmt.Fprintln(stderr, "next:", hint)
 	}
 }
 
@@ -128,9 +133,9 @@ func (t browserTarget) failure(err error) (string, string) {
 	appName := t.AppName
 	var actionErr *browsercontrol.ActionNotAppliedError
 	if errors.As(err, &actionErr) {
-		if fallback, ok := browserFallback(appName); ok {
+		if fallback, ok := t.browserFallback(appName); ok {
 			return fmt.Sprintf("%s did not apply the Web Player playback action", appName),
-				fmt.Sprintf("run `%s`", cliCommand("config set browser "+fallback))
+				fmt.Sprintf("run `%s`", t.cliCommand("config set browser "+fallback))
 		}
 		return fmt.Sprintf("%s did not apply the Web Player playback action", appName),
 			"use Safari or Chrome for Web Player playback actions"
@@ -146,9 +151,9 @@ func (t browserTarget) failure(err error) (string, string) {
 			"quit Dia, then " + loginHint(t.loginCommand())
 	}
 	if strings.Contains(lower, "is not installed") || strings.Contains(lower, "unable to find application named") {
-		if fallback, ok := browserFallback(appName); ok {
+		if fallback, ok := t.browserFallback(appName); ok {
 			return fmt.Sprintf("browser application %q is not installed", appName),
-				fmt.Sprintf("run `%s`", cliCommand("config set browser "+fallback))
+				fmt.Sprintf("run `%s`", t.cliCommand("config set browser "+fallback))
 		}
 		return fmt.Sprintf("browser application %q is not installed", appName), "install it or choose another browser with `--browser`"
 	}
@@ -171,22 +176,22 @@ func (t browserTarget) failure(err error) (string, string) {
 	}
 
 	if strings.Contains(lower, "can’t make |tabs|") || strings.Contains(lower, "can't make |tabs|") || strings.Contains(lower, "(-1700)") {
-		if fallback, ok := browserFallback(appName); ok {
+		if fallback, ok := t.browserFallback(appName); ok {
 			return fmt.Sprintf("%s does not expose a compatible tab automation interface", appName),
-				fmt.Sprintf("run `%s`", cliCommand("config set browser "+fallback))
+				fmt.Sprintf("run `%s`", t.cliCommand("config set browser "+fallback))
 		}
 		return fmt.Sprintf("%s does not expose a compatible tab automation interface", appName), "choose another browser with `--browser`"
 	}
 
 	if strings.Contains(lower, "syntax error") || strings.Contains(lower, "expected end of line") {
 		if !t.Dedicated {
-			if fallback, ok := browserFallback(appName); ok {
+			if fallback, ok := t.browserFallback(appName); ok {
 				return fmt.Sprintf("%s does not expose a compatible automation interface", appName),
-					fmt.Sprintf("run `%s`", cliCommand("config set browser "+fallback))
+					fmt.Sprintf("run `%s`", t.cliCommand("config set browser "+fallback))
 			}
 		}
 		return fmt.Sprintf("could not start automation for %s", appName),
-			fmt.Sprintf("run `%s` to check the configured browser", cliCommand("doctor --quick"))
+			fmt.Sprintf("run `%s` to check the configured browser", t.cliCommand("doctor --quick"))
 	}
 
 	return raw, ""
@@ -213,5 +218,5 @@ func (t browserTarget) loginCommand() string {
 	if strings.ContainsAny(login, "$`!\\") {
 		return ""
 	}
-	return cliCommand(login)
+	return t.cliCommand(login)
 }

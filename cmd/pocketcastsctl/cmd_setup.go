@@ -6,12 +6,12 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"os"
 	"strings"
 	"time"
 
 	"pocketcastsctl/internal/app"
 	"pocketcastsctl/internal/authn"
+	"pocketcastsctl/internal/authutil"
 	"pocketcastsctl/internal/config"
 )
 
@@ -48,7 +48,7 @@ type setupOptions struct {
 	noInput  bool
 }
 
-func runSetup(args []string, cfg config.Config, loadConfig configLoader) int {
+func (cli invocation) runSetup(args []string, cfg config.Config, loadConfig configLoader) int {
 	subcmd := "run"
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 		switch args[0] {
@@ -56,14 +56,14 @@ func runSetup(args []string, cfg config.Config, loadConfig configLoader) int {
 			subcmd = args[0]
 			args = args[1:]
 		default:
-			fmt.Fprintf(os.Stderr, "unknown setup subcommand: %s\n", args[0])
-			fmt.Fprintln(os.Stderr, "usage: pocketcastsctl setup [run|check|auth|verify] [--json|--plain] [--no-input]")
+			fmt.Fprintf(cli.stderr, "unknown setup subcommand: %s\n", args[0])
+			fmt.Fprintln(cli.stderr, "usage: pocketcastsctl setup [run|check|auth|verify] [--json|--plain] [--no-input]")
 			return 2
 		}
 	}
 
 	fs := flag.NewFlagSet("setup", flag.ContinueOnError)
-	fs.SetOutput(os.Stderr)
+	fs.SetOutput(cli.stderr)
 	fs.Usage = func() {
 		fmt.Fprintln(fs.Output(), setupHelpText+"\nFlags:")
 		fs.PrintDefaults()
@@ -71,26 +71,26 @@ func runSetup(args []string, cfg config.Config, loadConfig configLoader) int {
 	jsonOut := fs.Bool("json", false, "output JSON onboarding report")
 	plainOut := fs.Bool("plain", false, "plain key/value output")
 	noInput := fs.Bool("no-input", false, "disable interactive prompts")
-	if err := parseCommandFlags(fs, args); err != nil {
+	if err := cli.parseCommandFlags(fs, args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
 		}
-		fmt.Fprintf(os.Stderr, "failed to parse flags: %v\n", err)
+		fmt.Fprintf(cli.stderr, "failed to parse flags: %v\n", err)
 		return 2
 	}
 	if fs.NArg() != 0 {
-		fmt.Fprintln(os.Stderr, "usage: pocketcastsctl setup [run|check|auth|verify] [--json|--plain] [--no-input]")
+		fmt.Fprintln(cli.stderr, "usage: pocketcastsctl setup [run|check|auth|verify] [--json|--plain] [--no-input]")
 		return 2
 	}
 	if *jsonOut && *plainOut {
-		fmt.Fprintln(os.Stderr, "setup: use only one of --json or --plain")
+		fmt.Fprintln(cli.stderr, "setup: use only one of --json or --plain")
 		return 2
 	}
 
 	opts := setupOptions{
 		jsonOut:  *jsonOut,
 		plainOut: *plainOut,
-		noInput:  *noInput || *jsonOut || *plainOut || !stdinIsTerminal(),
+		noInput:  *noInput || *jsonOut || *plainOut || !cli.stdinIsTTY(),
 	}
 	mode := "interactive"
 	if opts.noInput {
@@ -131,22 +131,22 @@ func runSetup(args []string, cfg config.Config, loadConfig configLoader) int {
 		if subcmd == "run" || subcmd == "verify" {
 			report.APIVerified = &verified
 		}
-		return renderSetupOutput(report, opts, code)
+		return cli.renderSetupOutput(report, opts, code)
 	}
 
 	cfgNow := cfg
 	switch subcmd {
 	case "check":
-		return finish(addStep(setupStepCheck(cfgNow, subcmd)))
+		return finish(addStep(cli.setupStepCheck(cfgNow, subcmd)))
 	case "auth":
-		return finish(addStep(setupStepAuth(cfgNow, opts)))
+		return finish(addStep(cli.setupStepAuth(cfgNow, opts)))
 	case "verify":
-		return finish(addStep(setupStepVerify(cfgNow)))
+		return finish(addStep(cli.setupStepVerify(cfgNow)))
 	case "run":
-		if code := addStep(setupStepCheck(cfgNow, subcmd)); code != 0 {
+		if code := addStep(cli.setupStepCheck(cfgNow, subcmd)); code != 0 {
 			return finish(code)
 		}
-		auth := setupStepAuth(cfgNow, opts)
+		auth := cli.setupStepAuth(cfgNow, opts)
 		if code := addStep(auth); code != 0 {
 			return finish(code)
 		}
@@ -156,15 +156,15 @@ func runSetup(args []string, cfg config.Config, loadConfig configLoader) int {
 				step: setupStep{
 					ID: "config", Status: "fail",
 					Message: fmt.Sprintf("failed to reload config: %v", err),
-					Hint:    fmt.Sprintf("run `%s` to locate the config file", cliCommand("config path")),
+					Hint:    fmt.Sprintf("run `%s` to locate the config file", cli.cliCommand("config path")),
 				},
 				exitCode: 1,
 			}))
 		}
 		cfgNow = reloaded
-		if err := setupAuthStatus(cfgNow); err != nil {
+		if err := cli.setupAuthStatus(cfgNow); err != nil {
 			if !errors.Is(err, authn.ErrNotConfigured) {
-				return finish(addStep(setupSessionUnavailable("config", err.Error())))
+				return finish(addStep(setupSessionUnavailable("config", err)))
 			}
 			// The usual no-input path already has an auth skip. If credentials
 			// disappeared during reload, make that warning visible as a step too.
@@ -176,10 +176,10 @@ func runSetup(args []string, cfg config.Config, loadConfig configLoader) int {
 			}
 			return finish(0)
 		}
-		if code := addStep(setupStepVerify(cfgNow)); code != 0 {
+		if code := addStep(cli.setupStepVerify(cfgNow)); code != 0 {
 			return finish(code)
 		}
-		fmt.Fprintln(os.Stderr, "setup step 4/4: ready")
+		fmt.Fprintln(cli.stderr, "setup step 4/4: ready")
 		return finish(addStep(setupOutcome{
 			step: setupStep{ID: "ready", Status: "ok", Message: "setup complete"},
 			next: []string{"pocketcastsctl queue api ls"},
@@ -191,9 +191,9 @@ func runSetup(args []string, cfg config.Config, loadConfig configLoader) int {
 	}
 }
 
-func setupStepCheck(cfg config.Config, command string) setupOutcome {
-	fmt.Fprintln(os.Stderr, "setup step 1/4: run quick environment checks")
-	checks, _ := collectDoctorChecks(cfg, false)
+func (cli invocation) setupStepCheck(cfg config.Config, command string) setupOutcome {
+	fmt.Fprintln(cli.stderr, "setup step 1/4: run quick environment checks")
+	checks, _ := cli.collectDoctorChecks(cfg, false)
 	// Only the guided flow can proceed without Web Player automation.
 	// Keep invalid settings and standalone diagnostics strict.
 	var webIssues, notices []string
@@ -204,17 +204,16 @@ func setupStepCheck(cfg config.Config, command string) setupOutcome {
 		}
 		switch check.Code {
 		case "doctor.browser.app_missing", "doctor.macos.automation.missing",
-			"doctor.browser.dia_javascript_disabled", "doctor.browser.dia_not_running":
+			"doctor.browser.dia_javascript_disabled", "doctor.browser.dia_not_running", "doctor.browser.dia_unknown":
 			webIssues = append(webIssues, check.Message)
 			webFailed = webFailed || check.Status == "fail"
 		case "doctor.config.missing":
 			notices = append(notices, "Using default settings.")
 		case "doctor.picker.fzf_missing":
 			notices = append(notices, "Using the basic picker without fzf.")
+		case "doctor.auth.session_unavailable", "doctor.auth.conflicting_headers", "doctor.auth.lookup_interrupted":
+			return setupOutcome{step: setupStep{ID: "check", Status: "fail", Message: check.Message, Hint: check.Hint}, exitCode: 1}
 		case "doctor.auth.session_missing":
-			if strings.TrimSpace(cfg.Auth.SessionKey) != "" {
-				return setupSessionUnavailable("check", check.Message)
-			}
 			notices = append(notices, "Sign-in required.")
 		case "doctor.local_player.missing":
 			noPlayer = true
@@ -247,19 +246,19 @@ func setupStepCheck(cfg config.Config, command string) setupOutcome {
 	if len(notices) > 0 {
 		message := strings.Join(notices, " ")
 		const hint = "run `pocketcastsctl doctor --quick` for details"
-		fmt.Fprintln(os.Stderr, "setup:", message)
+		fmt.Fprintln(cli.stderr, "setup:", message)
 		return setupOutcome{step: setupStep{ID: "check", Status: "warn", Message: message, Hint: hint}}
 	}
-	fmt.Fprintln(os.Stderr, "setup: quick checks passed")
+	fmt.Fprintln(cli.stderr, "setup: quick checks passed")
 	return setupOutcome{step: setupStep{ID: "check", Status: "ok", Message: "quick checks passed"}}
 }
 
-func setupStepAuth(cfg config.Config, opts setupOptions) setupOutcome {
-	fmt.Fprintln(os.Stderr, "setup step 2/4: ensure auth is configured")
-	if err := setupAuthStatus(cfg); err == nil {
+func (cli invocation) setupStepAuth(cfg config.Config, opts setupOptions) setupOutcome {
+	fmt.Fprintln(cli.stderr, "setup step 2/4: ensure auth is configured")
+	if err := cli.setupAuthStatus(cfg); err == nil {
 		return setupOutcome{step: setupStep{ID: "auth", Status: "ok", Message: "auth configured"}}
 	} else if !errors.Is(err, authn.ErrNotConfigured) {
-		return setupSessionUnavailable("auth", err.Error())
+		return setupSessionUnavailable("auth", err)
 	}
 	if opts.noInput {
 		return setupOutcome{step: setupStep{
@@ -272,54 +271,54 @@ func setupStepAuth(cfg config.Config, opts setupOptions) setupOutcome {
 			"pocketcastsctl auth import-browser --browser <chrome|dia|safari> [--profile <name>]",
 		}}
 	}
-	fmt.Fprintln(os.Stderr, "How would you like to sign in?")
-	fmt.Fprintln(os.Stderr, "  1. Use your Pocket Casts email and password")
-	fmt.Fprintln(os.Stderr, "  2. Import a signed-in session from Chrome, Dia or Safari")
+	fmt.Fprintln(cli.stderr, "How would you like to sign in?")
+	fmt.Fprintln(cli.stderr, "  1. Use your Pocket Casts email and password")
+	fmt.Fprintln(cli.stderr, "  2. Import a signed-in session from Chrome, Dia or Safari")
 	canceled := setupOutcome{step: setupStep{
 		ID: "auth", Status: "fail", Message: "sign-in canceled",
 		Hint: "run `pocketcastsctl setup` in a terminal",
 	}, exitCode: 2}
-	reader := bufio.NewReader(os.Stdin)
-	answer, ok := promptSignIn(reader, "Method [1]: ", "Choose 1 or 2.", func(s string) bool {
+	reader := bufio.NewReader(cli.stdin)
+	answer, ok := cli.promptSignIn(reader, "Method [1]: ", "Choose 1 or 2.", func(s string) bool {
 		return s == "" || s == "1" || s == "2"
 	})
 	if !ok {
 		return canceled
 	}
 	if answer == "" || answer == "1" {
-		return setupEmailLogin(cfg, "")
+		return cli.setupEmailLogin(cfg, "")
 	}
-	browser, ok := promptSignIn(reader, "Browser (chrome, dia or safari): ",
+	browser, ok := cli.promptSignIn(reader, "Browser (chrome, dia or safari): ",
 		"Choose chrome, dia or safari to import a session.", authn.SupportedBrowser)
 	if !ok {
 		return canceled
 	}
-	code, browserFailure := runAuthImportBrowserWithOptions(cfg, authImportBrowserOptions{browser: browser, setupReader: reader})
-	if code != 0 {
+	outcome := cli.runAuthImportBrowserWithOptions(cfg, authImportBrowserOptions{browser: browser, setupReader: reader})
+	if outcome.exitCode != 0 {
 		retry := fmt.Sprintf("`pocketcastsctl auth import-browser --browser %s`", browser)
-		if browserFailure && offerEmailLogin(reader) {
-			return setupEmailLogin(cfg, retry)
+		if outcome.offerEmailLogin && cli.offerEmailLogin(reader) {
+			return cli.setupEmailLogin(cfg, retry)
 		}
 		return setupOutcome{step: setupStep{
 			ID:      "auth",
 			Status:  "fail",
 			Message: "browser session import failed",
 			Hint:    "run " + retry,
-		}, exitCode: code}
+		}, exitCode: outcome.exitCode}
 	}
 	return setupOutcome{step: setupStep{ID: "auth", Status: "ok", Message: "browser session imported"}}
 }
 
-func offerEmailLogin(reader *bufio.Reader) bool {
-	answer, ok := promptSignIn(reader, "Sign in with email and password instead? [y/N]: ",
+func (cli commandHost) offerEmailLogin(reader *bufio.Reader) bool {
+	answer, ok := cli.promptSignIn(reader, "Sign in with email and password instead? [y/N]: ",
 		"Choose yes or no.", func(s string) bool {
 			return s == "" || s == "y" || s == "yes" || s == "n" || s == "no"
 		})
 	return ok && (answer == "y" || answer == "yes")
 }
 
-func setupEmailLogin(cfg config.Config, browserRetry string) setupOutcome {
-	if code := runAuthLogin(nil, cfg); code != 0 {
+func (cli invocation) setupEmailLogin(cfg config.Config, browserRetry string) setupOutcome {
+	if code := cli.runAuthLogin(nil, cfg); code != 0 {
 		hint := "run `pocketcastsctl auth login`"
 		if browserRetry != "" {
 			hint += " or retry " + browserRetry
@@ -331,26 +330,24 @@ func setupEmailLogin(cfg config.Config, browserRetry string) setupOutcome {
 	return setupOutcome{step: setupStep{ID: "auth", Status: "ok", Message: "terminal login complete"}}
 }
 
-func setupAuthStatus(cfg config.Config) error {
+func (cli invocation) setupAuthStatus(cfg config.Config) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	_, err := newAuthManager(cfg).Snapshot(ctx)
+	_, err := cli.newAuthManager(cfg).Snapshot(ctx)
 	return err
 }
 
-func setupSessionUnavailable(step, message string) setupOutcome {
+func setupSessionUnavailable(step string, err error) setupOutcome {
 	return setupOutcome{step: setupStep{
-		ID: step, Status: "fail", Message: message, Hint: keychainRecoveryHint,
+		ID: step, Status: "fail", Message: err.Error(), Hint: credentialRecoveryHint(err, credentialRetryHint),
 	}, exitCode: 1}
 }
 
-func setupStepVerify(cfg config.Config) setupOutcome {
-	fmt.Fprintln(os.Stderr, "setup step 3/4: verify auth with API")
-	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
-	err := (app.Runtime{}).VerifyAuth(ctx, cfg)
-	cancel()
-	if errors.Is(err, authn.ErrCredentialUnavailable) {
-		return setupSessionUnavailable("verify", err.Error())
+func (cli invocation) setupStepVerify(cfg config.Config) setupOutcome {
+	fmt.Fprintln(cli.stderr, "setup step 3/4: verify auth with API")
+	err := cli.appRuntime().VerifyAuth(context.Background(), cfg)
+	if _, conflict := errors.AsType[*authutil.ConflictingAuthorizationError](err); conflict || errors.Is(err, authn.ErrCredentialUnavailable) {
+		return setupSessionUnavailable("verify", err)
 	}
 	if err != nil {
 		hint := "run `pocketcastsctl auth login` or import a browser session"
@@ -369,53 +366,53 @@ func setupStepVerify(cfg config.Config) setupOutcome {
 	return setupOutcome{step: setupStep{ID: "verify", Status: "ok", Message: "auth accepted by API"}}
 }
 
-func renderSetupOutput(report setupReport, opts setupOptions, exitCode int) int {
+func (cli commandHost) renderSetupOutput(report setupReport, opts setupOptions, exitCode int) int {
 	if opts.jsonOut {
-		if err := printJSON(report); err != nil {
-			errf("failed to render setup JSON: %v\n", err)
+		if err := cli.printJSON(report); err != nil {
+			cli.errf("failed to render setup JSON: %v\n", err)
 			return 1
 		}
 		return exitCode
 	}
 	if opts.plainOut {
-		fmt.Printf("status\t%s\n", report.Status)
-		fmt.Printf("mode\t%s\n", report.Mode)
-		fmt.Printf("command\t%s\n", report.Command)
+		fmt.Fprintf(cli.stdout, "status\t%s\n", report.Status)
+		fmt.Fprintf(cli.stdout, "mode\t%s\n", report.Mode)
+		fmt.Fprintf(cli.stdout, "command\t%s\n", report.Command)
 		if report.APIVerified != nil {
-			fmt.Printf("api_verified\t%t\n", *report.APIVerified)
+			fmt.Fprintf(cli.stdout, "api_verified\t%t\n", *report.APIVerified)
 		}
 		for i, step := range report.Steps {
-			fmt.Printf("step_%d_id\t%s\n", i+1, step.ID)
-			fmt.Printf("step_%d_status\t%s\n", i+1, step.Status)
-			fmt.Printf("step_%d_message\t%s\n", i+1, step.Message)
+			fmt.Fprintf(cli.stdout, "step_%d_id\t%s\n", i+1, step.ID)
+			fmt.Fprintf(cli.stdout, "step_%d_status\t%s\n", i+1, step.Status)
+			fmt.Fprintf(cli.stdout, "step_%d_message\t%s\n", i+1, step.Message)
 			if strings.TrimSpace(step.Hint) != "" {
-				fmt.Printf("step_%d_hint\t%s\n", i+1, step.Hint)
+				fmt.Fprintf(cli.stdout, "step_%d_hint\t%s\n", i+1, step.Hint)
 			}
 		}
 		if strings.TrimSpace(report.Error) != "" {
-			fmt.Printf("error\t%s\n", report.Error)
+			fmt.Fprintf(cli.stdout, "error\t%s\n", report.Error)
 		}
 		for i, n := range report.Next {
-			fmt.Printf("next_%d\t%s\n", i+1, n)
+			fmt.Fprintf(cli.stdout, "next_%d\t%s\n", i+1, n)
 		}
 		return exitCode
 	}
 	if exitCode == 0 {
 		if report.APIVerified != nil && *report.APIVerified {
-			fmt.Println("API session verified.")
+			fmt.Fprintln(cli.stdout, "API session verified.")
 		} else if report.Command == "run" || (report.Command == "auth" && len(report.Next) > 0) {
-			fmt.Println("Setup incomplete. Sign-in is required.")
-			fmt.Println("Run pocketcastsctl setup in a terminal.")
-			fmt.Println("For unattended sign-in, see pocketcastsctl help auth login.")
-			fmt.Println("Check the session with pocketcastsctl auth verify --json.")
+			fmt.Fprintln(cli.stdout, "Setup incomplete. Sign-in is required.")
+			fmt.Fprintln(cli.stdout, "Run pocketcastsctl setup in a terminal.")
+			fmt.Fprintln(cli.stdout, "For unattended sign-in, see pocketcastsctl help auth login.")
+			fmt.Fprintln(cli.stdout, "Check the session with pocketcastsctl auth verify --json.")
 			return 0
 		}
 		for _, n := range report.Next {
-			fmt.Println("Next:", n)
+			fmt.Fprintln(cli.stdout, "Next:", n)
 		}
 	} else {
 		if len(report.Steps) == 0 || !report.Steps[len(report.Steps)-1].errorPrinted {
-			fmt.Fprintf(os.Stderr, "setup: %s\n", strings.TrimSpace(report.Error))
+			fmt.Fprintf(cli.stderr, "setup: %s\n", strings.TrimSpace(report.Error))
 		}
 		lastHint := ""
 		for i := len(report.Steps) - 1; i >= 0; i-- {
@@ -425,7 +422,7 @@ func renderSetupOutput(report setupReport, opts setupOptions, exitCode int) int 
 			}
 		}
 		if lastHint != "" {
-			fmt.Fprintln(os.Stderr, "next:", lastHint)
+			fmt.Fprintln(cli.stderr, "next:", lastHint)
 		}
 	}
 	return exitCode

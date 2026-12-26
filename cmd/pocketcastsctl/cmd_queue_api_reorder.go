@@ -5,7 +5,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -15,13 +14,13 @@ import (
 	"pocketcastsctl/internal/pocketcasts"
 )
 
-func queueReorderEpisodes(ctx context.Context, cfg config.Config) ([]pocketcasts.UpNextEpisode, error) {
+func (cli invocation) queueReorderEpisodes(ctx context.Context, cfg config.Config) ([]pocketcasts.UpNextEpisode, error) {
 	// The API client appends paths to the base string. A query or fragment
 	// would swallow the list path and send the POST to a different route.
 	if strings.ContainsAny(cfg.APIBaseURL, "?#") {
 		return nil, errors.New("API base URL must not contain a query or fragment")
 	}
-	client, _ := newAuthenticatedClient(cfg)
+	client, _ := cli.newAuthenticatedClient(cfg)
 	snapshot, err := fetchUpNextWithRetry(ctx, client, "0")
 	if err != nil {
 		return nil, fmt.Errorf("failed to fetch queue: %w", err)
@@ -35,9 +34,9 @@ func queueReorderEpisodes(ctx context.Context, cfg config.Config) ([]pocketcasts
 	return snapshot.Episodes, nil
 }
 
-func newQueueReorderFlags(topic string) (fs *flag.FlagSet, dryRun, jsonOut, raw *bool) {
+func (cli commandHost) newQueueReorderFlags(topic string) (fs *flag.FlagSet, dryRun, jsonOut, raw *bool) {
 	fs = flag.NewFlagSet(topic, flag.ContinueOnError)
-	fs.SetOutput(os.Stderr)
+	fs.SetOutput(cli.stderr)
 	dryRun = fs.Bool("dry-run", false, "show what would change")
 	jsonOut = fs.Bool("json", false, "print the preview or no-change result as JSON")
 	raw = fs.Bool("raw", false, "accepted for compatibility (no effect on output)")
@@ -48,35 +47,35 @@ func newQueueReorderFlags(topic string) (fs *flag.FlagSet, dryRun, jsonOut, raw 
 	return fs, dryRun, jsonOut, raw
 }
 
-func runQueueAPIBump(args []string, cfg config.Config, ctx context.Context) int {
-	fs, dryRun, jsonOut, raw := newQueueReorderFlags("queue api bump")
-	if ok, code := parseFlagsOrExit(fs, args); !ok {
+func (cli invocation) runQueueAPIBump(args []string, cfg config.Config, ctx context.Context) int {
+	fs, dryRun, jsonOut, raw := cli.newQueueReorderFlags("queue api bump")
+	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
 		return code
 	}
-	if ok, code := requireExactPositionalArgsOrExit(fs, 1, "usage: pocketcastsctl queue api bump <index|uuid> [--dry-run] [--json] [--raw]"); !ok {
+	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 1, "usage: pocketcastsctl queue api bump <index|uuid> [--dry-run] [--json] [--raw]"); !ok {
 		return code
 	}
 	if *jsonOut && *raw {
-		errln("queue api bump: use only one of --json or --raw")
+		cli.errln("queue api bump: use only one of --json or --raw")
 		return 2
 	}
 
-	eps, err := queueReorderEpisodes(ctx, cfg)
+	eps, err := cli.queueReorderEpisodes(ctx, cfg)
 	if err != nil {
-		errf("queue api bump: %v\n", err)
+		cli.errf("queue api bump: %v\n", err)
 		if authutil.IsUnauthorizedError(err) {
-			printAuthRecoveryHint()
+			cli.printAuthRecoveryHint()
 		}
 		return 1
 	}
 
 	target, err := selectEpisode(queueOccurrences(eps), fs.Arg(0))
 	if err != nil {
-		errf("queue api bump: %v\n", err)
+		cli.errf("queue api bump: %v\n", err)
 		return 2
 	}
 	reordered := moveEpisodeToPosition(eps, target.QueueIndex, 0)
-	return finishQueueReorder("bump", eps, reordered, queueReorderSummary{
+	return cli.finishQueueReorder("bump", eps, reordered, queueReorderSummary{
 		Selector: fs.Arg(0),
 		From:     target.QueueIndex + 1,
 		To:       1,
@@ -85,40 +84,40 @@ func runQueueAPIBump(args []string, cfg config.Config, ctx context.Context) int 
 	}, *dryRun, *jsonOut)
 }
 
-func runQueueAPIMove(args []string, cfg config.Config, ctx context.Context) int {
-	fs, dryRun, jsonOut, raw := newQueueReorderFlags("queue api move")
-	if ok, code := parseFlagsOrExit(fs, args); !ok {
+func (cli invocation) runQueueAPIMove(args []string, cfg config.Config, ctx context.Context) int {
+	fs, dryRun, jsonOut, raw := cli.newQueueReorderFlags("queue api move")
+	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
 		return code
 	}
-	if ok, code := requireExactPositionalArgsOrExit(fs, 2, "usage: pocketcastsctl queue api move <index|uuid> <to-index> [--dry-run] [--json] [--raw]"); !ok {
+	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 2, "usage: pocketcastsctl queue api move <index|uuid> <to-index> [--dry-run] [--json] [--raw]"); !ok {
 		return code
 	}
 	if *jsonOut && *raw {
-		errln("queue api move: use only one of --json or --raw")
+		cli.errln("queue api move: use only one of --json or --raw")
 		return 2
 	}
 
-	eps, err := queueReorderEpisodes(ctx, cfg)
+	eps, err := cli.queueReorderEpisodes(ctx, cfg)
 	if err != nil {
-		errf("queue api move: %v\n", err)
+		cli.errf("queue api move: %v\n", err)
 		if authutil.IsUnauthorizedError(err) {
-			printAuthRecoveryHint()
+			cli.printAuthRecoveryHint()
 		}
 		return 1
 	}
 
 	target, err := selectEpisode(queueOccurrences(eps), fs.Arg(0))
 	if err != nil {
-		errf("queue api move: %v\n", err)
+		cli.errf("queue api move: %v\n", err)
 		return 2
 	}
 	toIndex, err := parseOneBasedIndex(fs.Arg(1), len(eps))
 	if err != nil {
-		errf("queue api move: %v\n", err)
+		cli.errf("queue api move: %v\n", err)
 		return 2
 	}
 	reordered := moveEpisodeToPosition(eps, target.QueueIndex, toIndex-1)
-	return finishQueueReorder("move", eps, reordered, queueReorderSummary{
+	return cli.finishQueueReorder("move", eps, reordered, queueReorderSummary{
 		Selector: fs.Arg(0),
 		From:     target.QueueIndex + 1,
 		To:       toIndex,
@@ -127,30 +126,30 @@ func runQueueAPIMove(args []string, cfg config.Config, ctx context.Context) int 
 	}, *dryRun, *jsonOut)
 }
 
-func runQueueAPIDedupe(args []string, cfg config.Config, ctx context.Context) int {
-	fs, dryRun, jsonOut, raw := newQueueReorderFlags("queue api dedupe")
-	if ok, code := parseFlagsOrExit(fs, args); !ok {
+func (cli invocation) runQueueAPIDedupe(args []string, cfg config.Config, ctx context.Context) int {
+	fs, dryRun, jsonOut, raw := cli.newQueueReorderFlags("queue api dedupe")
+	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
 		return code
 	}
-	if ok, code := requireNoPositionalArgsOrExit(fs, "usage: pocketcastsctl queue api dedupe [--dry-run] [--json] [--raw]"); !ok {
+	if ok, code := cli.requireNoPositionalArgsOrExit(fs, "usage: pocketcastsctl queue api dedupe [--dry-run] [--json] [--raw]"); !ok {
 		return code
 	}
 	if *jsonOut && *raw {
-		errln("queue api dedupe: use only one of --json or --raw")
+		cli.errln("queue api dedupe: use only one of --json or --raw")
 		return 2
 	}
 
-	eps, err := queueReorderEpisodes(ctx, cfg)
+	eps, err := cli.queueReorderEpisodes(ctx, cfg)
 	if err != nil {
-		errf("queue api dedupe: %v\n", err)
+		cli.errf("queue api dedupe: %v\n", err)
 		if authutil.IsUnauthorizedError(err) {
-			printAuthRecoveryHint()
+			cli.printAuthRecoveryHint()
 		}
 		return 1
 	}
 
 	reordered, removed := dedupeEpisodes(eps)
-	return finishQueueReorder("dedupe", eps, reordered, queueReorderSummary{
+	return cli.finishQueueReorder("dedupe", eps, reordered, queueReorderSummary{
 		Removed: removed,
 	}, *dryRun, *jsonOut)
 }
@@ -165,7 +164,7 @@ type queueReorderSummary struct {
 	Removed  []string
 }
 
-func printQueueReorderPlan(action string, current, target []pocketcasts.UpNextEpisode, summary queueReorderSummary, jsonOut bool) int {
+func (cli commandHost) printQueueReorderPlan(action string, current, target []pocketcasts.UpNextEpisode, summary queueReorderSummary, jsonOut bool) int {
 	if jsonOut {
 		out := map[string]any{
 			"action":        action,
@@ -180,17 +179,17 @@ func printQueueReorderPlan(action string, current, target []pocketcasts.UpNextEp
 			"title":         summary.Title,
 			"removed_uuids": summary.Removed,
 		}
-		if err := printJSON(out); err != nil {
-			errf("failed to render JSON: %v\n", err)
+		if err := cli.printJSON(out); err != nil {
+			cli.errf("failed to render JSON: %v\n", err)
 			return 1
 		}
 		return 0
 	}
 
-	outf := outprintf
+	outf := cli.outprintf
 	outf("dry-run: queue api %s\n", action)
 	if !summary.Changed {
-		outln("queue already in the requested state")
+		cli.outln("queue already in the requested state")
 		return 0
 	}
 	if action == "dedupe" {
@@ -205,34 +204,34 @@ func printQueueReorderPlan(action string, current, target []pocketcasts.UpNextEp
 	return 0
 }
 
-func printQueueReorderNoop(action string, jsonOut bool) int {
+func (cli commandHost) printQueueReorderNoop(action string, jsonOut bool) int {
 	if jsonOut {
 		out := map[string]any{
 			"action":  action,
 			"changed": false,
 			"status":  "no-op",
 		}
-		if err := printJSON(out); err != nil {
-			errf("failed to render JSON: %v\n", err)
+		if err := cli.printJSON(out); err != nil {
+			cli.errf("failed to render JSON: %v\n", err)
 			return 1
 		}
 		return 0
 	}
-	outprintf("queue api %s: no changes needed\n", action)
+	cli.outprintf("queue api %s: no changes needed\n", action)
 	return 0
 }
 
-func finishQueueReorder(action string, current, target []pocketcasts.UpNextEpisode, summary queueReorderSummary, dryRun, jsonOut bool) int {
+func (cli commandHost) finishQueueReorder(action string, current, target []pocketcasts.UpNextEpisode, summary queueReorderSummary, dryRun, jsonOut bool) int {
 	summary.Changed = !slices.Equal(current, target)
 	if dryRun {
-		return printQueueReorderPlan(action, current, target, summary, jsonOut)
+		return cli.printQueueReorderPlan(action, current, target, summary, jsonOut)
 	}
 	if !summary.Changed {
-		return printQueueReorderNoop(action, jsonOut)
+		return cli.printQueueReorderNoop(action, jsonOut)
 	}
 	// Clearing first loses entries on interruption. Replacement and individual
 	// moves can overwrite concurrent additions even when readback matches.
-	errf("queue api %s failed: reordering can lose queue entries during sync. No changes sent. Use --dry-run to preview.\n", action)
+	cli.errf("queue api %s failed: reordering can lose queue entries during sync. No changes sent. Use --dry-run to preview.\n", action)
 	return 1
 }
 

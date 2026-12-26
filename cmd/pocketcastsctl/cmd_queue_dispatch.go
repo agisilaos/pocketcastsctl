@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
-	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -18,25 +17,25 @@ import (
 
 const queueAPIOperationTimeout = upnextretry.QueueTimeout
 
-func runQueue(args []string, cfg config.Config, allowCachedListing bool) int {
+func (cli invocation) runQueue(args []string, cfg config.Config) int {
 	if len(args) == 0 || isHelpArg(args[0]) {
-		printQueueHelp()
+		cli.printQueueHelp()
 		return 0
 	}
 	if args[0] == "api" {
 		if len(args) > 1 && isHelpArg(args[1]) {
-			printQueueAPIHelp()
+			cli.printQueueAPIHelp()
 			return 0
 		}
-		return runQueueAPI(args[1:], cfg, allowCachedListing)
+		return cli.runQueueAPI(args[1:], cfg)
 	}
 	if args[0] != "ls" {
-		fmt.Fprintf(os.Stderr, "unknown queue subcommand: %s\n", args[0])
+		fmt.Fprintf(cli.stderr, "unknown queue subcommand: %s\n", args[0])
 		return 2
 	}
 
 	fs := flag.NewFlagSet("queue ls", flag.ContinueOnError)
-	fs.SetOutput(os.Stderr)
+	fs.SetOutput(cli.stderr)
 	jsonOut := fs.Bool("json", false, "output JSON (cannot combine with --plain)")
 	plain := fs.Bool("plain", false, "tab-separated output (index, title, href), cannot combine with --json")
 	search := fs.String("search", "", "filter by substring in title")
@@ -44,42 +43,42 @@ func runQueue(args []string, cfg config.Config, allowCachedListing bool) int {
 	browser := fs.String("browser", cfg.Browser, `browser name`)
 	browserApp := fs.String("browser-app", cfg.BrowserApp, `macOS application name (optional)`)
 	urlContains := fs.String("url-contains", cfg.URLContains, `substring to match the Pocket Casts tab URL`)
-	if ok, code := parseFlagsOrExit(fs, args[1:]); !ok {
+	if ok, code := cli.parseFlagsOrExit(fs, args[1:]); !ok {
 		return code
 	}
 
 	if fs.NArg() != 0 {
 		arg := fs.Arg(0)
-		errf("error: Unexpected argument %q.\n", arg)
+		cli.errf("error: Unexpected argument %q.\n", arg)
 		if len(args) == 2 && strings.TrimSpace(arg) != "" {
-			errln("hint: To search episodes, use --search.")
+			cli.errln("hint: To search episodes, use --search.")
 			// Only suggest a command when the quoted title is literal shell text.
 			quoted := strconv.Quote(arg)
 			if !strings.ContainsAny(quoted, "$`!\\") {
-				errf("\n  pocketcastsctl queue ls --search %s\n", quoted)
+				cli.errf("\n  pocketcastsctl queue ls --search %s\n", quoted)
 			}
 		} else {
-			errln("hint: Run pocketcastsctl help queue ls for usage.")
+			cli.errln("hint: Run pocketcastsctl help queue ls for usage.")
 		}
 		return 2
 	}
 	if *jsonOut && *plain {
-		errln("error: Choose either --json or --plain.")
+		cli.errln("error: Choose either --json or --plain.")
 		return 2
 	}
 
-	controller, err := webControllerFactory(browsercontrol.Options{
+	controller, err := cli.webControllerFactory(browsercontrol.Options{
 		Browser:     *browser,
 		BrowserApp:  *browserApp,
 		URLContains: *urlContains,
 	})
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "invalid browser options: %v\n", err)
+		fmt.Fprintf(cli.stderr, "invalid browser options: %v\n", err)
 		return 2
 	}
-	target := newBrowserTarget(*browser, *browserApp, *urlContains)
+	target := cli.newBrowserTarget(*browser, *browserApp, *urlContains)
 	if err := target.applicationError(); err != nil {
-		target.printFailure("queue ls", err)
+		target.printFailure(cli.stderr, "queue ls", err)
 		return 1
 	}
 
@@ -93,7 +92,7 @@ func runQueue(args []string, cfg config.Config, allowCachedListing bool) int {
 		return listErr
 	})
 	if err != nil {
-		target.printFailure("queue ls", err)
+		target.printFailure(cli.stderr, "queue ls", err)
 		return 1
 	}
 	rows := filterQueueItems(items, *search)
@@ -101,13 +100,13 @@ func runQueue(args []string, cfg config.Config, allowCachedListing bool) int {
 		rows = rows[:*limit]
 	}
 	if len(rows) == 0 {
-		fmt.Fprintln(os.Stderr, "queue ls: no items matched")
+		fmt.Fprintln(cli.stderr, "queue ls: no items matched")
 		return 1
 	}
 
 	if *jsonOut {
 		b, _ := json.MarshalIndent(rows, "", "  ")
-		fmt.Println(string(b))
+		fmt.Fprintln(cli.stdout, string(b))
 		return 0
 	}
 
@@ -117,22 +116,22 @@ func runQueue(args []string, cfg config.Config, allowCachedListing bool) int {
 			title = "(untitled)"
 		}
 		if *plain {
-			fmt.Printf("%d\t%s\t%s\n", it.number,
+			fmt.Fprintf(cli.stdout, "%d\t%s\t%s\n", it.number,
 				plainQueueField(strings.TrimSpace(title)), plainQueueField(strings.TrimSpace(it.Href)))
 			continue
 		}
 		if it.Href != "" {
-			fmt.Printf("%2d. %s  %s\n", it.number, title, it.Href)
+			fmt.Fprintf(cli.stdout, "%2d. %s  %s\n", it.number, title, it.Href)
 		} else {
-			fmt.Printf("%2d. %s\n", it.number, title)
+			fmt.Fprintf(cli.stdout, "%2d. %s\n", it.number, title)
 		}
 	}
 	return 0
 }
 
-func runQueueAPI(args []string, cfg config.Config, allowCachedListing bool) int {
+func (cli invocation) runQueueAPI(args []string, cfg config.Config) int {
 	if len(args) == 0 || isHelpArg(args[0]) {
-		printQueueAPIHelp()
+		cli.printQueueAPIHelp()
 		return 0
 	}
 
@@ -148,29 +147,26 @@ func runQueueAPI(args []string, cfg config.Config, allowCachedListing bool) int 
 	serverModified := strconv.FormatInt(time.Now().UnixMilli(), 10)
 	switch args[0] {
 	case "rm":
-		return runQueueAPIRemove(args[1:], cfg, ctx, serverModified)
+		return cli.runQueueAPIRemove(args[1:], cfg, ctx, serverModified)
 	case "bump":
-		return runQueueAPIBump(args[1:], cfg, ctx)
+		return cli.runQueueAPIBump(args[1:], cfg, ctx)
 	case "move":
-		return runQueueAPIMove(args[1:], cfg, ctx)
+		return cli.runQueueAPIMove(args[1:], cfg, ctx)
 	case "dedupe":
-		return runQueueAPIDedupe(args[1:], cfg, ctx)
+		return cli.runQueueAPIDedupe(args[1:], cfg, ctx)
 	}
-	client, _ := newAuthenticatedClient(cfg)
 	switch args[0] {
 	case "ls":
-		if allowCachedListing {
-			ctx = upnextcache.ReadOnly(ctx, cfg, upnextcache.Listing)
-		}
-		return runQueueAPILS(args[1:], client, ctx, serverModified)
+		ctx = upnextcache.ReadOnly(ctx, cfg, cli.listing)
+		return cli.runQueueAPILS(args[1:], cfg, ctx, serverModified)
 	case "add":
-		return runQueueAPIAdd(args[1:], client, ctx, serverModified)
+		return cli.runQueueAPIAdd(args[1:], cfg, ctx, serverModified)
 	case "play":
-		return runQueueAPIPlay(args[1:], cfg, client, ctx)
+		return cli.runQueueAPIPlay(args[1:], cfg, ctx)
 	case "pick":
-		return runQueueAPIPick(args[1:], cfg, client, ctx)
+		return cli.runQueueAPIPick(args[1:], cfg, ctx)
 	default:
-		fmt.Fprintf(os.Stderr, "unknown queue api subcommand: %s\n", args[0])
+		fmt.Fprintf(cli.stderr, "unknown queue api subcommand: %s\n", args[0])
 		return 2
 	}
 }

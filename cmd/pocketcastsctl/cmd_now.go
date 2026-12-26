@@ -23,10 +23,10 @@ import (
 
 const nowSnapshotTimeout = 12 * time.Second
 
-func runNow(args []string, cfg config.Config) int {
-	warnLegacyCredential(cfg)
+func (cli invocation) runNow(args []string, cfg config.Config) int {
+	cli.warnLegacyCredential(cfg)
 	fs := flag.NewFlagSet("now", flag.ContinueOnError)
-	fs.SetOutput(os.Stderr)
+	fs.SetOutput(cli.stderr)
 	jsonOut := fs.Bool("json", false, "output JSON")
 	plain := fs.Bool("plain", false, "plain tab-separated output")
 	watch := fs.Bool("watch", false, "refresh continuously")
@@ -34,40 +34,40 @@ func runNow(args []string, cfg config.Config) int {
 	interval := fs.Duration("interval", 5*time.Second, "refresh interval in watch mode")
 	verifyAuth := fs.Bool("verify-auth", false, "verify auth with API (slower)")
 	maxUpdates := fs.Int("max-updates", 0, "max snapshots in watch mode (0 = unlimited)")
-	if err := parseCommandFlags(fs, args); err != nil {
+	if err := cli.parseCommandFlags(fs, args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
 		}
-		fmt.Fprintf(os.Stderr, "failed to parse flags: %v\n", err)
+		fmt.Fprintf(cli.stderr, "failed to parse flags: %v\n", err)
 		return 2
 	}
 	if fs.NArg() != 0 {
-		fmt.Fprintln(os.Stderr, "usage: pocketcastsctl now [--watch] [--interactive] [--interval 5s] [--max-updates N] [--verify-auth] [--json|--plain]")
+		fmt.Fprintln(cli.stderr, "usage: pocketcastsctl now [--watch] [--interactive] [--interval 5s] [--max-updates N] [--verify-auth] [--json|--plain]")
 		return 2
 	}
 	if *interval <= 0 {
-		fmt.Fprintln(os.Stderr, "now: --interval must be > 0")
+		fmt.Fprintln(cli.stderr, "now: --interval must be > 0")
 		return 2
 	}
 	if *watch && (*jsonOut || *plain) {
-		fmt.Fprintln(os.Stderr, "now: --watch supports human output only (omit --json/--plain)")
+		fmt.Fprintln(cli.stderr, "now: --watch supports human output only (omit --json/--plain)")
 		return 2
 	}
 	if *interactive && (*jsonOut || *plain || *watch) {
-		fmt.Fprintln(os.Stderr, "now: --interactive requires non-watch human output (omit --json/--plain/--watch)")
+		fmt.Fprintln(cli.stderr, "now: --interactive requires non-watch human output (omit --json/--plain/--watch)")
 		return 2
 	}
 
 	render := func(s app.NowSnapshot) {
 		switch {
 		case *jsonOut:
-			_ = printJSON(s)
+			_ = cli.printJSON(s)
 		case *plain:
-			printNowPlain(s)
-			printNowWarnings(os.Stderr, s.Warnings)
+			cli.printNowPlain(s)
+			printNowWarnings(cli.stderr, s.Warnings)
 		default:
-			printNowHuman(s, cfg)
-			printNowWarnings(os.Stderr, s.Warnings)
+			cli.printNowHuman(s, cfg)
+			printNowWarnings(cli.stderr, s.Warnings)
 		}
 	}
 
@@ -79,10 +79,10 @@ func runNow(args []string, cfg config.Config) int {
 		unregister := context.AfterFunc(ctx, stop)
 		defer unregister()
 		err := watchNow(ctx, *interval, *maxUpdates, func(ctx context.Context) (app.NowSnapshot, error) {
-			return (app.Runtime{}).CollectLiveNowSnapshot(ctx, cfg, opts)
+			return cli.appRuntime().CollectLiveNowSnapshot(ctx, cfg, opts)
 		}, func(s app.NowSnapshot) {
-			if stdoutIsTTY() {
-				fmt.Print("\033[H\033[2J")
+			if cli.stdoutIsTTY() {
+				fmt.Fprint(cli.stdout, "\033[H\033[2J")
 			}
 			render(s)
 		})
@@ -90,7 +90,7 @@ func runNow(args []string, cfg config.Config) int {
 			return 130
 		}
 		if err != nil {
-			fmt.Fprintln(os.Stderr, "now:", err)
+			fmt.Fprintln(cli.stderr, "now:", err)
 			return 1
 		}
 		return 0
@@ -100,11 +100,11 @@ func runNow(args []string, cfg config.Config) int {
 	if !*interactive && !*verifyAuth {
 		ctx = upnextcache.ReadOnly(ctx, cfg, upnextcache.Dashboard)
 	}
-	s := (app.Runtime{}).CollectNowSnapshot(ctx, cfg, opts)
+	s := cli.appRuntime().CollectNowSnapshot(ctx, cfg, opts)
 	cancel()
 	render(s)
 	if *interactive {
-		return runNowInteractive(s.SuggestedCommands())
+		return cli.runNowInteractive(s.SuggestedCommands())
 	}
 	return 0
 }
@@ -166,53 +166,54 @@ func watchNow(ctx context.Context, interval time.Duration, limit int, collect fu
 	}
 }
 
-func runNowInteractive(actions [][]string) int {
+func (cli invocation) runNowInteractive(actions [][]string) int {
 	if len(actions) == 0 {
-		fmt.Fprintln(os.Stderr, "now: no suggested actions available")
+		fmt.Fprintln(cli.stderr, "now: no suggested actions available")
 		return 0
 	}
-	fmt.Fprint(os.Stderr, "Run suggested action number (or press Enter to skip): ")
-	line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
+	fmt.Fprint(cli.stderr, "Run suggested action number (or press Enter to skip): ")
+	line, _ := bufio.NewReader(cli.stdin).ReadString('\n')
 	sel := strings.TrimSpace(line)
 	if sel == "" {
-		fmt.Fprintln(os.Stderr, "now: skipped")
+		fmt.Fprintln(cli.stderr, "now: skipped")
 		return 0
 	}
 	n, err := strconv.Atoi(sel)
 	if err != nil || n <= 0 || n > len(actions) {
-		fmt.Fprintln(os.Stderr, "now: invalid selection")
+		fmt.Fprintln(cli.stderr, "now: invalid selection")
 		return 2
 	}
 	actionArgs := actions[n-1]
 	if len(actionArgs) == 0 {
-		fmt.Fprintln(os.Stderr, "now: selected action is empty")
+		fmt.Fprintln(cli.stderr, "now: selected action is empty")
 		return 2
 	}
-	fmt.Fprintf(os.Stderr, "now: running `%s`\n", strings.Join(actionArgs, " "))
+	fmt.Fprintf(cli.stderr, "now: running `%s`\n", strings.Join(actionArgs, " "))
 	// A suggested listing must stay live, just like the interactive probe.
-	return runCommand(actionArgs, config.Load, false)
+	cli.listing = upnextcache.LiveOnly
+	return cli.run(actionArgs)
 }
 
-func printNowHuman(s app.NowSnapshot, cfg config.Config) {
-	fmt.Println("POCKETCASTS NOW")
-	fmt.Println(strings.Repeat("=", 72))
-	fmt.Printf("Updated: %s\n", s.GeneratedAt.Local().Format("2006-01-02 15:04:05"))
+func (cli invocation) printNowHuman(s app.NowSnapshot, cfg config.Config) {
+	fmt.Fprintln(cli.stdout, "POCKETCASTS NOW")
+	fmt.Fprintln(cli.stdout, strings.Repeat("=", 72))
+	fmt.Fprintf(cli.stdout, "Updated: %s\n", s.GeneratedAt.Local().Format("2006-01-02 15:04:05"))
 	webError := strings.TrimSpace(s.Web.Error)
 	webHint := ""
 	if webError != "" {
-		target := newBrowserTarget(cfg.Browser, cfg.BrowserApp, cfg.URLContains)
+		target := cli.newBrowserTarget(cfg.Browser, cfg.BrowserApp, cfg.URLContains)
 		webError, webHint = target.failure(errors.New(webError))
 	}
-	fmt.Printf("Web    : %s%s\n", strings.ToUpper(string(s.Web.State)), formatInlineErr(webError))
+	fmt.Fprintf(cli.stdout, "Web    : %s%s\n", strings.ToUpper(string(s.Web.State)), formatInlineErr(webError))
 	if webHint != "" {
-		fmt.Println("         next:", webHint)
+		fmt.Fprintln(cli.stdout, "         next:", webHint)
 	}
-	printPlaybackDetailsHuman(s.Web.PlaybackDetails)
+	cli.printPlaybackDetailsHuman(s.Web.PlaybackDetails)
 	local := strings.ToUpper(string(s.Local.Status))
 	if strings.TrimSpace(s.Local.Title) != "" {
 		local += " - " + strings.TrimSpace(s.Local.Title)
 	}
-	fmt.Printf("Local  : %s%s\n", local, formatInlineErr(s.Local.Error))
+	fmt.Fprintf(cli.stdout, "Local  : %s%s\n", local, formatInlineErr(s.Local.Error))
 	queue := strings.ToUpper(string(s.Queue.Status))
 	if s.Queue.Status.Known() {
 		queue += fmt.Sprintf(" (%d items", s.Queue.Total)
@@ -224,7 +225,7 @@ func printNowHuman(s app.NowSnapshot, cfg config.Config) {
 			queue += " | next: " + strings.TrimSpace(s.Queue.NextTitle)
 		}
 	}
-	fmt.Printf("Queue  : %s%s\n", queue, formatInlineErr(s.Queue.Error))
+	fmt.Fprintf(cli.stdout, "Queue  : %s%s\n", queue, formatInlineErr(s.Queue.Error))
 	authLine := fmt.Sprintf("%s", strings.ToUpper(string(s.Auth.Status)))
 	if s.Auth.Source != "" {
 		authLine += " | source " + string(s.Auth.Source)
@@ -232,41 +233,41 @@ func printNowHuman(s app.NowSnapshot, cfg config.Config) {
 	if s.Auth.TokenExpiryKnown {
 		authLine += fmt.Sprintf(" | expiry %s", formatRelativeExpiry(s.Auth.TokenExpiryUnix))
 	}
-	fmt.Printf("Auth   : %s%s\n", authLine, formatInlineErr(s.Auth.Error))
-	fmt.Println(strings.Repeat("-", 72))
-	fmt.Println("Recommended next actions:")
+	fmt.Fprintf(cli.stdout, "Auth   : %s%s\n", authLine, formatInlineErr(s.Auth.Error))
+	fmt.Fprintln(cli.stdout, strings.Repeat("-", 72))
+	fmt.Fprintln(cli.stdout, "Recommended next actions:")
 	for i, args := range s.SuggestedCommands() {
-		fmt.Printf("  %d. %s\n", i+1, cliCommand(strings.Join(args, " ")))
+		fmt.Fprintf(cli.stdout, "  %d. %s\n", i+1, cli.cliCommand(strings.Join(args, " ")))
 		if i >= 4 {
 			break
 		}
 	}
 }
 
-func printNowPlain(s app.NowSnapshot) {
-	fmt.Printf("generated_at\t%s\n", s.GeneratedAt.Format(time.RFC3339))
-	fmt.Printf("web_status\t%s\n", s.Web.State)
+func (cli commandHost) printNowPlain(s app.NowSnapshot) {
+	fmt.Fprintf(cli.stdout, "generated_at\t%s\n", s.GeneratedAt.Format(time.RFC3339))
+	fmt.Fprintf(cli.stdout, "web_status\t%s\n", s.Web.State)
 	if strings.TrimSpace(s.Web.Error) != "" {
-		fmt.Printf("web_error\t%s\n", s.Web.Error)
+		fmt.Fprintf(cli.stdout, "web_error\t%s\n", s.Web.Error)
 	}
-	printPlaybackDetailsPlain("web_", s.Web.PlaybackDetails)
-	fmt.Printf("local_status\t%s\n", s.Local.Status)
+	cli.printPlaybackDetailsPlain("web_", s.Web.PlaybackDetails)
+	fmt.Fprintf(cli.stdout, "local_status\t%s\n", s.Local.Status)
 	if strings.TrimSpace(s.Local.Title) != "" {
-		fmt.Printf("local_title\t%s\n", s.Local.Title)
+		fmt.Fprintf(cli.stdout, "local_title\t%s\n", s.Local.Title)
 	}
-	fmt.Printf("queue_status\t%s\n", s.Queue.Status)
-	fmt.Printf("queue_total\t%d\n", s.Queue.Total)
-	fmt.Printf("queue_in_progress\t%d\n", s.Queue.InProgressCount)
+	fmt.Fprintf(cli.stdout, "queue_status\t%s\n", s.Queue.Status)
+	fmt.Fprintf(cli.stdout, "queue_total\t%d\n", s.Queue.Total)
+	fmt.Fprintf(cli.stdout, "queue_in_progress\t%d\n", s.Queue.InProgressCount)
 	if strings.TrimSpace(s.Queue.NextTitle) != "" {
-		fmt.Printf("queue_next_title\t%s\n", s.Queue.NextTitle)
+		fmt.Fprintf(cli.stdout, "queue_next_title\t%s\n", s.Queue.NextTitle)
 	}
-	fmt.Printf("auth_status\t%s\n", s.Auth.Status)
-	fmt.Printf("auth_present\t%v\n", s.Auth.AuthorizationExists)
+	fmt.Fprintf(cli.stdout, "auth_status\t%s\n", s.Auth.Status)
+	fmt.Fprintf(cli.stdout, "auth_present\t%v\n", s.Auth.AuthorizationExists)
 	if s.Auth.Source != "" {
-		fmt.Printf("auth_source\t%s\n", s.Auth.Source)
+		fmt.Fprintf(cli.stdout, "auth_source\t%s\n", s.Auth.Source)
 	}
 	for i, a := range s.Actions {
-		fmt.Printf("action_%d\t%s\n", i+1, a)
+		fmt.Fprintf(cli.stdout, "action_%d\t%s\n", i+1, a)
 	}
 }
 

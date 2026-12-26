@@ -15,8 +15,10 @@ import (
 // accepted only for compatibility. This deliberately does not parse usageText:
 // synopsis text omits some accepted options and is owned by a separate task.
 func TestCompletionTreeMatchesParsers(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+
 	paths := map[string]bool{}
-	walkCompletion(completionTree(), "", func(node completionCommand, path string) {
+	walkCompletion(cli.completionTree(), "", func(node completionCommand, path string) {
 		paths[path] = true
 		if len(node.options) == 0 {
 			return
@@ -26,7 +28,7 @@ func TestCompletionTreeMatchesParsers(t *testing.T) {
 			// Bare --help lists the group. A listing flag selects the API parser.
 			args = append(args, "--limit", "1")
 		}
-		code, stdout, stderr := runForTest(t, append(args, "--help"), "")
+		code, stdout, stderr := cli.runForTest(t, append(args, "--help"), "")
 		if code != 0 {
 			t.Fatalf("%s help: exit %d: %s", path, code, stderr)
 		}
@@ -49,13 +51,13 @@ func TestCompletionTreeMatchesParsers(t *testing.T) {
 	}
 }
 
-func completionShell(t *testing.T, shell string) (string, string) {
+func (cli *invocation) completionShell(t *testing.T, shell string) (string, string) {
 	t.Helper()
 	executable, err := exec.LookPath(shell)
 	if err != nil {
 		t.Skipf("%s unavailable: %v", shell, err)
 	}
-	script := completionScripts()[shell]
+	script := cli.completionScripts()[shell]
 	path := filepath.Join(t.TempDir(), "completion."+shell)
 	if err := os.WriteFile(path, []byte(script), 0600); err != nil {
 		t.Fatal(err)
@@ -116,10 +118,12 @@ func assertCandidates(t *testing.T, got, want []string) {
 }
 
 func TestCompletionScriptsEveryPath(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+
 	for _, shell := range []string{"bash", "zsh", "fish"} {
 		t.Run(shell, func(t *testing.T) {
-			executable, script := completionShell(t, shell)
-			walkCompletion(completionTree(), "", func(node completionCommand, path string) {
+			executable, script := cli.completionShell(t, shell)
+			walkCompletion(cli.completionTree(), "", func(node completionCommand, path string) {
 				t.Run(path, func(t *testing.T) {
 					var want []string
 					for _, child := range node.children {
@@ -144,6 +148,8 @@ func TestCompletionScriptsEveryPath(t *testing.T) {
 }
 
 func TestCompletionValuesAndScope(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+
 	cases := []struct {
 		name  string
 		prior []string
@@ -175,7 +181,7 @@ func TestCompletionValuesAndScope(t *testing.T) {
 		{"value looks like command", []string{"queue", "api", "add", "--title", "play"}, "--d", nil},
 		{"value with metacharacters", []string{"queue", "api", "add", "--title", "a' b; $(false)"}, "--r", []string{"--raw"}},
 		{"unknown path", []string{"queue", "unknown"}, "", nil},
-		{"doctor browser codes", []string{"doctor", "explain"}, "doctor.browser.", []string{"doctor.browser.app_missing", "doctor.browser.dia_javascript_disabled", "doctor.browser.dia_not_running", "doctor.browser.invalid_config"}},
+		{"doctor browser codes", []string{"doctor", "explain"}, "doctor.browser.", []string{"doctor.browser.app_missing", "doctor.browser.dia_javascript_disabled", "doctor.browser.dia_not_running", "doctor.browser.dia_unknown", "doctor.browser.invalid_config"}},
 		{"doctor config code", []string{"doctor", "explain"}, "doctor.config.", []string{"doctor.config.missing"}},
 		{"doctor local code", []string{"doctor", "explain"}, "doctor.local_", []string{"doctor.local_player.missing"}},
 		{"doctor automation code", []string{"doctor", "explain"}, "doctor.macos.", []string{"doctor.macos.automation.missing"}},
@@ -202,7 +208,7 @@ func TestCompletionValuesAndScope(t *testing.T) {
 	}
 	for _, shell := range []string{"bash", "zsh", "fish"} {
 		t.Run(shell, func(t *testing.T) {
-			executable, script := completionShell(t, shell)
+			executable, script := cli.completionShell(t, shell)
 			for _, tc := range cases {
 				t.Run(tc.name, func(t *testing.T) {
 					want := tc.want
@@ -219,9 +225,11 @@ func TestCompletionValuesAndScope(t *testing.T) {
 }
 
 func TestCompletionScriptsDeterministic(t *testing.T) {
-	first := completionScripts()
+	cli := newInvocation("pocketcastsctl")
+
+	first := cli.completionScripts()
 	for i := 0; i < 5; i++ {
-		if !reflect.DeepEqual(first, completionScripts()) {
+		if !reflect.DeepEqual(first, cli.completionScripts()) {
 			t.Fatal("completion generation is not deterministic")
 		}
 	}
@@ -251,7 +259,9 @@ func TestCompletionQuotesLiteralWords(t *testing.T) {
 }
 
 func TestCompletionBashAssignmentWithoutWordBreak(t *testing.T) {
-	executable, script := completionShell(t, "bash")
+	cli := newInvocation("pocketcastsctl")
+
+	executable, script := cli.completionShell(t, "bash")
 	output, err := exec.Command(executable, "--noprofile", "--norc", "-c", `source "$1"; COMP_LINE="pocketcastsctl web login --browser=c"; LC_ALL=C; COMP_POINT=${#COMP_LINE}; COMP_WORDBREAKS=${COMP_WORDBREAKS//=/}; COMP_WORDS=(pocketcastsctl web login --browser=c); COMP_CWORD=3; _pocketcastsctl_completions; printf '%s\n' "${COMPREPLY[@]}"`, "_", script).CombinedOutput()
 	if err != nil {
 		t.Fatalf("bash assignment completion: %v: %s", err, output)
@@ -262,7 +272,9 @@ func TestCompletionBashAssignmentWithoutWordBreak(t *testing.T) {
 }
 
 func TestCompletionBashWordBreakBoundaries(t *testing.T) {
-	executable, script := completionShell(t, "bash")
+	cli := newInvocation("pocketcastsctl")
+
+	executable, script := cli.completionShell(t, "bash")
 	cases := []struct {
 		name, line  string
 		words, want []string
@@ -299,7 +311,9 @@ func TestCompletionBashWordBreakBoundaries(t *testing.T) {
 }
 
 func TestCompletionBashWithNounset(t *testing.T) {
-	executable, script := completionShell(t, "bash")
+	cli := newInvocation("pocketcastsctl")
+
+	executable, script := cli.completionShell(t, "bash")
 	output, err := exec.Command(executable, "--noprofile", "--norc", "-uc", `source "$1"; COMP_LINE="pocketcastsctl queue api rm one --d"; COMP_POINT=${#COMP_LINE}; COMP_WORDS=(pocketcastsctl queue api rm one --d); COMP_CWORD=5; _pocketcastsctl_completions; [[ $- == *u* ]] || exit 1; printf '%s\n' "${COMPREPLY[@]}"`, "_", script).CombinedOutput()
 	if err != nil || string(output) != "--dry-run\n" {
 		t.Fatalf("Bash completion with nounset: %v: %s", err, output)

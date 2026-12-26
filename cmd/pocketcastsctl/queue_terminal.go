@@ -15,7 +15,7 @@ type terminalQueueRow struct {
 	id string
 }
 
-func printTerminalQueue(rows []terminalQueueRow, names map[string]string, width int) {
+func (cli commandHost) printTerminalQueue(rows []terminalQueueRow, names map[string]string, width int) {
 	// Size columns from the visible list so filtered-out shows cannot take space.
 	indexWidth := max(2, len(strconv.Itoa(rows[len(rows)-1].QueueIndex+1)))
 	room := width - indexWidth - 2
@@ -47,10 +47,10 @@ func printTerminalQueue(rows []terminalQueueRow, names map[string]string, width 
 			meta += "  " + queueFit(queueDate(date), 10)
 		}
 		if wide {
-			fmt.Println(prefix + queueColumn(show, showWidth) + "  " + queueColumn(title, room-showWidth-4-metaWidth) + "  " + meta)
+			fmt.Fprintln(cli.stdout, prefix+queueColumn(show, showWidth)+"  "+queueColumn(title, room-showWidth-4-metaWidth)+"  "+meta)
 			continue
 		}
-		fmt.Println(prefix + queueFit(title, room))
+		fmt.Fprintln(cli.stdout, prefix+queueFit(title, room))
 		if room < uniseg.StringWidth(meta)+10 {
 			meta = short
 		}
@@ -61,7 +61,7 @@ func printTerminalQueue(rows []terminalQueueRow, names map[string]string, width 
 		if meta != "" {
 			line = queueColumn(show, min(showWidth, room-2-uniseg.StringWidth(meta))) + "  " + meta
 		}
-		fmt.Println(strings.Repeat(" ", len(prefix)) + line)
+		fmt.Fprintln(cli.stdout, strings.Repeat(" ", len(prefix))+line)
 	}
 }
 

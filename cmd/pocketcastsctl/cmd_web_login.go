@@ -3,24 +3,21 @@ package main
 import (
 	"flag"
 	"fmt"
-	"os"
 
 	"pocketcastsctl/internal/config"
 )
 
-var openWebLoginBrowser = openInBrowser
-
-func runWebLogin(args []string, cfg config.Config) int {
+func (cli invocation) runWebLogin(args []string, cfg config.Config) int {
 	fs := flag.NewFlagSet("web login", flag.ContinueOnError)
-	fs.SetOutput(os.Stderr)
+	fs.SetOutput(cli.stderr)
 	browser := fs.String("browser", cfg.Browser, "browser name")
 	browserApp := fs.String("browser-app", cfg.BrowserApp, "macOS application name")
 	openURL := fs.String("url", defaultWebPlayerURL, "Pocket Casts URL to open")
-	if ok, code := parseFlagsOrExit(fs, args); !ok {
+	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
 		return code
 	}
 	if fs.NArg() != 0 {
-		fmt.Fprintln(os.Stderr, "usage: pocketcastsctl web login [--browser name] [--browser-app app] [--url url]")
+		fmt.Fprintln(cli.stderr, "usage: pocketcastsctl web login [--browser name] [--browser-app app] [--url url]")
 		return 2
 	}
 	explicitBrowser := false
@@ -36,22 +33,26 @@ func runWebLogin(args []string, cfg config.Config) int {
 	if explicitBrowser && !explicitBrowserApp {
 		*browserApp = ""
 	}
-	target := newBrowserTarget(*browser, *browserApp, cfg.URLContains)
+	target := cli.newBrowserTarget(*browser, *browserApp, cfg.URLContains)
 	if err := target.Validate(); err != nil {
-		fmt.Fprintln(os.Stderr, "web login:", err)
+		fmt.Fprintln(cli.stderr, "web login:", err)
 		return 2
 	}
 	if err := target.applicationError(); err != nil {
-		target.printFailure("web login", err)
+		target.printFailure(cli.stderr, "web login", err)
 		return 1
 	}
 	launchArgs, err := target.launchArguments()
 	if err != nil {
-		target.printFailure("web login", err)
+		target.printFailure(cli.stderr, "web login", err)
 		return 1
 	}
-	if err := openWebLoginBrowser(target.AppName, *openURL, launchArgs...); err != nil {
-		target.printFailure("web login", err)
+	open := cli.openWebLoginBrowser
+	if open == nil {
+		open = cli.openInBrowser
+	}
+	if err := open(target.AppName, *openURL, launchArgs...); err != nil {
+		target.printFailure(cli.stderr, "web login", err)
 		return 1
 	}
 	if explicitBrowser || explicitBrowserApp {
@@ -65,10 +66,10 @@ func runWebLogin(args []string, cfg config.Config) int {
 			update.BrowserApp = browserApp
 		}
 		if _, err := config.UpdateBrowser(update); err != nil {
-			fmt.Fprintf(os.Stderr, "web login: failed to save browser preference: %v\n", err)
+			fmt.Fprintf(cli.stderr, "web login: failed to save browser preference: %v\n", err)
 			return 1
 		}
 	}
-	fmt.Printf("opened Pocket Casts in %s\n", target.AppName)
+	fmt.Fprintf(cli.stdout, "opened Pocket Casts in %s\n", target.AppName)
 	return 0
 }

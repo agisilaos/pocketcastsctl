@@ -38,8 +38,10 @@ func TestQueuePlainFields(t *testing.T) {
 }
 
 func TestWebQueuePlainFields(t *testing.T) {
-	setupWebActionFakeOsa(t, `[{"title":"Design\tNotes\r\nPart 2","href":"https://example.org/episode/a\nb"}]`)
-	code, out, err := runForTest(t, []string{"queue", "ls", "--plain", "--browser", "safari"}, "")
+	cli := newInvocation("pocketcastsctl")
+
+	cli.setupWebActionFakeOsa(t, `[{"title":"Design\tNotes\r\nPart 2","href":"https://example.org/episode/a\nb"}]`)
+	code, out, err := cli.runForTest(t, []string{"queue", "ls", "--plain", "--browser", "safari"}, "")
 	const want = "1\tDesign Notes Part 2\thttps://example.org/episode/a b\n"
 	if code != 0 || out != want || err != "" {
 		t.Fatalf("code=%d stdout=%q stderr=%q, want %q", code, out, err, want)

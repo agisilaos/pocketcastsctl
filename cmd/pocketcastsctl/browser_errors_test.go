@@ -9,19 +9,19 @@ import (
 )
 
 func TestCLICommandPreservesLocalInvocation(t *testing.T) {
-	previous := invokedCommand
-	invokedCommand = "./pocketcastsctl"
-	t.Cleanup(func() { invokedCommand = previous })
-
-	if got := cliCommand("doctor --quick"); got != "./pocketcastsctl doctor --quick" {
+	cli := newInvocation("./pocketcastsctl")
+	if got := cli.cliCommand("doctor --quick"); got != "./pocketcastsctl doctor --quick" {
 		t.Fatalf("cliCommand() = %q", got)
 	}
+
 }
 
 func TestBrowserAutomationFailureExplainsRecovery(t *testing.T) {
-	previous := applicationAvailable
-	applicationAvailable = func(appName string) bool { return appName == "Safari" }
-	t.Cleanup(func() { applicationAvailable = previous })
+	cli := newInvocation("pocketcastsctl")
+
+	previous := cli.applicationAvailable
+	cli.applicationAvailable = func(appName string) bool { return appName == "Safari" }
+	t.Cleanup(func() { cli.applicationAvailable = previous })
 
 	tests := []struct {
 		name        string
@@ -83,7 +83,7 @@ func TestBrowserAutomationFailureExplainsRecovery(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			target := newBrowserTarget(tt.browser, "", "pocketcasts.com")
+			target := cli.newBrowserTarget(tt.browser, "", "pocketcasts.com")
 			message, hint := target.failure(tt.err)
 			if !strings.Contains(message, tt.wantMessage) {
 				t.Fatalf("message = %q, want substring %q", message, tt.wantMessage)
@@ -96,11 +96,13 @@ func TestBrowserAutomationFailureExplainsRecovery(t *testing.T) {
 }
 
 func TestBrowserLaunchArgumentsEnableDiaJavaScript(t *testing.T) {
-	previous := inspectDiaProcess
-	t.Cleanup(func() { inspectDiaProcess = previous })
+	cli := newInvocation("pocketcastsctl")
 
-	inspectDiaProcess = func(string) diaProcessState { return diaProcessState{} }
-	target := newBrowserTarget("dia", "", "pocketcasts.com")
+	previous := cli.inspectDiaProcess
+	t.Cleanup(func() { cli.inspectDiaProcess = previous })
+
+	cli.inspectDiaProcess = func(string) diaProcessState { return diaNotRunning }
+	target := cli.newBrowserTarget("dia", "", "pocketcasts.com")
 	args, err := target.launchArguments()
 	if err != nil {
 		t.Fatalf("launchArguments() error: %v", err)
@@ -109,25 +111,27 @@ func TestBrowserLaunchArgumentsEnableDiaJavaScript(t *testing.T) {
 		t.Fatalf("launch args = %#v", args)
 	}
 
-	inspectDiaProcess = func(string) diaProcessState {
-		return diaProcessState{Running: true, AppleScriptJavaScript: false}
+	cli.inspectDiaProcess = func(string) diaProcessState {
+		return diaJavaScriptDisabled
 	}
-	_, err = target.launchArguments()
+	_, err = cli.newBrowserTarget("dia", "", "pocketcasts.com").launchArguments()
 	if err == nil || !strings.Contains(err.Error(), diaJavaScriptLaunchFlag) {
 		t.Fatalf("running Dia error = %v", err)
 	}
 }
 
 func TestDiaBrowserAppOverrideKeepsDiaLaunchHandling(t *testing.T) {
-	previous := inspectDiaProcess
-	t.Cleanup(func() { inspectDiaProcess = previous })
+	cli := newInvocation("pocketcastsctl")
+
+	previous := cli.inspectDiaProcess
+	t.Cleanup(func() { cli.inspectDiaProcess = previous })
 
 	inspectedApp := ""
-	inspectDiaProcess = func(appName string) diaProcessState {
+	cli.inspectDiaProcess = func(appName string) diaProcessState {
 		inspectedApp = appName
-		return diaProcessState{}
+		return diaNotRunning
 	}
-	target := newBrowserTarget("dia", "Dia Beta", "pocketcasts.com")
+	target := cli.newBrowserTarget("dia", "Dia Beta", "pocketcasts.com")
 	args, err := target.launchArguments()
 	if err != nil {
 		t.Fatalf("launchArguments() error: %v", err)
@@ -141,18 +145,20 @@ func TestDiaBrowserAppOverrideKeepsDiaLaunchHandling(t *testing.T) {
 }
 
 func TestRunWebLoginHumanizesDiaLaunchFlagError(t *testing.T) {
-	previousAvailable := applicationAvailable
-	previousInspect := inspectDiaProcess
-	applicationAvailable = func(string) bool { return true }
-	inspectDiaProcess = func(string) diaProcessState {
-		return diaProcessState{Running: true, AppleScriptJavaScript: false}
+	cli := newInvocation("pocketcastsctl")
+
+	previousAvailable := cli.applicationAvailable
+	previousInspect := cli.inspectDiaProcess
+	cli.applicationAvailable = func(string) bool { return true }
+	cli.inspectDiaProcess = func(string) diaProcessState {
+		return diaJavaScriptDisabled
 	}
 	t.Cleanup(func() {
-		applicationAvailable = previousAvailable
-		inspectDiaProcess = previousInspect
+		cli.applicationAvailable = previousAvailable
+		cli.inspectDiaProcess = previousInspect
 	})
 
-	code, _, stderr := runForTest(t, []string{"web", "login", "--browser", "dia"}, "")
+	code, _, stderr := cli.runForTest(t, []string{"web", "login", "--browser", "dia"}, "")
 	if code != 1 {
 		t.Fatalf("exit code = %d, want 1; stderr=%q", code, stderr)
 	}
@@ -167,6 +173,7 @@ func TestRunWebLoginHumanizesDiaLaunchFlagError(t *testing.T) {
 }
 
 func TestMissingTabHintKeepsBrowserTarget(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
 	for _, tc := range []struct{ browser, override, want string }{
 		{"Google-Chrome", "", "web login --browser chrome"},
 		{"Vivaldi Beta", "", `web login --browser "Vivaldi Beta"`},
@@ -176,7 +183,7 @@ func TestMissingTabHintKeepsBrowserTarget(t *testing.T) {
 		{"chrome", "Beta $(test)", "same browser and application"},
 	} {
 		t.Run(tc.browser+tc.override, func(t *testing.T) {
-			_, hint := newBrowserTarget(tc.browser, tc.override, "").failure(errors.New("no tab found"))
+			_, hint := cli.newBrowserTarget(tc.browser, tc.override, "").failure(errors.New("no tab found"))
 			if !strings.Contains(hint, tc.want) || strings.Contains(hint, "$") {
 				t.Errorf("hint %q, want %q", hint, tc.want)
 			}
@@ -185,16 +192,23 @@ func TestMissingTabHintKeepsBrowserTarget(t *testing.T) {
 }
 
 func TestDiaRecoveryKeepsSelectedApp(t *testing.T) {
-	isolateBrowserSettings(t)
-	applicationAvailable = func(string) bool { return true }
-	previous := inspectDiaProcess
-	t.Cleanup(func() { inspectDiaProcess = previous })
+	cli := newInvocation("pocketcastsctl")
+
+	cli.isolateBrowserSettings(t)
+	cli.applicationAvailable = func(string) bool { return true }
+	previous := cli.inspectDiaProcess
+	t.Cleanup(func() { cli.inspectDiaProcess = previous })
 	running := true
-	inspectDiaProcess = func(string) diaProcessState { return diaProcessState{Running: running} }
-	openWebLoginBrowser = func(string, string, ...string) error { t.Fatal("unexpected browser launch"); return nil }
+	cli.inspectDiaProcess = func(string) diaProcessState {
+		if running {
+			return diaJavaScriptDisabled
+		}
+		return diaNotRunning
+	}
+	cli.openWebLoginBrowser = func(string, string, ...string) error { t.Fatal("unexpected browser launch"); return nil }
 
 	const login = `pocketcastsctl web login --browser dia --browser-app "Dia Beta"`
-	code, _, stderr := runForTest(t, []string{"web", "login", "--browser", "dia", "--browser-app", "Dia Beta"}, "")
+	code, _, stderr := cli.runForTest(t, []string{"web", "login", "--browser", "dia", "--browser-app", "Dia Beta"}, "")
 	if code != 1 || !strings.Contains(stderr, login) || !strings.Contains(stderr, "quit") {
 		t.Errorf("web login: %d %q", code, stderr)
 	}
@@ -202,7 +216,7 @@ func TestDiaRecoveryKeepsSelectedApp(t *testing.T) {
 	writeSavedConfigForTest(t, map[string]any{"browser": "dia", "browser_app": "Dia Beta"})
 	for _, active := range []bool{true, false} {
 		running = active
-		_, out, _ := runForTest(t, []string{"doctor", "--quick", "--fix"}, "")
+		_, out, _ := cli.runForTest(t, []string{"doctor", "--quick", "--fix"}, "")
 		if strings.Count(out, login) != 2 || strings.Contains(out, "web login --browser dia`") {
 			t.Errorf("doctor running=%v: %s", running, out)
 		}
@@ -210,13 +224,26 @@ func TestDiaRecoveryKeepsSelectedApp(t *testing.T) {
 
 	running = true
 	const unsafe = "Dia $(test)"
-	code, _, stderr = runForTest(t, []string{"web", "login", "--browser", "dia", "--browser-app", unsafe}, "")
+	code, _, stderr = cli.runForTest(t, []string{"web", "login", "--browser", "dia", "--browser-app", unsafe}, "")
 	if code != 1 || strings.Contains(stderr, "$") || !strings.Contains(stderr, "web login with the same browser and application") {
 		t.Errorf("unsafe login suggestion: %d %q", code, stderr)
 	}
 	writeSavedConfigForTest(t, map[string]any{"browser": "dia", "browser_app": unsafe})
-	_, out, _ := runForTest(t, []string{"doctor", "--quick", "--fix"}, "")
+	_, out, _ := cli.runForTest(t, []string{"doctor", "--quick", "--fix"}, "")
 	if strings.Contains(out, "web login --browser") || !strings.Contains(out, "web login with the same browser and application") {
 		t.Errorf("unsafe doctor suggestion: %s", out)
+	}
+}
+
+func TestDiaInspectionFailureDoesNotAuthorizeLaunch(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+	cli.isolateBrowserSettings(t)
+	cli.applicationAvailable = func(string) bool { return true }
+	cli.inspectDiaProcess = func(string) diaProcessState { return diaUnknown }
+	opened := false
+	cli.openWebLoginBrowser = func(string, string, ...string) error { opened = true; return nil }
+	code, _, stderr := cli.runForTest(t, []string{"web", "login", "--browser", "dia"}, "")
+	if opened || code != 1 || !strings.Contains(stderr, "inspect Dia") {
+		t.Fatalf("launch=%v, exit=%d, stderr=%q", opened, code, stderr)
 	}
 }

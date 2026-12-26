@@ -7,15 +7,15 @@ import (
 	"pocketcastsctl/internal/browsercontrol"
 )
 
-func printWebStatusDetails(snapshot browsercontrol.PlaybackSnapshot) {
-	fmt.Printf("State   : %s\n", strings.ToUpper(string(snapshot.State)))
-	printPlaybackDetailsHuman(snapshot.PlaybackDetails)
+func (cli commandHost) printWebStatusDetails(snapshot browsercontrol.PlaybackSnapshot) {
+	fmt.Fprintf(cli.stdout, "State   : %s\n", strings.ToUpper(string(snapshot.State)))
+	cli.printPlaybackDetailsHuman(snapshot.PlaybackDetails)
 }
 
-func printPlaybackDetailsHuman(details browsercontrol.PlaybackDetails) {
-	fmt.Printf("Episode : %s\n", playbackText(details.EpisodeTitle))
-	fmt.Printf("Podcast : %s\n", playbackText(details.PodcastTitle))
-	fmt.Printf(
+func (cli commandHost) printPlaybackDetailsHuman(details browsercontrol.PlaybackDetails) {
+	fmt.Fprintf(cli.stdout, "Episode : %s\n", playbackText(details.EpisodeTitle))
+	fmt.Fprintf(cli.stdout, "Podcast : %s\n", playbackText(details.PodcastTitle))
+	fmt.Fprintf(cli.stdout,
 		"Progress: %s / %s (%s)\n",
 		playbackTime(details.PositionSeconds),
 		playbackTime(details.DurationSeconds),
@@ -23,17 +23,17 @@ func printPlaybackDetailsHuman(details browsercontrol.PlaybackDetails) {
 	)
 }
 
-func printWebStatusDetailsPlain(snapshot browsercontrol.PlaybackSnapshot) {
-	fmt.Printf("state\t%s\n", snapshot.State)
-	printPlaybackDetailsPlain("", snapshot.PlaybackDetails)
+func (cli commandHost) printWebStatusDetailsPlain(snapshot browsercontrol.PlaybackSnapshot) {
+	fmt.Fprintf(cli.stdout, "state\t%s\n", snapshot.State)
+	cli.printPlaybackDetailsPlain("", snapshot.PlaybackDetails)
 }
 
-func printPlaybackDetailsPlain(prefix string, details browsercontrol.PlaybackDetails) {
-	fmt.Printf("%sepisode_title\t%s\n", prefix, playbackText(details.EpisodeTitle))
-	fmt.Printf("%spodcast_title\t%s\n", prefix, playbackText(details.PodcastTitle))
-	fmt.Printf("%sposition_seconds\t%s\n", prefix, playbackInteger(details.PositionSeconds))
-	fmt.Printf("%sduration_seconds\t%s\n", prefix, playbackInteger(details.DurationSeconds))
-	fmt.Printf("%sprogress_percent\t%s\n", prefix, playbackPercentNumber(details.ProgressPercent))
+func (cli commandHost) printPlaybackDetailsPlain(prefix string, details browsercontrol.PlaybackDetails) {
+	fmt.Fprintf(cli.stdout, "%sepisode_title\t%s\n", prefix, playbackText(details.EpisodeTitle))
+	fmt.Fprintf(cli.stdout, "%spodcast_title\t%s\n", prefix, playbackText(details.PodcastTitle))
+	fmt.Fprintf(cli.stdout, "%sposition_seconds\t%s\n", prefix, playbackInteger(details.PositionSeconds))
+	fmt.Fprintf(cli.stdout, "%sduration_seconds\t%s\n", prefix, playbackInteger(details.DurationSeconds))
+	fmt.Fprintf(cli.stdout, "%sprogress_percent\t%s\n", prefix, playbackPercentNumber(details.ProgressPercent))
 }
 
 func playbackText(value *string) string {

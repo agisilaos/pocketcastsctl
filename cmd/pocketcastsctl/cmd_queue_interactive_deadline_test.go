@@ -15,12 +15,13 @@ import (
 	"time"
 
 	"pocketcastsctl/internal/config"
-	"pocketcastsctl/internal/pocketcasts"
 )
 
 func TestQueuePickAllowsTimeForHumanSelection(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+
 	t.Setenv(config.EnvAccessToken, "test-token")
-	setupWebActionFakeOsa(t, `{"clicked":true,"clickedLabel":"Play"}`)
+	cli.setupWebActionFakeOsa(t, `{"clicked":true,"clickedLabel":"Play"}`)
 	pickerDir := t.TempDir()
 	// Human input is independent of the API request's 15-second timeout.
 	if err := os.WriteFile(filepath.Join(pickerDir, "fzf"), []byte("#!/bin/sh\n/bin/sleep 16\nprintf ' 1 Episode\\n'\n"), 0o755); err != nil {
@@ -32,7 +33,7 @@ func TestQueuePickAllowsTimeForHumanSelection(t *testing.T) {
 	}))
 	defer server.Close()
 	writeSmokeConfig(t, server.URL)
-	code, stdout, stderr := runForTest(t, []string{"queue", "api", "pick"}, "")
+	code, stdout, stderr := cli.runForTest(t, []string{"queue", "api", "pick"}, "")
 	if code != 0 || stdout != "playing: Episode\n" || stderr != "" {
 		t.Fatalf("selection after API timeout failed: code=%d stdout=%q stderr=%q", code, stdout, stderr)
 	}
@@ -108,31 +109,34 @@ func TestQueueRemoveAllowsTimeForHumanConfirmation(t *testing.T) {
 }
 
 func TestQueueRemovalConfirmationProcess(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+
 	if os.Getenv("POCKETCASTS_TEST_REMOVE_CONFIRMATION") != "1" {
 		return
 	}
-	os.Exit(run([]string{"queue", "api", "rm", "a1111111-1111-1111-1111-111111111111"}))
+	os.Exit(cli.run([]string{"queue", "api", "rm", "a1111111-1111-1111-1111-111111111111"}))
 }
 
 func TestQueueInteractiveCommandsRespectParentCancellation(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		t.Errorf("cancelled command reached API: %s", r.URL.Path)
 		w.WriteHeader(http.StatusInternalServerError)
 	}))
 	defer server.Close()
-	client := pocketcasts.New(pocketcasts.Options{BaseURL: server.URL})
+	cfg := config.Default()
+	cfg.APIBaseURL = server.URL
+	t.Setenv(config.EnvAccessToken, "test-token")
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	for _, command := range []string{"pick", "rm"} {
 		t.Run(command, func(t *testing.T) {
-			code, stdout, stderr := runForTestWithRunner(t, nil, "", func([]string) int {
+			code, stdout, stderr := cli.runForTestWithRunner(t, nil, "", func(cli invocation, _ []string) int {
 				if command == "pick" {
-					return runQueueAPIPick(nil, config.Default(), client, ctx)
+					return cli.runQueueAPIPick(nil, cfg, ctx)
 				}
-				t.Setenv(config.EnvAccessToken, "test-token")
-				cfg := config.Default()
-				cfg.APIBaseURL = server.URL
-				return runQueueAPIRemove([]string{"--force", "a1111111-1111-1111-1111-111111111111"}, cfg, ctx, "0")
+				return cli.runQueueAPIRemove([]string{"--force", "a1111111-1111-1111-1111-111111111111"}, cfg, ctx, "0")
 			})
 			if code != 1 || stdout != "" || !strings.Contains(stderr, "context canceled") {
 				t.Fatalf("parent cancellation lost: code=%d stdout=%q stderr=%q", code, stdout, stderr)

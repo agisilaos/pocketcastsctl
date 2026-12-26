@@ -10,101 +10,96 @@ import (
 )
 
 var (
-	version        = "dev"
-	commit         = "none"
-	date           = "unknown"
-	invokedCommand = "pocketcastsctl"
+	version = "dev"
+	commit  = "none"
+	date    = "unknown"
 )
 
 func main() {
 	playerentry.Enable()
-	invokedCommand = os.Args[0]
-	os.Exit(run(os.Args[1:]))
+	cli := newInvocation(os.Args[0])
+	os.Exit(cli.run(os.Args[1:]))
 }
 
 type configLoader func() (config.Config, error)
 
-func run(args []string) int {
-	return runWithConfigLoader(args, config.Load)
+func (cli invocation) run(args []string) int {
+	return cli.runWithConfigLoader(args, config.Load)
 }
 
-func runWithConfigLoader(args []string, loadConfig configLoader) int {
-	return runCommand(args, loadConfig, true)
-}
-
-func runCommand(args []string, loadConfig configLoader, allowCachedListing bool) int {
+func (cli invocation) runWithConfigLoader(args []string, loadConfig configLoader) int {
 	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" {
-		printRootHelp()
+		cli.printRootHelp()
 		return 0
 	}
 	if args[0] == "help" {
-		return runHelp(args[1:])
+		return cli.runHelp(args[1:])
 	}
 	if args[0] == "--version" || args[0] == "version" {
-		fmt.Println(formatVersion())
+		fmt.Fprintln(cli.stdout, cli.versionText)
 		return 0
 	}
 
 	shortcut := args[0]
 	args, warning := resolveCompatibilityAlias(args)
 	if warning != "" {
-		fmt.Fprintln(os.Stderr, warning)
+		fmt.Fprintln(cli.stderr, warning)
 	}
 	args = rewriteAliases(args)
 
 	if !isKnownRootCommand(args[0]) {
-		fmt.Fprintf(os.Stderr, "unknown command: %s\n\n", args[0])
-		printRootHelp()
+		fmt.Fprintf(cli.stderr, "unknown command: %s\n\n", args[0])
+		cli.printRootHelp()
 		return 2
 	}
 	if !requiresConfig(args) || hasDirectGroupHelp(args) {
-		return dispatch(args, config.Default(), loadConfig, false)
+		return cli.dispatch(args, config.Default(), loadConfig)
 	}
-	if help, ok := probeDirectFlagHelp(args); ok {
-		fmt.Fprint(os.Stderr, help)
+	if help, ok := cli.probeDirectFlagHelp(args); ok {
+		fmt.Fprint(cli.stderr, help)
 		if hasLocalVariant(shortcut) && args[0] != "local" {
-			fmt.Fprintf(os.Stderr, "\nFor local playback use pocketcastsctl %s --local. See pocketcastsctl help %s.\n", shortcut, shortcut)
+			fmt.Fprintf(cli.stderr, "\nFor local playback use pocketcastsctl %s --local. See pocketcastsctl help %s.\n", shortcut, shortcut)
 		}
 		return 0
 	}
 
 	cfg, err := loadConfig()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "failed to load config: %v\n", err)
+		fmt.Fprintf(cli.stderr, "failed to load config: %v\n", err)
 		return 1
 	}
-	return dispatch(args, cfg, loadConfig, allowCachedListing)
+	return cli.dispatch(args, cfg, loadConfig)
 }
 
-func dispatch(args []string, cfg config.Config, loadConfig configLoader, allowCachedListing bool) int {
+func (cli invocation) dispatch(args []string, cfg config.Config, loadConfig configLoader) int {
 	switch args[0] {
 	case "config":
-		return runConfig(args[1:])
+		return cli.runConfig(args[1:])
 	case "setup":
-		return runSetup(args[1:], cfg, loadConfig)
+		return cli.runSetup(args[1:], cfg, loadConfig)
 	case "continue":
-		return runContinue(args[1:], cfg)
+		return cli.runContinue(args[1:], cfg)
 	case "now":
-		return runNow(args[1:], cfg)
+		return cli.runNow(args[1:], cfg)
 	case "doctor":
-		return runDoctor(args[1:], cfg)
+		return cli.runDoctor(args[1:], cfg)
 	case "auth":
-		return runAuth(args[1:], cfg)
+		return cli.runAuth(args[1:], cfg)
 	case "local":
-		return runLocal(args[1:], cfg)
+		return cli.runLocal(args[1:], cfg)
 	case "web":
-		return runWeb(args[1:], cfg)
+		return cli.runWeb(args[1:], cfg)
 	case "queue":
-		return runQueue(args[1:], cfg, allowCachedListing)
+		return cli.runQueue(args[1:], cfg)
 	case "har":
-		return runHAR(args[1:])
+		return cli.runHAR(args[1:])
 	case "alias":
-		return runAlias(args[1:])
+		return cli.runAlias(args[1:])
 	case "completion":
-		return runCompletion(args[1:])
+		return cli.runCompletion(args[1:])
 	default:
-		fmt.Fprintf(os.Stderr, "unknown command: %s\n\n", args[0])
-		printRootHelp()
+		fmt.Fprintf(cli.stderr, "unknown command: %s\n\n", args[0])
+		cli.printRootHelp()
 		return 2
 	}
 }
@@ -174,7 +169,7 @@ func hasHelpSubtopics(topic string) bool {
 	return false
 }
 
-func probeDirectFlagHelp(args []string) (string, bool) {
+func (cli invocation) probeDirectFlagHelp(args []string) (string, bool) {
 	topic, argumentStart := commandTopic(args)
 	if topic == "" || !strings.Contains(usageText[topic], "--") {
 		return "", false
@@ -197,12 +192,12 @@ func probeDirectFlagHelp(args []string) (string, bool) {
 	}
 
 	probe := &flagHelpProbeState{}
-	activeFlagHelpProbe = probe
-	defer func() { activeFlagHelpProbe = nil }()
-	dispatch(args, config.Default(), config.Load, false)
+	// Only the copy doing this parse can write the probe.
+	cli.helpProbe = probe
+	cli.dispatch(args, config.Default(), config.Load)
 	return probe.output.String(), probe.requested
 }
 
-func formatVersion() string {
+func formatVersion(version, commit, date string) string {
 	return fmt.Sprintf("pocketcastsctl %s (%s) %s", version, commit, date)
 }

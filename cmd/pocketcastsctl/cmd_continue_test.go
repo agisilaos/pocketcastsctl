@@ -24,14 +24,14 @@ const continueMany = `{"episodes":[
  {"uuid":"` + continueB + `","title":"Second\nline","published":"2026-02-02"}],
  "episodeSync":[{"uuid":"` + continueB + `","playedUpTo":4250},{"uuid":"AAAA1111-1111-1111-1111-111111111111","playedUpTo":95}]}`
 
-func continueFixture(t *testing.T, responses ...string) *atomic.Int32 {
+func (cli *invocation) continueFixture(t *testing.T, responses ...string) *atomic.Int32 {
 	t.Helper()
-	return continueQueueFixture(t, func(w http.ResponseWriter, call int) {
+	return cli.continueQueueFixture(t, func(w http.ResponseWriter, call int) {
 		fmt.Fprint(w, responses[min(call, len(responses))-1])
 	})
 }
 
-func continueQueueFixture(t *testing.T, respond func(http.ResponseWriter, int)) *atomic.Int32 {
+func (cli *invocation) continueQueueFixture(t *testing.T, respond func(http.ResponseWriter, int)) *atomic.Int32 {
 	t.Helper()
 	home := t.TempDir()
 	t.Setenv("HOME", home)
@@ -52,21 +52,23 @@ func continueQueueFixture(t *testing.T, respond func(http.ResponseWriter, int)) 
 	t.Setenv(config.EnvAccessToken, "fixture")
 	t.Setenv(config.EnvAPIBaseURL, srv.URL)
 	t.Setenv("PATH", t.TempDir())
-	previous := applicationAvailable
-	applicationAvailable = func(string) bool { return false }
-	t.Cleanup(func() { applicationAvailable = previous })
+	previous := cli.applicationAvailable
+	cli.applicationAvailable = func(string) bool { return false }
+	t.Cleanup(func() { cli.applicationAvailable = previous })
 	return &calls
 }
 
 func TestContinueMultipleNeedsChoice(t *testing.T) {
-	calls := continueFixture(t, continueMany)
+	cli := newInvocation("pocketcastsctl")
+
+	calls := cli.continueFixture(t, continueMany)
 	for _, args := range [][]string{{"continue"}, {"continue", "--local"}} {
-		code, out, stderr := runForTest(t, args, "2\n")
+		code, out, stderr := cli.runForTest(t, args, "2\n")
 		hint := "pocketcastsctl " + strings.Join(args, " ") + " in a terminal"
 		if code != 2 || out != "" || !strings.Contains(stderr, "multiple unfinished") || !strings.Contains(stderr, hint) {
 			t.Fatalf("%v: %d %q %q", args, code, out, stderr)
 		}
-		code, out, stderr = runForTest(t, append(args, "--dry-run"), "")
+		code, out, stderr = cli.runForTest(t, append(args, "--dry-run"), "")
 		if code != 0 || stderr != "" || !strings.HasSuffix(out, " 2. \"First\"  [saved 1:35]\n 4. \"Second\\nline\"  [saved 1:10:50]\n") {
 			t.Fatalf("%d %q %q", code, out, stderr)
 		}
@@ -77,7 +79,9 @@ func TestContinueMultipleNeedsChoice(t *testing.T) {
 }
 
 func TestContinueRoutesAndCompatibility(t *testing.T) {
-	calls := continueFixture(t, continueOne)
+	cli := newInvocation("pocketcastsctl")
+
+	calls := cli.continueFixture(t, continueOne)
 	for _, tc := range []struct{ args, want string }{
 		{"continue --dry-run", "Web Player"},
 		{"continue --browser safari --dry-run", "Web Player"},
@@ -85,7 +89,7 @@ func TestContinueRoutesAndCompatibility(t *testing.T) {
 		{"play 1 --dry-run", "in web player: One"},
 		{"play --local 1 --dry-run", "[from 1:35]"},
 	} {
-		code, out, stderr := runForTest(t, strings.Fields(tc.args), "")
+		code, out, stderr := cli.runForTest(t, strings.Fields(tc.args), "")
 		if code != 0 || stderr != "" || !strings.Contains(out, tc.want) || !strings.Contains(out, "One") {
 			t.Fatalf("%s: %d %q %q", tc.args, code, out, stderr)
 		}
@@ -94,13 +98,13 @@ func TestContinueRoutesAndCompatibility(t *testing.T) {
 		t.Fatal(calls.Load())
 	}
 	var seen string
-	applicationAvailable = func(app string) bool { seen = app; return false }
-	code, _, stderr := runForTest(t, []string{"continue", "--browser", "safari"}, "")
+	cli.applicationAvailable = func(app string) bool { seen = app; return false }
+	code, _, stderr := cli.runForTest(t, []string{"continue", "--browser", "safari"}, "")
 	if code != 1 || !strings.Contains(stderr, "Safari") {
 		t.Fatalf("browser %q: %d %q", seen, code, stderr)
 	}
 	seen = ""
-	code, _, stderr = runForTest(t, []string{"continue", "--local"}, "")
+	code, _, stderr = cli.runForTest(t, []string{"continue", "--local"}, "")
 	if code != 1 || seen != "" || !strings.Contains(stderr, "mpv") {
 		t.Fatalf("local %q: %d %q", seen, code, stderr)
 	}
@@ -110,15 +114,17 @@ func TestContinueRoutesAndCompatibility(t *testing.T) {
 }
 
 func TestContinueValidatesBeforeFetching(t *testing.T) {
-	calls := continueFixture(t, continueOne)
+	cli := newInvocation("pocketcastsctl")
+
+	calls := cli.continueFixture(t, continueOne)
 	for _, args := range []string{"continue 1", "continue --local --browser chrome", "continue --web-base=x --local", "continue --from-start"} {
-		if code, _, _ := runForTest(t, strings.Fields(args), ""); code != 2 {
+		if code, _, _ := cli.runForTest(t, strings.Fields(args), ""); code != 2 {
 			t.Fatalf("%s: %d", args, code)
 		}
 	}
 	for _, args := range []string{"help continue", "continue --help", "continue --local --help"} {
-		code, out, stderr := runForTestWithRunner(t, strings.Fields(args), "", func(a []string) int {
-			return runWithConfigLoader(a, func() (config.Config, error) { t.Fatal("loaded config"); return config.Config{}, nil })
+		code, out, stderr := cli.runForTestWithRunner(t, strings.Fields(args), "", func(cli invocation, a []string) int {
+			return cli.runWithConfigLoader(a, func() (config.Config, error) { t.Fatal("loaded config"); return config.Config{}, nil })
 		})
 		if code != 0 || !strings.Contains(out+stderr, "dry-run") {
 			t.Fatalf("%s: %d %q %q", args, code, out, stderr)
@@ -130,7 +136,9 @@ func TestContinueValidatesBeforeFetching(t *testing.T) {
 }
 
 func TestContinueRefreshByIdentity(t *testing.T) {
-	calls := continueFixture(t, continueOne)
+	cli := newInvocation("pocketcastsctl")
+
+	calls := cli.continueFixture(t, continueOne)
 	client := pocketcasts.New(pocketcasts.Options{BaseURL: os.Getenv(config.EnvAPIBaseURL)})
 	rows, err := loadContinueCandidates(client)
 	row, found := continueByID(rows, continueA)
@@ -146,15 +154,19 @@ func TestContinueRefreshByIdentity(t *testing.T) {
 }
 
 func TestContinueNoProgress(t *testing.T) {
-	continueFixture(t, strings.Replace(continueOne, "95", "600", 1))
-	code, out, stderr := runForTest(t, []string{"continue"}, "")
+	cli := newInvocation("pocketcastsctl")
+
+	cli.continueFixture(t, strings.Replace(continueOne, "95", "600", 1))
+	code, out, stderr := cli.runForTest(t, []string{"continue"}, "")
 	if code != 1 || out != "" || !strings.Contains(stderr, "no unfinished") {
 		t.Fatal(code, out, stderr)
 	}
 }
 
 func TestContinueRejectsPartialResponses(t *testing.T) {
-	continueFixture(t, continueOne)
+	cli := newInvocation("pocketcastsctl")
+
+	cli.continueFixture(t, continueOne)
 	for _, status := range []int{http.StatusOK, http.StatusPartialContent} {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if status == http.StatusOK {
@@ -166,7 +178,7 @@ func TestContinueRejectsPartialResponses(t *testing.T) {
 		t.Cleanup(srv.Close)
 		t.Setenv(config.EnvAPIBaseURL, srv.URL)
 		for _, args := range [][]string{{"continue", "--dry-run"}, {"continue", "--local", "--dry-run"}} {
-			code, out, stderr := runForTest(t, args, "")
+			code, out, stderr := cli.runForTest(t, args, "")
 			if code != 1 || out != "" || !strings.Contains(stderr, "complete response") {
 				t.Errorf("%v HTTP %d: %d %q %q", args, status, code, out, stderr)
 			}
@@ -218,18 +230,20 @@ func TestContinueRefreshChangedQueue(t *testing.T) {
 }
 
 func TestContinueMissingURLKeepsLocalState(t *testing.T) {
-	continueFixture(t, strings.Replace(continueOne, `,"url":"https://example.invalid/a"`, "", 1))
+	cli := newInvocation("pocketcastsctl")
+
+	cli.continueFixture(t, strings.Replace(continueOne, `,"url":"https://example.invalid/a"`, "", 1))
 	if err := os.WriteFile(config.StatePath(), []byte("existing"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	code, out, stderr := runForTest(t, []string{"continue", "--local"}, "")
+	code, out, stderr := cli.runForTest(t, []string{"continue", "--local"}, "")
 	if code != 1 || out != "" || !strings.Contains(stderr, "missing audio URL") || strings.Contains(stderr, "--raw") {
 		t.Fatal(code, out, stderr)
 	}
 	if b, err := os.ReadFile(config.StatePath()); err != nil || string(b) != "existing" {
 		t.Fatal("state changed", err)
 	}
-	code, _, stderr = runForTest(t, []string{"continue", "--browser", "safari"}, "")
+	code, _, stderr = cli.runForTest(t, []string{"continue", "--browser", "safari"}, "")
 	if code != 1 || !strings.Contains(stderr, "Safari") {
 		t.Fatal("web player unexpectedly required an audio URL", stderr)
 	}

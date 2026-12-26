@@ -5,11 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"strconv"
 	"strings"
-
-	"golang.org/x/term"
 )
 
 const shortIDLength = 8
@@ -137,7 +134,7 @@ func looksLikeID(s string) bool {
 
 // The second result reports whether we prompted, so Web Player
 // commands can start a fresh operation deadline after the prompt.
-func selectPlayback(queue, rows []queueOccurrence, selector string, dryRun bool) (queueOccurrence, bool, error) {
+func (cli commandHost) selectPlayback(queue, rows []queueOccurrence, selector string, dryRun bool) (queueOccurrence, bool, error) {
 	sel := strings.TrimSpace(selector)
 	title, explicit := strings.CutPrefix(sel, "title:")
 	if !explicit {
@@ -168,8 +165,8 @@ func selectPlayback(queue, rows []queueOccurrence, selector string, dryRun bool)
 	case 1:
 		return matches[0], false, nil
 	}
-	if !dryRun && playbackTerminal() {
-		chosen, err := promptTitle(matches, os.Stdin, os.Stderr)
+	if !dryRun && cli.playbackTerminal() {
+		chosen, err := promptTitle(matches, cli.stdin, cli.stderr)
 		return chosen, true, err
 	}
 	var positions []string
@@ -180,10 +177,6 @@ func selectPlayback(queue, rows []queueOccurrence, selector string, dryRun bool)
 		positions = append(positions, "...")
 	}
 	return queueOccurrence{}, false, fmt.Errorf("ambiguous title %q (queue positions %s): use a more specific title or full UUID", title, strings.Join(positions, ", "))
-}
-
-func playbackTerminal() bool {
-	return stdinIsTerminal() && term.IsTerminal(int(os.Stdout.Fd())) && term.IsTerminal(int(os.Stderr.Fd()))
 }
 
 func promptTitle(matches []queueOccurrence, in io.Reader, out io.Writer) (queueOccurrence, error) {
