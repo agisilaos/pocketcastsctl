@@ -334,6 +334,7 @@ The Makefile calls `scripts/changelog-context.sh`, `scripts/release-check.sh` an
 | Enable autocomplete in Zsh, Bash or Fish | [Shell completion](docs/shell-completion.md) |
 | Diagnose problems | [Troubleshooting](docs/troubleshooting.md) |
 | Inspect or redact a browser capture | [HAR diagnostics](docs/troubleshooting.md#har-diagnostics) |
+| Find the code behind a command | [Architecture and decisions](docs/README.md) |
 | Build, test or contribute | [Development](docs/development.md) |
 
 <a name="roadmap"></a>
