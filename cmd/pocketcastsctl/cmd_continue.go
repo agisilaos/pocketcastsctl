@@ -64,18 +64,19 @@ func (cli invocation) runContinue(args []string, cfg config.Config) int {
 	if interactive {
 		view = cli.newContinueView(client, rows, *local, *dry || picked)
 	}
-	if *dry && interactive {
-		view.list(cli.stdout, rows, true)
-		return 0
-	}
 	if *dry {
-		route := "Web Player"
-		if *local {
-			route = "local audio (requires mpv)"
+		out := cli.checkedStdout()
+		if interactive {
+			view.list(out, rows, true)
+		} else {
+			route := "Web Player"
+			if *local {
+				route = "local audio (requires mpv)"
+			}
+			fmt.Fprintf(out, "dry-run: continue with %s\n", route)
+			printContinueRows(out, rows)
 		}
-		fmt.Fprintf(cli.stdout, "dry-run: continue with %s\n", route)
-		printContinueRows(cli.stdout, rows)
-		return 0
+		return cli.plainStatus("continue", out.err)
 	}
 	chosen := rows[0]
 	if picked {

@@ -22,6 +22,10 @@ pocketcastsctl queue api move 5 2 --dry-run
 pocketcastsctl queue api dedupe --dry-run
 ```
 
+On `main`, if a playback, `continue` or queue reorder preview fails to write
+its full output, the CLI reports the error on stderr and exits 1. Discard
+the partial preview. These dry runs never start playback or change Up Next.
+
 Search results keep the original queue positions. If you see a match at position 7, preview it with `index:7`. In v0.2.0, filtered results were numbered from 1. See [how to migrate selectors](#select-an-episode-by-title-or-id).
 
 ```bash

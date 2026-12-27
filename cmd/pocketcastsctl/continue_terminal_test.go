@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/creack/pty"
+
 	"pocketcastsctl/internal/config"
 )
 
@@ -28,6 +30,30 @@ func TestContinueTerminalPreview(t *testing.T) {
 	code, out := cli.terminalCommand(t, 80, "", "continue", "--dry-run")
 	if code != 0 || out != "Continue listening · Web Player (dry run)\n\n 1. LEGO\n    Acquired · 82% played · 17m left\n    Saved at 1:15:45\n" {
 		t.Fatalf("%d %q", code, out)
+	}
+}
+
+func TestContinueTerminalPreviewOutputFailure(t *testing.T) {
+	cli := newInvocation("pc")
+	calls := cli.continueFixture(t, continueOne)
+	master, slave, err := pty.Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer master.Close()
+	defer slave.Close()
+	// Keep all three streams on a terminal while making only stdout unwritable.
+	out, err := os.Open(slave.Name())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer out.Close()
+	cli.stdin, cli.stdout, cli.stderr = slave, out, slave
+	if !cli.playbackTerminal() {
+		t.Fatal("expected a terminal preview")
+	}
+	if code := cli.run([]string{"continue", "--dry-run"}); code != 1 || calls.Load() != 1 {
+		t.Errorf("exit %d, list requests %d, want 1 each", code, calls.Load())
 	}
 }
 

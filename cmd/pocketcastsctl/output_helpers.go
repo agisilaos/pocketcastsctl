@@ -7,10 +7,6 @@ import (
 	"io"
 )
 
-func (cli commandHost) outln(a ...any) {
-	fmt.Fprintln(cli.stdout, a...)
-}
-
 func (cli commandHost) outprintf(format string, a ...any) {
 	fmt.Fprintf(cli.stdout, format, a...)
 }
