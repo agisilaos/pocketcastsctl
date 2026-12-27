@@ -48,10 +48,7 @@ func (cli invocation) runDoctor(args []string, cfg config.Config) int {
 		fmt.Fprintln(cli.stderr, "usage: "+usageText["doctor"])
 		return 2
 	}
-	includeAPIValidation := true
-	if *quick {
-		includeAPIValidation = false
-	}
+	includeAPIValidation := !*quick
 	if !*jsonOut && !*plain {
 		if includeAPIValidation {
 			fmt.Fprintln(cli.stderr, "doctor: running full checks (includes API auth validation; this may take a few seconds)")
