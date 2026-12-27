@@ -167,13 +167,18 @@ func TestAuthCommandsRefuseEnvironmentOverrideBeforeCandidateWork(t *testing.T) 
 				apiCalls.Add(1)
 			}))
 			defer server.Close()
-			configureAPIBaseURLForTest(t, server.URL)
+			t.Setenv(config.EnvAPIBaseURL, "")
 			t.Setenv(config.EnvAccessToken, "environment-secret")
 
 			cfg := config.Default()
+			cfg.APIBaseURL = server.URL
 			cfg.Auth = config.AuthConfig{SessionKey: "dormant", Email: "saved@example.com"}
 			cfg.APIHeaders["Authorization"] = "Bearer dormant-legacy"
 			writeEffectiveConfigForTest(t, cfg)
+			loaded, loadErr := config.Load()
+			if loadErr != nil || loaded.APIBaseURL != server.URL {
+				t.Fatalf("preflight API endpoint does not reach the request counter (config error: %v)", loadErr)
+			}
 			before, err := os.ReadFile(configPath)
 			if err != nil {
 				t.Fatal(err)
@@ -184,7 +189,7 @@ func TestAuthCommandsRefuseEnvironmentOverrideBeforeCandidateWork(t *testing.T) 
 				cli.useCommandBrowserReader(t, reader)
 			}
 
-			code, stdout, stderr := cli.runForTest(t, tt.args, "")
+			code, stdout, stderr := cli.runForTest(t, tt.args, "secret\n")
 			if code != 2 || stderr != "" {
 				t.Fatalf("code=%d stdout=%q stderr=%q", code, stdout, stderr)
 			}
@@ -341,11 +346,16 @@ func TestAuthLoginFailsClosedWhenSavedSessionCannotResolve(t *testing.T) {
 		apiCalls.Add(1)
 	}))
 	defer server.Close()
-	configureAPIBaseURLForTest(t, server.URL)
+	t.Setenv(config.EnvAPIBaseURL, "")
 
 	cfg := config.Default()
+	cfg.APIBaseURL = server.URL
 	cfg.Auth.SessionKey = "missing"
 	writeEffectiveConfigForTest(t, cfg)
+	loaded, loadErr := config.Load()
+	if loadErr != nil || loaded.APIBaseURL != server.URL {
+		t.Fatalf("preflight API endpoint does not reach the request counter (config error: %v)", loadErr)
+	}
 
 	code, stdout, stderr := cli.runForTest(t, []string{"auth", "login", "--email", "candidate@example.com", "--password-stdin", "--json"}, "secret\n")
 	if code != 1 || stderr != "" {
