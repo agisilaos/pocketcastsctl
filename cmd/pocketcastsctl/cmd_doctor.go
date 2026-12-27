@@ -25,8 +25,8 @@ func (cli invocation) runDoctor(args []string, cfg config.Config) int {
 	jsonOut := fs.Bool("json", false, "output JSON")
 	plain := fs.Bool("plain", false, "plain tab-separated output")
 	quick := fs.Bool("quick", false, "skip API validation checks")
-	full := fs.Bool("full", false, "run full checks including API validation")
-	fix := fs.Bool("fix", false, "print suggested fix commands (no changes are made)")
+	full := fs.Bool("full", false, "run full checks (default). API validation can refresh saved credentials. Use --quick to skip it")
+	fix := fs.Bool("fix", false, "suggest repairs (use --apply to make supported changes)")
 	apply := fs.Bool("apply", false, "apply supported doctor fixes (use with --fix)")
 	if err := cli.parseCommandFlags(fs, args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {

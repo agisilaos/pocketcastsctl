@@ -378,3 +378,12 @@ func TestDoctorExplainUnrelatedCodeDoesNotProbeBrowsers(t *testing.T) {
 		t.Fatalf("explain exit=%d stderr=%q", exit, stderr)
 	}
 }
+
+func TestDoctorHelpDistinguishesFixesFromRefresh(t *testing.T) {
+	code, out, stderr := runForTest(t, []string{"doctor", "--help"}, "")
+	help := out + stderr
+	if code != 0 || strings.Contains(help, "no changes are made") || !strings.Contains(help, "--apply") ||
+		!strings.Contains(help, "default") || !strings.Contains(help, "refresh saved credentials") {
+		t.Fatalf("doctor help does not distinguish suggested fixes and credential refresh: %s", help)
+	}
+}
