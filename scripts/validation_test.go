@@ -16,9 +16,11 @@ func TestReleaseCheckValidation(t *testing.T) {
 
 	for _, mode := range []string{"--ci", "v0.1.1"} {
 		t.Run(mode, func(t *testing.T) {
-			repo, log := setupValidationRepo(t)
-			out, err := runCmd(repo, "bash", "scripts/release-check.sh", mode)
-			if err != nil || !strings.Contains(out, "[release-check] ok") {
+			t.Parallel()
+			repo := prepareValidationRepo(t)
+			cmd, log := validationCommand(t, repo, "bash", "scripts/release-check.sh", mode)
+			out, err := cmd.CombinedOutput()
+			if err != nil || !strings.Contains(string(out), "[release-check] ok") {
 				t.Fatalf("validation failed: %v\n%s", err, out)
 			}
 			commands := strings.Split(strings.TrimSpace(mustReadFile(t, log)), "\n")
@@ -56,10 +58,14 @@ func TestReleaseCheckValidation(t *testing.T) {
 	}
 
 	t.Run("external build directory with spaces", func(t *testing.T) {
-		repo, _ := setupValidationRepo(t)
+		t.Parallel()
+		repo := prepareValidationRepo(t)
 		outDir := filepath.Join(t.TempDir(), "external build")
-		t.Setenv("POCKETCASTSCTL_RELEASE_CHECK_OUT_DIR", outDir)
-		mustRun(t, repo, "bash", "scripts/release-check.sh", "--ci")
+		cmd, _ := validationCommand(t, repo, "bash", "scripts/release-check.sh", "--ci")
+		cmd.Env = append(cmd.Env, "POCKETCASTSCTL_RELEASE_CHECK_OUT_DIR="+outDir)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("external build failed: %v\n%s", err, out)
+		}
 		mustRun(t, repo, filepath.Join(outDir, "pocketcastsctl"), "--version")
 		if _, err := os.Stat(filepath.Join(repo, "dist")); !os.IsNotExist(err) {
 			t.Fatalf("external build created a dist directory in the checkout: %v", err)
@@ -68,11 +74,13 @@ func TestReleaseCheckValidation(t *testing.T) {
 
 	for _, stage := range []string{"test", "vet", "docs", "mod", "build"} {
 		t.Run(stage+" failure", func(t *testing.T) {
-			repo, log := setupValidationRepo(t)
-			t.Setenv("VALIDATION_TEST_FAIL", stage)
-			out, err := runCmd(repo, "bash", "scripts/release-check.sh", "--ci")
+			t.Parallel()
+			repo := prepareValidationRepo(t)
+			cmd, log := validationCommand(t, repo, "bash", "scripts/release-check.sh", "--ci")
+			cmd.Env = append(cmd.Env, "VALIDATION_TEST_FAIL="+stage)
+			out, err := cmd.CombinedOutput()
 			exitErr, ok := err.(*exec.ExitError)
-			if !ok || exitErr.ExitCode() != 37 || !strings.Contains(out, "injected validation failure") {
+			if !ok || exitErr.ExitCode() != 37 || !strings.Contains(string(out), "injected validation failure") {
 				t.Fatalf("failure was not propagated: %v\n%s", err, out)
 			}
 			commands := strings.Split(strings.TrimSpace(mustReadFile(t, log)), "\n")
@@ -87,9 +95,7 @@ func TestReleaseCheckValidation(t *testing.T) {
 	}
 }
 
-// Forward Go to the real toolchain while recording readiness invocations.
-// Only failure injection and the fixture's docs check are controlled.
-func setupValidationRepo(t *testing.T) (string, string) {
+func prepareValidationRepo(t *testing.T) string {
 	t.Helper()
 	repo := setupReleaseCheckRepo(t)
 	mustWriteFile(t, filepath.Join(repo, "CHANGELOG.md"), "# Changelog\n\n## [v0.1.1] - 2026-10-07\n\n- Fixture ([#21](https://github.com/agisilaos/pocketcastsctl/pull/21)).\n")
@@ -103,16 +109,19 @@ fi
 `)
 	mustRun(t, repo, "git", "add", "CHANGELOG.md", "scripts/docs-check.sh")
 	mustRun(t, repo, "git", "commit", "-m", "validation fixture")
+	return repo
+}
+
+// Forward Go to the real toolchain while recording readiness invocations.
+// Only failure injection and the fixture's docs check are controlled.
+func validationCommand(t *testing.T, repo, name string, args ...string) (*exec.Cmd, string) {
+	t.Helper()
 	bin := t.TempDir()
 	log := filepath.Join(t.TempDir(), "commands.log")
 	goTool, err := exec.LookPath("go")
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("VALIDATION_TEST_GO", goTool)
-	t.Setenv("VALIDATION_TEST_LOG", log)
-	t.Setenv("VALIDATION_TEST_FAIL", "")
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	mustWriteFile(t, filepath.Join(bin, "go"), `#!/usr/bin/env bash
 set -euo pipefail
 echo "$*" >> "$VALIDATION_TEST_LOG"
@@ -122,13 +131,25 @@ if [[ "$1" == "$VALIDATION_TEST_FAIL" ]]; then
 fi
 exec "$VALIDATION_TEST_GO" "$@"
 `)
-	return repo, log
+	cmd := exec.Command(name, args...)
+	cmd.Dir = repo
+	cmd.Env = append(cmd.Environ(),
+		"VALIDATION_TEST_GO="+goTool,
+		"VALIDATION_TEST_LOG="+log,
+		"VALIDATION_TEST_FAIL=",
+		"POCKETCASTSCTL_RELEASE_CHECK_OUT_DIR=",
+		"PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
+	)
+	return cmd, log
 }
 
 func TestVerifyLocalChanges(t *testing.T) {
-	repo, log := setupValidationRepo(t)
+	repo := prepareValidationRepo(t)
 	mustWriteFile(t, filepath.Join(repo, "README.md"), "work in progress\n")
-	mustRun(t, repo, "make", "verify")
+	cmd, log := validationCommand(t, repo, "make", "verify")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("verification failed: %v\n%s", err, out)
+	}
 	commands := mustReadFile(t, log)
 	if !strings.HasPrefix(commands, "mod tidy -modfile=") || !strings.Contains(commands, "test ./...\n") || strings.Contains(commands, "build ") {
 		t.Fatalf("ordinary verification must check disposable metadata first and skip stamped builds: %s", commands)
@@ -136,9 +157,10 @@ func TestVerifyLocalChanges(t *testing.T) {
 }
 
 func TestReleaseChecksModulesFirst(t *testing.T) {
-	repo, log := setupValidationRepo(t)
-	t.Setenv("VALIDATION_TEST_FAIL", "mod")
-	if _, err := runCmd(repo, "bash", "scripts/release-check.sh", "--ci"); err == nil {
+	repo := prepareValidationRepo(t)
+	cmd, log := validationCommand(t, repo, "bash", "scripts/release-check.sh", "--ci")
+	cmd.Env = append(cmd.Env, "VALIDATION_TEST_FAIL=mod")
+	if _, err := cmd.CombinedOutput(); err == nil {
 		t.Fatal("ignored module failure")
 	}
 	if got := mustReadFile(t, log); !strings.HasPrefix(got, "mod tidy -modfile=") || strings.Count(got, "\n") != 1 {
@@ -149,12 +171,13 @@ func TestReleaseChecksModulesFirst(t *testing.T) {
 func TestVerifyRejectsDriftBeforeTests(t *testing.T) {
 	for _, file := range []string{"scripts/cli-shared/changelog-context.sh", "go.mod"} {
 		t.Run(file, func(t *testing.T) {
-			repo, log := setupValidationRepo(t)
+			repo := prepareValidationRepo(t)
 			path := filepath.Join(repo, file)
 			content := mustReadFile(t, path) + "\n\n"
 			mustWriteFile(t, path, content)
-			out, err := runCmd(repo, "make", "verify")
-			if err == nil || !(strings.Contains(out, "helper content or mode drift") || strings.Contains(out, "go.mod/go.sum drift")) {
+			cmd, log := validationCommand(t, repo, "make", "verify")
+			out, err := cmd.CombinedOutput()
+			if err == nil || !(strings.Contains(string(out), "helper content or mode drift") || strings.Contains(string(out), "go.mod/go.sum drift")) {
 				t.Fatalf("expected drift: %v %s", err, out)
 			}
 			if got := mustReadFile(t, path); got != content {
