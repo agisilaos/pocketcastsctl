@@ -33,6 +33,10 @@ func TestReleaseStartup(t *testing.T) {
 	bin := t.TempDir()
 	mustWriteFile(t, filepath.Join(bin, "gh"), "#!/bin/sh\nexit 99\n")
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	template := setupReleaseCheckRepo(t)
+	mustCopyFile(t, repoRootPath(t, "scripts/release.sh"), filepath.Join(template, "scripts/release.sh"))
+	mustRun(t, template, "git", "add", "scripts/release.sh")
+	mustRun(t, template, "git", "commit", "-m", "add execution script")
 	for _, tc := range []struct {
 		name    string
 		version string
@@ -76,10 +80,7 @@ func TestReleaseStartup(t *testing.T) {
 			if tc.name != "status failed" {
 				t.Parallel()
 			}
-			repo := setupReleaseCheckRepo(t)
-			mustCopyFile(t, repoRootPath(t, "scripts/release.sh"), filepath.Join(repo, "scripts/release.sh"))
-			mustRun(t, repo, "git", "add", "scripts/release.sh")
-			mustRun(t, repo, "git", "commit", "-m", "add execution script")
+			repo := copyReleaseRepo(t, template)
 			if tc.prepare != nil {
 				tc.prepare(t, repo)
 			}
@@ -125,9 +126,10 @@ func TestReleaseStartup(t *testing.T) {
 func TestReleaseExecution(t *testing.T) {
 	t.Setenv("HOMEBREW_FORMULA_PATH", "")
 
+	template := prepareReleaseExecutionRepo(t)
 	t.Run("readiness failure stops before execution", func(t *testing.T) {
 		t.Parallel()
-		repo := prepareReleaseExecutionRepo(t)
+		repo := copyReleaseRepo(t, template)
 		mustWriteFile(t, filepath.Join(repo, "scripts/release-check.sh"), "#!/bin/bash\necho check:$1 >> \"$RELEASE_TEST_LOG\"\necho readiness rejected >&2\nexit 37\n")
 		mustRun(t, repo, "git", "add", "scripts/release-check.sh")
 		mustRun(t, repo, "git", "commit", "-m", "inject readiness failure")
@@ -150,7 +152,7 @@ func TestReleaseExecution(t *testing.T) {
 
 	t.Run("real release refuses wrong branch before building", func(t *testing.T) {
 		t.Parallel()
-		repo := prepareReleaseExecutionRepo(t)
+		repo := copyReleaseRepo(t, template)
 		cmd, log := releaseExecutionCommand(t, repo)
 		out, err := cmd.CombinedOutput()
 		if err == nil || !strings.Contains(string(out), "release must run from main") {
@@ -163,7 +165,7 @@ func TestReleaseExecution(t *testing.T) {
 
 	t.Run("dry-run permits detached HEAD and builds after readiness", func(t *testing.T) {
 		t.Parallel()
-		repo := prepareReleaseExecutionRepo(t)
+		repo := copyReleaseRepo(t, template)
 		mustRun(t, repo, "git", "checkout", "--detach")
 		cmd, log := releaseExecutionCommand(t, repo, "--dry-run")
 		out, err := cmd.CombinedOutput()
@@ -190,7 +192,7 @@ func TestReleaseExecution(t *testing.T) {
 		}
 		t.Run(name+" rejects a tag created during build", func(t *testing.T) {
 			t.Parallel()
-			repo := prepareReleaseExecutionRepo(t)
+			repo := copyReleaseRepo(t, template)
 			mustRun(t, repo, "git", "checkout", "-B", "main")
 			cmd, log := releaseExecutionCommand(t, repo)
 			cmd.Env = append(cmd.Env, "RELEASE_TEST_TAG_RACE=1")

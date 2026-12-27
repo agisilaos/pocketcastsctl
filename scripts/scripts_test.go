@@ -15,8 +15,9 @@ func TestReleaseCheckModes(t *testing.T) {
 		t.Skip("release-check.sh requires Darwin")
 	}
 
+	template := setupReleaseCheckRepo(t)
 	t.Run("release mode rejects an existing tag", func(t *testing.T) {
-		repo := setupReleaseCheckRepo(t)
+		repo := copyReleaseRepo(t, template)
 		out, err := runCmd(repo, "bash", "scripts/release-check.sh", "v0.1.0")
 		if err == nil {
 			t.Fatalf("expected failure when release tag exists")
@@ -27,7 +28,7 @@ func TestReleaseCheckModes(t *testing.T) {
 	})
 
 	t.Run("CI mode accepts the changelog version when its tag exists", func(t *testing.T) {
-		repo := setupReleaseCheckRepo(t)
+		repo := copyReleaseRepo(t, template)
 		out, err := runCmd(repo, "bash", "scripts/release-check.sh", "--ci")
 		if err != nil {
 			t.Fatalf("CI mode failed: %v\n%s", err, out)
@@ -259,6 +260,18 @@ func TestHelpSnapshots(t *testing.T) {
 			t.Fatalf("unexpected scratch snapshot: %q", got)
 		}
 	})
+}
+
+// Copy the entire fixture so each case owns its Git index and refs.
+// Preserve exact helper modes even when the caller uses a private umask.
+func copyReleaseRepo(t *testing.T, template string) string {
+	t.Helper()
+	dir := t.TempDir()
+	repo := filepath.Join(dir, "repo")
+	if !tryCloneFixture(template, repo) {
+		mustRun(t, dir, "cp", "-Rp", template, repo)
+	}
+	return repo
 }
 
 func setupReleaseCheckRepo(t *testing.T) string {

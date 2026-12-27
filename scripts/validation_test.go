@@ -14,10 +14,11 @@ func TestReleaseCheckValidation(t *testing.T) {
 		t.Skip("release-check.sh requires Darwin")
 	}
 
+	template := prepareValidationRepo(t)
 	for _, mode := range []string{"--ci", "v0.1.1"} {
 		t.Run(mode, func(t *testing.T) {
 			t.Parallel()
-			repo := prepareValidationRepo(t)
+			repo := copyReleaseRepo(t, template)
 			cmd, log := validationCommand(t, repo, "bash", "scripts/release-check.sh", mode)
 			out, err := cmd.CombinedOutput()
 			if err != nil || !strings.Contains(string(out), "[release-check] ok") {
@@ -59,7 +60,7 @@ func TestReleaseCheckValidation(t *testing.T) {
 
 	t.Run("external build directory with spaces", func(t *testing.T) {
 		t.Parallel()
-		repo := prepareValidationRepo(t)
+		repo := copyReleaseRepo(t, template)
 		outDir := filepath.Join(t.TempDir(), "external build")
 		cmd, _ := validationCommand(t, repo, "bash", "scripts/release-check.sh", "--ci")
 		cmd.Env = append(cmd.Env, "POCKETCASTSCTL_RELEASE_CHECK_OUT_DIR="+outDir)
@@ -75,7 +76,7 @@ func TestReleaseCheckValidation(t *testing.T) {
 	for _, stage := range []string{"test", "vet", "docs", "mod", "build"} {
 		t.Run(stage+" failure", func(t *testing.T) {
 			t.Parallel()
-			repo := prepareValidationRepo(t)
+			repo := copyReleaseRepo(t, template)
 			cmd, log := validationCommand(t, repo, "bash", "scripts/release-check.sh", "--ci")
 			cmd.Env = append(cmd.Env, "VALIDATION_TEST_FAIL="+stage)
 			out, err := cmd.CombinedOutput()
@@ -169,9 +170,10 @@ func TestReleaseChecksModulesFirst(t *testing.T) {
 }
 
 func TestVerifyRejectsDriftBeforeTests(t *testing.T) {
+	template := prepareValidationRepo(t)
 	for _, file := range []string{"scripts/cli-shared/changelog-context.sh", "go.mod"} {
 		t.Run(file, func(t *testing.T) {
-			repo := prepareValidationRepo(t)
+			repo := copyReleaseRepo(t, template)
 			path := filepath.Join(repo, file)
 			content := mustReadFile(t, path) + "\n\n"
 			mustWriteFile(t, path, content)
