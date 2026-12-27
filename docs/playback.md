@@ -91,6 +91,12 @@ pocketcastsctl web toggle
 pocketcastsctl web next
 ```
 
+On `main`, `web status` and `web tabs` exit 1 if they cannot write the full
+result. A playback control can also exit 1 after the browser clicks it.
+If stderr says the confirmation failed, check the Web Player before retrying.
+Repeating `web toggle` can undo the first click, and repeating `web next`
+can advance playback twice.
+
 ### Status and browser selection
 
 `web status --json` adds available `episode_title`, `podcast_title`, `position_seconds`, `duration_seconds`, and `progress_percent` fields alongside the existing `state`. The CLI reads the primary Web Player audio element. The state can be `playing`, `paused`, `loading`, `transition`, `no_episode`, or `unknown`. Missing metadata is omitted from JSON and shown as `unknown` in detailed human/plain output; a snapshot with state only remains successful.

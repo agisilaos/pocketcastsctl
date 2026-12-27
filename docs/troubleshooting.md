@@ -101,4 +101,8 @@ incorrect capitalization of protected fields, such as `URL` in place of `url`,
 even if both spellings appear. Successful outputs are written atomically with
 owner-only (`0600`) permissions.
 
+On `main`, `har redact` exits 1 if it writes the file but cannot print the
+confirmation. If stderr says the file was written, inspect the destination
+before running the command again.
+
 [All guides](../README.md#docs) · [Quick start](../README.md#quick-start)
