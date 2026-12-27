@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -265,11 +266,15 @@ func TestReleasePublishesToConfiguredTapBranch(t *testing.T) {
 			mustRun(t, seed, "git", "clone", "--bare", seed, tapRemote)
 
 			bin := t.TempDir()
-			mustWriteFile(t, filepath.Join(bin, "gh"), "#!/bin/sh\nexit 0\n")
+			ghLog := filepath.Join(bin, "gh.args")
+			mustWriteFile(t, filepath.Join(bin, "gh"), `#!/bin/sh
+printf '%s\n' gh "$@" >> "$GH_LOG"
+`)
 			cmd := exec.Command("bash", "scripts/release.sh", "v0.1.1")
 			cmd.Dir = repo
 			cmd.Env = append(cmd.Environ(),
 				"PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
+				"GH_LOG="+ghLog,
 				"GITHUB_REPO=example/release-fixture",
 				"HOMEBREW_TAP_URL="+tapRemote,
 				"HOMEBREW_TAP_BRANCH=stable",
@@ -295,6 +300,14 @@ func TestReleasePublishesToConfiguredTapBranch(t *testing.T) {
 			if err != nil {
 				t.Fatalf("release to configured tap branch failed: %v\n%s", err, out)
 			}
+			head, err := runCmd(repo, "git", "rev-parse", "HEAD")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tag, err := runCmd(projectRemote, "git", "rev-parse", "refs/tags/v0.1.1^{commit}"); err != nil || tag != head {
+				t.Fatalf("remote tag points to %q, want %q (error %v)", tag, head, err)
+			}
+			assertReleaseRequest(t, ghLog)
 			if parent, err := runCmd(tapRemote, "git", "rev-parse", "stable^"); err != nil || parent != stableBefore {
 				t.Fatalf("release must append its formula commit directly to the target branch: parent=%q want=%q err=%v", parent, stableBefore, err)
 			}
@@ -308,6 +321,31 @@ func TestReleasePublishesToConfiguredTapBranch(t *testing.T) {
 				t.Fatal("release brought unrelated default-branch content into the target branch")
 			}
 		})
+	}
+}
+
+func assertReleaseRequest(t *testing.T, log string) {
+	t.Helper()
+	args := strings.Split(strings.TrimSuffix(mustReadFile(t, log), "\n"), "\n")
+	if len(args) < 4 || !slices.Equal(args[:4], []string{"gh", "release", "create", "v0.1.1"}) {
+		t.Fatalf("expected one gh release create v0.1.1, got %q", args)
+	}
+	assets := args[4:]
+	for _, option := range []struct{ name, value string }{
+		{"--repo", "example/release-fixture"},
+		{"--title", "v0.1.1"},
+		{"--notes-file", "dist/NOTES.md"},
+	} {
+		i := slices.Index(assets, option.name)
+		if i < 0 || i+1 >= len(assets) || assets[i+1] != option.value {
+			t.Fatalf("expected %s %s in %q", option.name, option.value, assets)
+		}
+		assets = slices.Delete(assets, i, i+2)
+	}
+	slices.Sort(assets)
+	want := []string{"dist/SHA256SUMS", "dist/pocketcastsctl_0.1.1_darwin_amd64.tar.gz", "dist/pocketcastsctl_0.1.1_darwin_arm64.tar.gz"}
+	if !slices.Equal(assets, want) {
+		t.Fatalf("release assets = %q, want %q", assets, want)
 	}
 }
 
