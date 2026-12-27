@@ -135,7 +135,7 @@ func hasDirectGroupHelp(topic string, args []string) bool {
 		return false
 	}
 	switch topic {
-	case "auth", "completion", "har", "local", "queue", "queue api", "web":
+	case "auth", "local", "queue", "queue api", "web":
 		return isHelpArg(args[0])
 	case "doctor", "setup":
 		return args[0] == "-h" || args[0] == "--help"
