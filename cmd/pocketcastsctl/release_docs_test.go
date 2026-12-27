@@ -23,10 +23,15 @@ func TestReleaseDocsNavigation(t *testing.T) {
 	if !ok || !strings.Contains(intro, "/tree/"+version+"#readme") {
 		t.Errorf("link the current release %q before installation", version)
 	}
-	for _, previous := range []string{"v0.3.0", "v0.2.0"} {
+	for _, previous := range []string{"v0.4.0", "v0.3.0", "v0.2.0"} {
 		if !strings.Contains(intro, "/tree/"+previous+"#readme") {
 			t.Errorf("missing instructions for %s", previous)
 		}
+	}
+	_, warning, found := strings.Cut(intro, "> [!WARNING]")
+	warning, _, _ = strings.Cut(warning, "\n\n")
+	if !found || !strings.Contains(warning, "(#upgrading-from-v040)") {
+		t.Error("link the v0.4.0 upgrade instructions in the warning before installation")
 	}
 	if !strings.Contains(intro, "#upgrading-from-v030") || !strings.Contains(intro, "POCKETCASTS_CONFIG") {
 		t.Error("warn custom profile users before installation")
@@ -42,7 +47,7 @@ func TestReleaseDocsNavigation(t *testing.T) {
 		if !strings.Contains(readme, "("+path+")") || !strings.Contains(guide, "/blob/"+version+"/"+path+")") {
 			t.Errorf("%s: missing README entry or link to %s guide", path, version)
 		}
-		for _, anchor := range []string{"upgrading-from-v030", "upgrading-from-v020"} {
+		for _, anchor := range []string{"upgrading-from-v040", "upgrading-from-v030", "upgrading-from-v020"} {
 			if !strings.Contains(guide, "../README.md#"+anchor) {
 				t.Errorf("%s: missing upgrade link to %s", path, anchor)
 			}
