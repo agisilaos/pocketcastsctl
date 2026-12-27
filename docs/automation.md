@@ -15,7 +15,8 @@
 - Destructive safety checks (for example `queue api rm` without `--force` in non-interactive mode) fail with a non-zero exit code and error text on `stderr`.
 
 When redirecting `alias` or `completion` output to a file, check the exit code
-before loading the script. A failed or partial write returns exit 1.
+before loading the script. On `main`, both commands exit 1 on a failed or
+short write. In v0.4.0, they can exit 0 with a partial script.
 
 | Command | Human | `--plain` | `--json` |
 | --- | --- | --- | --- |

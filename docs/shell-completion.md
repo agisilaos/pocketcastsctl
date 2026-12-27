@@ -7,6 +7,13 @@ Completions suggest flags for the current command, browser names where
 supported, and diagnostic codes for `doctor explain`. After upgrading, regenerate
 the script and reload your shell to pick up the new checks for incompatible flags.
 
+**For automated setup**, write the script to a temporary file. Check that
+`alias` or `completion` exited 0 before loading it or replacing a working
+file. The interactive examples below use direct redirection, `eval` or
+`| source`, which can overwrite a working script or hide a failure.
+On `main`, both commands report failed or short writes on stderr and exit 1.
+In v0.4.0, they can exit 0 with a partial script.
+
 ## Bash
 
 This also works in the macOS system Bash.
