@@ -244,8 +244,8 @@ func (cli invocation) printNowHuman(s app.NowSnapshot, cfg config.Config) {
 	}
 	cli.printPlaybackDetailsHuman(s.Web.PlaybackDetails)
 	local := strings.ToUpper(string(s.Local.Status))
-	if strings.TrimSpace(s.Local.Title) != "" {
-		local += " - " + strings.TrimSpace(s.Local.Title)
+	if title := strings.TrimSpace(s.Local.Title); title != "" {
+		local += " - " + title
 	}
 	fmt.Fprintf(cli.stdout, "Local  : %s%s\n", local, formatInlineErr(s.Local.Error))
 	queue := strings.ToUpper(string(s.Queue.Status))
@@ -255,12 +255,12 @@ func (cli invocation) printNowHuman(s app.NowSnapshot, cfg config.Config) {
 			queue += fmt.Sprintf(", %d in progress", s.Queue.InProgressCount)
 		}
 		queue += ")"
-		if strings.TrimSpace(s.Queue.NextTitle) != "" {
-			queue += " | next: " + strings.TrimSpace(s.Queue.NextTitle)
+		if title := strings.TrimSpace(s.Queue.NextTitle); title != "" {
+			queue += " | next: " + title
 		}
 	}
 	fmt.Fprintf(cli.stdout, "Queue  : %s%s\n", queue, formatInlineErr(s.Queue.Error))
-	authLine := fmt.Sprintf("%s", strings.ToUpper(string(s.Auth.Status)))
+	authLine := strings.ToUpper(string(s.Auth.Status))
 	if s.Auth.Source != "" {
 		authLine += " | source " + string(s.Auth.Source)
 	}
