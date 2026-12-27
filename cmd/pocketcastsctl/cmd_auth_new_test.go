@@ -100,10 +100,14 @@ func TestAuthLoginUsesTerminalExchangeAndDoesNotLeakSecrets(t *testing.T) {
 		case "/user/login_pocket_casts":
 			var body map[string]any
 			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-				t.Fatal(err)
+				t.Errorf("decode login body: %v", err)
+				w.WriteHeader(http.StatusBadRequest)
+				return
 			}
 			if body["email"] != "person@example.com" || body["password"] != "very-secret" || body["scope"] != "webplayer" {
-				t.Fatalf("unexpected login body: %#v", body)
+				t.Error("unexpected login email, password or scope")
+				w.WriteHeader(http.StatusBadRequest)
+				return
 			}
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"accessToken":  "secret-access-token",
@@ -113,11 +117,14 @@ func TestAuthLoginUsesTerminalExchangeAndDoesNotLeakSecrets(t *testing.T) {
 			})
 		case "/up_next/list":
 			if got := r.Header.Get("Authorization"); got != "Bearer secret-access-token" {
-				t.Fatalf("Authorization = %q", got)
+				t.Error("unexpected Authorization header")
+				w.WriteHeader(http.StatusBadRequest)
+				return
 			}
 			_, _ = w.Write([]byte(`{"episodes":[]}`))
 		default:
-			t.Fatalf("unexpected path %q", r.URL.Path)
+			t.Errorf("unexpected path %q", r.URL.Path)
+			w.WriteHeader(http.StatusBadRequest)
 		}
 	}))
 	defer server.Close()
@@ -186,7 +193,9 @@ func TestAuthImportBrowserIsExplicitAndDoesNotLeakCookie(t *testing.T) {
 	cli.useCommandBrowserReader(t, commandBrowserReader{profiles: []string{"Default"}, values: map[string][]string{"Default": {cookie}}})
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/up_next/list" {
-			t.Fatalf("path = %q", r.URL.Path)
+			t.Errorf("path = %q", r.URL.Path)
+			w.WriteHeader(http.StatusBadRequest)
+			return
 		}
 		_, _ = w.Write([]byte(`{"episodes":[]}`))
 	}))

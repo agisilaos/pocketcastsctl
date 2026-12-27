@@ -246,7 +246,9 @@ func TestManagerProactivelyRefreshesAndPersistsRotation(t *testing.T) {
 	var refreshCalls int
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/user/token" {
-			t.Fatalf("path = %q", r.URL.Path)
+			t.Errorf("path = %q", r.URL.Path)
+			w.WriteHeader(http.StatusBadRequest)
+			return
 		}
 		refreshCalls++
 		_ = json.NewEncoder(w).Encode(map[string]any{
@@ -361,7 +363,8 @@ func TestAPIValidateRefreshesRejectedCandidate(t *testing.T) {
 				"expiresIn":    3600,
 			})
 		default:
-			t.Fatalf("unexpected path %q", r.URL.Path)
+			t.Errorf("unexpected path %q", r.URL.Path)
+			w.WriteHeader(http.StatusBadRequest)
 		}
 	}))
 	defer server.Close()
@@ -393,7 +396,8 @@ func TestAPIValidateDoesNotRefreshAfterServerFailure(t *testing.T) {
 			refreshCalls++
 			w.WriteHeader(http.StatusOK)
 		default:
-			t.Fatalf("unexpected path %q", r.URL.Path)
+			t.Errorf("unexpected path %q", r.URL.Path)
+			w.WriteHeader(http.StatusBadRequest)
 		}
 	}))
 	defer server.Close()
@@ -419,7 +423,9 @@ func TestInstallValidatesBeforeReplacingActiveSession(t *testing.T) {
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer candidate" {
-			t.Fatalf("Authorization = %q", r.Header.Get("Authorization"))
+			t.Error("unexpected Authorization header")
+			w.WriteHeader(http.StatusBadRequest)
+			return
 		}
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte(`{"episodes":[]}`))

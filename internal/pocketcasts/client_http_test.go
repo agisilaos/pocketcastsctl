@@ -80,13 +80,19 @@ func TestUpNextListSuccessAndError(t *testing.T) {
 	t.Run("success", func(t *testing.T) {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Path != "/up_next/list" {
-				t.Fatalf("path = %q", r.URL.Path)
+				t.Errorf("path = %q", r.URL.Path)
+				w.WriteHeader(http.StatusBadRequest)
+				return
 			}
 			if r.Method != http.MethodPost {
-				t.Fatalf("method = %q", r.Method)
+				t.Errorf("method = %q", r.Method)
+				w.WriteHeader(http.StatusBadRequest)
+				return
 			}
 			if got := r.Header.Get("Authorization"); got != "Bearer token" {
-				t.Fatalf("Authorization = %q", got)
+				t.Error("unexpected Authorization header")
+				w.WriteHeader(http.StatusBadRequest)
+				return
 			}
 			w.WriteHeader(http.StatusOK)
 			_, _ = w.Write([]byte(`{"ok":true}`))
@@ -123,7 +129,9 @@ func TestUpNextMutationsRequests(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var payload map[string]any
 		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-			t.Fatalf("decode payload: %v", err)
+			t.Errorf("decode payload: %v", err)
+			w.WriteHeader(http.StatusBadRequest)
+			return
 		}
 		seen = append(seen, payload)
 		w.WriteHeader(http.StatusOK)
@@ -157,17 +165,23 @@ func TestClientRefreshesOnceAfterUnauthorizedAndReplaysBody(t *testing.T) {
 		requests++
 		body, _ := io.ReadAll(r.Body)
 		if len(body) == 0 {
-			t.Fatal("request body was empty")
+			t.Error("request body was empty")
+			w.WriteHeader(http.StatusBadRequest)
+			return
 		}
 		if requests == 1 {
 			if got := r.Header.Get("Authorization"); got != "Bearer stale-token" {
-				t.Fatalf("first Authorization = %q", got)
+				t.Error("unexpected first Authorization header")
+				w.WriteHeader(http.StatusBadRequest)
+				return
 			}
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
 		if got := r.Header.Get("Authorization"); got != "Bearer fresh-token" {
-			t.Fatalf("retry Authorization = %q", got)
+			t.Error("unexpected retry Authorization header")
+			w.WriteHeader(http.StatusBadRequest)
+			return
 		}
 		_, _ = w.Write([]byte(`{"episodes":[]}`))
 	}))
