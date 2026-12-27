@@ -61,7 +61,7 @@ func (cli invocation) runAuthLogin(args []string, cfg config.Config) int {
 		raw, readErr := io.ReadAll(io.LimitReader(cli.stdin, 64<<10))
 		err = readErr
 		password = strings.TrimRight(string(raw), "\r\n")
-	} else if interactive {
+	} else {
 		password, err = cli.promptSecret("Pocket Casts password (hidden): ")
 	}
 	if err != nil {
@@ -76,7 +76,6 @@ func (cli invocation) runAuthLogin(args []string, cfg config.Config) int {
 	defer cancel()
 	api := authn.NewAPI(cfg.APIBaseURL, nil)
 	candidate, err := api.Login(ctx, loginEmail, password)
-	password = ""
 	if err != nil {
 		if interactive && authutil.IsUnauthorizedError(err) {
 			err = errors.New("Pocket Casts rejected the email or password (HTTP 401).")
