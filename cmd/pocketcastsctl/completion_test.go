@@ -60,7 +60,10 @@ func (cli *invocation) completionShell(t *testing.T, shell string) (string, stri
 	if err != nil {
 		t.Skipf("%s unavailable: %v", shell, err)
 	}
-	script := cli.completionScripts()[shell]
+	code, script, stderr := cli.runForTest(t, []string{"completion", shell}, "")
+	if code != 0 || stderr != "" {
+		t.Fatalf("%s completion generation: code=%d stderr=%q", shell, code, stderr)
+	}
 	path := filepath.Join(t.TempDir(), "completion."+shell)
 	if err := os.WriteFile(path, []byte(script), 0600); err != nil {
 		t.Fatal(err)
@@ -129,6 +132,7 @@ done`, "_", script)
 	case "fish":
 		quote = completionFishQuote
 		cmd = exec.Command(executable, "--no-config", "-c", `
+complete -c pocketcastsctl -e
 source $argv[1]; or exit 1
 while read --null line
   complete -C "$line"; or exit 1
