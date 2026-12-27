@@ -139,19 +139,15 @@ func collectNowSnapshot(ctx context.Context, configPath string, collectors nowCo
 	var queue NowQueueStatus
 	var apiErr error
 	var wg sync.WaitGroup
-	wg.Add(3)
-	go func() {
-		defer wg.Done()
+	wg.Go(func() {
 		web = collectors.web(ctx)
-	}()
-	go func() {
-		defer wg.Done()
+	})
+	wg.Go(func() {
 		local, localWarnings = collectors.local(ctx)
-	}()
-	go func() {
-		defer wg.Done()
+	})
+	wg.Go(func() {
 		auth, queue, apiErr = collectors.api(ctx)
-	}()
+	})
 	wg.Wait()
 
 	s := NowSnapshot{
