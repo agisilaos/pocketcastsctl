@@ -29,15 +29,9 @@ func (cli invocation) playEpisodeInWebPlayer(ctx context.Context, web webControl
 }
 
 func (cli invocation) startWebEpisode(ctx context.Context, web webControlFlags, webBase string, ep pocketcasts.UpNextEpisode) int {
-	target := cli.webTarget(web)
-	controller, err := cli.webControllerFactory(web.controllerOptions())
-	if err != nil {
-		fmt.Fprintf(cli.stderr, "invalid browser options: %v\n", err)
-		return 2
-	}
-	if err := target.applicationError(); err != nil {
-		target.printFailure(cli.stderr, "web player playback", err)
-		return 1
+	controller, target, code := cli.prepareWebController(web, "web player playback")
+	if code != 0 {
+		return code
 	}
 
 	episodeURL := strings.TrimRight(strings.TrimSpace(webBase), "/") + "/episode/" + ep.UUID

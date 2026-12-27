@@ -61,22 +61,16 @@ func (cli invocation) runQueue(args []string, cfg config.Config) int {
 		return 2
 	}
 
-	controller, err := cli.webControllerFactory(web.controllerOptions())
-	if err != nil {
-		fmt.Fprintf(cli.stderr, "invalid browser options: %v\n", err)
-		return 2
-	}
-	target := cli.webTarget(web)
-	if err := target.applicationError(); err != nil {
-		target.printFailure(cli.stderr, "queue ls", err)
-		return 1
+	controller, target, code := cli.prepareWebController(web, "queue ls")
+	if code != 0 {
+		return code
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
 	var items []browsercontrol.QueueItem
-	err = retryBrowserRead(ctx, func() error {
+	err := retryBrowserRead(ctx, func() error {
 		var listErr error
 		items, listErr = controller.QueueList(ctx)
 		return listErr
