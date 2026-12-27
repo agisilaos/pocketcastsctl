@@ -56,11 +56,14 @@ func TestDoctorEmittedCodesResolve(t *testing.T) {
 		t.Fatal(err)
 	}
 	catalog := cli.doctorCodeCatalog("")
+	pending := map[string]bool{"collectDoctorChecks": true, "classifyAuthValidationError": true}
 	for _, decl := range file.Decls {
 		fn, ok := decl.(*ast.FuncDecl)
-		if !ok || (fn.Name.Name != "collectDoctorChecks" && fn.Name.Name != "classifyAuthValidationError") {
+		if !ok || !pending[fn.Name.Name] {
 			continue
 		}
+		delete(pending, fn.Name.Name)
+		foundCode := false
 		ast.Inspect(fn.Body, func(node ast.Node) bool {
 			literal, ok := node.(*ast.BasicLit)
 			if !ok || literal.Kind != token.STRING {
@@ -68,12 +71,19 @@ func TestDoctorEmittedCodesResolve(t *testing.T) {
 			}
 			value, err := strconv.Unquote(literal.Value)
 			if err == nil && strings.HasPrefix(value, "doctor.") {
+				foundCode = true
 				if _, ok := catalog[value]; !ok {
 					t.Errorf("emitted code %q has no descriptor", value)
 				}
 			}
 			return true
 		})
+		if !foundCode {
+			t.Errorf("no diagnostic codes found in %s", fn.Name.Name)
+		}
+	}
+	for name := range pending {
+		t.Errorf("missing diagnostic function %s", name)
 	}
 }
 
