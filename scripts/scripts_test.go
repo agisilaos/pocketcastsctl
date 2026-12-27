@@ -90,6 +90,23 @@ func TestReleaseDefaultsToHTTPSHomebrewTapRemote(t *testing.T) {
 }
 
 func TestHelpSnapshots(t *testing.T) {
+	t.Run("wrapper rejects symlinks", func(t *testing.T) {
+		repo := setupHelpSnapshotsRepo(t)
+		mustCopyFile(t, repoRootPath(t, "scripts/check-help.sh"), filepath.Join(repo, "scripts/check-help.sh"))
+		root := filepath.Join(repo, "docs/help/root.txt")
+		target := filepath.Join(repo, "original")
+		if err := os.Rename(root, target); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(target, root); err != nil {
+			t.Fatal(err)
+		}
+		out, err := runCmd(repo, "bash", "scripts/check-help.sh")
+		if err == nil || !strings.Contains(out, "help snapshot is a symlink") {
+			t.Fatalf("expected symlink rejection, got %v and %q", err, out)
+		}
+	})
+
 	t.Run("check and deterministic update", func(t *testing.T) {
 		repo := setupHelpSnapshotsRepo(t)
 		mustRun(t, repo, "bash", "scripts/update-help.sh", "--check")
