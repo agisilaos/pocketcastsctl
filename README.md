@@ -4,11 +4,13 @@ Browse your Pocket Casts queue, continue listening where you left off, and contr
 
 Sign in to the CLI to read Up Next. To play episodes in the Web Player, sign in there separately.
 
-[Install](#install) · [Quick start](#quick-start) · [Continue listening](#continue-listening) · [Commands](#everyday-commands) · [Upgrading](#upgrading-from-v030) · [Docs](#docs)
+[Install](#install) · [Quick start](#quick-start) · [Continue listening](#continue-listening) · [Commands](#everyday-commands) · [Upgrading](#upgrading-from-v040) · [Docs](#docs)
 
-These examples use [v0.4.0](https://github.com/agisilaos/pocketcastsctl/tree/v0.4.0#readme). Earlier guides are available for [v0.3.0](https://github.com/agisilaos/pocketcastsctl/tree/v0.3.0#readme) and [v0.2.0](https://github.com/agisilaos/pocketcastsctl/tree/v0.2.0#readme).
+These examples use [v0.5.0](https://github.com/agisilaos/pocketcastsctl/tree/v0.5.0#readme). Earlier guides are available for [v0.4.0](https://github.com/agisilaos/pocketcastsctl/tree/v0.4.0#readme), [v0.3.0](https://github.com/agisilaos/pocketcastsctl/tree/v0.3.0#readme) and [v0.2.0](https://github.com/agisilaos/pocketcastsctl/tree/v0.2.0#readme).
 
 > [!WARNING]
+> Automating v0.4.0? [Check the new exit codes before upgrading](#upgrading-from-v040).
+>
 > Using `POCKETCASTS_CONFIG` with v0.3.0? [Read the upgrade instructions](#upgrading-from-v030) first.
 > The old CLI can delete a file named `state.json` when you run `now`, `stop`, `resume` or a local playback command, including shortcuts with `--local`.
 
@@ -29,7 +31,7 @@ You can also download a macOS binary from [GitHub Releases](https://github.com/a
 <details>
 <summary>Build from source with Go 1.27.5</summary>
 
-The commands below install the current `main` branch. To build v0.4.0 instead, add `--branch v0.4.0` after `git clone`.
+The commands below install the current `main` branch. To build v0.5.0 instead, add `--branch v0.5.0` after `git clone`.
 
 ```bash
 git clone https://github.com/agisilaos/pocketcastsctl.git &&
@@ -283,6 +285,14 @@ pocketcastsctl help queue
 pocketcastsctl help local
 ```
 
+## Upgrading from v0.4.0
+
+Check the [exit code](docs/automation.md#arguments-and-exit-codes) before using plain output, queue previews or generated shell scripts. In v0.5.0, incomplete output can cause exit 1 even after a command takes effect. Check the Web Player before repeating a command like `web next`. If `har redact` reports that it wrote the file, inspect it before running the command again.
+
+Use `--json` if you need tabs or line breaks inside fields from `auth`, `setup` or `doctor`. If your scripts set `POCKETCASTS_API_BASE_URL` to spaces or slashes, unset it to use the saved or default endpoint.
+
+For [queue additions](docs/queue.md#add-an-episode), supply a nonblank UUID and use either `--episode-json` or individual episode flags. Combining them now fails before sending the request.
+
 ## Upgrading from v0.3.0
 
 **If you set `POCKETCASTS_CONFIG`**, v0.3.0 can mistake a file named `state.json` beside your config for old playback data. Even `local status` and `local stop` can delete it. This includes the config itself if it has that name.
@@ -291,7 +301,7 @@ pocketcastsctl help local
 2. Let playback finish or quit the player directly. Avoid the old CLI’s `now` and `local` commands, including `stop`, `resume` and shortcuts with `--local`.
 3. After upgrading, check `pocketcastsctl version` before restarting those checks.
 
-In v0.4.0, [each custom profile has its own playback state](docs/playback.md#process-management-and-upgrades). A custom profile cannot control a player started with the old shared file. The default profile keeps its existing location.
+Since v0.4.0, [each custom profile has its own playback state](docs/playback.md#process-management-and-upgrades). A custom profile cannot control a player started with the old shared file. The default profile keeps its existing location.
 
 | Change | What to do |
 |---|---|
@@ -304,7 +314,7 @@ See the [changelog](CHANGELOG.md) for stricter argument checks and [regenerate s
 
 ## Upgrading from v0.2.0
 
-If you’re upgrading directly to v0.4.0, also follow the [v0.3.0 upgrade instructions](#upgrading-from-v030) above.
+For a direct upgrade to v0.5.0, also follow the instructions for [v0.3.0](#upgrading-from-v030) and [v0.4.0](#upgrading-from-v040).
 
 | Change | What to do |
 |---|---|

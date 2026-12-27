@@ -1,6 +1,6 @@
 # Configuration
 
-> [v0.4.0 guide](https://github.com/agisilaos/pocketcastsctl/blob/v0.4.0/docs/configuration.md) · Upgrading from [v0.3.0](../README.md#upgrading-from-v030) or [v0.2.0](../README.md#upgrading-from-v020)
+> [v0.5.0 guide](https://github.com/agisilaos/pocketcastsctl/blob/v0.5.0/docs/configuration.md) · Upgrading from [v0.4.0](../README.md#upgrading-from-v040), [v0.3.0](../README.md#upgrading-from-v030) or [v0.2.0](../README.md#upgrading-from-v020)
 
 ## Inspect and change settings
 

@@ -4,6 +4,27 @@ All notable changes to this project will be documented in this file.
 
 The format is based on *Keep a Changelog*, and this project adheres to *Semantic Versioning*.
 
+## [v0.5.0] - 2026-12-27
+
+### Breaking changes
+
+- Scripts now get exit code 1 when the CLI cannot finish writing a plain report, a generated shell script, a version or config path, or a queue preview. Check the exit code before using the output ([0a51f57](https://github.com/agisilaos/pocketcastsctl/commit/0a51f57ddecd6b20e41c5c09dccf8be14352891c), [d9d535c](https://github.com/agisilaos/pocketcastsctl/commit/d9d535c5059387aa52323c12368b37c4730ca517), [4a8d093](https://github.com/agisilaos/pocketcastsctl/commit/4a8d0932e54398378a0e7c127f7b0aaf541a8189), [620601b](https://github.com/agisilaos/pocketcastsctl/commit/620601b0ce03e44600b50fe66d7093e4e408c3eb), [d41864c](https://github.com/agisilaos/pocketcastsctl/commit/d41864c07f407d20dde57c0321f7e1b3d97b4f6f)).
+- A Web Player action or HAR export can succeed even when the command exits 1 because it could not print the confirmation. Check the player or the destination file before retrying ([ce778e7](https://github.com/agisilaos/pocketcastsctl/commit/ce778e7e0c2b2f7769ddc8176313acb25fd7f60f), [dcbfb00](https://github.com/agisilaos/pocketcastsctl/commit/dcbfb00a9c40e0d16c4f4aea3a319eb301d2255c)).
+- Plain output from `auth`, `setup` and `doctor` replaces embedded tabs and line breaks with spaces. Use `--json` to preserve those characters ([65902ad](https://github.com/agisilaos/pocketcastsctl/commit/65902adb8957fe13c6c82b733461c5f359b23ba3)).
+- API endpoints containing only whitespace or slashes are rejected before sign-in or queue access. Unset `POCKETCASTS_API_BASE_URL` to use the saved or default endpoint ([38bb82d](https://github.com/agisilaos/pocketcastsctl/commit/38bb82d58fb758dc0881a2d032968feccf683de1)).
+- `queue api add` now rejects a blank episode UUID or a mix of `--episode-json` and individual episode flags. Choose one input format ([94037c1](https://github.com/agisilaos/pocketcastsctl/commit/94037c1bbd6ad4bac535682b8ae87fb380898dbb)).
+
+### Fixed
+
+- A failed sign-in no longer deletes credentials another profile uses. New sessions without an account ID or email get separate credentials, and a delayed sign-in can no longer undo a legacy logout ([db99b86](https://github.com/agisilaos/pocketcastsctl/commit/db99b868b3bf76ebbbc28b4c9603f5a15b7a0979), [c8e1ac3](https://github.com/agisilaos/pocketcastsctl/commit/c8e1ac35835368a866032821f74462d07f73d54e), [155c668](https://github.com/agisilaos/pocketcastsctl/commit/155c668d103ee8c243effd72e57733303eae55cf)).
+- Sign-in respects server retry delays during validation. Time spent answering prompts no longer consumes the deadline for saving credentials ([da286f1](https://github.com/agisilaos/pocketcastsctl/commit/da286f104266a9da89b99b08c9eb55a9b669e246), [c7e754a](https://github.com/agisilaos/pocketcastsctl/commit/c7e754a25201e8a98daa4015298f57bd01d81fe6)).
+- Configuration reports hide sensitive API URLs. Download errors omit signed media URLs, and Up Next errors omit server rejection bodies ([9838b60](https://github.com/agisilaos/pocketcastsctl/commit/9838b6062b28de5872aa9771c4df56d1606f9cde), [14c273d](https://github.com/agisilaos/pocketcastsctl/commit/14c273d382fe2fbb523dbc0f41eded0e4ccaff7c), [a079efd](https://github.com/agisilaos/pocketcastsctl/commit/a079efd0b7826bfa248126f4a1eb7c6d9ae81140)).
+- `har redact` rejects incorrectly capitalized protected fields before replacing the output file, even when the correctly spelled field is also present ([1951e76](https://github.com/agisilaos/pocketcastsctl/commit/1951e760bdaa132fb71b690c0498ad29c17e044b)).
+- Episode pickers and queue removal stop before reading a choice if the menu or confirmation prompt is incomplete. A partial confirmation cannot authorize a removal ([f8b4d8d](https://github.com/agisilaos/pocketcastsctl/commit/f8b4d8dc01cc0e472bffce352dca2647cab9fb59), [ddb1d0b](https://github.com/agisilaos/pocketcastsctl/commit/ddb1d0b861976e8890d95e7b29580e262a343a12), [75de5ed](https://github.com/agisilaos/pocketcastsctl/commit/75de5ed9c10366f920755e8425416807c111f372)).
+- `now --interactive` preserves input across nested commands, shows every selectable suggestion and stops if the dashboard cannot be printed in full ([4208b41](https://github.com/agisilaos/pocketcastsctl/commit/4208b41e2f3d6958cadde9fe4b55686507e98d78), [b6634ca](https://github.com/agisilaos/pocketcastsctl/commit/b6634cac36ae9753aae1c2a20f789b2aa233a3fc), [6582e57](https://github.com/agisilaos/pocketcastsctl/commit/6582e5706503ea48fbebe91fdd72a7f73efedf3b)).
+- Conflicting saved positions within the same second no longer cause an episode to appear resumable. Local playback also preserves the exact profile path when locating state and locks ([7c0d3c4](https://github.com/agisilaos/pocketcastsctl/commit/7c0d3c4cfcf5bdccc6d58fb258dee62298e0563f), [c68e995](https://github.com/agisilaos/pocketcastsctl/commit/c68e9951a10c6ed5615463844d3eec3aa804a73a)).
+- Queue responses keep large integers exact and preserve repeated JSON keys ([61447b4](https://github.com/agisilaos/pocketcastsctl/commit/61447b4b1d99cbf3e8a91b4dc2a3b57252934951)).
+
 ## [v0.4.0] - 2026-12-26
 
 ### Breaking changes

@@ -1,6 +1,6 @@
 # Troubleshooting
 
-> [v0.4.0 guide](https://github.com/agisilaos/pocketcastsctl/blob/v0.4.0/docs/troubleshooting.md) · Upgrading from [v0.3.0](../README.md#upgrading-from-v030) or [v0.2.0](../README.md#upgrading-from-v020)
+> [v0.5.0 guide](https://github.com/agisilaos/pocketcastsctl/blob/v0.5.0/docs/troubleshooting.md) · Upgrading from [v0.4.0](../README.md#upgrading-from-v040), [v0.3.0](../README.md#upgrading-from-v030) or [v0.2.0](../README.md#upgrading-from-v020)
 
 Start with `pocketcastsctl doctor --quick`. If the API works but playback fails, check the [Web Player permissions](playback.md#permissions-and-browser-behavior). If Up Next fails, [verify your session](authentication.md#check-or-refresh-a-session).
 
@@ -90,7 +90,7 @@ malformed bodies, and batch arrays are not reported as GraphQL operations.
 Summary hints use the same classification. Query text and variable values are never printed.
 
 For filenames starting with a hyphen, use relative paths such as
-`pocketcastsctl har redact ./-input.har ./-output.har`. This works on both
+`pocketcastsctl har redact ./-input.har ./-output.har`. This also works on
 v0.3.0 and v0.4.0.
 
 `har redact` preserves endpoint metadata such as request method, origin/path,
@@ -101,7 +101,7 @@ incorrect capitalization of protected fields, such as `URL` in place of `url`,
 even if both spellings appear. Successful outputs are written atomically with
 owner-only (`0600`) permissions.
 
-On `main`, `har redact` exits 1 if it writes the file but cannot print the
+In v0.5.0, `har redact` exits 1 if it writes the file but cannot print the
 confirmation. If stderr says the file was written, inspect the destination
 before running the command again.
 

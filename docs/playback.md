@@ -1,6 +1,6 @@
 # Playback
 
-> [v0.4.0 guide](https://github.com/agisilaos/pocketcastsctl/blob/v0.4.0/docs/playback.md) · Upgrading from [v0.3.0](../README.md#upgrading-from-v030) or [v0.2.0](../README.md#upgrading-from-v020)
+> [v0.5.0 guide](https://github.com/agisilaos/pocketcastsctl/blob/v0.5.0/docs/playback.md) · Upgrading from [v0.4.0](../README.md#upgrading-from-v040), [v0.3.0](../README.md#upgrading-from-v030) or [v0.2.0](../README.md#upgrading-from-v020)
 
 Use `local` to play audio on your Mac and `web` to control a browser tab. Both can play at once. [See the combined dashboard](#now-playing) to check each source.
 
@@ -58,7 +58,7 @@ If the layout or format is unsupported, or the decoder cannot prepare the stream
 > beside your config, including the config itself if it has that name.
 > Check `pocketcastsctl version` before restarting scheduled checks.
 
-In v0.4.0 each custom profile stores its playback record and lock under
+Since v0.4.0 each custom profile stores its playback record and lock under
 `.pocketcastsctl-state/<profile filename>/` beside the config file. Use the
 same profile to control that player. The CLI ignores the old shared
 `state.json` for custom profiles, so it cannot control a player started
@@ -91,13 +91,13 @@ pocketcastsctl web toggle
 pocketcastsctl web next
 ```
 
-On `main`, `web status` and `web tabs` exit 1 if they cannot write the full
+In v0.5.0, `web status` and `web tabs` exit 1 if they cannot write the full
 result. A playback control can also exit 1 after the browser clicks it.
 If stderr says the confirmation failed, check the Web Player before retrying.
 Repeating `web toggle` can undo the first click, and repeating `web next`
 can advance playback twice.
 
-On `main`, `play`, `queue api play`, `queue api pick` and non-interactive
+In v0.5.0, `play`, `queue api play`, `queue api pick` and non-interactive
 `continue` can also fail after clicking Play in the Web Player. If the
 `playing:` line is missing or incomplete, check the player before retrying.
 The CLI never clicks Play again to recover from an output failure.
@@ -139,7 +139,7 @@ pocketcastsctl now --json
 
 `now` merges a Web Player playback snapshot, local status, queue health, auth state, and next-action suggestions in one view. Web Player and local playback collection run concurrently with the API check. With `--verify-auth`, queue health and auth verification share one Up Next request and credential manager; successful authentication does not require a readable queue response. Watch mode reports positions observed from the player at each interval; it does not estimate progress between observations.
 
-On `main`, if stdout reports an error or a short write, `now` prints a
+In v0.5.0, if stdout reports an error or a short write, `now` prints a
 diagnostic on stderr and exits 1. Watch mode stops before the next refresh.
 Interactive mode stops before prompting for a choice or running an action.
 In v0.4.0, `now` can exit 0 with incomplete output, and `--interactive` can

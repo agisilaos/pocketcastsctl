@@ -1,6 +1,6 @@
 # Shell completion
 
-> [v0.4.0 guide](https://github.com/agisilaos/pocketcastsctl/blob/v0.4.0/docs/shell-completion.md) · Upgrading from [v0.3.0](../README.md#upgrading-from-v030) or [v0.2.0](../README.md#upgrading-from-v020)
+> [v0.5.0 guide](https://github.com/agisilaos/pocketcastsctl/blob/v0.5.0/docs/shell-completion.md) · Upgrading from [v0.4.0](../README.md#upgrading-from-v040), [v0.3.0](../README.md#upgrading-from-v030) or [v0.2.0](../README.md#upgrading-from-v020)
 
 Generate a script with `pocketcastsctl completion bash`, `zsh`, or `fish`.
 Completions suggest flags for the current command, browser names where
@@ -11,7 +11,7 @@ the script and reload your shell to pick up the new checks for incompatible flag
 `alias` or `completion` exited 0 before loading it or replacing a working
 file. The interactive examples below use direct redirection, `eval` or
 `| source`, which can overwrite a working script or hide a failure.
-On `main`, both commands report failed or short writes on stderr and exit 1.
+In v0.5.0, both commands report failed or short writes on stderr and exit 1.
 In v0.4.0, they can exit 0 with a partial script.
 
 ## Bash

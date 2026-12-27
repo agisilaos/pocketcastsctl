@@ -1,6 +1,6 @@
 # Automation
 
-> [v0.4.0 guide](https://github.com/agisilaos/pocketcastsctl/blob/v0.4.0/docs/automation.md) · Upgrading from [v0.3.0](../README.md#upgrading-from-v030) or [v0.2.0](../README.md#upgrading-from-v020)
+> [v0.5.0 guide](https://github.com/agisilaos/pocketcastsctl/blob/v0.5.0/docs/automation.md) · Upgrading from [v0.4.0](../README.md#upgrading-from-v040), [v0.3.0](../README.md#upgrading-from-v030) or [v0.2.0](../README.md#upgrading-from-v020)
 
 [Output modes](#output-modes) · [Check setup](#check-setup) · [Queue output](#queue-output) · [Exit codes](#arguments-and-exit-codes) · [Compatibility aliases](#compatibility-aliases) · [Removed aliases](#removed-aliases)
 
@@ -15,7 +15,7 @@
 - Destructive safety checks (for example `queue api rm` without `--force` in non-interactive mode) fail with a non-zero exit code and error text on `stderr`.
 
 When redirecting `alias` or `completion` output to a file, check the exit code
-before loading the script. On `main`, both commands exit 1 on a failed or
+before loading the script. In v0.5.0, both commands exit 1 on a failed or
 short write. In v0.4.0, they can exit 0 with a partial script.
 
 | Command | Human | `--plain` | `--json` |
@@ -139,17 +139,17 @@ or a raw queue response, the CLI reports the failure on stderr and exits 1.
 An auth usage error keeps exit status 2. If a downstream program closes a
 pipe, `SIGPIPE` can terminate the CLI before it prints a diagnostic.
 
-On `main`, the same checks apply to `--plain`. In v0.4.0, plain reports
+In v0.5.0, the same checks apply to `--plain`. In v0.4.0, plain reports
 can exit 0 with missing or partial output. Use `--json` on that release
 when your script needs to detect write failures. In Bash, use `set -o pipefail`
 to catch failures in a pipeline. If a partial result could trigger a change,
 write to a temporary file and check the command’s exit status before using it.
 
-On `main`, `config path`, `version` and `--version` also report a failed or
+In v0.5.0, `config path`, `version` and `--version` also report a failed or
 short write on stderr and exit 1. Check the exit status before using the
 value. In v0.4.0, these commands can exit 0 with missing or partial output.
 
-On `main`, `queue api pick --no-play` and `queue api rm --dry-run` stop
+In v0.5.0, `queue api pick --no-play` and `queue api rm --dry-run` stop
 at the first failed or short UUID write, report it on stderr and exit 1.
 Discard the entire result on failure. The picker starts no playback and
 the preview sends no removal request, even with `--force`. In v0.4.0,

@@ -1,6 +1,6 @@
 # Up Next
 
-> [v0.4.0 guide](https://github.com/agisilaos/pocketcastsctl/blob/v0.4.0/docs/queue.md) · Upgrading from [v0.3.0](../README.md#upgrading-from-v030) or [v0.2.0](../README.md#upgrading-from-v020)
+> [v0.5.0 guide](https://github.com/agisilaos/pocketcastsctl/blob/v0.5.0/docs/queue.md) · Upgrading from [v0.4.0](../README.md#upgrading-from-v040), [v0.3.0](../README.md#upgrading-from-v030) or [v0.2.0](../README.md#upgrading-from-v020)
 
 Browse, search and manage your Pocket Casts queue.
 
@@ -22,7 +22,7 @@ pocketcastsctl queue api move 5 2 --dry-run
 pocketcastsctl queue api dedupe --dry-run
 ```
 
-On `main`, if a playback, `continue` or queue reorder preview fails to write
+In v0.5.0, if a playback, `continue` or queue reorder preview fails to write
 its full output, the CLI reports the error on stderr and exits 1. Discard
 the partial preview. These dry runs never start playback or change Up Next.
 
@@ -53,7 +53,7 @@ With `queue api pick --no-play`, stdout contains only the selected UUID.
 The fallback menu and prompt go to stderr. Both pickers keep
 each episode on one line even when its title contains line breaks.
 
-On `main`, if the numbered menu or prompt cannot be written in full,
+In v0.5.0, if the numbered menu or prompt cannot be written in full,
 `queue api pick` and `local pick` stop before reading your choice.
 They print no UUID and start no playback.
 
@@ -80,7 +80,7 @@ pocketcastsctl queue api play 3
 **Queue reordering is preview-only.** Clearing and rebuilding Up Next can lose entries if a request fails. Other reorder methods can overwrite edits from another device. When `bump`, `move`, or `dedupe` would change the queue, the command exits with status 1 before sending any changes. Use `--dry-run` to preview the change.
 
 If the queue already matches the request, the CLI sends no changes and
-prints `no changes needed` by default. On `main`, a failed or partial write
+prints `no changes needed` by default. In v0.5.0, a failed or partial write
 of that message exits 1 with a diagnostic on stderr. In v0.4.0, the command
 can exit 0 with missing or incomplete output.
 
@@ -133,7 +133,7 @@ pocketcastsctl queue api rm --dry-run EPISODE_UUID
 
 Replace `EPISODE_UUID` with a full UUID from `queue api ls --json`. In an interactive terminal, the CLI asks for confirmation by default. Type `y` or `yes` and press Enter. If input ends before Enter, the CLI aborts without sending the removal request.
 
-On `main`, if the CLI cannot write the entire confirmation prompt to stderr,
+In v0.5.0, if the CLI cannot write the entire confirmation prompt to stderr,
 it stops without reading your answer or sending a removal request.
 If stderr accepts another write, the CLI explains why it stopped.
 
@@ -156,7 +156,7 @@ pocketcastsctl queue api add --episode-json '{"uuid":"...","podcast":"...","publ
 
 ## Up Next read retries
 
-The table shows upper bounds for Up Next reads in v0.4.0.
+The table shows upper bounds for Up Next reads in v0.5.0.
 Each read shares one deadline across any credential lookup it needs,
 requests and backoff. An earlier caller deadline takes precedence.
 A token refresh and its replay count as part of one list attempt.
