@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"pocketcastsctl/internal/authutil"
 	"pocketcastsctl/internal/config"
 	"pocketcastsctl/internal/upnextcache"
 )
@@ -31,7 +32,7 @@ func cleanupCredentials(ctx context.Context, store Store, key string) error {
 }
 
 // Install validates a candidate, then serializes credential and metadata writes
-// after rechecking the saved session key. A different previous Keychain item is
+// after rechecking the saved key or legacy credential. A different Keychain item is
 // retained until the new item and config pointer are saved. Reusing the same key
 // replaces its credentials first, so metadata failure can return partial success
 // without restoring the previous credentials.
@@ -52,7 +53,8 @@ func Install(ctx context.Context, cfg config.Config, store Store, api *API, cand
 	}
 	return config.WithSessionWrite(ctx, cfg, func(current config.Config, writer config.SessionWriter) (config.Config, error) {
 		previous := strings.TrimSpace(current.Auth.SessionKey)
-		if previous != strings.TrimSpace(cfg.Auth.SessionKey) {
+		if previous != strings.TrimSpace(cfg.Auth.SessionKey) ||
+			(previous == "" && !authutil.SameLegacyCredential(cfg.APIHeaders, current.APIHeaders)) {
 			return current, ErrSessionChanged
 		}
 		if err := config.ValidateAuthUpdate(api.BaseURL); err != nil {

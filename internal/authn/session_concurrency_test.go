@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -185,5 +186,103 @@ func TestInstallDoesNotRestoreSessionLoggedOutDuringValidation(t *testing.T) {
 	}
 	if _, err := NewManager(loaded, ManagerOptions{Store: store}).Snapshot(ctx); !errors.Is(err, ErrNotConfigured) {
 		t.Fatalf("pending installation restored the logged-out API session: %v", err)
+	}
+}
+
+func TestInstallRechecksLegacySession(t *testing.T) {
+	t.Setenv(config.EnvBrowser, "")
+	for _, tc := range []struct {
+		name        string
+		headers     map[string]string
+		wantChanged bool
+	}{
+		{"logout", nil, true},
+		{"changed alias", map[string]string{"authorization": "replacement"}, true},
+		{"conflicting aliases", map[string]string{"Authorization": "original", "authorization": "other"}, true},
+		{"equivalent aliases", map[string]string{"Authorization": "original", "authorization": "bearer original"}, false},
+		{"preference only", nil, false},
+		{"ordinary migration", map[string]string{"Authorization": "Bearer original"}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv(config.EnvConfigPath, filepath.Join(t.TempDir(), "config.json"))
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			started, release := make(chan struct{}), make(chan struct{})
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				close(started)
+				select {
+				case <-release:
+					fmt.Fprint(w, `{"episodes":[]}`)
+				case <-r.Context().Done():
+				}
+			}))
+			defer server.Close()
+			unblock := sync.OnceFunc(func() { close(release) })
+			defer unblock()
+
+			store := newMemoryStore()
+			load := func() config.Config {
+				t.Helper()
+				cfg, err := config.Load()
+				if err != nil {
+					t.Fatal(err)
+				}
+				return cfg
+			}
+			writeSavedAuthConfig(t, config.Path(), server.URL, config.AuthConfig{}, map[string]string{"Authorization": "Bearer original"})
+			cfg := load()
+			initial, err := NewManager(cfg, ManagerOptions{Store: store}).Snapshot(ctx)
+			if err != nil || initial.Source != SourceLegacy {
+				t.Fatal("expected a legacy session before validation")
+			}
+			finished := make(chan error, 1)
+			go func() {
+				_, err := Install(ctx, cfg, store, NewAPI(server.URL, server.Client()), Session{AccessToken: "candidate", Scope: ScopeWebPlayer})
+				finished <- err
+			}()
+			select {
+			case <-started:
+			case <-ctx.Done():
+				t.Fatal(ctx.Err())
+			}
+
+			switch tc.name {
+			case "logout":
+				if _, err := Logout(ctx, cfg, store); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := NewManager(load(), ManagerOptions{Store: store}).Snapshot(ctx); !errors.Is(err, ErrNotConfigured) {
+					t.Fatal("logout did not clear the legacy session")
+				}
+			case "preference only":
+				browser := "safari"
+				if _, err := config.UpdateBrowser(config.BrowserUpdate{Browser: &browser}); err != nil {
+					t.Fatal(err)
+				}
+			default:
+				writeSavedAuthConfig(t, config.Path(), server.URL, config.AuthConfig{}, tc.headers)
+			}
+			before := load()
+			unblock()
+			err = <-finished
+			saved := load()
+			final, resolveErr := NewManager(saved, ManagerOptions{Store: store}).Snapshot(ctx)
+			if tc.wantChanged {
+				t.Logf("ErrSessionChanged=%t, saves=%d, final source=%s", errors.Is(err, ErrSessionChanged), store.saves, final.Source)
+				if !errors.Is(err, ErrSessionChanged) || store.saves != 0 || saved.Auth != before.Auth || !maps.Equal(saved.APIHeaders, before.APIHeaders) {
+					t.Error("expected ErrSessionChanged and no writes")
+				}
+				if tc.name == "logout" && !errors.Is(resolveErr, ErrNotConfigured) {
+					t.Error("delayed install undid logout")
+				}
+				return
+			}
+			if err != nil || store.saves != 1 || resolveErr != nil || final.Source != SourceKeychain || len(saved.APIHeaders) != 0 {
+				t.Fatal("unchanged legacy session did not migrate")
+			}
+			if tc.name == "preference only" && saved.Browser != "safari" {
+				t.Error("lost concurrent preference update")
+			}
+		})
 	}
 }

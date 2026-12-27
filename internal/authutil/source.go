@@ -44,6 +44,14 @@ func ConfiguredCredential(cfg config.Config) (Source, string) {
 	return legacyCredential(cfg.APIHeaders)
 }
 
+// SameLegacyCredential compares the selected credentials in two saved header sets
+// without letting an environment override mask a change on disk.
+func SameLegacyCredential(a, b map[string]string) bool {
+	sourceA, tokenA := legacyCredential(a)
+	sourceB, tokenB := legacyCredential(b)
+	return sourceA == sourceB && tokenA == tokenB
+}
+
 // Header names are case-insensitive, but a config can contain distinct JSON
 // keys for the same header. Map iteration must never choose the active account.
 func legacyCredential(headers map[string]string) (Source, string) {
