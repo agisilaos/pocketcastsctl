@@ -253,6 +253,29 @@ func (w failedPublication) UpdateAuth(_ string, auth config.AuthConfig) (config.
 	return config.Config{Auth: auth}, w.state, config.ErrDurabilityUncertain
 }
 
+func (w failedPublication) ClearAuth() (config.Config, config.Publication, error) {
+	return w.UpdateAuth("", config.AuthConfig{})
+}
+
+func TestLogoutDisablesConfigBeforeDeletingKeychainSession(t *testing.T) {
+	t.Setenv(config.EnvConfigPath, filepath.Join(t.TempDir(), "config.json"))
+	cfg := config.Default()
+	cfg.Auth.SessionKey = "old"
+	writeSavedAuthConfig(t, config.Path(), cfg.APIBaseURL, cfg.Auth, nil)
+	store := newMemoryStore()
+	store.credentials["old"] = Credentials{AccessToken: "old-access"}
+
+	got, err := config.WithSessionWrite(t.Context(), config.Config{}, func(current config.Config, writer config.SessionWriter) (config.Config, error) {
+		return logoutLocked(t.Context(), current, failedPublication{SessionWriter: writer, state: config.NotPublished}, store)
+	})
+	if err == nil || !strings.Contains(err.Error(), "save logged-out config") {
+		t.Fatalf("want logout publication failure, got %v", err)
+	}
+	if got.Auth.SessionKey != "old" || len(store.deletes) != 0 || store.credentials["old"].AccessToken != "old-access" {
+		t.Fatal("failed publication lost the active session")
+	}
+}
+
 func installWithFailedPublication(t *testing.T, cfg config.Config, store Store, candidate Session, state config.Publication) (config.Config, error) {
 	t.Helper()
 	t.Setenv(config.EnvConfigPath, filepath.Join(t.TempDir(), "config.json"))

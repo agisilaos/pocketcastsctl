@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -541,20 +542,18 @@ func TestInstallFailurePreservesActiveSession(t *testing.T) {
 	}
 }
 
-func TestLogoutDisablesConfigBeforeDeletingKeychainSession(t *testing.T) {
+func TestLogoutPreservesCredentialsOnConfigReadFailure(t *testing.T) {
 	store := newMemoryStore()
 	store.credentials["old"] = Credentials{AccessToken: "old-access"}
 	cfg := config.Default()
 	cfg.Auth.SessionKey = "old"
-	cfg.APIHeaders["Authorization"] = "Bearer legacy"
 
-	// Saving to an existing directory fails at the final atomic rename.
 	t.Setenv(config.EnvConfigPath, t.TempDir())
-	if _, err := Logout(context.Background(), cfg, store); err == nil {
-		t.Fatal("Logout succeeded despite config save failure")
+	if _, err := Logout(t.Context(), cfg, store); !errors.Is(err, syscall.EISDIR) {
+		t.Fatalf("want config read failure, got %v", err)
 	}
 	if _, ok := store.credentials["old"]; !ok {
-		t.Fatal("Keychain session was deleted before config was safely disabled")
+		t.Fatal("config read failure lost the saved credentials")
 	}
 	if len(store.deletes) != 0 {
 		t.Fatalf("delete calls=%v, want none", store.deletes)

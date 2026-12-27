@@ -192,17 +192,21 @@ func (m *Manager) rotate(ctx context.Context, api *API) error {
 
 func Logout(ctx context.Context, cfg config.Config, store Store) (config.Config, error) {
 	return config.WithSessionWrite(ctx, cfg, func(current config.Config, writer config.SessionWriter) (config.Config, error) {
-		updated, publication, err := writer.ClearAuth()
-		if publication == config.NotPublished {
-			return current, fmt.Errorf("save logged-out config: %w", err)
-		}
-		defer upnextcache.Invalidate()
-		if publication == config.PublishedUnconfirmed {
-			return updated, &PartialPersistenceError{Outcome: LogoutDurabilityUncertain, Err: err}
-		}
-		if err := cleanupCredentials(ctx, credentialStore(store), current.Auth.SessionKey); err != nil {
-			return updated, &PartialPersistenceError{Outcome: LogoutCleanupFailed, Err: err}
-		}
-		return updated, nil
+		return logoutLocked(ctx, current, writer, store)
 	})
+}
+
+func logoutLocked(ctx context.Context, current config.Config, writer config.SessionWriter, store Store) (config.Config, error) {
+	updated, publication, err := writer.ClearAuth()
+	if publication == config.NotPublished {
+		return current, fmt.Errorf("save logged-out config: %w", err)
+	}
+	defer upnextcache.Invalidate()
+	if publication == config.PublishedUnconfirmed {
+		return updated, &PartialPersistenceError{Outcome: LogoutDurabilityUncertain, Err: err}
+	}
+	if err := cleanupCredentials(ctx, credentialStore(store), current.Auth.SessionKey); err != nil {
+		return updated, &PartialPersistenceError{Outcome: LogoutCleanupFailed, Err: err}
+	}
+	return updated, nil
 }
