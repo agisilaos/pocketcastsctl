@@ -84,7 +84,11 @@ func TestReleaseCheckValidation(t *testing.T) {
 			if !ok || exitErr.ExitCode() != 37 || !strings.Contains(string(out), "injected validation failure") {
 				t.Fatalf("failure was not propagated: %v\n%s", err, out)
 			}
-			commands := strings.Split(strings.TrimSpace(mustReadFile(t, log)), "\n")
+			raw := mustReadFile(t, log)
+			if stage == "mod" && (!strings.HasPrefix(raw, "mod tidy -modfile=") || strings.Count(raw, "\n") != 1) {
+				t.Fatalf("expected only disposable module check, got %q", raw)
+			}
+			commands := strings.Split(strings.TrimSpace(raw), "\n")
 			last := commands[len(commands)-1]
 			if last != stage && !strings.HasPrefix(last, stage+" ") {
 				t.Fatalf("commands ran after %s failed: %v", stage, commands)
@@ -154,18 +158,6 @@ func TestVerifyLocalChanges(t *testing.T) {
 	commands := mustReadFile(t, log)
 	if !strings.HasPrefix(commands, "mod tidy -modfile=") || !strings.Contains(commands, "test ./...\n") || strings.Contains(commands, "build ") {
 		t.Fatalf("ordinary verification must check disposable metadata first and skip stamped builds: %s", commands)
-	}
-}
-
-func TestReleaseChecksModulesFirst(t *testing.T) {
-	repo := prepareValidationRepo(t)
-	cmd, log := validationCommand(t, repo, "bash", "scripts/release-check.sh", "--ci")
-	cmd.Env = append(cmd.Env, "VALIDATION_TEST_FAIL=mod")
-	if _, err := cmd.CombinedOutput(); err == nil {
-		t.Fatal("ignored module failure")
-	}
-	if got := mustReadFile(t, log); !strings.HasPrefix(got, "mod tidy -modfile=") || strings.Count(got, "\n") != 1 {
-		t.Fatalf("expected only disposable module check, got %q", got)
 	}
 }
 
