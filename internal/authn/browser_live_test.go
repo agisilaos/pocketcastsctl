@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
@@ -55,9 +56,8 @@ func TestLiveBrowserSession(t *testing.T) {
 	}
 }
 
-// TestLiveWebPlayerScopeMatrix sends deliberately malformed JSON to mutation
-// routes. A non-authentication response proves the token reached route-level
-// validation, while invalid JSON guarantees the queue cannot be changed.
+// This opt-in probe expects a client error for deliberately malformed JSON.
+// The response cannot establish whether authorization ran before parsing.
 func TestLiveWebPlayerScopeMatrix(t *testing.T) {
 	browser := strings.ToLower(strings.TrimSpace(os.Getenv("POCKETCASTS_SCOPE_LIVE_BROWSER")))
 	if browser == "" {
@@ -80,35 +80,79 @@ func TestLiveWebPlayerScopeMatrix(t *testing.T) {
 
 	for _, route := range []string{"/up_next/play_next", "/up_next/remove"} {
 		t.Run(route, func(t *testing.T) {
-			status, err := probeAuthenticatedRoute(ctx, route, valid[0].Session.AccessToken)
-			if err != nil {
+			if err := probeAuthenticatedRoute(ctx, "https://api.pocketcasts.com"+route, valid[0].Session.AccessToken); err != nil {
 				t.Fatal(err)
-			}
-			if status == http.StatusUnauthorized || status == http.StatusForbidden {
-				t.Fatalf("webplayer scope was rejected by %s (HTTP %d)", route, status)
-			}
-			if status == http.StatusNotFound {
-				t.Fatalf("route probe was inconclusive for %s (HTTP %d)", route, status)
 			}
 		})
 	}
 }
 
-func probeAuthenticatedRoute(ctx context.Context, route, accessToken string) (int, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://api.pocketcasts.com"+route, bytes.NewBufferString("{"))
+func TestRouteProbeStatus(t *testing.T) {
+	for _, tc := range []struct {
+		status int
+		want   string
+	}{
+		{http.StatusBadRequest, ""},
+		{http.StatusUnprocessableEntity, ""},
+		{http.StatusUnauthorized, "rejected"},
+		{http.StatusForbidden, "rejected"},
+		{http.StatusNotFound, "inconclusive"},
+		{http.StatusTooManyRequests, "inconclusive"},
+		{http.StatusServiceUnavailable, "inconclusive"},
+		{http.StatusOK, "inconclusive"},
+		{http.StatusFound, "inconclusive"},
+	} {
+		t.Run(http.StatusText(tc.status), func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != "/" {
+					t.Error("followed a redirect instead of checking the original route")
+					w.WriteHeader(http.StatusBadRequest)
+					return
+				}
+				if tc.status == http.StatusFound {
+					w.Header().Set("Location", "/other")
+				}
+				w.WriteHeader(tc.status)
+			}))
+			defer server.Close()
+			err := probeAuthenticatedRoute(t.Context(), server.URL, "fixture")
+			if tc.want == "" {
+				if err != nil {
+					t.Fatal(err)
+				}
+			} else if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("HTTP %d: got %v, want %q", tc.status, err, tc.want)
+			}
+		})
+	}
+}
+
+func probeAuthenticatedRoute(ctx context.Context, endpoint, accessToken string) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewBufferString("{"))
 	if err != nil {
-		return 0, err
+		return err
 	}
 	req.Header.Set("Authorization", "Bearer "+accessToken)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
-	resp, err := (&http.Client{Timeout: 15 * time.Second}).Do(req)
+	client := http.Client{
+		Timeout:       15 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+	resp, err := client.Do(req)
 	if err != nil {
-		return 0, fmt.Errorf("probe %s: %w", route, err)
+		return err
 	}
 	defer resp.Body.Close()
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<20))
-	return resp.StatusCode, nil
+	switch resp.StatusCode {
+	case http.StatusBadRequest, http.StatusUnprocessableEntity:
+		return nil
+	case http.StatusUnauthorized, http.StatusForbidden:
+		return fmt.Errorf("route probe rejected (HTTP %d)", resp.StatusCode)
+	default:
+		return fmt.Errorf("route probe inconclusive (HTTP %d)", resp.StatusCode)
+	}
 }
 
 func redactLivePath(message string) string {
