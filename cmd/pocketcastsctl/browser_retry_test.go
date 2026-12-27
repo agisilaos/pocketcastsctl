@@ -29,6 +29,8 @@ func TestBrowserReadConfirmation(t *testing.T) {
 		wantErr      bool
 		milliseconds int
 	}{
+		{"connection refused", []error{errors.New("connection refused"), nil}, false, 150},
+		{"invalid browser", []error{errors.New("invalid browser options")}, true, 0},
 		{"stable", []error{settledMiss(1), settledMiss(1)}, true, 15},
 		{"appears", []error{settledMiss(1), nil}, false, 15},
 		{"changed", []error{settledMiss(1), settledMiss(2), settledMiss(2), nil}, false, 465},
@@ -56,7 +58,7 @@ func TestBrowserReadConfirmation(t *testing.T) {
 				if calls != len(tc.results) || (err != nil) != tc.wantErr {
 					t.Fatalf("calls=%d err=%v", calls, err)
 				}
-				if err != nil && !strings.Contains(err.Error(), fmt.Sprintf("after %d attempt(s)", calls)) {
+				if err != nil && (!errors.Is(err, tc.results[calls-1]) || !strings.HasPrefix(err.Error(), fmt.Sprintf("after %d attempt(s):", calls))) {
 					t.Fatalf("bad count: %v", err)
 				}
 			})
@@ -86,20 +88,6 @@ func TestBrowserReadCancellation(t *testing.T) {
 		return settledMiss(1)
 	})
 	if !errors.Is(err, context.Canceled) || calls != 1 {
-		t.Fatalf("calls=%d err=%v", calls, err)
-	}
-}
-
-func TestBrowserFastConfirmationDoesNotChangeAPIRetries(t *testing.T) {
-	calls := 0
-	err := retryTransient(context.Background(), 3, time.Millisecond, func() error {
-		calls++
-		if calls == 3 {
-			return nil
-		}
-		return settledMiss(1)
-	})
-	if err != nil || calls != 3 {
 		t.Fatalf("calls=%d err=%v", calls, err)
 	}
 }

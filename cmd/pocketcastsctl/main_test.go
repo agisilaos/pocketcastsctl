@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -570,40 +569,6 @@ func TestRunSetupVerifyJSONMissingAuth(t *testing.T) {
 	}
 	if !strings.Contains(stdout, "\"id\": \"verify\"") {
 		t.Fatalf("stdout missing verify step: %q", stdout)
-	}
-}
-
-func TestRetryTransientSuccessAfterRetry(t *testing.T) {
-	attempts := 0
-	err := retryTransient(context.Background(), 3, time.Millisecond, func() error {
-		attempts++
-		if attempts < 2 {
-			return fmt.Errorf("connection refused")
-		}
-		return nil
-	})
-	if err != nil {
-		t.Fatalf("retryTransient() error = %v, want nil", err)
-	}
-	if attempts != 2 {
-		t.Fatalf("attempts = %d, want 2", attempts)
-	}
-}
-
-func TestRetryTransientNonRetryableNoRetry(t *testing.T) {
-	attempts := 0
-	err := retryTransient(context.Background(), 3, time.Millisecond, func() error {
-		attempts++
-		return fmt.Errorf("invalid browser options")
-	})
-	if err == nil {
-		t.Fatalf("retryTransient() error = nil, want non-nil")
-	}
-	if attempts != 1 {
-		t.Fatalf("attempts = %d, want 1", attempts)
-	}
-	if !strings.Contains(err.Error(), "after 1 attempt(s):") {
-		t.Fatalf("unexpected wrapped error: %v", err)
 	}
 }
 

@@ -15,34 +15,18 @@ type settledTabMissEvidence interface {
 }
 
 func retryBrowserRead(ctx context.Context, read func() error) error {
-	return retryPolicy{attempts: 3, baseDelay: 150 * time.Millisecond, confirmTabs: true}.run(ctx, read)
-}
-
-func retryTransient(ctx context.Context, attempts int, baseDelay time.Duration, fn func() error) error {
-	if baseDelay <= 0 {
-		baseDelay = 100 * time.Millisecond
-	}
-	return retryPolicy{attempts: max(1, attempts), baseDelay: baseDelay}.run(ctx, fn)
-}
-
-type retryPolicy struct {
-	attempts    int
-	baseDelay   time.Duration
-	confirmTabs bool
-}
-
-func (p retryPolicy) run(ctx context.Context, fn func() error) error {
 	var err error
 	var first settledTabMissEvidence
 	calls := 0
-	delay := p.baseDelay
+	attempts := 3
+	delay := 150 * time.Millisecond
 	for {
 		if err = ctx.Err(); err != nil {
 			break
 		}
 		calls++
-		err = fn()
-		if p.confirmTabs && ctx.Err() != nil {
+		err = read()
+		if ctx.Err() != nil {
 			err = ctx.Err()
 			break
 		}
@@ -55,7 +39,7 @@ func (p retryPolicy) run(ctx context.Context, fn func() error) error {
 			}
 			first = nil
 		}
-		if calls == 1 && p.confirmTabs && errors.As(err, &first) {
+		if calls == 1 && errors.As(err, &first) {
 			// A changed inventory starts the normal retry sequence with
 			// its original budget, including the final delayed attempt.
 			if err = waitRetry(ctx, 15*time.Millisecond); err != nil {
@@ -63,8 +47,8 @@ func (p retryPolicy) run(ctx context.Context, fn func() error) error {
 			}
 			continue
 		}
-		p.attempts--
-		if p.attempts == 0 || !isRetryableTransientError(err) {
+		attempts--
+		if attempts == 0 || !isRetryableTransientError(err) {
 			break
 		}
 		if err = waitRetry(ctx, delay); err != nil {
