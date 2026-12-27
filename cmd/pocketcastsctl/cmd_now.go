@@ -36,20 +36,15 @@ func (cli invocation) runNow(args []string, cfg config.Config, loadConfig config
 	interval := fs.Duration("interval", 5*time.Second, "refresh interval in watch mode")
 	verifyAuth := fs.Bool("verify-auth", false, "verify auth with API (slower)")
 	maxUpdates := fs.Int("max-updates", 0, "max snapshots in watch mode (0 = unlimited)")
-	if err := cli.parseCommandFlags(fs, args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		fmt.Fprintf(cli.stderr, "failed to parse flags: %v\n", err)
-		return 2
+	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
+		return code
 	}
 	if *jsonOut && *plain {
 		fmt.Fprintln(cli.stderr, "now: use only one of --json or --plain")
 		return 2
 	}
-	if fs.NArg() != 0 {
-		fmt.Fprintln(cli.stderr, "usage: pocketcastsctl now [--watch] [--interactive] [--interval 5s] [--max-updates N] [--verify-auth] [--json|--plain]")
-		return 2
+	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 0, "usage: "+usageText[fs.Name()]); !ok {
+		return code
 	}
 	if *interval <= 0 {
 		fmt.Fprintln(cli.stderr, "now: --interval must be > 0")
@@ -70,7 +65,7 @@ func (cli invocation) runNow(args []string, cfg config.Config, loadConfig config
 
 	renderHuman := func(s app.NowSnapshot) {
 		cli.printNowHuman(s, cfg)
-		printNowWarnings(cli.stderr, s.Warnings)
+		cli.printWarnings("now", s.Warnings)
 	}
 
 	opts := app.NowOptions{VerifyAuth: *verifyAuth}
@@ -125,7 +120,7 @@ func (cli invocation) runNow(args []string, cfg config.Config, loadConfig config
 		out := cli.checkedStdout()
 		cli.stdout = out
 		cli.printNowPlain(s)
-		printNowWarnings(cli.stderr, s.Warnings)
+		cli.printWarnings("now", s.Warnings)
 		return cli.plainStatus("now", out.err)
 	}
 	renderHuman(s)
@@ -307,12 +302,6 @@ func (cli commandHost) printNowPlain(s app.NowSnapshot) {
 	}
 	for i, a := range s.Actions {
 		fmt.Fprintf(cli.stdout, "action_%d\t%s\n", i+1, a)
-	}
-}
-
-func printNowWarnings(writer io.Writer, warnings []string) {
-	for _, warning := range warnings {
-		fmt.Fprintf(writer, "now: warning: %s\n", warning)
 	}
 }
 

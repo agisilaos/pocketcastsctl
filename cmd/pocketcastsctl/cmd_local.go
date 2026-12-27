@@ -49,9 +49,9 @@ func (cli invocation) runLocalLifecycle(action string, args []string) int {
 	}
 	switch action {
 	case "pause":
-		return cli.runLocalPause()
+		return cli.runLocalPauseResume(action, "paused", (*localplayback.Controller).Pause)
 	case "resume":
-		return cli.runLocalResume()
+		return cli.runLocalPauseResume(action, "resumed", (*localplayback.Controller).Resume)
 	default:
 		return cli.runLocalStop()
 	}
@@ -66,12 +66,8 @@ func (cli invocation) runLocalPick(args []string, cfg config.Config) int {
 	unplayed := fs.Bool("unplayed", false, "show only episodes with no saved progress")
 	inProgress := fs.Bool("in-progress", false, "show only episodes with saved progress")
 	fromStart := fs.Bool("from-start", false, "start from the beginning even with saved progress (continuing requires mpv)")
-	if err := cli.parseCommandFlags(fs, args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		fmt.Fprintf(cli.stderr, "failed to parse flags: %v\n", err)
-		return 2
+	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
+		return code
 	}
 	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 0, "usage: "+usageText["local pick"]); !ok {
 		return code
@@ -119,12 +115,8 @@ func (cli invocation) runLocalPlay(args []string, cfg config.Config) int {
 	fs.SetOutput(cli.stderr)
 	fromStart := fs.Bool("from-start", false, "start from the beginning even with saved progress (continuing requires mpv)")
 	dryRun := fs.Bool("dry-run", false, "resolve target episode and print planned action without starting playback")
-	if err := cli.parseCommandFlags(fs, args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		fmt.Fprintf(cli.stderr, "failed to parse flags: %v\n", err)
-		return 2
+	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
+		return code
 	}
 	if fs.NArg() != 1 {
 		fmt.Fprintln(cli.stderr, "usage: "+usageText["local play"])
@@ -174,10 +166,7 @@ func (cli invocation) playLocalEpisode(ep pocketcasts.UpNextEpisode, startAt int
 	if code != 0 {
 		return code
 	}
-	title := strings.TrimSpace(ep.Title)
-	if title == "" {
-		title = "(untitled)"
-	}
+	title := safeEpisodeTitle(ep)
 	if snapshot.StartOffsetApplied {
 		fmt.Fprintf(cli.stdout, "playing (local): %s [mpv start requested at %s]\n", title, formatHMS(startAt))
 		return 0
@@ -214,7 +203,7 @@ func (cli invocation) launchLocalEpisode(ep pocketcasts.UpNextEpisode, startAt i
 		StartAt:            startAt,
 		RequireStartOffset: requireOffset,
 	})
-	cli.printLocalPlaybackWarnings("local play", snapshot.Warnings)
+	cli.printWarnings("local play", snapshot.Warnings)
 	if errors.Is(err, localplayback.ErrResumeRequiresMPV) {
 		fmt.Fprintf(cli.stderr, "local playback unchanged: continuing from %s requires mpv.\n", formatHMS(startAt))
 		fmt.Fprintln(cli.stderr, "Install mpv with `brew install mpv`, or use --from-start with local play or local pick to play from the beginning.")
@@ -231,14 +220,6 @@ func (cli invocation) launchLocalEpisode(ep pocketcasts.UpNextEpisode, startAt i
 	return snapshot, 0
 }
 
-func (cli invocation) runLocalPause() int {
-	return cli.runLocalPauseResume("pause", "paused", (*localplayback.Controller).Pause)
-}
-
-func (cli invocation) runLocalResume() int {
-	return cli.runLocalPauseResume("resume", "resumed", (*localplayback.Controller).Resume)
-}
-
 func (cli invocation) runLocalPauseResume(operation, success string, transition func(*localplayback.Controller, context.Context) (localplayback.Snapshot, error)) int {
 	controller, err := cli.newLocalPlaybackController()
 	if err != nil {
@@ -249,7 +230,7 @@ func (cli invocation) runLocalPauseResume(operation, success string, transition 
 	defer cancel()
 	snapshot, err := transition(controller, ctx)
 	prefix := "local " + operation
-	cli.printLocalPlaybackWarnings(prefix, snapshot.Warnings)
+	cli.printWarnings(prefix, snapshot.Warnings)
 	if errors.Is(err, localplayback.ErrNoPlayback) {
 		fmt.Fprintf(cli.stderr, "%s: nothing playing\n", prefix)
 		return 1
@@ -271,7 +252,7 @@ func (cli invocation) runLocalStop() int {
 	ctx, cancel := context.WithTimeout(context.Background(), localPlaybackOperationTimeout)
 	defer cancel()
 	snapshot, err := controller.Stop(ctx)
-	cli.printLocalPlaybackWarnings("local stop", snapshot.Warnings)
+	cli.printWarnings("local stop", snapshot.Warnings)
 	if err != nil {
 		fmt.Fprintf(cli.stderr, "local stop: %v\n", err)
 		return 1
@@ -284,16 +265,11 @@ func (cli invocation) runLocalStatus(args []string) int {
 	fs.SetOutput(cli.stderr)
 	jsonOut := fs.Bool("json", false, "output JSON")
 	plain := fs.Bool("plain", false, "plain line-oriented output")
-	if err := cli.parseCommandFlags(fs, args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		fmt.Fprintf(cli.stderr, "failed to parse flags: %v\n", err)
-		return 2
+	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
+		return code
 	}
-	if fs.NArg() != 0 {
-		fmt.Fprintln(cli.stderr, "usage: pocketcastsctl local status [--json] [--plain]")
-		return 2
+	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 0, "usage: "+usageText[fs.Name()]); !ok {
+		return code
 	}
 
 	controller, err := cli.newLocalPlaybackController()
@@ -304,7 +280,7 @@ func (cli invocation) runLocalStatus(args []string) int {
 	ctx, cancel := context.WithTimeout(context.Background(), localPlaybackOperationTimeout)
 	defer cancel()
 	snapshot, err := controller.Snapshot(ctx)
-	cli.printLocalPlaybackWarnings("local status", snapshot.Warnings)
+	cli.printWarnings("local status", snapshot.Warnings)
 	if err != nil {
 		fmt.Fprintf(cli.stderr, "local status: %v\n", err)
 		return 1
@@ -344,7 +320,7 @@ func (cli invocation) newLocalPlaybackController() (*localplayback.Controller, e
 	})
 }
 
-func (cli commandHost) printLocalPlaybackWarnings(operation string, warnings []string) {
+func (cli commandHost) printWarnings(operation string, warnings []string) {
 	for _, warning := range warnings {
 		fmt.Fprintf(cli.stderr, "%s: warning: %s\n", operation, warning)
 	}
