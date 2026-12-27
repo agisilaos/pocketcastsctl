@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"net/http"
 
 	"pocketcastsctl/internal/upnextcache"
 )
@@ -35,7 +34,7 @@ func (c *Client) UpNextPlayNext(ctx context.Context, episode UpNextEpisode, serv
 	if err != nil {
 		return nil, err
 	}
-	httpReq, err := c.newRequest(ctx, http.MethodPost, "/up_next/play_next", bytes.NewReader(b))
+	httpReq, err := c.newRequest(ctx, "/up_next/play_next", bytes.NewReader(b))
 	if err != nil {
 		return nil, err
 	}
@@ -67,7 +66,7 @@ func (c *Client) UpNextRemove(ctx context.Context, uuids []string, serverModifie
 	if err != nil {
 		return nil, err
 	}
-	httpReq, err := c.newRequest(ctx, http.MethodPost, "/up_next/remove", bytes.NewReader(b))
+	httpReq, err := c.newRequest(ctx, "/up_next/remove", bytes.NewReader(b))
 	if err != nil {
 		return nil, err
 	}

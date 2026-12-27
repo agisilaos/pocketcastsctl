@@ -7,7 +7,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 	"time"
 
@@ -57,71 +56,6 @@ func TestNewAppliesDefaultsAndClonesHeaders(t *testing.T) {
 	if _, ok := c.headers[""]; ok {
 		t.Fatalf("expected empty header key to be dropped")
 	}
-}
-
-func TestNewRequestAddsLeadingSlashAndHeaders(t *testing.T) {
-	c := New(Options{BaseURL: "https://api.example.com/", Headers: map[string]string{"Authorization": "Bearer xyz"}})
-	req, err := c.newRequest(context.Background(), http.MethodPost, "up_next/list", nil)
-	if err != nil {
-		t.Fatalf("newRequest error: %v", err)
-	}
-	if req.URL.String() != "https://api.example.com/up_next/list" {
-		t.Fatalf("url = %q", req.URL.String())
-	}
-	if got := req.Header.Get("Authorization"); got != "Bearer xyz" {
-		t.Fatalf("Authorization = %q", got)
-	}
-	if got := req.Header.Get("Content-Type"); got != "application/json" {
-		t.Fatalf("Content-Type = %q", got)
-	}
-}
-
-func TestUpNextListSuccessAndError(t *testing.T) {
-	t.Run("success", func(t *testing.T) {
-		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path != "/up_next/list" {
-				t.Errorf("path = %q", r.URL.Path)
-				w.WriteHeader(http.StatusBadRequest)
-				return
-			}
-			if r.Method != http.MethodPost {
-				t.Errorf("method = %q", r.Method)
-				w.WriteHeader(http.StatusBadRequest)
-				return
-			}
-			if got := r.Header.Get("Authorization"); got != "Bearer token" {
-				t.Error("unexpected Authorization header")
-				w.WriteHeader(http.StatusBadRequest)
-				return
-			}
-			w.WriteHeader(http.StatusOK)
-			_, _ = w.Write([]byte(`{"ok":true}`))
-		}))
-		defer srv.Close()
-
-		c := New(Options{BaseURL: srv.URL, Headers: map[string]string{"Authorization": "Bearer token"}, HTTP: srv.Client()})
-		snapshot, err := c.UpNextList(context.Background(), "0")
-		if err != nil {
-			t.Fatalf("UpNextList error: %v", err)
-		}
-		if snapshot.RawResponse() != `{"ok":true}` {
-			t.Fatalf("body = %q", snapshot.RawResponse())
-		}
-	})
-
-	t.Run("http error", func(t *testing.T) {
-		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			w.WriteHeader(http.StatusUnauthorized)
-			_, _ = w.Write([]byte("unauthorized"))
-		}))
-		defer srv.Close()
-
-		c := New(Options{BaseURL: srv.URL, HTTP: srv.Client()})
-		_, err := c.UpNextList(context.Background(), "0")
-		if err == nil || !strings.Contains(err.Error(), "http 401") {
-			t.Fatalf("error = %v, want http 401", err)
-		}
-	})
 }
 
 func TestUpNextMutationsRequests(t *testing.T) {

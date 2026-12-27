@@ -48,7 +48,7 @@ func New(opts Options) *Client {
 	}
 }
 
-func (c *Client) baseRequest(ctx context.Context, method, path string, body io.Reader) (*http.Request, error) {
+func (c *Client) baseRequest(ctx context.Context, path string, body io.Reader) (*http.Request, error) {
 	if c.baseURL == "" {
 		return nil, errors.New("API base URL must not be blank")
 	}
@@ -56,10 +56,7 @@ func (c *Client) baseRequest(ctx context.Context, method, path string, body io.R
 	if strings.ContainsAny(c.baseURL, "?#") {
 		return nil, errors.New("API base URL must not contain a query or fragment")
 	}
-	if !strings.HasPrefix(path, "/") {
-		path = "/" + path
-	}
-	req, err := http.NewRequestWithContext(ctx, method, c.baseURL+path, body)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+path, body)
 	if err != nil {
 		return nil, err
 	}
@@ -67,8 +64,8 @@ func (c *Client) baseRequest(ctx context.Context, method, path string, body io.R
 	return req, nil
 }
 
-func (c *Client) newRequest(ctx context.Context, method, path string, body io.Reader) (*http.Request, error) {
-	req, err := c.baseRequest(ctx, method, path, body)
+func (c *Client) newRequest(ctx context.Context, path string, body io.Reader) (*http.Request, error) {
+	req, err := c.baseRequest(ctx, path, body)
 	if err != nil {
 		return nil, err
 	}
@@ -167,9 +164,6 @@ func (c *Client) do(req *http.Request) (*http.Response, requestPath, error) {
 }
 
 func cloneHeaderMap(in map[string]string) map[string]string {
-	if len(in) == 0 {
-		return map[string]string{}
-	}
 	out := make(map[string]string, len(in))
 	for k, v := range in {
 		k = strings.TrimSpace(k)
@@ -183,24 +177,16 @@ func cloneHeaderMap(in map[string]string) map[string]string {
 
 func applyDefaultAPIHeaders(h http.Header, user map[string]string) {
 	// Mimic the Pocket Casts Web Player requests closely enough to avoid CORS/authorization surprises.
-	defaults := map[string]string{
-		"Accept":          "*/*",
-		"Accept-Language": "en-US,en;q=0.9",
-		"Content-Type":    "application/json",
-		"Origin":          "https://pocketcasts.com",
-		"Referer":         "https://pocketcasts.com/",
-		"DNT":             "1",
-		"User-Agent":      "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
-		"X-App-Language":  "en",
-		"X-User-Region":   "us",
-	}
-	for k, v := range defaults {
-		if h.Get(k) == "" {
-			h.Set(k, v)
-		}
-	}
+	h.Set("Accept", "*/*")
+	h.Set("Accept-Language", "en-US,en;q=0.9")
+	h.Set("Origin", "https://pocketcasts.com")
+	h.Set("Referer", "https://pocketcasts.com/")
+	h.Set("DNT", "1")
+	h.Set("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36")
+	h.Set("X-App-Language", "en")
+	h.Set("X-User-Region", "us")
 	for k, v := range user {
-		if strings.TrimSpace(k) == "" || strings.TrimSpace(v) == "" {
+		if strings.TrimSpace(v) == "" {
 			continue
 		}
 		h.Set(k, v)

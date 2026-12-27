@@ -154,7 +154,10 @@ func TestSupersededFillCannotResurrectSnapshot(t *testing.T) {
 }
 
 func TestUncacheableResponses(t *testing.T) {
-	for _, tc := range []string{"partial", "range", "short", "redirect", "rotation", "cancel", "slow", "no-store", "no-cache", "max-age=1", "large"} {
+	for _, tc := range []string{
+		"partial", "range", "short", "redirect", "rotation", "cancel", "slow", "large",
+		"no-store", "no-cache", "max-age=1", "stale", "trailer", "changed header", "invalid age", "duplicate age",
+	} {
 		t.Run(tc, func(t *testing.T) {
 			req, _ := fixture(t)
 			ctx, cancel := context.WithCancel(req.Context())
@@ -179,6 +182,17 @@ func TestUncacheableResponses(t *testing.T) {
 				f.started = f.started.Add(-queueLifetime)
 			case "large":
 				body = make([]byte, maxBody+1)
+			case "stale":
+				resp.Header.Set("Date", time.Now().Add(-time.Minute).UTC().Format(http.TimeFormat))
+				resp.Header.Set("Cache-Control", "max-age=5")
+			case "trailer":
+				resp.Trailer = http.Header{"Cache-Control": {"no-store"}}
+			case "changed header":
+				resp.Request.Header.Set("Cookie", "other")
+			case "invalid age":
+				resp.Header.Set("Cache-Control", `max-age="20`)
+			case "duplicate age":
+				resp.Header.Set("Cache-Control", "max-age=10,max-age=20")
 			default:
 				resp.Header.Add("Cache-Control", "private, "+tc)
 			}
@@ -254,31 +268,6 @@ func TestReplacedFileDuringDecode(t *testing.T) {
 		if data, err := os.ReadFile(path); err != nil || string(data) != "replacement" || got != nil || fill != nil {
 			t.Errorf("used or removed a replaced file (hit=%v)", hit)
 		}
-	}
-}
-
-func TestHTTPFreshness(t *testing.T) {
-	for _, tc := range []string{"stale", "trailer", "changed header", "invalid age", "duplicate age"} {
-		t.Run(tc, func(t *testing.T) {
-			req, _ := fixture(t)
-			f := reserve(t, req)
-			resp := response(req.Clone(req.Context()))
-			switch tc {
-			case "stale":
-				resp.Header.Set("Date", time.Now().Add(-time.Minute).UTC().Format(http.TimeFormat))
-				resp.Header.Set("Cache-Control", "max-age=5")
-			case "trailer":
-				resp.Trailer = http.Header{"Cache-Control": {"no-store"}}
-			case "changed header":
-				resp.Request.Header.Set("Cookie", "other")
-			case "invalid age":
-				resp.Header.Set("Cache-Control", `max-age="20`)
-			case "duplicate age":
-				resp.Header.Set("Cache-Control", "max-age=10,max-age=20")
-			}
-			f.Save(resp, []byte("episode"))
-			reserve(t, req)
-		})
 	}
 }
 

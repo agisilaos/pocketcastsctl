@@ -98,8 +98,7 @@ func TestUpNextAliasesAndDuplicateKeys(t *testing.T) {
 	}
 }
 
-// Mutate one array at a time. Progress in competing sibling maps has no
-// defined iteration order, while array order is significant.
+// Keep the outer array intact here. FuzzUpNextEnvelope mutates the entire response.
 func FuzzUpNextRows(f *testing.F) {
 	const id = "94c87775-4f63-42db-9684-e3b1b5fbac08"
 	const row = `{"uuid":"` + id + `","title":"A","playedUpTo":3}`

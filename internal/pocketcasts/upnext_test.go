@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -20,8 +21,15 @@ func TestUpNextListSnapshotAndRequest(t *testing.T) {
   "episodeSync":[{"uuid":"` + id + `","playedUpTo":95}]
 } `
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost || r.URL.Path != "/up_next/list" {
+		if r.Method != http.MethodPost || r.URL.Path != "/api/up_next/list" {
 			t.Errorf("request = %s %s", r.Method, r.URL.Path)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		if r.Header.Get("Authorization") != "Bearer token" {
+			t.Error("unexpected Authorization header")
+			w.WriteHeader(http.StatusBadRequest)
+			return
 		}
 		for _, header := range []string{"Accept", "Content-Type"} {
 			if got := r.Header.Get(header); got != "application/json" {
@@ -42,7 +50,8 @@ func TestUpNextListSnapshotAndRequest(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	client := New(Options{BaseURL: srv.URL, HTTP: srv.Client()})
+	headers := map[string]string{"Authorization": "Bearer token"}
+	client := New(Options{BaseURL: srv.URL + "/api/", HTTP: srv.Client(), Headers: headers})
 	snapshot, err := client.UpNextList(context.Background(), "12345")
 	if err != nil || snapshot.ParseError != nil {
 		t.Fatalf("fetch error = %v, parse error = %v", err, snapshot.ParseError)
@@ -78,6 +87,9 @@ func TestUpNextListSeparatesParseAndRequestErrors(t *testing.T) {
 				var statusErr interface{ HTTPStatusCode() int }
 				if !errors.As(err, &statusErr) || statusErr.HTTPStatusCode() != tt.status {
 					t.Fatalf("error = %v, want HTTP %d", err, tt.status)
+				}
+				if tt.status == http.StatusUnauthorized && !strings.Contains(err.Error(), "http 401") {
+					t.Fatalf("error = %v, want http 401", err)
 				}
 				if snapshot.raw != nil || snapshot.ParseError != nil {
 					t.Fatalf("request failure returned a response snapshot: %+v", snapshot)

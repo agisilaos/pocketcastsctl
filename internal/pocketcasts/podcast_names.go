@@ -68,7 +68,7 @@ type resolvedTokenSource interface {
 func (c *Client) PodcastNames(ctx context.Context, episodes []UpNextEpisode) map[string]string {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	req, err := c.baseRequest(ctx, http.MethodPost, "/user/episodes", nil)
+	req, err := c.baseRequest(ctx, "/user/episodes", nil)
 	if err != nil {
 		return nil
 	}

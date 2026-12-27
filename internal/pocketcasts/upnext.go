@@ -81,7 +81,7 @@ func (c *Client) UpNextList(ctx context.Context, serverModified string) (UpNextS
 		return UpNextSnapshot{}, err
 	}
 
-	httpReq, err := c.newRequest(ctx, http.MethodPost, "/up_next/list", bytes.NewReader(b))
+	httpReq, err := c.newRequest(ctx, "/up_next/list", bytes.NewReader(b))
 	if err != nil {
 		return UpNextSnapshot{}, terminalError{err}
 	}
