@@ -30,6 +30,9 @@ func TestBrowserReadConfirmation(t *testing.T) {
 		milliseconds int
 	}{
 		{"connection refused", []error{errors.New("connection refused"), nil}, false, 150},
+		{"stopped application", []error{errors.New("Application isn't running"), nil}, false, 150},
+		{"stopped application curly apostrophe", []error{errors.New("Application isn’t running"), nil}, false, 150},
+		{"unknown takes precedence over timeout", []error{errors.New("Unknown application timeout")}, true, 0},
 		{"invalid browser", []error{errors.New("invalid browser options")}, true, 0},
 		{"stable", []error{settledMiss(1), settledMiss(1)}, true, 15},
 		{"appears", []error{settledMiss(1), nil}, false, 15},
