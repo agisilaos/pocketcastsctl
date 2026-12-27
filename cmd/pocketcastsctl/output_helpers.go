@@ -16,11 +16,9 @@ func (cli commandHost) errf(format string, a ...any) {
 }
 
 func (cli commandHost) printJSON(v any) error {
-	b, err := json.MarshalIndent(v, "", "  ")
-	if err != nil {
-		return err
-	}
-	return cli.writeLine(string(b))
+	enc := json.NewEncoder(cli.checkedStdout())
+	enc.SetIndent("", "  ")
+	return enc.Encode(v)
 }
 
 // Keep the first failure across a multi-line report. A later write must
