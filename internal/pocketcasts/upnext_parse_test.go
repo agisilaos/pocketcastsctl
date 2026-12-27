@@ -222,6 +222,29 @@ func TestQueueProgressStates(t *testing.T) {
 	}
 }
 
+func TestQueueZeroAndPositiveOffsets(t *testing.T) {
+	const id = "aaaa1111-1111-1111-1111-111111111111"
+	saved := EpisodeProgress{State: ProgressSaved, Seconds: 75}
+	for _, tc := range []struct {
+		name, fields string
+		want         EpisodeProgress
+	}{
+		{"zero first", `"playedUpTo":0,"playedTo":75`, saved},
+		{"zero last", `"playedUpTo":75,"playedTo":0`, saved},
+		{"agreeing offsets", `"playedUpTo":0,"played_up_to":75,"playedTo":75,"position":2`, saved},
+		{"queue rank", `"playedUpTo":0,"position":2`, EpisodeProgress{}},
+		{"nested conflict", `"playedUpTo":45,"details":{"uuid":"` + id + `","playedUpTo":0,"playedTo":75}`, EpisodeProgress{State: ProgressConflict}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			raw := []byte(`{"episodes":[{"uuid":"` + id + `","title":"One",` + tc.fields + `}]}`)
+			s := parseUpNextSnapshot(raw)
+			if s.ParseError != nil || s.Progress[id] != tc.want {
+				t.Fatalf("progress = %+v, want %+v, error = %v", s.Progress[id], tc.want, s.ParseError)
+			}
+		})
+	}
+}
+
 func TestQueueConsistentFractionalProgress(t *testing.T) {
 	const id = "aaaa1111-1111-1111-1111-111111111111"
 	raw := []byte(`{"episodes":[{"uuid":"` + id + `","title":"A","playedUpTo":15.75}],

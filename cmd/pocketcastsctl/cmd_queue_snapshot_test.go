@@ -274,6 +274,8 @@ func TestQueueConflictingOffsets(t *testing.T) {
 	for _, tc := range []struct{ name, offsets, syncRows string }{
 		{"uuid", `"playedUpTo":15`, `{"uuid":"` + strings.ToUpper(continueA) + `","playedUpTo":75}` + repeat},
 		{"episode_uuid", `"playedUpTo":15`, `{"episode_uuid":"` + strings.ToUpper(continueA) + `","playedUpTo":75}` + repeat},
+		{"zero before positive", `"playedUpTo":0,"playedTo":75`, `{"uuid":"` + continueA + `","playedUpTo":45}`},
+		{"zero after positive", `"playedUpTo":75,"playedTo":0`, `{"uuid":"` + continueA + `","playedUpTo":45}`},
 		{"same episode", `"playedUpTo":12,"played_up_to":75`, ""},
 		{"same sync record", `"playedUpTo":15`, `{"uuid":"` + continueA + `","played_up_to":15,"playedTo":75}` + repeat},
 		{"fractional offsets", `"playedUpTo":15.25,"playedTo":15.75`, ""},

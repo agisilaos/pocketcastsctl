@@ -109,26 +109,26 @@ func (q *queueSearch) visit(value any) {
 }
 
 func (q *queueSearch) recordEpisodeProgress(id string, obj map[string]any) {
-	var selected, positive float64
-	var found bool
-	for _, key := range [...]string{"playedUpTo", "played_up_to", "playedTo", "position"} {
+	var selected float64
+	var hasExplicit bool
+	for _, key := range [...]string{"playedUpTo", "played_up_to", "playedTo"} {
 		n, ok := obj[key].(float64)
 		if !ok {
 			continue
 		}
-		// Prefer explicit offsets over a generic position and check all
-		// positive saved positions before truncating to whole seconds.
-		if !found {
-			selected, found = n, true
+		hasExplicit = true
+		if n <= 0 {
+			continue
 		}
-		if key == "position" || n <= 0 {
-			continue // A generic position can be a queue rank.
-		}
-		if positive > 0 && positive != n {
+		if selected > 0 && selected != n {
 			q.progress[id] = EpisodeProgress{State: ProgressConflict}
 			return
 		}
-		positive = n
+		selected = n
+	}
+	// A generic position can be a queue rank. Even an explicit zero takes precedence.
+	if !hasExplicit {
+		selected, _ = obj["position"].(float64)
 	}
 	if selected <= 0 || q.progress[id].State == ProgressConflict {
 		return
