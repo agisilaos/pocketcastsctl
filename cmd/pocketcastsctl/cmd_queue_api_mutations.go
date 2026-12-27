@@ -106,7 +106,10 @@ func (cli invocation) runQueueAPIRemove(args []string, cfg config.Config, ctx co
 			fmt.Fprintln(cli.stderr, "queue api rm: non-interactive mode requires --force (or use --dry-run)")
 			return 2
 		}
-		fmt.Fprintf(cli.stderr, "Remove %d episode(s) from Up Next? [y/N]: ", len(uuids))
+		if _, err := fmt.Fprintf(cli.checkedStderr(), "Remove %d episode(s) from Up Next? [y/N]: ", len(uuids)); err != nil {
+			cli.errf("\nqueue api rm: failed to write confirmation prompt: %v. No removal request sent.\n", err)
+			return 1
+		}
 		line, err := bufio.NewReader(cli.stdin).ReadString('\n')
 		answer := strings.ToLower(strings.TrimSpace(line))
 		if err != nil || (answer != "y" && answer != "yes") {

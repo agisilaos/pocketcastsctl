@@ -466,6 +466,48 @@ func TestQueueRemoveRequiresCompleteConfirmation(t *testing.T) {
 			}
 		})
 	}
+
+	reader, writer := io.Pipe()
+	reader.Close()
+	defer writer.Close()
+	for _, tc := range []struct {
+		name   string
+		stderr io.Writer
+	}{
+		{"closed prompt", writer},
+		{"short prompt", &shortWriter{limit: 10}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls.Store(0)
+			master, slave, err := pty.Open()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer slave.Close()
+			defer master.Close()
+			if _, err := master.WriteString("y\n"); err != nil {
+				t.Fatal(err)
+			}
+			var out strings.Builder
+			cmd := cli
+			cmd.stdin, cmd.stdout, cmd.stderr = slave, &out, tc.stderr
+			code := cmd.run([]string{"queue", "api", "rm", firstID})
+			// A second line keeps this read from blocking if the command consumed "y".
+			if _, err := master.WriteString("n\n"); err != nil {
+				t.Fatal(err)
+			}
+			unread, err := bufio.NewReader(slave).ReadString('\n')
+			if code != 1 || calls.Load() != 0 || out.Len() != 0 || unread != "y\n" || err != nil {
+				t.Fatalf("exit %d, requests %d, stdout %q, unread %q, err %v", code, calls.Load(), out.String(), unread, err)
+			}
+			if short, ok := tc.stderr.(*shortWriter); ok {
+				want := "Remove 1 e\nqueue api rm: failed to write confirmation prompt: short write. No removal request sent.\n"
+				if got := short.buf.String(); got != want {
+					t.Errorf("stderr %q, want %q", got, want)
+				}
+			}
+		})
+	}
 }
 
 type confirmationPrompt struct {

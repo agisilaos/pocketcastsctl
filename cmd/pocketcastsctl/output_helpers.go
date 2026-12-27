@@ -34,6 +34,10 @@ func (cli commandHost) checkedStdout() *checkedWriter {
 	return &checkedWriter{dst: cli.stdout}
 }
 
+func (cli commandHost) checkedStderr() *checkedWriter {
+	return &checkedWriter{dst: cli.stderr}
+}
+
 func (w *checkedWriter) Write(p []byte) (int, error) {
 	if w.err != nil {
 		return 0, w.err

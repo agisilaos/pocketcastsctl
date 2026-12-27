@@ -129,6 +129,10 @@ pocketcastsctl queue api rm --dry-run EPISODE_UUID
 
 Replace `EPISODE_UUID` with a full UUID from `queue api ls --json`. In an interactive terminal, the CLI asks for confirmation by default. Type `y` or `yes` and press Enter. If input ends before Enter, the CLI aborts without sending the removal request.
 
+On `main`, if the CLI cannot write the entire confirmation prompt to stderr,
+it stops without reading your answer or sending a removal request.
+If stderr accepts another write, the CLI explains why it stopped.
+
 ## Add an episode
 
 > [!WARNING]
