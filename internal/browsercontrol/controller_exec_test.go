@@ -675,7 +675,10 @@ func TestAppleScriptMutationsStopOnError(t *testing.T) {
 		if !strings.Contains(scripts.evaluate, "if isClick then error errMsg number errNum") {
 			t.Errorf("browser %v can replay click after failure", kind)
 		}
-		if strings.Index(scripts.setURL, "set URL of t to newURL") < strings.LastIndex(scripts.setURL, "end try") {
+		navigation := strings.Index(scripts.setURL, "set URL of t to newURL")
+		if navigation < 0 {
+			t.Errorf("browser %v is missing the URL assignment", kind)
+		} else if navigation < strings.LastIndex(scripts.setURL, "end try") {
 			t.Errorf("browser %v can replay navigation after failure", kind)
 		}
 	}
