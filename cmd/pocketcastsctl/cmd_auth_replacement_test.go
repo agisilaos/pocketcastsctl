@@ -140,18 +140,16 @@ func TestAuthCommandsRefuseEnvironmentOverrideBeforeCandidateWork(t *testing.T) 
 	cli := newInvocation("pocketcastsctl")
 
 	tests := []struct {
-		name    string
-		args    []string
-		browser bool
+		name string
+		args []string
 	}{
 		{
 			name: "login",
 			args: []string{"auth", "login", "--email", "candidate@example.com", "--password-stdin", "--force", "--no-input", "--json"},
 		},
 		{
-			name:    "browser import",
-			args:    []string{"auth", "import-browser", "--browser", "dia", "--profile", "Default", "--force", "--no-input", "--json"},
-			browser: true,
+			name: "browser import",
+			args: []string{"auth", "import-browser", "--browser", "dia", "--profile", "Default", "--force", "--no-input", "--json"},
 		},
 	}
 
@@ -185,9 +183,7 @@ func TestAuthCommandsRefuseEnvironmentOverrideBeforeCandidateWork(t *testing.T) 
 			}
 
 			reader := &countingBrowserReader{}
-			if tt.browser {
-				cli.useCommandBrowserReader(t, reader)
-			}
+			cli.useCommandBrowserReader(t, reader)
 
 			code, stdout, stderr := cli.runForTest(t, tt.args, "secret\n")
 			if code != 2 || stderr != "" {
