@@ -30,7 +30,8 @@ config, and then deletes its credentials.
 
 A new profile can reuse an identified account’s key. Before switching to
 such a key, install takes a second directory lock on `pocketcastsctl-install`
-in the user cache and checks the store. Only a missing pair permits rollback.
+in the user cache and checks the store. Only a missing pair permits
+[rollback](../../internal/authn/session_profiles_test.go).
 An unreadable pair stops the install. Holding this lock through publication
 and cleanup prevents two profiles with different config directories from
 both treating the same key as new. Lock acquisition allows up to ten seconds
@@ -58,14 +59,12 @@ credentials and metadata are durable. Cleanup after a durable replacement or
 logout has its own three-second deadline even if the caller cancels. Cleanup
 failure can leave an inactive Keychain item after the saved session changes.
 
-Delayed install/refresh cases are covered in
-`../../internal/authn/session_concurrency_test.go`. The cross-process
-refresh/logout boundary is covered in
-`../../internal/authn/session_persistence_process_test.go`. Credential and
-metadata failure behavior is covered in `../../internal/authn/authn_test.go` and
-`../../internal/authn/credentials_test.go`. Interrupted pair writes and cleanup
-are covered in `../../internal/authn/install_interruption_test.go`.
-Overlapping browser, init and auth writes are exercised in
-`../../internal/config/writer_concurrency_test.go`.
-The logout regression in `../../internal/config/logout_test.go` checks that a
-browser preference update cannot restore a removed legacy credential.
+Tests cover [delayed installs and refreshes](../../internal/authn/session_concurrency_test.go),
+[refresh and logout across processes](../../internal/authn/session_persistence_process_test.go),
+[metadata failures](../../internal/authn/authn_test.go),
+[credential failures](../../internal/authn/credentials_test.go) and
+[interrupted pair writes and cleanup](../../internal/authn/install_interruption_test.go).
+[Concurrent writer tests](../../internal/config/writer_concurrency_test.go) exercise
+overlapping browser, init and auth writes. The
+[logout regression](../../internal/config/logout_test.go) checks that a browser
+preference update cannot restore a removed legacy credential.
