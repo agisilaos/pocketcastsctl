@@ -37,10 +37,7 @@ fmt:
 fmt-check:
 	@files="$$(gofmt -l cmd internal scripts)" || exit $$?; test -z "$$files"
 
-check-help:
-	./scripts/check-help.sh
-
-check-help-docs:
+check-help check-help-docs:
 	./scripts/check-help.sh
 
 docs-check:
