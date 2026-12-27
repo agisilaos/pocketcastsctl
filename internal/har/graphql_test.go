@@ -112,7 +112,7 @@ func TestHARAnalysisAggregationAndDeterminism(t *testing.T) {
 	f := File{}
 	for _, tc := range []struct{ url, body string }{
 		{"https://api.pocketcasts.com/z", `{"operationName":"Zed","variables":{"z":"synthetic-z","a":1}}`},
-		{"https://API.POCKETCASTS.COM/z", `{"operationName":"Zed","variables":{"b":"synthetic-b"}}`},
+		{"https://API.POCKETCASTS.COM/z", `{"operationName":"Zed","variables":{"b":"synthetic-b","a":2}}`},
 		{"https://api.pocketcasts.com/a", `{"operationName":"Beta","variables":[]}`},
 		{"https://api.pocketcasts.com/a", `{"operationName":"Alpha"}`},
 		{"https://api.pocketcasts.com/unnamed?q=1", `{"query":"{ viewer }"}`},
@@ -134,6 +134,9 @@ func TestHARAnalysisAggregationAndDeterminism(t *testing.T) {
 	}
 	if !reflect.DeepEqual(g.Ops, wantOps) || !reflect.DeepEqual(g.Unknown, []GraphQLHit{{Path: "/unnamed"}}) {
 		t.Fatalf("unexpected GraphQL aggregation: %+v", g)
+	}
+	if text := FormatGraphQLOpsText(g); strings.Count(text, "- /unnamed\n") != 1 {
+		t.Fatalf("expected one unnamed path: %s", text)
 	}
 	for _, ep := range s.Endpoints {
 		if ep.Count != 2 || !reflect.DeepEqual(ep.Hints, []string{"authz", "cookie", "csrf", "graphql", "json"}) {

@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"flag"
 	"fmt"
 	"strings"
@@ -203,10 +202,8 @@ func (cli invocation) runHAR(args []string) int {
 	}
 
 	switch args[0] {
-	case "summarize":
-		return cli.runHARSummarize(args[1:])
-	case "graphql":
-		return cli.runHARGraphQL(args[1:])
+	case "summarize", "graphql":
+		return cli.runHARReport(args[0], args[1:])
 	case "redact":
 		return cli.runHARRedact(args[1:])
 	default:
@@ -215,24 +212,32 @@ func (cli invocation) runHAR(args []string) int {
 	}
 }
 
-func (cli invocation) runHARSummarize(args []string) int {
-	fs := flag.NewFlagSet("har summarize", flag.ContinueOnError)
+func (cli invocation) runHARReport(report string, args []string) int {
+	fs := flag.NewFlagSet("har "+report, flag.ContinueOnError)
 	fs.SetOutput(cli.stderr)
 	host := fs.String("host", "api.pocketcasts.com", "filter requests by host (empty = no filter)")
 	jsonOut := fs.Bool("json", false, "output JSON")
-	if err := cli.parseCommandFlags(fs, args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		fmt.Fprintf(cli.stderr, "failed to parse flags: %v\n", err)
-		return 2
+	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
+		return code
 	}
-	if fs.NArg() != 1 {
-		fmt.Fprintln(cli.stderr, "usage: pocketcastsctl har summarize [--host host] [--json] <file.har>")
-		return 2
+	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 1, "usage: "+usageText[fs.Name()]); !ok {
+		return code
 	}
 
 	f := fs.Arg(0)
+	if report == "graphql" {
+		sum, err := har.GraphQLOpsFile(f, har.GraphQLOpsOptions{Host: strings.TrimSpace(*host)})
+		if err != nil {
+			fmt.Fprintf(cli.stderr, "graphql failed: %v\n", err)
+			return 1
+		}
+		if *jsonOut {
+			return cli.renderJSON("har graphql", sum)
+		}
+		fmt.Fprint(cli.stdout, har.FormatGraphQLOpsText(sum))
+		return 0
+	}
+
 	sum, err := har.SummarizeFile(f, har.SummarizeOptions{Host: strings.TrimSpace(*host)})
 	if err != nil {
 		fmt.Fprintf(cli.stderr, "summarize failed: %v\n", err)
@@ -267,35 +272,5 @@ func (cli invocation) runHARRedact(args []string) int {
 		cli.errf("har redact: the file was written, but writing the confirmation failed: %v. Check the output file before retrying.\n", err)
 		return 1
 	}
-	return 0
-}
-
-func (cli invocation) runHARGraphQL(args []string) int {
-	fs := flag.NewFlagSet("har graphql", flag.ContinueOnError)
-	fs.SetOutput(cli.stderr)
-	host := fs.String("host", "api.pocketcasts.com", "filter requests by host (empty = no filter)")
-	jsonOut := fs.Bool("json", false, "output JSON")
-	if err := cli.parseCommandFlags(fs, args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		fmt.Fprintf(cli.stderr, "failed to parse flags: %v\n", err)
-		return 2
-	}
-	if fs.NArg() != 1 {
-		fmt.Fprintln(cli.stderr, "usage: pocketcastsctl har graphql [--host host] [--json] <file.har>")
-		return 2
-	}
-
-	f := fs.Arg(0)
-	sum, err := har.GraphQLOpsFile(f, har.GraphQLOpsOptions{Host: strings.TrimSpace(*host)})
-	if err != nil {
-		fmt.Fprintf(cli.stderr, "graphql failed: %v\n", err)
-		return 1
-	}
-	if *jsonOut {
-		return cli.renderJSON("har graphql", sum)
-	}
-	fmt.Fprint(cli.stdout, har.FormatGraphQLOpsText(sum))
 	return 0
 }

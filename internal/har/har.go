@@ -53,7 +53,6 @@ type PostData struct {
 type Response struct {
 	Status  int      `json:"status"`
 	Headers []Header `json:"headers"`
-	Body    []byte   `json:"-"`
 }
 
 func ReadFile(path string) (File, error) {
@@ -139,14 +138,18 @@ func Summarize(f File, opts SummarizeOptions) Summary {
 	}
 }
 
+func writeReportHeader(b *strings.Builder, total int, hostFilter string, matched int) {
+	fmt.Fprintf(b, "Total entries: %d\n", total)
+	if hostFilter != "" {
+		fmt.Fprintf(b, "Matched host %q: %d\n", hostFilter, matched)
+	} else {
+		fmt.Fprintf(b, "Matched: %d\n", matched)
+	}
+}
+
 func FormatSummaryText(s Summary) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "Total entries: %d\n", s.Total)
-	if s.HostFilter != "" {
-		fmt.Fprintf(&b, "Matched host %q: %d\n", s.HostFilter, s.Matched)
-	} else {
-		fmt.Fprintf(&b, "Matched: %d\n", s.Matched)
-	}
+	writeReportHeader(&b, s.Total, s.HostFilter, s.Matched)
 	if len(s.Endpoints) == 0 {
 		return b.String()
 	}

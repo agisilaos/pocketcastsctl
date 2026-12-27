@@ -33,43 +33,6 @@ func TestSummarize(t *testing.T) {
 	}
 }
 
-func TestRedactFileRejectsMalformedEndpointMetadata(t *testing.T) {
-	for _, tc := range []struct {
-		field string
-		input string
-	}{
-		{"request.method", `{"log":{"entries":[{"request":{"method":null,"url":"https://example.invalid"},"response":{"status":200}}]}}`},
-		{"response.status", `{"log":{"entries":[{"request":{"method":"GET","url":"https://example.invalid"},"response":{"status":null}}]}}`},
-		{"request.method", `{"log":{"entries":[{"request":{"method":123,"url":"https://example.invalid"},"response":{"status":200}}]}}`},
-		{"response.status", `{"log":{"entries":[{"request":{"method":"GET","url":"https://example.invalid"},"response":{"status":"oops"}}]}}`},
-	} {
-		t.Run(tc.field, func(t *testing.T) {
-			tmp := t.TempDir()
-			inPath := filepath.Join(tmp, "in.har")
-			outPath := filepath.Join(tmp, "out.har")
-			if err := os.WriteFile(inPath, []byte(tc.input), 0o600); err != nil {
-				t.Fatal(err)
-			}
-			const original = `{"log":{"entries":[]}}`
-			if err := os.WriteFile(outPath, []byte(original), 0o600); err != nil {
-				t.Fatal(err)
-			}
-
-			err := RedactFile(inPath, outPath, DefaultRedactOptions())
-			if err == nil || !strings.Contains(err.Error(), tc.field) {
-				t.Errorf("error = %v, want malformed %s error", err, tc.field)
-			}
-			out, err := os.ReadFile(outPath)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if string(out) != original {
-				t.Errorf("output changed after failed redaction: %q", out)
-			}
-		})
-	}
-}
-
 func TestRedactFile(t *testing.T) {
 	tmp := t.TempDir()
 	inPath := filepath.Join(tmp, "in.har")
@@ -299,6 +262,10 @@ func TestRedactFileRejectsMalformedHARWithoutReplacingOutput(t *testing.T) {
 	inPath := filepath.Join(tmp, "in.har")
 	outPath := filepath.Join(tmp, "out.har")
 	for _, tc := range []struct{ field, input string }{
+		{"request.method", `{"log":{"entries":[{"request":{"method":null,"url":"https://example.invalid"},"response":{"status":200}}]}}`},
+		{"response.status", `{"log":{"entries":[{"request":{"method":"GET","url":"https://example.invalid"},"response":{"status":null}}]}}`},
+		{"request.method", `{"log":{"entries":[{"request":{"method":123,"url":"https://example.invalid"},"response":{"status":200}}]}}`},
+		{"response.status", `{"log":{"entries":[{"request":{"method":"GET","url":"https://example.invalid"},"response":{"status":"oops"}}]}}`},
 		{"log.entries", `{"log":{"entries":"not-an-array-with-secret"}}`},
 		{"log.pages", `{"log":{"entries":[],"pages":{"title":"private"}}}`},
 		{"log.pages[1]", `{"log":{"entries":[],"pages":[{"title":"private"},"invalid"]}}`},
@@ -318,19 +285,20 @@ func TestRedactFileRejectsMalformedHARWithoutReplacingOutput(t *testing.T) {
 			if err := os.WriteFile(inPath, []byte(tc.input), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.WriteFile(outPath, []byte("existing-output"), 0o600); err != nil {
+			const original = `{"log":{"entries":[],"_marker":"existing-output"}}`
+			if err := os.WriteFile(outPath, []byte(original), 0o600); err != nil {
 				t.Fatal(err)
 			}
 
 			err := RedactFile(inPath, outPath, DefaultRedactOptions())
 			if err == nil || !strings.Contains(err.Error(), tc.field) {
-				t.Fatalf("error = %v, want malformed %s error", err, tc.field)
+				t.Errorf("error = %v, want malformed %s error", err, tc.field)
 			}
 			out, readErr := os.ReadFile(outPath)
 			if readErr != nil {
 				t.Fatal(readErr)
 			}
-			if string(out) != "existing-output" {
+			if string(out) != original {
 				t.Fatalf("output changed after failed redaction: %q", out)
 			}
 		})
@@ -355,41 +323,5 @@ func assertSecretsAbsent(t *testing.T, output []byte, secrets []string) {
 		if strings.Contains(s, secret) {
 			t.Errorf("secret %q was not redacted: %s", secret, s)
 		}
-	}
-}
-
-func TestGraphQLOps(t *testing.T) {
-	f := File{
-		Log: Log{
-			Entries: []Entry{
-				{
-					Request: Request{
-						Method: "POST",
-						URL:    "https://play.pocketcasts.com/graphql",
-						PostData: &PostData{
-							MimeType: "application/json",
-							Text:     `{"operationName":"UpNextAdd","variables":{"episodeId":"123","position":1}}`,
-						},
-					},
-				},
-				{
-					Request: Request{
-						Method: "POST",
-						URL:    "https://play.pocketcasts.com/graphql",
-						PostData: &PostData{
-							MimeType: "application/json",
-							Text:     `{"operationName":"UpNextAdd","variables":{"episodeId":"456"}}`,
-						},
-					},
-				},
-			},
-		},
-	}
-	s := GraphQLOps(f, GraphQLOpsOptions{Host: "play.pocketcasts.com"})
-	if len(s.Ops) != 1 {
-		t.Fatalf("Ops=%d", len(s.Ops))
-	}
-	if s.Ops[0].OperationName != "UpNextAdd" || s.Ops[0].Count != 2 {
-		t.Fatalf("unexpected op: %+v", s.Ops[0])
 	}
 }

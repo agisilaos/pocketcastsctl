@@ -111,12 +111,7 @@ func GraphQLOps(f File, opts GraphQLOpsOptions) GraphQLOpsSummary {
 
 func FormatGraphQLOpsText(s GraphQLOpsSummary) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "Total entries: %d\n", s.Total)
-	if s.HostFilter != "" {
-		fmt.Fprintf(&b, "Matched host %q: %d\n", s.HostFilter, s.Matched)
-	} else {
-		fmt.Fprintf(&b, "Matched: %d\n", s.Matched)
-	}
+	writeReportHeader(&b, s.Total, s.HostFilter, s.Matched)
 	if len(s.Ops) == 0 {
 		b.WriteString("\nNo GraphQL operations found (by operationName).\n")
 	} else {
@@ -131,12 +126,7 @@ func FormatGraphQLOpsText(s GraphQLOpsSummary) string {
 	}
 	if len(s.Unknown) > 0 {
 		b.WriteString("\nGraphQL-like JSON without operationName:\n")
-		seen := map[string]bool{}
 		for _, u := range s.Unknown {
-			if seen[u.Path] {
-				continue
-			}
-			seen[u.Path] = true
 			fmt.Fprintf(&b, "- %s\n", u.Path)
 		}
 	}
