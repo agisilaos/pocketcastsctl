@@ -49,7 +49,7 @@ func (cli invocation) runContinue(args []string, cfg config.Config) int {
 		}
 	}
 
-	client, _ := cli.newAuthenticatedClient(cfg)
+	client := cli.newAuthenticatedClient(cfg)
 	rows, err := loadContinueCandidates(client)
 	if err != nil {
 		return cli.reportContinueError(err)

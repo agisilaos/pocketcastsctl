@@ -15,7 +15,7 @@ import (
 )
 
 func (cli invocation) queueReorderEpisodes(ctx context.Context, cfg config.Config) ([]pocketcasts.UpNextEpisode, error) {
-	client, _ := cli.newAuthenticatedClient(cfg)
+	client := cli.newAuthenticatedClient(cfg)
 	snapshot, err := fetchUpNextWithRetry(ctx, client, "0")
 	if err != nil {
 		return nil, fmt.Errorf("failed to fetch queue: %w", err)

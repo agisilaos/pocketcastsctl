@@ -76,9 +76,10 @@ func (cli invocation) parseAuthFlags(fs *flag.FlagSet, args []string) (mode auth
 	return mode, true, 0
 }
 
-func (cli invocation) newAuthenticatedClient(cfg config.Config) (*pocketcasts.Client, *authn.Manager) {
+func (cli invocation) newAuthenticatedClient(cfg config.Config) *pocketcasts.Client {
 	cli.warnLegacyCredential(cfg)
-	return authn.NewPocketCastsClient(cfg, authn.ManagerOptions{Store: cli.credentialStoreFactory()})
+	client, _ := authn.NewPocketCastsClient(cfg, authn.ManagerOptions{Store: cli.credentialStoreFactory()})
+	return client
 }
 
 func (cli invocation) newAuthManager(cfg config.Config) *authn.Manager {

@@ -63,7 +63,7 @@ func (cli invocation) runQueueAPIAdd(args []string, cfg config.Config, ctx conte
 		return 2
 	}
 
-	client, _ := cli.newAuthenticatedClient(cfg)
+	client := cli.newAuthenticatedClient(cfg)
 	body, err := client.UpNextPlayNext(ctx, ep, serverModified)
 	if err != nil {
 		fmt.Fprintf(cli.stderr, "queue api add failed: %v\n", err)
@@ -82,7 +82,7 @@ func (cli invocation) runQueueAPIRemove(args []string, cfg config.Config, ctx co
 	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
 		return code
 	}
-	client, _ := cli.newAuthenticatedClient(cfg)
+	client := cli.newAuthenticatedClient(cfg)
 	if ok, code := cli.requireMinPositionalArgsOrExit(fs, 1, "usage: pocketcastsctl queue api rm <episode-uuid> [more-uuids...]"); !ok {
 		return code
 	}

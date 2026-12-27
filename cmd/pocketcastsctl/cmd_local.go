@@ -74,7 +74,7 @@ func (cli invocation) runLocalPick(args []string, cfg config.Config) int {
 		return 2
 	}
 
-	client, _ := cli.newAuthenticatedClient(cfg)
+	client := cli.newAuthenticatedClient(cfg)
 	snapshot, _, err := upnextretry.LocalPlayback().Fetch(context.Background(), client, "0")
 	if err != nil {
 		fmt.Fprintf(cli.stderr, "local pick: failed to fetch queue: %v\n", err)
@@ -109,7 +109,7 @@ func (cli invocation) runLocalPlay(args []string, cfg config.Config) int {
 		return 2
 	}
 
-	client, _ := cli.newAuthenticatedClient(cfg)
+	client := cli.newAuthenticatedClient(cfg)
 	snapshot, _, err := upnextretry.LocalPlayback().Fetch(context.Background(), client, "0")
 	if err != nil {
 		fmt.Fprintf(cli.stderr, "local play: failed to fetch queue: %v\n", err)

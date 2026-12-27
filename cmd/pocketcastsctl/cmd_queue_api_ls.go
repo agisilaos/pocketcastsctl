@@ -49,7 +49,7 @@ func (cli invocation) runQueueAPILS(args []string, cfg config.Config, ctx contex
 	if *raw {
 		ctx = upnextcache.Live(ctx)
 	}
-	client, _ := cli.newAuthenticatedClient(cfg)
+	client := cli.newAuthenticatedClient(cfg)
 	snapshot, err := fetchUpNextWithRetry(ctx, client, serverModified)
 	if err != nil {
 		fmt.Fprintf(cli.stderr, "queue api ls failed: %v\n", err)

@@ -95,7 +95,7 @@ func (cli invocation) runQueueAPIPick(args []string, cfg config.Config, ctx cont
 }
 
 func (cli invocation) loadWebPlaybackQueue(ctx context.Context, cfg config.Config, command string) (pocketcasts.UpNextSnapshot, bool) {
-	client, _ := cli.newAuthenticatedClient(cfg)
+	client := cli.newAuthenticatedClient(cfg)
 	snapshot, err := fetchUpNextWithRetry(ctx, client, "0")
 	if err != nil {
 		fmt.Fprintf(cli.stderr, "%s: failed to fetch queue: %v\n", command, err)
