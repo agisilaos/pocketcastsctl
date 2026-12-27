@@ -106,18 +106,7 @@ func TestConcurrentStartsCommitInLockOrderWithoutLeavingTwoPlayers(t *testing.T)
 	store := &fakeStateStore{result: loadResult{kind: loadMissing}}
 	processes := newFakeProcessBackend()
 	newLifecycle := func() *Controller {
-		return newController(Options{CacheDir: dir}, controllerDependencies{
-			store:     store,
-			lock:      &darwinFileLock{path: lockPath, pollInterval: time.Millisecond},
-			processes: processes,
-			durations: controllerDurations{
-				pollInterval:       100 * time.Microsecond,
-				startStabilization: time.Millisecond,
-				pauseResume:        5 * time.Millisecond,
-				terminateGrace:     5 * time.Millisecond,
-				killConfirmation:   5 * time.Millisecond,
-			},
-		})
+		return newTestController(t, store, processes, &darwinFileLock{path: lockPath, pollInterval: time.Millisecond})
 	}
 
 	controllers := []*Controller{newLifecycle(), newLifecycle()}
