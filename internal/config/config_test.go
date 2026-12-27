@@ -545,3 +545,17 @@ func UpdateBrowserBeforeRename(update BrowserUpdate, before func()) (Config, err
 	}
 	return writer.updateBrowser(update)
 }
+
+func UpdateAuth(apiBaseURL string, auth AuthConfig) (Config, error) {
+	return filesystemWriter().updateAuth(apiBaseURL, auth)
+}
+
+func (w documentWriter) updateAuth(apiBaseURL string, auth AuthConfig) (Config, error) {
+	return w.standalone(func(locked *lockedWriter) (Config, Publication, error) {
+		return locked.UpdateAuth(apiBaseURL, auth)
+	})
+}
+
+func ClearAuth() (Config, error) {
+	return filesystemWriter().standalone((*lockedWriter).ClearAuth)
+}

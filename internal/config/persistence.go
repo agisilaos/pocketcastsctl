@@ -145,16 +145,6 @@ func ValidateAuthUpdate(apiBaseURL string) error {
 
 // UpdateAuth replaces known auth metadata and removes a legacy plaintext
 // Authorization header without changing unrelated persisted settings.
-func UpdateAuth(apiBaseURL string, auth AuthConfig) (Config, error) {
-	return filesystemWriter().updateAuth(apiBaseURL, auth)
-}
-
-func (w documentWriter) updateAuth(apiBaseURL string, auth AuthConfig) (Config, error) {
-	return w.standalone(func(locked *lockedWriter) (Config, Publication, error) {
-		return locked.UpdateAuth(apiBaseURL, auth)
-	})
-}
-
 func (w *lockedWriter) UpdateAuth(apiBaseURL string, auth AuthConfig) (Config, Publication, error) {
 	return w.updateDocument(func(doc document) error {
 		if err := validateAuthUpdate(doc, apiBaseURL); err != nil {
@@ -171,10 +161,6 @@ func (w *lockedWriter) UpdateAuth(apiBaseURL string, auth AuthConfig) (Config, P
 // ClearAuth removes the complete auth object and any legacy plaintext
 // Authorization header. Explicit logout is allowed to discard unknown auth
 // fields so older binaries cannot leave a newer saved session active.
-func ClearAuth() (Config, error) {
-	return filesystemWriter().standalone((*lockedWriter).ClearAuth)
-}
-
 func (w *lockedWriter) ClearAuth() (Config, Publication, error) {
 	return w.updateDocument(func(doc document) error {
 		deleteDocumentField(doc, "auth")
