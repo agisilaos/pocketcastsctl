@@ -157,7 +157,7 @@ func TestDoctorAuthValidationGuidance(t *testing.T) {
 			var requests atomic.Int32
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				requests.Add(1)
-				w.WriteHeader(tt.status)
+				writeVerificationStatus(w, tt.status)
 			}))
 			defer server.Close()
 			cfg := config.Default()
@@ -173,8 +173,8 @@ func TestDoctorAuthValidationGuidance(t *testing.T) {
 				}
 			}
 			checks, catalog := cli.collectDoctorChecks(cfg, true)
-			if requests.Load() == 0 {
-				t.Fatal("full mode did not validate auth")
+			if got := requests.Load(); got != 1 {
+				t.Fatalf("full mode contacted API %d times, want 1", got)
 			}
 			var validation doctorCheck
 			for _, c := range checks {

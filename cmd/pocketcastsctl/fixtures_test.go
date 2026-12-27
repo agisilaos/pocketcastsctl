@@ -56,6 +56,14 @@ func TestMain(m *testing.M) {
 	m.Run()
 }
 
+func writeVerificationStatus(w http.ResponseWriter, status int) {
+	if status == http.StatusServiceUnavailable {
+		// Keep the 503 for guidance checks, with the next attempt beyond the verification deadline.
+		w.Header().Set("Retry-After", "60")
+	}
+	w.WriteHeader(status)
+}
+
 func TestCommandFixturesIgnoreCallerSettings(t *testing.T) {
 	dir := t.TempDir()
 	profile := filepath.Join(dir, "caller.json")
