@@ -457,7 +457,7 @@ func TestDeadPlaybackRetainsStateUntilCleanupCanFinish(t *testing.T) {
 }
 
 func TestFutureStateErrorIsRetained(t *testing.T) {
-	incompatible := errors.Join(ErrIncompatibleState, errors.New("schema version 2"))
+	incompatible := errors.Join(ErrIncompatibleState, errors.New("unsupported future schema version"))
 	store := &fakeStateStore{loadErr: incompatible}
 	controller := newTestController(t, store, newFakeProcessBackend(), &fakeLock{})
 	snapshot, err := controller.Snapshot(context.Background())
