@@ -144,36 +144,6 @@ func TestConfigDependentDispatchLoadsOnceBeforeRuntime(t *testing.T) {
 	}
 }
 
-func TestSetupReloadFailureStopsBeforeVerification(t *testing.T) {
-	cli := newInvocation("pocketcastsctl")
-
-	cfg := config.Default()
-	cfg.APIHeaders["Authorization"] = "Bearer legacy-token"
-	sentinel := errors.New("reload config: permission denied")
-	loadCalls := 0
-	loader := func() (config.Config, error) {
-		loadCalls++
-		return config.Config{}, sentinel
-	}
-
-	code, stdout, stderr := cli.runForTestWithRunner(t, []string{"run", "--json", "--no-input"}, "", func(cli invocation, args []string) int {
-		return cli.runSetup(args, cfg, loader)
-	})
-	if code != 1 || loadCalls != 1 {
-		t.Fatalf("code=%d loadCalls=%d stdout=%q stderr=%q", code, loadCalls, stdout, stderr)
-	}
-	for _, want := range []string{`"status": "fail"`, `"id": "config"`, sentinel.Error()} {
-		if !strings.Contains(stdout, want) {
-			t.Fatalf("stdout missing %q: %s", want, stdout)
-		}
-	}
-	for _, forbidden := range []string{`"id": "verify"`, `"id": "ready"`} {
-		if strings.Contains(stdout, forbidden) {
-			t.Fatalf("stdout contains %q after reload failure: %s", forbidden, stdout)
-		}
-	}
-}
-
 func TestRequiresConfigDoesNotAllocate(t *testing.T) {
 	args := []string{"queue", "api", "ls"}
 	if allocs := testing.AllocsPerRun(1000, func() { _ = requiresConfig(args) }); allocs != 0 {

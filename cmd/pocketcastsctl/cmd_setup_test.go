@@ -123,7 +123,7 @@ func TestSetupReportOutcomes(t *testing.T) {
 		warning      bool
 		blocking     bool
 		missingAuth  bool
-		lostAuth     bool
+		legacyAuth   bool
 		reloadError  bool
 		apiStatus    int
 		wantCode     int
@@ -145,13 +145,14 @@ func TestSetupReportOutcomes(t *testing.T) {
 		{name: "verify missing auth", command: "verify", missingAuth: true, wantCode: 1, wantStatus: "fail", wantSteps: []string{"verify:fail"}},
 		{name: "verify transient", command: "verify", apiStatus: 503, wantCode: 1, wantStatus: "fail", wantSteps: []string{"verify:fail"}, wantRequests: 1},
 		{name: "reload failure", command: "run", reloadError: true, wantCode: 1, wantStatus: "fail", wantSteps: []string{"check:ok", "auth:ok", "config:fail"}},
-		{name: "auth disappears on reload", command: "run", lostAuth: true, wantStatus: "warn", wantSteps: []string{"check:warn", "auth:ok", "config:warn"}},
+		{name: "legacy reload failure", command: "run", legacyAuth: true, reloadError: true, wantCode: 1, wantStatus: "fail", wantSteps: []string{"check:warn", "auth:ok", "config:fail"}},
+		{name: "auth disappears on reload", command: "run", legacyAuth: true, wantStatus: "warn", wantSteps: []string{"check:warn", "auth:ok", "config:warn"}},
 	}
 	for _, tt := range tests {
 		for _, mode := range []string{"json", "plain", "human"} {
 			t.Run(tt.name+"/"+mode, func(t *testing.T) {
 				cli.setupEnvironmentForTest(t, tt.warning, tt.blocking)
-				if tt.missingAuth || tt.lostAuth {
+				if tt.missingAuth || tt.legacyAuth {
 					t.Setenv(config.EnvAccessToken, "")
 				}
 				requests := 0
@@ -171,25 +172,21 @@ func TestSetupReportOutcomes(t *testing.T) {
 				cfg := config.Default()
 				cfg.APIBaseURL = server.URL
 				writeEffectiveConfigForTest(t, cfg)
+				if tt.legacyAuth {
+					cfg.APIHeaders["Authorization"] = "Bearer synthetic-setup-token"
+				}
 				loadCalls := 0
+				reloadErr := errors.New("synthetic reload failure")
 				loader := func() (config.Config, error) {
 					loadCalls++
 					if tt.reloadError {
-						return config.Config{}, errors.New("synthetic reload failure")
+						return config.Config{}, reloadErr
 					}
-					return cfg, nil
-				}
-				if tt.lostAuth {
-					// Model an injected reload that removes a saved legacy session.
-					initial := cfg
-					initial.APIHeaders = map[string]string{"Authorization": "Bearer synthetic-setup-token"}
-					cfg = initial
-					loader = func() (config.Config, error) {
-						loadCalls++
-						cleared := cfg
-						cleared.APIHeaders = map[string]string{}
-						return cleared, nil
+					reloaded := cfg
+					if tt.legacyAuth {
+						reloaded.APIHeaders = map[string]string{}
 					}
+					return reloaded, nil
 				}
 				args := []string{tt.command, "--no-input"}
 				if mode != "human" {
@@ -280,6 +277,9 @@ func TestSetupReportOutcomes(t *testing.T) {
 				}
 				if tt.wantCode != 0 {
 					last := report.Steps[len(report.Steps)-1]
+					if tt.reloadError && !strings.Contains(report.Error, reloadErr.Error()) {
+						t.Fatalf("missing reload error: %q", report.Error)
+					}
 					if report.Error != last.Message || report.Error == "" || last.Hint == "" {
 						t.Fatalf("failure lacks error/hint: %+v", report)
 					}

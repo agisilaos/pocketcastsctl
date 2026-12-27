@@ -399,18 +399,12 @@ func (cli commandHost) renderSetupOutput(report setupReport, opts setupOptions, 
 			fmt.Fprintln(cli.stdout, "Next:", n)
 		}
 	} else {
-		if len(report.Steps) == 0 || !report.Steps[len(report.Steps)-1].errorPrinted {
+		last := report.Steps[len(report.Steps)-1]
+		if !last.errorPrinted {
 			fmt.Fprintf(cli.stderr, "setup: %s\n", strings.TrimSpace(report.Error))
 		}
-		lastHint := ""
-		for i := len(report.Steps) - 1; i >= 0; i-- {
-			if strings.TrimSpace(report.Steps[i].Hint) != "" {
-				lastHint = report.Steps[i].Hint
-				break
-			}
-		}
-		if lastHint != "" {
-			fmt.Fprintln(cli.stderr, "next:", lastHint)
+		if strings.TrimSpace(last.Hint) != "" {
+			fmt.Fprintln(cli.stderr, "next:", last.Hint)
 		}
 	}
 	return exitCode
