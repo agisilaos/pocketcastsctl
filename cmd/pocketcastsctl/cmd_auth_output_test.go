@@ -16,20 +16,16 @@ func TestAuthOutputModeMatrix(t *testing.T) {
 
 	store := newCommandMemoryStore()
 	credentialStoreCalls := 0
-	previousCredentialStoreFactory := cli.credentialStoreFactory
 	cli.credentialStoreFactory = func() authn.Store {
 		credentialStoreCalls++
 		return store
 	}
-	t.Cleanup(func() { cli.credentialStoreFactory = previousCredentialStoreFactory })
 
 	browserReaderCalls := 0
-	previousBrowserReaderFactory := cli.browserReaderFactory
 	cli.browserReaderFactory = func() authn.BrowserReader {
 		browserReaderCalls++
 		return commandBrowserReader{}
 	}
-	t.Cleanup(func() { cli.browserReaderFactory = previousBrowserReaderFactory })
 
 	commands := []struct {
 		name                string
@@ -114,6 +110,9 @@ func TestAuthOutputModeMatrix(t *testing.T) {
 					if !strings.Contains(stderr, "use only one of --json or --plain") {
 						t.Fatalf("stderr missing output conflict: %q", stderr)
 					}
+					if command.name == "import-browser" && strings.Contains(stderr, "--browser is required") {
+						t.Fatalf("browser validation preceded output conflict: %q", stderr)
+					}
 					if credentialStoreCalls != 0 || browserReaderCalls != 0 {
 						t.Fatalf("conflict performed external setup: credential stores=%d browser readers=%d", credentialStoreCalls, browserReaderCalls)
 					}
@@ -156,40 +155,11 @@ func TestAuthOutputModeMatrix(t *testing.T) {
 	}
 }
 
-func TestAuthOutputConflictTakesValidationPrecedence(t *testing.T) {
-	tests := []struct {
-		name       string
-		args       []string
-		notContain string
-	}{
-		{
-			name:       "login positional argument",
-			args:       []string{"auth", "login", "--json", "--plain", "extra"},
-			notContain: "usage: pocketcastsctl auth login",
-		},
-		{
-			name:       "import-browser missing browser",
-			args:       []string{"auth", "import-browser", "--json", "--plain"},
-			notContain: "--browser is required",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			code, stdout, stderr := runForTest(t, tt.args, "")
-			if code != 2 {
-				t.Fatalf("exit code = %d, want 2", code)
-			}
-			if strings.TrimSpace(stdout) != "" {
-				t.Fatalf("stdout = %q, want empty", stdout)
-			}
-			if !strings.Contains(stderr, "use only one of --json or --plain") {
-				t.Fatalf("stderr missing output conflict: %q", stderr)
-			}
-			if strings.Contains(stderr, tt.notContain) {
-				t.Fatalf("stderr contains lower-priority validation %q: %q", tt.notContain, stderr)
-			}
-		})
+func TestAuthOutputConflictPrecedesLoginArgumentValidation(t *testing.T) {
+	code, stdout, stderr := runForTest(t, []string{"auth", "login", "--json", "--plain", "extra"}, "")
+	if code != 2 || strings.TrimSpace(stdout) != "" || !strings.Contains(stderr, "use only one of --json or --plain") ||
+		strings.Contains(stderr, "usage: pocketcastsctl auth login") {
+		t.Fatalf("exit=%d stdout=%q stderr=%q", code, stdout, stderr)
 	}
 }
 

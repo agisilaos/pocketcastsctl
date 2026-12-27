@@ -29,7 +29,6 @@ func TestClassifyAuthValidationError(t *testing.T) {
 		err      error
 		wantCode string
 	}{
-		{name: "nil", err: nil, wantCode: "doctor.auth.unverified"},
 		{name: "wrapped deadline", err: fmt.Errorf("auth verify: %w", context.DeadlineExceeded), wantCode: "doctor.auth.network.timeout"},
 		{name: "timeout", err: errors.New("context deadline exceeded timeout"), wantCode: "doctor.auth.network.timeout"},
 		{name: "unreachable", err: errors.New("dial tcp: no such host"), wantCode: "doctor.auth.network.unreachable"},
@@ -201,7 +200,7 @@ func TestDoctorAuthValidationGuidance(t *testing.T) {
 func TestDoctorNetworkGuidanceDoesNotReplaceSession(t *testing.T) {
 	cli := newInvocation("pocketcastsctl")
 
-	for _, err := range []error{nil, errors.New("timeout"), errors.New("no such host"), errors.New("http 503"), errors.New("temporary failure")} {
+	for _, err := range []error{errors.New("timeout"), errors.New("no such host"), errors.New("http 503"), errors.New("temporary failure")} {
 		code, _ := classifyAuthValidationError(err)
 		commands := doctorSuggestedFixes([]doctorCheck{{ID: "auth_validation", Code: code, Status: "warn"}}, cli.doctorCodeCatalog(""))
 		if len(commands) != 1 || strings.Contains(commands[0], "auth login") || strings.Contains(commands[0], "import-browser") {
@@ -237,8 +236,6 @@ func TestDoctorLegacyMigrationGuidance(t *testing.T) {
 func TestDoctorBrowserFallbackGuidance(t *testing.T) {
 	cli := newInvocation("pocketcastsctl")
 
-	previous := cli.applicationAvailable
-	t.Cleanup(func() { cli.applicationAvailable = previous })
 	for _, tt := range []struct{ installed, command string }{
 		{"Safari", "config set browser safari"},
 		{"Google Chrome", "config set browser chrome"},
@@ -325,8 +322,6 @@ func TestDoctorQuickOutputContractAndDryGuidance(t *testing.T) {
 func TestDoctorUsesOneBrowserFallbackObservation(t *testing.T) {
 	cli := newInvocation("pocketcastsctl")
 
-	previous := cli.applicationAvailable
-	t.Cleanup(func() { cli.applicationAvailable = previous })
 	fallbackProbes := 0
 	cli.applicationAvailable = func(name string) bool {
 		if name == "Safari" {
@@ -367,8 +362,6 @@ func TestDoctorUsesOneBrowserFallbackObservation(t *testing.T) {
 func TestDoctorExplainUnrelatedCodeDoesNotProbeBrowsers(t *testing.T) {
 	cli := newInvocation("pocketcastsctl")
 
-	previous := cli.applicationAvailable
-	t.Cleanup(func() { cli.applicationAvailable = previous })
 	cli.applicationAvailable = func(string) bool {
 		t.Error("unrelated explanation probed browser availability")
 		return false

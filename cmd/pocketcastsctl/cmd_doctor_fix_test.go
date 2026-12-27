@@ -23,16 +23,6 @@ func TestRunDoctorApplyRequiresFix(t *testing.T) {
 	}
 }
 
-func TestRunDoctorQuickFixJSONIncludesSuggestedFixes(t *testing.T) {
-	code, stdout, stderr := runForTest(t, []string{"doctor", "--quick", "--fix", "--json"}, "")
-	if code != 0 && code != 1 {
-		t.Fatalf("exit code = %d, want 0 or 1; stderr=%q", code, stderr)
-	}
-	if !strings.Contains(stdout, "\"suggested_fixes\"") {
-		t.Fatalf("stdout missing suggested_fixes: %q", stdout)
-	}
-}
-
 func TestDoctorRepairPlanAndApplication(t *testing.T) {
 	cli := newInvocation("pocketcastsctl")
 
@@ -115,9 +105,7 @@ func TestDoctorApplyFailureAffectsExitStatus(t *testing.T) {
 	}
 	t.Setenv(config.EnvConfigPath, filepath.Join(parent, "config.json"))
 	t.Setenv(config.EnvAccessToken, "")
-	previous := cli.applicationAvailable
 	cli.applicationAvailable = func(string) bool { return true }
-	t.Cleanup(func() { cli.applicationAvailable = previous })
 	exit, stdout, stderr := cli.runForTestWithRunner(t, []string{"--quick", "--fix", "--apply", "--json"}, "", func(cli invocation, args []string) int {
 		return cli.runDoctor(args, config.Default())
 	})

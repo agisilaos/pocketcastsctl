@@ -28,12 +28,8 @@ func (cli invocation) runDoctor(args []string, cfg config.Config) int {
 	full := fs.Bool("full", false, "run full checks (default). API validation can refresh saved credentials. Use --quick to skip it")
 	fix := fs.Bool("fix", false, "suggest repairs (use --apply to make supported changes)")
 	apply := fs.Bool("apply", false, "apply supported doctor fixes (use with --fix)")
-	if err := cli.parseCommandFlags(fs, args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		fmt.Fprintf(cli.stderr, "failed to parse flags: %v\n", err)
-		return 2
+	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
+		return code
 	}
 	if *jsonOut && *plain {
 		fmt.Fprintln(cli.stderr, "doctor: use only one of --json or --plain")
@@ -112,11 +108,12 @@ func (cli invocation) runDoctor(args []string, cfg config.Config) int {
 		}
 		return 1
 	}
+	exitCode := 0
+	if failCount > 0 || hasFailedDoctorFix(appliedFixes) {
+		exitCode = 1
+	}
 	if *jsonOut || *plain {
-		if failCount > 0 || hasFailedDoctorFix(appliedFixes) {
-			return 1
-		}
-		return 0
+		return exitCode
 	}
 
 	fmt.Fprintln(cli.stdout, "doctor status:", strings.ToUpper(overall))
@@ -152,10 +149,7 @@ func (cli invocation) runDoctor(args []string, cfg config.Config) int {
 			}
 		}
 	}
-	if failCount > 0 || hasFailedDoctorFix(appliedFixes) {
-		return 1
-	}
-	return 0
+	return exitCode
 }
 
 type doctorFixResult struct {
@@ -174,7 +168,6 @@ func applyDoctorFixes(checks []doctorCheck, catalog doctorCatalog) []doctorFixRe
 			Action:  string(action.Action),
 			Command: action.Command,
 			Status:  "ok",
-			Message: "applied",
 		}
 		switch action.Action {
 		case doctorRepairConfigInit:
@@ -469,27 +462,11 @@ func planDoctorFixes(checks []doctorCheck, catalog doctorCatalog) []doctorFixAct
 }
 
 func (cli invocation) runDoctorExplain(args []string) int {
-	// Allow bool flags to appear before or after positional args.
-	reordered := make([]string, 0, len(args))
-	positionals := make([]string, 0, len(args))
-	for _, arg := range args {
-		if strings.HasPrefix(arg, "-") {
-			reordered = append(reordered, arg)
-			continue
-		}
-		positionals = append(positionals, arg)
-	}
-	reordered = append(reordered, positionals...)
-
 	fs := flag.NewFlagSet("doctor explain", flag.ContinueOnError)
 	fs.SetOutput(cli.stderr)
 	jsonOut := fs.Bool("json", false, "output JSON")
-	if err := cli.parseCommandFlags(fs, reordered); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		fmt.Fprintf(cli.stderr, "failed to parse flags: %v\n", err)
-		return 2
+	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
+		return code
 	}
 	if fs.NArg() != 1 {
 		fmt.Fprintln(cli.stderr, "usage: pocketcastsctl doctor explain <code> [--json]")
@@ -673,9 +650,6 @@ func (cli invocation) doctorCodeCatalogForBrowser(fallbackBrowser string, target
 }
 
 func classifyAuthValidationError(err error) (code, message string) {
-	if err == nil {
-		return "doctor.auth.unverified", "unable to validate auth now"
-	}
 	s := strings.ToLower(strings.TrimSpace(err.Error()))
 	switch {
 	case errors.Is(err, context.DeadlineExceeded), strings.Contains(s, "timeout"):

@@ -97,7 +97,6 @@ func TestConfigDependentDispatchLoadsOnceBeforeRuntime(t *testing.T) {
 		credentialStoreCalls++
 		return originalCredentialStoreFactory()
 	}
-	t.Cleanup(func() { cli.credentialStoreFactory = originalCredentialStoreFactory })
 
 	failures := []struct {
 		name string

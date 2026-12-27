@@ -29,12 +29,8 @@ func (cli invocation) runAuthStatus(args []string, cfg config.Config) int {
 		return code
 	}
 
-	headers := cfg.APIHeaders
-	if headers == nil {
-		headers = map[string]string{}
-	}
 	count := 0
-	for _, v := range headers {
+	for _, v := range cfg.APIHeaders {
 		if strings.TrimSpace(v) != "" {
 			count++
 		}
@@ -107,16 +103,10 @@ func (cli invocation) runAuthStatus(args []string, cfg config.Config) int {
 		for _, k := range keys {
 			fmt.Fprintf(out, "%s\t%s\n", k, plainQueueField(fmt.Sprint(status[k])))
 		}
-		for _, key := range []string{"account_id", "email", "method", "scope", "error"} {
+		for _, key := range []string{"account_id", "email", "method", "scope", "error", "token_expiry_unix", "token_seconds_remaining"} {
 			if value, ok := status[key]; ok {
 				fmt.Fprintf(out, "%s\t%s\n", key, plainQueueField(fmt.Sprint(value)))
 			}
-		}
-		if exp, ok := status["token_expiry_unix"]; ok {
-			fmt.Fprintf(out, "token_expiry_unix\t%v\n", exp)
-		}
-		if rem, ok := status["token_seconds_remaining"]; ok {
-			fmt.Fprintf(out, "token_seconds_remaining\t%v\n", rem)
 		}
 		return cli.plainStatus("auth status", out.err)
 	}
@@ -185,20 +175,17 @@ func (cli invocation) runAuthVerify(args []string, cfg config.Config) int {
 	if partial, applied := errors.AsType[*authn.PartialPersistenceError](err); applied {
 		status["persistence_outcome"] = partial.Outcome
 	}
+	if err != nil {
+		status["error"] = strings.TrimSpace(err.Error())
+	}
 	switch app.KindOf(err) {
 	case "":
 		status["verified"] = true
 		status["status"] = "ok"
 	case app.KindUnauthorized:
 		status["status"] = "unauthorized"
-		status["error"] = strings.TrimSpace(err.Error())
 	case app.KindTransient:
 		status["status"] = "unverified"
-		status["error"] = strings.TrimSpace(err.Error())
-	default:
-		if err != nil {
-			status["error"] = strings.TrimSpace(err.Error())
-		}
 	}
 
 	if mode == authOutputJSON || mode == authOutputPlain {

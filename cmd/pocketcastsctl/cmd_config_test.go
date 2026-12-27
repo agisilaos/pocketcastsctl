@@ -83,9 +83,7 @@ func TestRunConfigSetBrowserPersistsSelection(t *testing.T) {
 
 	cfgPath := filepath.Join(t.TempDir(), "config.json")
 	t.Setenv(config.EnvConfigPath, cfgPath)
-	previous := cli.applicationAvailable
 	cli.applicationAvailable = func(appName string) bool { return appName == "Safari" }
-	t.Cleanup(func() { cli.applicationAvailable = previous })
 
 	code, stdout, stderr := cli.runForTest(t, []string{"config", "set", "browser", "safari"}, "")
 	if code != 0 {
@@ -107,9 +105,7 @@ func TestRunConfigSetBrowserPersistsSelection(t *testing.T) {
 func TestRunConfigSetBrowserRejectsMissingApplication(t *testing.T) {
 	cli := newInvocation("pocketcastsctl")
 
-	previous := cli.applicationAvailable
 	cli.applicationAvailable = func(string) bool { return false }
-	t.Cleanup(func() { cli.applicationAvailable = previous })
 
 	code, _, stderr := cli.runForTest(t, []string{"config", "set", "browser", "chrome"}, "")
 	if code != 1 {
@@ -134,9 +130,7 @@ func TestRunConfigSetBrowserDoesNotPersistRuntimeSettings(t *testing.T) {
 	t.Setenv(config.EnvBrowserApp, "Temporary App")
 	t.Setenv(config.EnvURLContains, "temporary.example")
 	t.Setenv(config.EnvAPIBaseURL, "https://temporary.example")
-	previous := cli.applicationAvailable
 	cli.applicationAvailable = func(appName string) bool { return appName == "Safari" }
-	t.Cleanup(func() { cli.applicationAvailable = previous })
 
 	code, _, stderr := cli.runForTest(t, []string{"config", "set", "browser", "safari"}, "")
 	if code != 0 {
@@ -154,14 +148,8 @@ func TestRunConfigSetBrowserDoesNotPersistRuntimeSettings(t *testing.T) {
 func TestRuntimeSettingCombinationsNeverPersistFromCLI(t *testing.T) {
 	cli := newInvocation("pocketcastsctl")
 
-	previousAvailable := cli.applicationAvailable
-	previousOpen := cli.openWebLoginBrowser
 	cli.applicationAvailable = func(string) bool { return true }
 	cli.openWebLoginBrowser = func(string, string, ...string) error { return nil }
-	t.Cleanup(func() {
-		cli.applicationAvailable = previousAvailable
-		cli.openWebLoginBrowser = previousOpen
-	})
 
 	for mask := 0; mask < 16; mask++ {
 		for _, command := range []struct {

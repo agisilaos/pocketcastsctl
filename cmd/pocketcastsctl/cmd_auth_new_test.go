@@ -334,13 +334,7 @@ func TestEmptyStoredCredentialsReportUnavailableAcrossAuthCallers(t *testing.T) 
 	cfg.Auth = config.AuthConfig{SessionKey: "active", Email: "saved@example.com", Method: "password"}
 	cfg.APIHeaders["Authorization"] = "Bearer hidden-legacy"
 	t.Setenv(config.EnvConfigPath, filepath.Join(t.TempDir(), "config.json"))
-	raw, err := json.Marshal(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(config.Path(), raw, 0o600); err != nil {
-		t.Fatal(err)
-	}
+	writeEffectiveConfigForTest(t, cfg)
 	for _, mode := range []string{"--json", "--plain", ""} {
 		args := []string{"auth", "status"}
 		if mode != "" {
