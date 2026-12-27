@@ -28,54 +28,39 @@ func TestVerifyAuthMissingHeader(t *testing.T) {
 	}
 }
 
-func TestVerifyAuthSuccess(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte(`{"up_next":{"episodes":[{"uuid":"94c87775-4f63-42db-9684-e3b1b5fbac08","title":"Ep"}]}}`))
+func upNextResponseConfig(t *testing.T, status int, body string) config.Config {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(body))
 	}))
-	defer srv.Close()
-
-	cfg := config.Config{
+	t.Cleanup(srv.Close)
+	return config.Config{
 		APIBaseURL: srv.URL,
 		APIHeaders: map[string]string{"Authorization": "Bearer token"},
 	}
-	if err := (Runtime{}).VerifyAuth(context.Background(), cfg); err != nil {
-		t.Fatalf("VerifyAuth error: %v", err)
-	}
 }
 
-func TestVerifyAuthDoesNotDependOnQueueParsing(t *testing.T) {
-	for _, raw := range []string{`{"episodes":[]}`, `{"unexpected":[]}`, `not JSON`} {
-		t.Run(raw, func(t *testing.T) {
-			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				_, _ = w.Write([]byte(raw))
-			}))
-			defer srv.Close()
-			cfg := config.Config{
-				APIBaseURL: srv.URL,
-				APIHeaders: map[string]string{"Authorization": "Bearer token"},
-			}
-			if err := (Runtime{}).VerifyAuth(context.Background(), cfg); err != nil {
-				t.Fatalf("successful API request failed auth verification: %v", err)
+func TestVerifyAuthResponse(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		status int
+		body   string
+		want   ErrorKind
+	}{
+		{"ready", http.StatusOK, `{"up_next":{"episodes":[{"uuid":"94c87775-4f63-42db-9684-e3b1b5fbac08","title":"Ep"}]}}`, ""},
+		{"empty", http.StatusOK, `{"episodes":[]}`, ""},
+		{"unknown shape", http.StatusOK, `{"unexpected":[]}`, ""},
+		{"invalid JSON", http.StatusOK, "not JSON", ""},
+		{"unauthorized", http.StatusUnauthorized, "unauthorized", KindUnauthorized},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := upNextResponseConfig(t, tc.status, tc.body)
+			err := (Runtime{}).VerifyAuth(context.Background(), cfg)
+			if KindOf(err) != tc.want || (err == nil) != (tc.want == "") {
+				t.Fatalf("kind = %q, want %q (err=%v)", KindOf(err), tc.want, err)
 			}
 		})
-	}
-}
-
-func TestVerifyAuthUnauthorized(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusUnauthorized)
-		_, _ = w.Write([]byte("unauthorized"))
-	}))
-	defer srv.Close()
-
-	cfg := config.Config{
-		APIBaseURL: srv.URL,
-		APIHeaders: map[string]string{"Authorization": "Bearer token"},
-	}
-	err := (Runtime{}).VerifyAuth(context.Background(), cfg)
-	if KindOf(err) != KindUnauthorized {
-		t.Fatalf("kind = %q, want %q (err=%v)", KindOf(err), KindUnauthorized, err)
 	}
 }
 

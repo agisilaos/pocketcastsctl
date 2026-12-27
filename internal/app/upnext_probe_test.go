@@ -81,7 +81,7 @@ func TestUpNextProbeClassificationAndRetries(t *testing.T) {
 				}
 				return probeResponse(test.status, test.body), nil
 			})}
-			result := probeUpNext(context.Background(), cfg, authn.ManagerOptions{HTTP: httpClient}, upnextretry.Policy{Attempts: 3, BaseDelay: time.Millisecond})
+			result := newAuthCheck(cfg, authn.ManagerOptions{HTTP: httpClient}).probe(context.Background(), upnextretry.Policy{Attempts: 3, BaseDelay: time.Millisecond})
 			auth, queue := result.authStatus(true), result.queueStatus()
 			if auth.Status != test.wantAuth || queue.Status != test.wantQueue || KindOf(result.err) != test.wantKind || calls != test.wantCalls {
 				t.Fatalf("auth=%+v queue=%+v err=%v calls=%d; want %s/%s/%s/%d", auth, queue, result.err, calls, test.wantAuth, test.wantQueue, test.wantKind, test.wantCalls)
@@ -169,7 +169,7 @@ func TestUpNextProbeRetriesClientTimeoutWithLiveParent(t *testing.T) {
 	defer close(release)
 	client := server.Client()
 	client.Timeout = 200 * time.Millisecond
-	result := probeUpNext(context.Background(), config.Config{APIBaseURL: server.URL}, authn.ManagerOptions{HTTP: client}, upnextretry.Policy{Attempts: 3, BaseDelay: time.Millisecond})
+	result := newAuthCheck(config.Config{APIBaseURL: server.URL}, authn.ManagerOptions{HTTP: client}).probe(context.Background(), upnextretry.Policy{Attempts: 3, BaseDelay: time.Millisecond})
 	if result.err != nil || calls.Load() != 2 || result.authStatus(true).Status != "verified" {
 		t.Fatalf("result=%+v calls=%d", result, calls.Load())
 	}

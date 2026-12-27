@@ -8,7 +8,6 @@ import (
 type ErrorKind string
 
 const (
-	KindUsage        ErrorKind = "usage"
 	KindUnauthorized ErrorKind = "unauthorized"
 	KindTransient    ErrorKind = "transient"
 	KindInternal     ErrorKind = "internal"

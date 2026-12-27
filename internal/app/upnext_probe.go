@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"pocketcastsctl/internal/authn"
-	"pocketcastsctl/internal/config"
 	"pocketcastsctl/internal/pocketcasts"
 	"pocketcastsctl/internal/upnextretry"
 )
@@ -18,10 +17,6 @@ type upNextProbeResult struct {
 	snapshot pocketcasts.UpNextSnapshot
 	auth     NowAuthStatus
 	err      error
-}
-
-func probeUpNext(ctx context.Context, cfg config.Config, opts authn.ManagerOptions, policy upnextretry.Policy) upNextProbeResult {
-	return newAuthCheck(cfg, opts).probe(ctx, policy)
 }
 
 func (check AuthCheck) probe(ctx context.Context, policy upnextretry.Policy) upNextProbeResult {

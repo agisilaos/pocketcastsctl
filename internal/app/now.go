@@ -246,7 +246,7 @@ func probeNowAPI(ctx context.Context, cfg config.Config, opts NowOptions, manage
 		ctx = upnextcache.Live(ctx)
 		policy = upnextretry.VerifiedDashboard()
 	}
-	return probeUpNext(ctx, cfg, managerOpts, policy)
+	return newAuthCheck(cfg, managerOpts).probe(ctx, policy)
 }
 
 // SuggestedCommands returns arguments for the interactive picker. The strings

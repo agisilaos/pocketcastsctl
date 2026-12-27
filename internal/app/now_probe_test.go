@@ -206,7 +206,6 @@ func TestNowProbeUsesOneManagerThroughRefresh(t *testing.T) {
 					wantRequests = 1
 				}
 				// One initial load and rechecks before exchange and persistence.
-				// Both probes still share one manager and one token exchange.
 				if loads != 3 || saves != 1 || refreshes != 1 || requests != wantRequests || auth.Status != wantAuth || queue.Status != "empty" {
 					t.Fatalf("loads=%d saves=%d refreshes=%d requests=%d auth=%+v queue=%+v", loads, saves, refreshes, requests, auth, queue)
 				}
