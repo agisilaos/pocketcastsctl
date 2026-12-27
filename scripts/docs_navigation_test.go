@@ -7,10 +7,8 @@ import (
 	"testing"
 )
 
-func TestDocsNavigation(t *testing.T) {
-	if runtime.GOOS != "darwin" {
-		t.Skip("docs-check.sh requires macOS")
-	}
+func setupDocsNavigationRepo(t *testing.T) string {
+	t.Helper()
 	repo := t.TempDir()
 	for _, pattern := range []string{"docs*.py", "docs-check.sh", "cli-shared/*.py", "changelog-context.sh", "changelog-section.py"} {
 		files, err := filepath.Glob(pattern)
@@ -27,6 +25,13 @@ func TestDocsNavigation(t *testing.T) {
 	mustWriteFile(t, filepath.Join(repo, "RELEASING.md"), "# Release\n")
 	mustWriteFile(t, filepath.Join(repo, "scripts/check-help.sh"), "#!/bin/sh\nexit 0\n")
 	mustWriteFile(t, filepath.Join(repo, "extra/notes.md"), "# Notes\n")
+	return repo
+}
+
+func TestDocsNavigation(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("docs-check.sh requires macOS")
+	}
 	const readme = `# Example
 ## Install
 ## Usage
@@ -61,6 +66,8 @@ scripts/changelog-context.sh scripts/release-check.sh scripts/release.sh RELEASI
 		{"legacy bookmark", "", "shell-completion"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			repo := setupDocsNavigationRepo(t)
 			page := readme
 			if tc.name == "legacy bookmark" {
 				page = strings.Replace(page, `<a name="shell-completion"></a>`, "", 1)

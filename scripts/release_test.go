@@ -11,18 +11,11 @@ import (
 
 // Keep real Git for the repository and tag checks. A failed status can
 // produce the same empty stdout as a clean worktree.
-func failGitStatus(t *testing.T, afterBuild bool) {
+func writeStatusFailingGit(t *testing.T, bin string) string {
 	t.Helper()
 	git, err := exec.LookPath("git")
 	if err != nil {
 		t.Fatal(err)
-	}
-	bin := t.TempDir()
-	t.Setenv("REAL_GIT", git)
-	if afterBuild {
-		t.Setenv("FAIL_STATUS", "late")
-	} else {
-		t.Setenv("FAIL_STATUS", "early")
 	}
 	mustWriteFile(t, filepath.Join(bin, "git"), `#!/bin/sh
 if [ "$1" = status ] && { [ "$FAIL_STATUS" = early ] || [ -f dist/SHA256SUMS ]; }; then
@@ -30,7 +23,7 @@ if [ "$1" = status ] && { [ "$FAIL_STATUS" = early ] || [ -f dist/SHA256SUMS ]; 
 fi
 exec "$REAL_GIT" "$@"
 `)
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	return git
 }
 
 func TestReleaseStartup(t *testing.T) {
@@ -56,7 +49,10 @@ func TestReleaseStartup(t *testing.T) {
 			mustRun(t, repo, "git", "checkout", "--orphan", "unborn")
 		}, "repository has no commits yet"},
 		{"status failed", "v0.1.1", func(t *testing.T, repo string) {
-			failGitStatus(t, false)
+			bin := t.TempDir()
+			t.Setenv("REAL_GIT", writeStatusFailingGit(t, bin))
+			t.Setenv("FAIL_STATUS", "early")
+			t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 		}, "cannot determine working tree status"},
 		{"untracked file", "v0.1.1", func(t *testing.T, repo string) {
 			mustWriteFile(t, filepath.Join(repo, "unexpected.txt"), "untracked\n")
@@ -76,6 +72,10 @@ func TestReleaseStartup(t *testing.T) {
 		}, "every changelog list item must link"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			// Only the failing Git wrapper changes the process environment.
+			if tc.name != "status failed" {
+				t.Parallel()
+			}
 			repo := setupReleaseCheckRepo(t)
 			mustCopyFile(t, repoRootPath(t, "scripts/release.sh"), filepath.Join(repo, "scripts/release.sh"))
 			mustRun(t, repo, "git", "add", "scripts/release.sh")
@@ -123,17 +123,21 @@ func TestReleaseStartup(t *testing.T) {
 // The readiness seam and build tools are controlled here to prove execution
 // order and conflicts arising after readiness, without any remote writes.
 func TestReleaseExecution(t *testing.T) {
+	t.Setenv("HOMEBREW_FORMULA_PATH", "")
+
 	t.Run("readiness failure stops before execution", func(t *testing.T) {
-		repo, log := setupReleaseExecutionRepo(t)
+		t.Parallel()
+		repo := prepareReleaseExecutionRepo(t)
 		mustWriteFile(t, filepath.Join(repo, "scripts/release-check.sh"), "#!/bin/bash\necho check:$1 >> \"$RELEASE_TEST_LOG\"\necho readiness rejected >&2\nexit 37\n")
-		mustRun(t, repo, os.Getenv("RELEASE_TEST_GIT"), "add", "scripts/release-check.sh")
-		mustRun(t, repo, os.Getenv("RELEASE_TEST_GIT"), "commit", "-m", "inject readiness failure")
-		out, err := runCmd(repo, "bash", "scripts/release.sh", "v0.1.1", "--dry-run")
+		mustRun(t, repo, "git", "add", "scripts/release-check.sh")
+		mustRun(t, repo, "git", "commit", "-m", "inject readiness failure")
+		cmd, log := releaseExecutionCommand(t, repo, "--dry-run")
+		out, err := cmd.CombinedOutput()
 		if err == nil {
 			t.Fatal("expected readiness failure")
 		}
 		exitErr, ok := err.(*exec.ExitError)
-		if !ok || exitErr.ExitCode() != 37 || !strings.Contains(out, "readiness rejected") {
+		if !ok || exitErr.ExitCode() != 37 || !strings.Contains(string(out), "readiness rejected") {
 			t.Fatalf("readiness failure was not propagated: %v\n%s", err, out)
 		}
 		if got := mustReadFile(t, log); got != "check:v0.1.1\n" {
@@ -145,9 +149,11 @@ func TestReleaseExecution(t *testing.T) {
 	})
 
 	t.Run("real release refuses wrong branch before building", func(t *testing.T) {
-		repo, log := setupReleaseExecutionRepo(t)
-		out, err := runCmd(repo, "bash", "scripts/release.sh", "v0.1.1")
-		if err == nil || !strings.Contains(out, "release must run from main") {
+		t.Parallel()
+		repo := prepareReleaseExecutionRepo(t)
+		cmd, log := releaseExecutionCommand(t, repo)
+		out, err := cmd.CombinedOutput()
+		if err == nil || !strings.Contains(string(out), "release must run from main") {
 			t.Fatalf("expected branch refusal: %v\n%s", err, out)
 		}
 		if _, err := os.Stat(log); !os.IsNotExist(err) {
@@ -156,10 +162,12 @@ func TestReleaseExecution(t *testing.T) {
 	})
 
 	t.Run("dry-run permits detached HEAD and builds after readiness", func(t *testing.T) {
-		repo, log := setupReleaseExecutionRepo(t)
+		t.Parallel()
+		repo := prepareReleaseExecutionRepo(t)
 		mustRun(t, repo, "git", "checkout", "--detach")
-		out, err := runCmd(repo, "bash", "scripts/release.sh", "v0.1.1", "--dry-run")
-		if err != nil || !strings.Contains(out, "warning: current branch is detached HEAD") || !strings.Contains(out, "dry-run: would create and push tag v0.1.1") {
+		cmd, log := releaseExecutionCommand(t, repo, "--dry-run")
+		out, err := cmd.CombinedOutput()
+		if err != nil || !strings.Contains(string(out), "warning: current branch is detached HEAD") || !strings.Contains(string(out), "dry-run: would create and push tag v0.1.1") {
 			t.Fatalf("dry-run failed: %v\n%s", err, out)
 		}
 		if got := mustReadFile(t, log); got != "check:v0.1.1\nbuild:amd64\nbuild:arm64\n" {
@@ -181,15 +189,16 @@ func TestReleaseExecution(t *testing.T) {
 			name = "dry-run"
 		}
 		t.Run(name+" rejects a tag created during build", func(t *testing.T) {
-			repo, log := setupReleaseExecutionRepo(t)
+			t.Parallel()
+			repo := prepareReleaseExecutionRepo(t)
 			mustRun(t, repo, "git", "checkout", "-B", "main")
-			t.Setenv("RELEASE_TEST_TAG_RACE", "1")
-			args := []string{"scripts/release.sh", "v0.1.1"}
+			cmd, log := releaseExecutionCommand(t, repo)
+			cmd.Env = append(cmd.Env, "RELEASE_TEST_TAG_RACE=1")
 			if dryRun {
-				args = append(args, "--dry-run")
+				cmd.Args = append(cmd.Args, "--dry-run")
 			}
-			out, err := runCmd(repo, "bash", args...)
-			if err == nil || !strings.Contains(out, "error: tag v0.1.1 already exists") || strings.Contains(out, "would create") {
+			out, err := cmd.CombinedOutput()
+			if err == nil || !strings.Contains(string(out), "error: tag v0.1.1 already exists") || strings.Contains(string(out), "would create") {
 				t.Fatalf("late conflict was not rejected: %v\n%s", err, out)
 			}
 			if got := mustReadFile(t, log); got != "check:v0.1.1\nbuild:amd64\nbuild:arm64\n" {
@@ -200,6 +209,13 @@ func TestReleaseExecution(t *testing.T) {
 }
 
 func TestReleasePublishesToConfiguredTapBranch(t *testing.T) {
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("GIT_AUTHOR_NAME", "Release Fixture")
+	t.Setenv("GIT_AUTHOR_EMAIL", "release@example.invalid")
+	t.Setenv("GIT_COMMITTER_NAME", "Release Fixture")
+	t.Setenv("GIT_COMMITTER_EMAIL", "release@example.invalid")
+
 	for _, tc := range []struct {
 		name                  string
 		divergent, failStatus bool
@@ -209,12 +225,7 @@ func TestReleasePublishesToConfiguredTapBranch(t *testing.T) {
 		{name: "status failed before tagging", failStatus: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
-			t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
-			t.Setenv("GIT_AUTHOR_NAME", "Release Fixture")
-			t.Setenv("GIT_AUTHOR_EMAIL", "release@example.invalid")
-			t.Setenv("GIT_COMMITTER_NAME", "Release Fixture")
-			t.Setenv("GIT_COMMITTER_EMAIL", "release@example.invalid")
+			t.Parallel()
 
 			repo := setupReleaseCheckRepo(t)
 			mustRun(t, repo, "git", "checkout", "-B", "main")
@@ -257,17 +268,25 @@ func TestReleasePublishesToConfiguredTapBranch(t *testing.T) {
 
 			bin := t.TempDir()
 			mustWriteFile(t, filepath.Join(bin, "gh"), "#!/bin/sh\nexit 0\n")
-			t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-			t.Setenv("GITHUB_REPO", "example/release-fixture")
-			t.Setenv("HOMEBREW_TAP_URL", tapRemote)
-			t.Setenv("HOMEBREW_TAP_BRANCH", "stable")
-			t.Setenv("HOMEBREW_FORMULA_PATH", "Formula/pocketcastsctl.rb")
-
+			cmd := exec.Command("bash", "scripts/release.sh", "v0.1.1")
+			cmd.Dir = repo
+			cmd.Env = append(cmd.Environ(),
+				"PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
+				"GITHUB_REPO=example/release-fixture",
+				"HOMEBREW_TAP_URL="+tapRemote,
+				"HOMEBREW_TAP_BRANCH=stable",
+				"HOMEBREW_FORMULA_PATH=Formula/pocketcastsctl.rb",
+			)
 			if tc.failStatus {
-				t.Setenv("TMPDIR", t.TempDir())
-				failGitStatus(t, true)
-				out, err := runCmd(repo, "bash", "scripts/release.sh", "v0.1.1")
-				if err == nil || !strings.Contains(out, "cannot determine working tree status") {
+				cmd.Env = append(cmd.Env,
+					"TMPDIR="+t.TempDir(),
+					"REAL_GIT="+writeStatusFailingGit(t, bin),
+					"FAIL_STATUS=late",
+				)
+			}
+			out, err := cmd.CombinedOutput()
+			if tc.failStatus {
+				if err == nil || !strings.Contains(string(out), "cannot determine working tree status") {
 					t.Errorf("expected final status failure: %v\n%s", err, out)
 				}
 				if tags, err := runCmd(repo, "git", "tag", "--list", "v0.1.1"); err != nil || tags != "" {
@@ -275,7 +294,7 @@ func TestReleasePublishesToConfiguredTapBranch(t *testing.T) {
 				}
 				return
 			}
-			if out, err := runCmd(repo, "bash", "scripts/release.sh", "v0.1.1"); err != nil {
+			if err != nil {
 				t.Fatalf("release to configured tap branch failed: %v\n%s", err, out)
 			}
 			if parent, err := runCmd(tapRemote, "git", "rev-parse", "stable^"); err != nil || parent != stableBefore {
@@ -294,7 +313,7 @@ func TestReleasePublishesToConfiguredTapBranch(t *testing.T) {
 	}
 }
 
-func setupReleaseExecutionRepo(t *testing.T) (string, string) {
+func prepareReleaseExecutionRepo(t *testing.T) string {
 	t.Helper()
 	repo := setupReleaseCheckRepo(t)
 	mustRun(t, repo, "git", "checkout", "-B", "release-fixture")
@@ -303,23 +322,21 @@ func setupReleaseExecutionRepo(t *testing.T) (string, string) {
 	mustWriteFile(t, filepath.Join(repo, "scripts/release-check.sh"), "#!/usr/bin/env bash\nprintf 'check:%s\\n' \"$1\" >> \"$RELEASE_TEST_LOG\"\n")
 	mustRun(t, repo, "git", "add", ".")
 	mustRun(t, repo, "git", "commit", "-m", "execution fixture")
+	return repo
+}
 
+func releaseExecutionCommand(t *testing.T, repo string, flags ...string) (*exec.Cmd, string) {
+	t.Helper()
 	bin := t.TempDir()
 	log := filepath.Join(t.TempDir(), "commands.log")
 	git, err := exec.LookPath("git")
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("RELEASE_TEST_GIT", git)
-	t.Setenv("RELEASE_TEST_LOG", log)
-	t.Setenv("RELEASE_TEST_TAG_RACE", "0")
-	t.Setenv("GITHUB_REPO", "example/release-fixture")
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	realGo, err := exec.LookPath("go")
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("RELEASE_TEST_GO", realGo)
 	mustWriteFile(t, filepath.Join(bin, "go"), `#!/usr/bin/env bash
 set -euo pipefail
 if [[ "$1" != build ]]; then exec "$RELEASE_TEST_GO" "$@"; fi
@@ -338,5 +355,17 @@ esac
 exec "$RELEASE_TEST_GIT" "$@"
 `)
 	mustWriteFile(t, filepath.Join(bin, "gh"), "#!/usr/bin/env bash\necho \"unexpected gh: $*\" >> \"$RELEASE_TEST_LOG\"\nexit 99\n")
-	return repo, log
+
+	cmd := exec.Command("bash", "scripts/release.sh", "v0.1.1")
+	cmd.Args = append(cmd.Args, flags...)
+	cmd.Dir = repo
+	cmd.Env = append(cmd.Environ(),
+		"RELEASE_TEST_GIT="+git,
+		"RELEASE_TEST_GO="+realGo,
+		"RELEASE_TEST_LOG="+log,
+		"RELEASE_TEST_TAG_RACE=0",
+		"GITHUB_REPO=example/release-fixture",
+		"PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
+	)
+	return cmd, log
 }
