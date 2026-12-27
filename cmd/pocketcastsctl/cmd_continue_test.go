@@ -159,25 +159,33 @@ func TestContinueNoProgress(t *testing.T) {
 }
 
 func TestContinueRejectsPartialResponses(t *testing.T) {
-	cli := newInvocation("pocketcastsctl")
-
-	cli.continueFixture(t, continueOne)
-	for _, status := range []int{http.StatusOK, http.StatusPartialContent} {
-		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if status == http.StatusOK {
-				w.Header().Set("Content-Range", "bytes 0-249/500")
+	for _, tc := range []struct {
+		name   string
+		status int
+	}{
+		{"200 with Content-Range", http.StatusOK},
+		{"206 Partial Content", http.StatusPartialContent},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cli := newInvocation("pocketcastsctl")
+			calls := cli.continueQueueFixture(t, func(w http.ResponseWriter, _ int) {
+				if tc.status == http.StatusOK {
+					w.Header().Set("Content-Range", "bytes 0-249/500")
+				}
+				w.WriteHeader(tc.status)
+				fmt.Fprint(w, continueOne)
+			})
+			for _, args := range [][]string{{"continue", "--dry-run"}, {"continue", "--local", "--dry-run"}} {
+				before := calls.Load()
+				code, out, stderr := cli.runForTest(t, args, "")
+				if code != 1 || out != "" || !strings.Contains(stderr, "complete response") {
+					t.Errorf("%v: %d %q %q", args, code, out, stderr)
+				}
+				if got := calls.Load() - before; got != 1 {
+					t.Errorf("%v: got %d requests, want 1", args, got)
+				}
 			}
-			w.WriteHeader(status)
-			fmt.Fprint(w, continueOne)
-		}))
-		t.Cleanup(srv.Close)
-		t.Setenv(config.EnvAPIBaseURL, srv.URL)
-		for _, args := range [][]string{{"continue", "--dry-run"}, {"continue", "--local", "--dry-run"}} {
-			code, out, stderr := cli.runForTest(t, args, "")
-			if code != 1 || out != "" || !strings.Contains(stderr, "complete response") {
-				t.Errorf("%v HTTP %d: %d %q %q", args, status, code, out, stderr)
-			}
-		}
+		})
 	}
 }
 
