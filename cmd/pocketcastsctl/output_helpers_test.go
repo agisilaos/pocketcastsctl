@@ -339,3 +339,21 @@ func TestQueueRemovePreviewUUIDOutputFailure(t *testing.T) {
 		t.Errorf("removal previews made %d unexpected API requests", calls.Load())
 	}
 }
+
+func TestShellScriptOutputFailure(t *testing.T) {
+	cli := newInvocation("pc")
+	cli.setupEnvironmentForTest(t, false, false)
+	for _, command := range []string{"alias", "completion"} {
+		for _, shell := range []string{"bash", "zsh", "fish"} {
+			t.Run(command+" "+shell, func(t *testing.T) {
+				args := []string{command, shell}
+				code, out, diag := cli.runForTest(t, args, "")
+				if code != 0 || diag != "" || !strings.HasSuffix(out, "\n") {
+					t.Fatalf("script exit %d, bytes %d, stderr %q", code, len(out), diag)
+				}
+				checkWriteFailure(t, cli, args, 1)
+				checkShortWrite(t, cli, args, out[:len(out)/2])
+			})
+		}
+	}
+}

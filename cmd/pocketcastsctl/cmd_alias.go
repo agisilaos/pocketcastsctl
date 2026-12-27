@@ -14,28 +14,25 @@ func (cli commandHost) runAlias(args []string) int {
 	if len(args) == 1 {
 		switch args[0] {
 		case "bash":
-			fmt.Fprintln(cli.stdout, `if ! alias pc >/dev/null 2>&1 && ! command -v pc >/dev/null 2>&1; then
+			return cli.plainStatus("alias", cli.writeLine(`if ! alias pc >/dev/null 2>&1 && ! command -v pc >/dev/null 2>&1; then
   function pc { command pocketcastsctl "$@"; }
   if declare -F _pocketcastsctl_completions >/dev/null; then
     complete -F _pocketcastsctl_completions pc
   fi
-fi`)
-			return 0
+fi`))
 		case "zsh":
-			fmt.Fprintln(cli.stdout, `if ! alias 'pc' >/dev/null 2>&1 && ! command -v 'pc' >/dev/null 2>&1; then
+			return cli.plainStatus("alias", cli.writeLine(`if ! alias 'pc' >/dev/null 2>&1 && ! command -v 'pc' >/dev/null 2>&1; then
   function 'pc' { command 'pocketcastsctl' "$@"; }
   if (( $+functions[compdef] )) && (( $+parameters[_comps] )) && (( ${+_comps[pocketcastsctl]} )); then
     compdef 'pc=pocketcastsctl'
   fi
-fi`)
-			return 0
+fi`))
 		case "fish":
-			fmt.Fprintln(cli.stdout, `if not type -q pc
+			return cli.plainStatus("alias", cli.writeLine(`if not type -q pc
     function pc --wraps pocketcastsctl
         command pocketcastsctl $argv
     end
-end`)
-			return 0
+end`))
 		}
 	}
 	fmt.Fprintln(cli.stderr, "usage: "+usageText["alias"])

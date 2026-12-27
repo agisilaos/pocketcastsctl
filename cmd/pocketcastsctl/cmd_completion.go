@@ -25,8 +25,8 @@ func (cli invocation) runCompletion(args []string) int {
 		fmt.Fprintf(cli.stderr, "unknown shell: %s (supported: bash, zsh, fish)\n", shell)
 		return 2
 	}
-	fmt.Fprint(cli.stdout, script)
-	return 0
+	_, err := fmt.Fprint(cli.checkedStdout(), script)
+	return cli.plainStatus("completion", err)
 }
 
 // completionCommand is deliberately private to shell completion. It does not

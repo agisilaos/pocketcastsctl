@@ -14,6 +14,9 @@
 - `--json` and `--plain` are mutually exclusive for API-authentication commands.
 - Destructive safety checks (for example `queue api rm` without `--force` in non-interactive mode) fail with a non-zero exit code and error text on `stderr`.
 
+When redirecting `alias` or `completion` output to a file, check the exit code
+before loading the script. A failed or partial write returns exit 1.
+
 | Command | Human | `--plain` | `--json` |
 | --- | --- | --- | --- |
 | `queue api ls` | numbered episodes | tab-separated rows | [episode array](#queue-output) |
