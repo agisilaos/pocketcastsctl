@@ -201,7 +201,12 @@ func (cli invocation) runNowInteractive(actions [][]string) int {
 		return 0
 	}
 	fmt.Fprint(cli.stderr, "Run suggested action number (or press Enter to skip): ")
-	line, _ := bufio.NewReader(cli.stdin).ReadString('\n')
+	input := bufio.NewReader(cli.stdin)
+	line, err := input.ReadString('\n')
+	if err != nil && !errors.Is(err, io.EOF) {
+		fmt.Fprintf(cli.stderr, "now: read selection: %v\n", err)
+		return 1
+	}
 	sel := strings.TrimSpace(line)
 	if sel == "" {
 		fmt.Fprintln(cli.stderr, "now: skipped")
@@ -218,6 +223,11 @@ func (cli invocation) runNowInteractive(actions [][]string) int {
 		return 2
 	}
 	fmt.Fprintf(cli.stderr, "now: running `%s`\n", strings.Join(actionArgs, " "))
+	// A pipe can supply both answers in one read. Keep terminal files
+	// intact so interactive commands can still check their descriptors.
+	if !cli.stdinIsTTY() {
+		cli.stdin = input
+	}
 	// A suggested listing must stay live, just like the interactive probe.
 	cli.listing = upnextcache.LiveOnly
 	return cli.run(actionArgs)

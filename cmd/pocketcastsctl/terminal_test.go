@@ -1,9 +1,12 @@
 package main
 
 import (
+	"errors"
+	"io"
 	"os"
 	"strings"
 	"testing"
+	"testing/iotest"
 
 	"pocketcastsctl/internal/browsercontrol"
 	"pocketcastsctl/internal/config"
@@ -57,5 +60,45 @@ func TestDashboardUsesInvocationToolLookup(t *testing.T) {
 	code, out, stderr := cli.runForTest(t, []string{"now", "--json"}, "")
 	if code != 0 || stderr != "" || !strings.Contains(out, "osascript not found") {
 		t.Fatalf("dashboard missed the unavailable tool: %d %q %q", code, out, stderr)
+	}
+}
+
+func TestNowInteractiveReadFailure(t *testing.T) {
+	for _, prefix := range []string{"1", ""} {
+		cli := newInvocation("pc")
+		var out, diagnostics strings.Builder
+		cli.stdin = io.MultiReader(strings.NewReader(prefix), iotest.ErrReader(errors.New("input interrupted")))
+		cli.stdout, cli.stderr = &out, &diagnostics
+		code := cli.runNowInteractive([][]string{{"version"}})
+		if code != 1 || out.Len() != 0 || !strings.Contains(diagnostics.String(), "read selection: input interrupted") {
+			t.Errorf("prefix %q: exit=%d output=%q diagnostics=%q", prefix, code, out.String(), diagnostics.String())
+		}
+	}
+}
+
+func TestNowInteractiveSelectionAtEOF(t *testing.T) {
+	cli := newInvocation("pc")
+	var out, diagnostics strings.Builder
+	cli.stdin, cli.stdout, cli.stderr = strings.NewReader("1"), &out, &diagnostics
+	if code := cli.runNowInteractive([][]string{{"version"}}); code != 0 || out.String() != cli.versionText+"\n" {
+		t.Fatalf("exit=%d output=%q diagnostics=%q", code, out.String(), diagnostics.String())
+	}
+}
+
+func TestNowInteractiveNestedPicker(t *testing.T) {
+	cli := newInvocation("pc")
+	cli.continueFixture(t, `{"episodes":[{"uuid":"`+continueA+`","title":"One"}]}`)
+	for name, input := range map[string]io.Reader{
+		"buffered": strings.NewReader("1\n1\n"),
+		"split":    io.MultiReader(strings.NewReader("1\n"), strings.NewReader("1\n")),
+	} {
+		t.Run(name, func(t *testing.T) {
+			var out, diagnostics strings.Builder
+			cli.stdin, cli.stdout, cli.stderr = input, &out, &diagnostics
+			code := cli.runNowInteractive([][]string{{"queue", "api", "pick", "--recent", "--no-play"}})
+			if code != 0 || out.String() != continueA+"\n" {
+				t.Fatalf("exit=%d output=%q diagnostics=%q", code, out.String(), diagnostics.String())
+			}
+		})
 	}
 }
