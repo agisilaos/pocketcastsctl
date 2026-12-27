@@ -63,9 +63,19 @@ func (cli invocation) runNow(args []string, cfg config.Config, loadConfig config
 		return 2
 	}
 
-	renderHuman := func(s app.NowSnapshot) {
-		cli.printNowHuman(s, cfg)
+	renderHuman := func(s app.NowSnapshot) error {
+		out := cli.checkedStdout()
+		if *watch && cli.stdoutIsTTY() {
+			fmt.Fprint(out, "\033[H\033[2J")
+		}
+		view := cli
+		view.stdout = out
+		view.printNowHuman(s, cfg)
 		cli.printWarnings("now", s.Warnings)
+		if out.err != nil {
+			return fmt.Errorf("failed to write dashboard: %w", out.err)
+		}
+		return nil
 	}
 
 	opts := app.NowOptions{VerifyAuth: *verifyAuth}
@@ -91,12 +101,7 @@ func (cli invocation) runNow(args []string, cfg config.Config, loadConfig config
 			}
 			first = false
 			return cli.appRuntime().CollectLiveNowSnapshot(ctx, cfg, opts)
-		}, func(s app.NowSnapshot) {
-			if cli.stdoutIsTTY() {
-				fmt.Fprint(cli.stdout, "\033[H\033[2J")
-			}
-			renderHuman(s)
-		})
+		}, renderHuman)
 		if errors.Is(err, context.Canceled) {
 			return 130
 		}
@@ -123,14 +128,17 @@ func (cli invocation) runNow(args []string, cfg config.Config, loadConfig config
 		cli.printWarnings("now", s.Warnings)
 		return cli.plainStatus("now", out.err)
 	}
-	renderHuman(s)
+	if err := renderHuman(s); err != nil {
+		fmt.Fprintln(cli.stderr, "now:", err)
+		return 1
+	}
 	if *interactive {
 		return cli.runNowInteractive(s.SuggestedCommands())
 	}
 	return 0
 }
 
-func watchNow(ctx context.Context, interval time.Duration, limit int, collect func(context.Context) (app.NowSnapshot, error), render func(app.NowSnapshot)) error {
+func watchNow(ctx context.Context, interval time.Duration, limit int, collect func(context.Context) (app.NowSnapshot, error), render func(app.NowSnapshot) error) error {
 	for updates := 1; ; updates++ {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -151,12 +159,12 @@ func watchNow(ctx context.Context, interval time.Duration, limit int, collect fu
 		if errors.Is(apiErr, errWatchConfig) {
 			return apiErr
 		}
-		render(s)
+		renderErr := render(s)
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if updates == limit {
-			return nil
+		if renderErr != nil || updates == limit {
+			return renderErr
 		}
 
 		// Skip elapsed slots, including time spent rendering. Rebase on

@@ -130,6 +130,7 @@ Use `now` as the main dashboard command:
 
 ```bash
 pocketcastsctl now
+pocketcastsctl now --interactive
 pocketcastsctl now --watch --interval 3s
 pocketcastsctl now --watch --max-updates 10
 pocketcastsctl now --verify-auth
@@ -137,6 +138,12 @@ pocketcastsctl now --json
 ```
 
 `now` merges a Web Player playback snapshot, local status, queue health, auth state, and next-action suggestions in one view. Web Player and local playback collection run concurrently with the API check. With `--verify-auth`, queue health and auth verification share one Up Next request and credential manager; successful authentication does not require a readable queue response. Watch mode reports positions observed from the player at each interval; it does not estimate progress between observations.
+
+On `main`, if stdout reports an error or a short write, `now` prints a
+diagnostic on stderr and exits 1. Watch mode stops before the next refresh.
+Interactive mode stops before prompting for a choice or running an action.
+In v0.4.0, `now` can exit 0 with incomplete output, and `--interactive` can
+still act on a choice supplied through stdin.
 
 Sample output:
 

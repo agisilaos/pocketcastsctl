@@ -98,3 +98,41 @@ func TestNowRejectedEnvironmentTokenRecovery(t *testing.T) {
 		})
 	}
 }
+
+func TestNowHumanOutputFailure(t *testing.T) {
+	for _, command := range []string{
+		"now",
+		"now --verify-auth",
+		"now --interactive",
+		"now --watch --max-updates 1",
+		"now --watch --interval 1ms --max-updates 2",
+	} {
+		t.Run(command, func(t *testing.T) {
+			cli := newInvocation("pc")
+			calls := cli.continueFixture(t, `{"episodes":[]}`)
+			args := strings.Fields(command)
+			const failure = "now: failed to write dashboard: "
+			if diag := checkWriteFailure(t, cli, args, 1); diag != failure+io.ErrClosedPipe.Error()+"\n" {
+				t.Errorf("closed stdout: unexpected stderr %q", diag)
+			}
+
+			// A choice already waiting on stdin must not run against a partial menu.
+			const choice = "1\n"
+			const prefix = "POCKETCASTS NOW\n=="
+			input := strings.NewReader(choice)
+			out := &shortWriter{limit: len(prefix)}
+			var diag strings.Builder
+			cli.stdin, cli.stdout, cli.stderr = input, out, &diag
+			code := cli.run(args)
+			if code != 1 || out.buf.String() != prefix || diag.String() != failure+io.ErrShortWrite.Error()+"\n" {
+				t.Errorf("short write: exit %d, output %q, stderr %q", code, out.buf.String(), diag.String())
+			}
+			if input.Len() != len(choice) {
+				t.Error("read a selection after incomplete dashboard output")
+			}
+			if n := calls.Load(); n != 2 {
+				t.Errorf("got %d requests, want one per invocation", n)
+			}
+		})
+	}
+}

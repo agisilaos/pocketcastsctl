@@ -51,7 +51,11 @@ func TestWatchNowCadence(t *testing.T) {
 					}
 					time.Sleep(tc.work)
 					return app.NowSnapshot{Queue: app.NowQueueStatus{Status: tc.status}}, tc.err
-				}, func(app.NowSnapshot) { time.Sleep(20 * ms); rendered++ })
+				}, func(app.NowSnapshot) error {
+					time.Sleep(20 * ms)
+					rendered++
+					return nil
+				})
 				if err != nil || rendered != 3 || time.Since(start) != 2*tc.gap+tc.work+20*ms {
 					t.Fatalf("renders=%d elapsed=%v err=%v", rendered, time.Since(start), err)
 				}
@@ -68,7 +72,7 @@ func TestWatchNowRejectsUnsafeRetryAfterBeforeNextProbe(t *testing.T) {
 			err := watchNow(context.Background(), time.Second, 2, func(context.Context) (app.NowSnapshot, error) {
 				calls++
 				return app.NowSnapshot{}, failure
-			}, func(app.NowSnapshot) {})
+			}, func(app.NowSnapshot) error { return nil })
 			if err == nil || calls != 1 {
 				t.Fatalf("Retry-After %v: calls=%d err=%v", values, calls, err)
 			}
@@ -95,7 +99,10 @@ func TestWatchNowCancellation(t *testing.T) {
 				case <-time.After(100 * time.Millisecond):
 				}
 				return app.NowSnapshot{}, ctx.Err()
-			}, func(app.NowSnapshot) { renders++ })
+			}, func(app.NowSnapshot) error {
+				renders++
+				return nil
+			})
 			if !errors.Is(err, context.Canceled) || time.Since(start) != at || (calls == 1) != (at > 0) || (renders == 1) != (at > 100*time.Millisecond) {
 				t.Fatalf("cancel at %v: calls=%d renders=%d elapsed=%v err=%v", at, calls, renders, time.Since(start), err)
 			}
@@ -145,21 +152,41 @@ func TestWatchPacesFromLastRequest(t *testing.T) {
 				time.Sleep(time.Millisecond)
 			}
 			return app.NowSnapshot{Queue: app.NowQueueStatus{Status: "ready"}}, nil
-		}, func(app.NowSnapshot) {})
+		}, func(app.NowSnapshot) error { return nil })
 		if err != nil || calls != 2 || time.Since(start) != 498*time.Millisecond {
 			t.Fatalf("calls=%d gap=%v err=%v", calls, time.Since(start), err)
 		}
 	})
 }
 
+func TestWatchNowStopsImmediatelyOnRenderFailure(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		start := time.Now()
+		calls := 0
+		failure := errors.New("display unavailable")
+		err := watchNow(context.Background(), time.Hour, 2, func(context.Context) (app.NowSnapshot, error) {
+			calls++
+			return app.NowSnapshot{}, nil
+		}, func(app.NowSnapshot) error { return failure })
+		if !errors.Is(err, failure) || calls != 1 || time.Since(start) != 0 {
+			t.Fatalf("calls=%d elapsed=%v err=%v", calls, time.Since(start), err)
+		}
+	})
+}
+
 func TestWatchCancellationDuringFinalRender(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	err := watchNow(ctx, time.Second, 1, func(context.Context) (app.NowSnapshot, error) {
-		return app.NowSnapshot{}, nil
-	}, func(app.NowSnapshot) { cancel() })
-	if !errors.Is(err, context.Canceled) {
-		t.Fatalf("lost interrupt: %v", err)
+	for _, renderErr := range []error{nil, errors.New("display unavailable")} {
+		ctx, cancel := context.WithCancel(context.Background())
+		err := watchNow(ctx, time.Second, 1, func(context.Context) (app.NowSnapshot, error) {
+			return app.NowSnapshot{}, nil
+		}, func(app.NowSnapshot) error {
+			cancel()
+			return renderErr
+		})
+		cancel()
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("lost interrupt with render error %v: %v", renderErr, err)
+		}
 	}
 }
 
