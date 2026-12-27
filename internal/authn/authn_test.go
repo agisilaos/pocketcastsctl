@@ -1,6 +1,7 @@
 package authn
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -8,6 +9,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -18,6 +20,15 @@ import (
 	"pocketcastsctl/internal/config"
 	"pocketcastsctl/internal/pocketcasts"
 )
+
+func TestMain(m *testing.M) {
+	for _, key := range []string{config.EnvAccessToken, config.EnvAPIBaseURL} {
+		if err := os.Unsetenv(key); err != nil {
+			panic(err)
+		}
+	}
+	m.Run()
+}
 
 type memoryStore struct {
 	credentials map[string]Credentials
@@ -91,6 +102,20 @@ func (s *memoryStore) Delete(_ context.Context, key string) error {
 	return nil
 }
 
+func TestManagerFixturesIgnoreInheritedToken(t *testing.T) {
+	const token = "caller-token-sentinel"
+	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.v",
+		"-test.run=^TestManager(DoesNotFallBackToPlaintextWhenKeychainSessionFails|ProactivelyRefreshesAndPersistsRotation|RefusesRefreshAgainstTemporaryAPIBase)$")
+	cmd.Env = append(os.Environ(), config.EnvAccessToken+"="+token, config.EnvAPIBaseURL+"=")
+	out, err := cmd.CombinedOutput()
+	if bytes.Contains(out, []byte(token)) {
+		t.Fatal("manager fixtures printed the inherited token")
+	}
+	if err != nil || bytes.Count(out, []byte("--- PASS: TestManager")) != 3 {
+		t.Fatalf("expected all three manager fixtures to pass: %v", err)
+	}
+}
+
 func TestManagerDoesNotFallBackToPlaintextWhenKeychainSessionFails(t *testing.T) {
 	store := newMemoryStore()
 	store.loadErr = errors.New("Keychain is locked")
@@ -100,7 +125,7 @@ func TestManagerDoesNotFallBackToPlaintextWhenKeychainSessionFails(t *testing.T)
 
 	manager := NewManager(cfg, ManagerOptions{Store: store})
 	if token, err := manager.AccessToken(context.Background()); token != "" || !errors.Is(err, ErrCredentialUnavailable) {
-		t.Fatalf("token=%q error=%v, want unavailable Keychain error", token, err)
+		t.Fatalf("token present=%t error=%v, want unavailable Keychain error", token != "", err)
 	}
 	if snapshot, _ := manager.Snapshot(context.Background()); snapshot.Source != SourceNone {
 		t.Fatalf("source=%q, want none", snapshot.Source)
@@ -196,7 +221,10 @@ func TestManagerProactivelyRefreshesAndPersistsRotation(t *testing.T) {
 	}))
 	defer server.Close()
 
-	configPath := filepath.Join(t.TempDir(), "config.json")
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CACHE_HOME", home)
+	configPath := filepath.Join(home, "config.json")
 	t.Setenv(config.EnvConfigPath, configPath)
 	store := newMemoryStore()
 	store.credentials["active"] = Credentials{
@@ -214,10 +242,10 @@ func TestManagerProactivelyRefreshesAndPersistsRotation(t *testing.T) {
 		t.Fatal(err)
 	}
 	if token != "new-access" || refreshCalls != 1 {
-		t.Fatalf("token = %q, refresh calls = %d", token, refreshCalls)
+		t.Fatalf("expected rotated access token after one refresh, refresh calls = %d", refreshCalls)
 	}
 	if got := store.credentials["active"].RefreshToken; got != "new-refresh" {
-		t.Fatalf("stored refresh token = %q", got)
+		t.Fatal("rotated refresh token was not stored")
 	}
 	if _, err := os.Stat(configPath); err != nil {
 		t.Fatalf("refreshed metadata was not saved: %v", err)

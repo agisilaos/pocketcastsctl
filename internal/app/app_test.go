@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"os"
 	"reflect"
 	"testing"
 
@@ -11,6 +12,14 @@ import (
 	"pocketcastsctl/internal/config"
 	"pocketcastsctl/internal/localplayback"
 )
+
+func TestMain(m *testing.M) {
+	// Only tests explicitly setting a token should use environment credentials.
+	if err := os.Unsetenv(config.EnvAccessToken); err != nil {
+		panic(err)
+	}
+	m.Run()
+}
 
 func TestWrapAndKindOf(t *testing.T) {
 	base := errors.New("boom")

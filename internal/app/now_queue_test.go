@@ -15,7 +15,7 @@ func collectNowAPIStatus(ctx context.Context, cfg config.Config, opts NowOptions
 }
 
 func TestCollectQueueStatusMissingAuthHeader(t *testing.T) {
-	_, st := collectNowAPIStatus(context.Background(), config.Config{}, NowOptions{}, authn.ManagerOptions{})
+	_, st := collectNowAPIStatus(context.Background(), missingCredentialConfig(t), NowOptions{}, authn.ManagerOptions{})
 	if st.Status != "unauthorized" {
 		t.Fatalf("status = %q, want unauthorized", st.Status)
 	}

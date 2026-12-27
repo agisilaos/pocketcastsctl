@@ -9,8 +9,18 @@ import (
 	"pocketcastsctl/internal/config"
 )
 
+func missingCredentialConfig(t *testing.T) config.Config {
+	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		t.Error("missing credentials must prevent an API request")
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	t.Cleanup(server.Close)
+	return config.Config{APIBaseURL: server.URL}
+}
+
 func TestVerifyAuthMissingHeader(t *testing.T) {
-	err := (Runtime{}).VerifyAuth(context.Background(), config.Config{})
+	err := (Runtime{}).VerifyAuth(context.Background(), missingCredentialConfig(t))
 	if KindOf(err) != KindUnauthorized {
 		t.Fatalf("kind = %q, want %q", KindOf(err), KindUnauthorized)
 	}
