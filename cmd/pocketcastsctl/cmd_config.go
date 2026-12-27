@@ -31,8 +31,7 @@ func (cli invocation) runConfig(args []string) int {
 			fmt.Fprintln(cli.stderr, "usage: pocketcastsctl config path")
 			return 2
 		}
-		fmt.Fprintln(cli.stdout, config.Path())
-		return 0
+		return cli.plainStatus("config path", cli.writeLine(config.Path()))
 	case "show":
 		return cli.runConfigShow(args[1:])
 	case "set":

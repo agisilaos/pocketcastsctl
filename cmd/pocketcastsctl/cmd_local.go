@@ -156,16 +156,11 @@ func (cli invocation) runLocalPlay(args []string, cfg config.Config) int {
 		startAt = snapshot.Progress[target.Episode.EpisodeKey()].ResumeSeconds()
 	}
 	if *dryRun {
-		title := strings.TrimSpace(target.Episode.Title)
-		if title == "" {
-			title = "(untitled)"
-		}
+		line := fmt.Sprintf("dry-run: would play local audio: %s (%s)", safeEpisodeTitle(target.Episode), target.Episode.UUID)
 		if startAt > 0 {
-			fmt.Fprintf(cli.stdout, "dry-run: would play local audio: %s (%s) [from %s] (requires mpv)\n", title, target.Episode.UUID, formatHMS(startAt))
-		} else {
-			fmt.Fprintf(cli.stdout, "dry-run: would play local audio: %s (%s)\n", title, target.Episode.UUID)
+			line += " [from " + formatHMS(startAt) + "] (requires mpv)"
 		}
-		return 0
+		return cli.plainStatus("local play", cli.writeLine(line))
 	}
 	return cli.startLocalPlayback(target.Episode, startAt)
 }

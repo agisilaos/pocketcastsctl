@@ -61,13 +61,9 @@ func (cli invocation) runWebTabs(args []string, cfg config.Config) int {
 		return cli.renderJSON("web tabs", urls)
 	}
 	if len(urls) == 0 && !*plain {
-		fmt.Fprintln(cli.stdout, "(no tabs found)")
+		return cli.plainStatus("web tabs", cli.writeLine("(no tabs found)"))
 	}
 	for _, u := range urls {
-		if !*plain {
-			fmt.Fprintln(cli.stdout, u)
-			continue
-		}
 		if err := cli.writeLine(u); err != nil {
 			return cli.plainStatus("web tabs", err)
 		}

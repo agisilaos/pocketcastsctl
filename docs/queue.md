@@ -22,6 +22,10 @@ pocketcastsctl queue api move 5 2 --dry-run
 pocketcastsctl queue api dedupe --dry-run
 ```
 
+On `main`, if a playback, `continue` or queue reorder preview fails to write
+its full output, the CLI reports the error on stderr and exits 1. Discard
+the partial preview. These dry runs never start playback or change Up Next.
+
 Search results keep the original queue positions. If you see a match at position 7, preview it with `index:7`. In v0.2.0, filtered results were numbered from 1. See [how to migrate selectors](#select-an-episode-by-title-or-id).
 
 ```bash
@@ -69,7 +73,12 @@ pocketcastsctl queue api play 3
 
 ## Queue safety
 
-**Queue reordering is preview-only.** Clearing and rebuilding Up Next can lose entries if a request fails. Other reorder methods can overwrite edits from another device. When `bump`, `move`, or `dedupe` would change the queue, the command exits with status 1 before sending any changes. Use `--dry-run` to preview the change. Requests that already match the queue still succeed.
+**Queue reordering is preview-only.** Clearing and rebuilding Up Next can lose entries if a request fails. Other reorder methods can overwrite edits from another device. When `bump`, `move`, or `dedupe` would change the queue, the command exits with status 1 before sending any changes. Use `--dry-run` to preview the change.
+
+If the queue already matches the request, the CLI sends no changes and
+prints `no changes needed` by default. On `main`, a failed or partial write
+of that message exits 1 with a diagnostic on stderr. In v0.4.0, the command
+can exit 0 with missing or incomplete output.
 
 The [Up Next sync experiments](research/queue-sync.md) show how two successful requests can still lose an edit.
 

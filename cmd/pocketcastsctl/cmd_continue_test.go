@@ -255,3 +255,28 @@ func TestContinueMissingURLKeepsLocalState(t *testing.T) {
 		t.Fatal("web player unexpectedly required an audio URL", stderr)
 	}
 }
+
+func TestPlaybackDryRunOutputFailure(t *testing.T) {
+	for _, tc := range []struct{ command, queue, prefix string }{
+		{"local play 1 --dry-run", continueOne, "dry-run: would play local audio: One (" + continueA + ") [from 1:"},
+		{"play --local 1 --from-start --dry-run", continueOne, "dry-run: would play local audio: One (" + continueA[:8]},
+		{"queue api play 1 --dry-run", continueOne, "dry-run: would play in web player: One (" + continueA[:8]},
+		{"continue --dry-run", continueMany, "dry-run: continue with Web Player\n 2. \"First\"  [saved 1:"},
+		{"continue --local --dry-run", continueMany, "dry-run: continue with local audio (requires mpv)\n 2. \"First"},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			cli := newInvocation("pc")
+			calls := cli.continueFixture(t, tc.queue)
+			web := cli.installWebRuntimeProbe(t)
+			args := strings.Fields(tc.command)
+			checkWriteFailure(t, cli, args, 1)
+			checkShortWrite(t, cli, args, tc.prefix)
+			if calls.Load() != 2 || len(web.applicationNames) != 0 || len(web.controllerOptions) != 0 {
+				t.Errorf("expected only one list per preview, calls=%d web=%+v", calls.Load(), web)
+			}
+			if _, err := os.Stat(config.StatePath()); !os.IsNotExist(err) {
+				t.Errorf("unexpected local playback state after preview: %v", err)
+			}
+		})
+	}
+}

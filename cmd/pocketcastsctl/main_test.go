@@ -149,16 +149,24 @@ func TestRunQueueAPILSMutuallyExclusiveOutputFlags(t *testing.T) {
 	}
 }
 
-func TestRunVersionWritesStdoutOnly(t *testing.T) {
-	code, stdout, stderr := runForTest(t, []string{"--version"}, "")
-	if code != 0 {
-		t.Fatalf("exit code = %d, want 0", code)
-	}
-	if strings.TrimSpace(stdout) == "" {
-		t.Fatalf("stdout was empty")
-	}
-	if strings.TrimSpace(stderr) != "" {
-		t.Fatalf("stderr not empty: %q", stderr)
+func TestSingleValueOutput(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+	path := filepath.Join(t.TempDir(), "config file.json")
+	t.Setenv(config.EnvConfigPath, path)
+	for _, tc := range []struct{ command, value string }{
+		{"config path", path},
+		{"version", cli.versionText},
+		{"--version", cli.versionText},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			args := strings.Fields(tc.command)
+			code, out, diag := cli.runForTest(t, args, "")
+			if code != 0 || out != tc.value+"\n" || diag != "" {
+				t.Fatalf("exit %d, stdout %q, stderr %q", code, out, diag)
+			}
+			checkWriteFailure(t, cli, args, 1)
+			checkShortWrite(t, cli, args, tc.value[:8])
+		})
 	}
 }
 

@@ -4,7 +4,6 @@ import (
 	"context"
 	"flag"
 	"fmt"
-	"strings"
 
 	"pocketcastsctl/internal/authutil"
 	"pocketcastsctl/internal/config"
@@ -54,12 +53,8 @@ func (cli invocation) runQueueAPIPlay(args []string, cfg config.Config, ctx cont
 		return 2
 	}
 	if *dryRun {
-		title := strings.TrimSpace(target.Episode.Title)
-		if title == "" {
-			title = "(untitled)"
-		}
-		fmt.Fprintf(cli.stdout, "dry-run: would play in web player: %s (%s)\n", title, target.Episode.UUID)
-		return 0
+		line := fmt.Sprintf("dry-run: would play in web player: %s (%s)", safeEpisodeTitle(target.Episode), target.Episode.UUID)
+		return cli.plainStatus("queue api play", cli.writeLine(line))
 	}
 
 	// Do not charge the time spent choosing against playback.

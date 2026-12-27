@@ -182,35 +182,34 @@ func (cli commandHost) printQueueReorderPlan(action string, current, target []po
 		return cli.renderJSON("queue api "+action, out)
 	}
 
-	outf := cli.outprintf
-	outf("dry-run: queue api %s\n", action)
-	if !summary.Changed {
-		cli.outln("queue already in the requested state")
-		return 0
-	}
-	if action == "dedupe" {
-		outf("would remove %d repeated queue occurrence(s)\n", len(summary.Removed))
+	out := cli.checkedStdout()
+	fmt.Fprintf(out, "dry-run: queue api %s\n", action)
+	switch {
+	case !summary.Changed:
+		fmt.Fprintln(out, "queue already in the requested state")
+	case action == "dedupe":
+		fmt.Fprintf(out, "would remove %d repeated queue occurrence(s)\n", len(summary.Removed))
 		for _, id := range summary.Removed {
-			outf("  - %s\n", id)
+			fmt.Fprintf(out, "  - %s\n", id)
 		}
-		return 0
+	default:
+		fmt.Fprintf(out, "episode: %s (%s)\n", summary.Title, shortUUID(summary.UUID))
+		fmt.Fprintf(out, "from: %d -> to: %d\n", summary.From, summary.To)
 	}
-	outf("episode: %s (%s)\n", summary.Title, shortUUID(summary.UUID))
-	outf("from: %d -> to: %d\n", summary.From, summary.To)
-	return 0
+	return cli.plainStatus("queue api "+action, out.err)
 }
 
 func (cli commandHost) printQueueReorderNoop(action string, jsonOut bool) int {
+	command := "queue api " + action
 	if jsonOut {
 		out := map[string]any{
 			"action":  action,
 			"changed": false,
 			"status":  "no-op",
 		}
-		return cli.renderJSON("queue api "+action, out)
+		return cli.renderJSON(command, out)
 	}
-	cli.outprintf("queue api %s: no changes needed\n", action)
-	return 0
+	return cli.plainStatus(command, cli.writeLine(command+": no changes needed"))
 }
 
 func (cli commandHost) finishQueueReorder(action string, current, target []pocketcasts.UpNextEpisode, summary queueReorderSummary, dryRun, jsonOut bool) int {

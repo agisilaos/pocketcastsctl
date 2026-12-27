@@ -164,3 +164,47 @@ func TestQueueDedupeUsesNormalizedIdentity(t *testing.T) {
 		t.Fatalf("code=%d stdout=%q stderr=%q", code, out, stderr)
 	}
 }
+
+func TestQueueReorderDryRunOutputFailure(t *testing.T) {
+	for _, tc := range []struct{ args, queue, prefix string }{
+		{"dedupe --dry-run", continueOne, "dry-run: queue api dedupe\nqueue already"},
+		{"dedupe --raw --dry-run", continueMany, "dry-run: queue api dedupe\nwould remove 1 repeated queue occurrence(s)\n  - " + continueA[:8]},
+		{"bump 2 --dry-run", continueMany, "dry-run: queue api bump\nepisode: First"},
+		{"move 2 1 --dry-run", continueMany, "dry-run: queue api move\nepisode: First"},
+	} {
+		t.Run(tc.args, func(t *testing.T) {
+			cli := newInvocation("pc")
+			calls := cli.continueFixture(t, tc.queue)
+			args := strings.Fields("queue api " + tc.args)
+			checkWriteFailure(t, cli, args, 1)
+			checkShortWrite(t, cli, args, tc.prefix)
+			if calls.Load() != 2 {
+				t.Errorf("got %d requests, want one list per preview", calls.Load())
+			}
+		})
+	}
+}
+
+func TestQueueReorderNoopOutput(t *testing.T) {
+	for _, tc := range []struct{ args, want string }{
+		{"dedupe", "queue api dedupe: no changes needed"},
+		{"dedupe --raw", "queue api dedupe: no changes needed"},
+		{"move 1 1", "queue api move: no changes needed"},
+		{"bump 1", "queue api bump: no changes needed"},
+	} {
+		t.Run(tc.args, func(t *testing.T) {
+			cli := newInvocation("pc")
+			calls := cli.continueFixture(t, continueOne)
+			args := strings.Fields("queue api " + tc.args)
+			code, out, diag := cli.runForTest(t, args, "")
+			if code != 0 || out != tc.want+"\n" || diag != "" {
+				t.Fatalf("exit %d, stdout %q, stderr %q", code, out, diag)
+			}
+			checkWriteFailure(t, cli, args, 1)
+			checkShortWrite(t, cli, args, tc.want)
+			if calls.Load() != 3 {
+				t.Errorf("got %d requests, want one list per invocation", calls.Load())
+			}
+		})
+	}
+}

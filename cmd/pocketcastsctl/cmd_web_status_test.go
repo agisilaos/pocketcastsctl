@@ -10,13 +10,14 @@ import (
 
 const richWebPlaybackSnapshotJSON = `{"state":"playing","episode_title":"Episode 7","podcast_title":"The Podcast","position_seconds":754,"duration_seconds":2700,"progress_percent":27.9}`
 
-func setupWebStatusFakeOsa(t *testing.T, output string) {
+func setupWebStatusFakeOsa(t *testing.T, output string) string {
 	t.Helper()
 	dir := t.TempDir()
 	bin := filepath.Join(dir, "osascript")
 	// The navigation script acknowledges the URL change separately from the
 	// click or status result the fixture is asked to return.
 	script := `#!/bin/sh
+printf x >> "$0.calls"
 case "$2" in
   *'set URL of t to newURL'*) echo ok ;;
   *) printf '%s' "$OSASCRIPT_OUT" ;;
@@ -27,6 +28,7 @@ esac
 	}
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("OSASCRIPT_OUT", output)
+	return bin + ".calls"
 }
 
 func TestWebStatusDetailsRendersHumanSnapshot(t *testing.T) {
@@ -229,5 +231,25 @@ func TestWebDetailsIsNotAPlaybackActionFlag(t *testing.T) {
 	}
 	if !strings.Contains(stderr, "flag provided but not defined") {
 		t.Fatalf("unexpected stderr: %q", stderr)
+	}
+}
+
+func TestWebTextOutputFailure(t *testing.T) {
+	for _, tc := range []struct{ command, reply, prefix string }{
+		{"web status", richWebPlaybackSnapshotJSON, "play"},
+		{"web status --details", richWebPlaybackSnapshotJSON, "State   : PLAYING\nEpisode : Epi"},
+		{"web tabs", `["https://one.invalid/","https://two.invalid/","https://three.invalid/"]`, "https://one.invalid/\nhttps://two"},
+		{"web tabs", `[]`, "(no tabs"},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			cli := newInvocation("pc")
+			calls := cli.setupWebActionFakeOsa(t, tc.reply)
+			args := strings.Fields(tc.command)
+			checkWriteFailure(t, cli, args, 1)
+			checkShortWrite(t, cli, args, tc.prefix)
+			if got, err := os.ReadFile(calls); err != nil || string(got) != "xx" {
+				t.Errorf("want one browser read per invocation, got %q, err=%v", got, err)
+			}
+		})
 	}
 }

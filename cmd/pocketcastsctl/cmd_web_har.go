@@ -166,22 +166,17 @@ func (cli invocation) runWebStatus(args []string, cfg config.Config) int {
 	if *jsonOut {
 		return cli.renderJSON("web status", st)
 	}
+	if !*details {
+		return cli.plainStatus(command, cli.writeLine(string(st.State)))
+	}
+	out := cli.checkedStdout()
+	cli.stdout = out
 	if *plain {
-		out := cli.checkedStdout()
-		if *details {
-			cli.stdout = out
-			cli.printWebStatusDetailsPlain(st)
-		} else {
-			fmt.Fprintln(out, st.State)
-		}
-		return cli.plainStatus("web status", out.err)
-	}
-	if *details {
+		cli.printWebStatusDetailsPlain(st)
+	} else {
 		cli.printWebStatusDetails(st)
-		return 0
 	}
-	fmt.Fprintln(cli.stdout, st.State)
-	return 0
+	return cli.plainStatus(command, out.err)
 }
 
 func (cli commandHost) runWebAction(ctx context.Context, controller *browsercontrol.Controller, action browsercontrol.Action, target browserTarget) int {
@@ -190,11 +185,14 @@ func (cli commandHost) runWebAction(ctx context.Context, controller *browsercont
 		target.printFailure(cli.stderr, string(action), err)
 		return 1
 	}
-	if res.Label != "" {
-		fmt.Fprintln(cli.stdout, res.Label)
-		return 0
+	label := res.Label
+	if label == "" {
+		label = "ok"
 	}
-	fmt.Fprintln(cli.stdout, "ok")
+	if err := cli.writeLine(label); err != nil {
+		cli.errf("web %s: clicked the control, but writing the confirmation failed: %v. Check the Web Player before retrying.\n", action, err)
+		return 1
+	}
 	return 0
 }
 
@@ -265,7 +263,10 @@ func (cli invocation) runHARRedact(args []string) int {
 		fmt.Fprintf(cli.stderr, "redact failed: %v\n", err)
 		return 1
 	}
-	fmt.Fprintln(cli.stdout, "wrote:", outPath)
+	if err := cli.writeLine("wrote: " + outPath); err != nil {
+		cli.errf("har redact: the file was written, but writing the confirmation failed: %v. Check the output file before retrying.\n", err)
+		return 1
+	}
 	return 0
 }
 
