@@ -499,8 +499,8 @@ func TestQueueRemoveAllowsTimeForHumanConfirmation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer master.Close()
 	defer slave.Close()
+	defer master.Close()
 	expire := cli.expireQueueOperationsOnInput(t)
 	prompt := &confirmationPrompt{reply: func() {
 		expire()
