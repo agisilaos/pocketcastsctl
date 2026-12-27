@@ -35,7 +35,7 @@ Check the top-level test names in the verbose output. `web login` and
 decisions with a virtual clock.
 
 ```bash
-go test ./cmd/pocketcastsctl -count=1 -v -run '^TestRunQueueAPI(Add|Play|Pick)'
+go test ./cmd/pocketcastsctl -count=1 -v -run '^Test(RunQueueAPIAdd|CLISmokeQueueAPIPlay|PickRequires|QueuePick)'
 go test ./cmd/pocketcastsctl -count=1 -v -run '^TestRunWeb(Login|Tabs)'
 go test ./cmd/pocketcastsctl -count=1 -v -run '^Test(RunAuth|Auth)'
 go test ./cmd/pocketcastsctl -run '^TestPlaybackStart' -count=100
