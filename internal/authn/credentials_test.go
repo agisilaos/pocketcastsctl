@@ -17,16 +17,8 @@ import (
 )
 
 // Exercise the same token-only persistence contract in memory and in Keychain.
-// The native invocation is opt-in, uses a unique key, and always cleans it up.
 func testCredentialsRoundTrip(t *testing.T, ctx context.Context, store Store, key string) {
 	t.Helper()
-	t.Cleanup(func() {
-		cleanupCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		if err := store.Delete(cleanupCtx, key); err != nil {
-			t.Errorf("cleanup: %v", err)
-		}
-	})
 	for _, input := range []Credentials{
 		{AccessToken: " Bearer synthetic-access ", RefreshToken: " synthetic-refresh "},
 		{AccessToken: "synthetic-access-only"},

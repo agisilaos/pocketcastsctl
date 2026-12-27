@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"strings"
 	"testing"
 	"time"
@@ -19,6 +20,17 @@ func TestLiveKeychainStoreRoundTrip(t *testing.T) {
 	defer cancel()
 	store := KeyringStore{}
 	key := Session{AccountID: time.Now().UTC().Format(time.RFC3339Nano), Scope: "test"}.key("https://keychain-live.invalid")
+	services := []string{keychainAccessService, keychainRefreshService}
+	// Clean up independently of the Delete method under test.
+	t.Cleanup(func() {
+		cleanupCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		for _, service := range services {
+			if err := keychainDelete(cleanupCtx, service, key); err != nil {
+				t.Errorf("cleanup %s: %v", service, err)
+			}
+		}
+	})
 	testCredentialsRoundTrip(t, ctx, store, key)
 
 	// Exercise long password lines on both reads, close to the write limit.
@@ -67,7 +79,13 @@ func TestLiveKeychainStoreRoundTrip(t *testing.T) {
 	if err := store.Delete(ctx, key); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.Load(ctx, key); !errors.Is(err, ErrSessionNotFound) {
-		t.Fatalf("load after delete error = %v, want ErrSessionNotFound", err)
+	// Load stops at a missing access item, so check both services directly.
+	for _, service := range services {
+		_, err := exec.CommandContext(ctx, "/usr/bin/security", "find-generic-password", "-s", service, "-a", key).Output()
+		if err == nil {
+			t.Errorf("%s item still present after Delete", service)
+		} else if exit, ok := errors.AsType[*exec.ExitError](err); !ok || exit.ExitCode() != 44 || !keychainItemMissing(exit.Stderr) {
+			t.Errorf("checking %s after Delete: %v", service, err)
+		}
 	}
 }
