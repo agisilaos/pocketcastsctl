@@ -116,12 +116,12 @@ def land(base, head, dry_run):
 
 
 
-def ci_status(head):
+def ci_status(head, timeout):
     endpoint = (
         f"repos/{REPO}/actions/workflows/ci.yml/runs"
         f"?event=push&branch=main&head_sha={head}&per_page=1"
     )
-    result = subprocess.run(["gh", "api", endpoint], capture_output=True, timeout=30, check=True)
+    result = subprocess.run(["gh", "api", endpoint], capture_output=True, timeout=timeout, check=True)
     runs = json.loads(result.stdout)["workflow_runs"]
     if not isinstance(runs, list):
         raise ValueError("invalid GitHub workflow list")
@@ -140,11 +140,18 @@ def ci_status(head):
 
 def check_ci(head, watch):
     deadline = time.monotonic() + 3600
+
+    def remaining():
+        seconds = deadline - time.monotonic()
+        if seconds <= 0:
+            raise ValueError("CI still pending after one hour")
+        return seconds
+
     previous = None
     failures = 0
     while True:
         try:
-            status, passed = ci_status(head)
+            status, passed = ci_status(head, min(30, remaining()))
             failures = 0
         except (KeyError, TypeError, IndexError, json.JSONDecodeError) as error:
             raise ValueError("invalid GitHub workflow response") from error
@@ -153,6 +160,7 @@ def check_ci(head, watch):
             if not watch or failures >= 3:
                 raise ValueError("could not read CI status, check gh access") from error
             status, passed = "GitHub unavailable, retrying", None
+        budget = remaining()
         if status != previous:
             print(f"{head} {status}", flush=True)
             previous = status
@@ -160,9 +168,7 @@ def check_ci(head, watch):
             return 0 if passed else 1
         if not watch:
             return 2
-        if time.monotonic() >= deadline:
-            raise ValueError("CI still pending after one hour")
-        time.sleep(30)
+        time.sleep(min(30, budget))
 
 
 def notify_ci(head, outcome):

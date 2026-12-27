@@ -217,3 +217,34 @@ echo "$2" > "$WATCH_DIR/notice"
 		t.Fatal(s)
 	}
 }
+
+func TestSessionCIWatchStopsAtDeadline(t *testing.T) {
+	mustRun(t, repoRootPath(t, "."), "python3", "-c", `
+import runpy
+from types import SimpleNamespace
+from unittest.mock import patch
+
+check_ci = runpy.run_path("scripts/session")["check_ci"]
+now = 0
+
+def advance(seconds):
+    global now
+    now += seconds
+
+def pending(*args, timeout, **kwargs):
+    if not 0 < timeout <= min(30, 3600 - now):
+        raise AssertionError((now, timeout))
+    if now == 0:
+        advance(29)
+    return SimpleNamespace(stdout='{"workflow_runs":[]}')
+
+with patch("time.monotonic", lambda: now), patch("time.sleep", advance), patch("subprocess.run", pending):
+    try:
+        check_ci("a" * 40, True)
+    except ValueError as error:
+        if now != 3600 or "pending after one hour" not in str(error):
+            raise
+    else:
+        raise AssertionError("watch did not time out")
+`)
+}
