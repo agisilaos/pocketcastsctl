@@ -6,9 +6,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"pocketcastsctl/internal/authutil"
 	"pocketcastsctl/internal/config"
 )
 
@@ -176,14 +178,21 @@ func TestNegativeSavedExpiryStillRequiresRefresh(t *testing.T) {
 	cfg.Auth.ExpiresAt = -1
 	store := newMemoryStore()
 	store.credentials["fixture"] = Credentials{AccessToken: "expired", RefreshToken: "fixture"}
+	var calls atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.URL.Path != "/user/token" {
+			t.Errorf("unexpected refresh request: %s %s", r.Method, r.URL.Path)
+		}
+		calls.Add(1)
 		w.WriteHeader(http.StatusUnauthorized)
 	}))
 	defer srv.Close()
 	cfg.APIBaseURL = srv.URL
+	writeSavedAuthConfig(t, config.Path(), srv.URL, cfg.Auth, nil)
 	m := NewManager(cfg, ManagerOptions{Store: store, HTTP: srv.Client()})
-	if token, err := m.AccessToken(context.Background()); err == nil || token != "" {
-		t.Fatal("returned an expired saved token")
+	token, err := m.AccessToken(t.Context())
+	if token != "" || !authutil.IsUnauthorizedError(err) || calls.Load() != 1 {
+		t.Fatalf("token present=%t, refresh calls=%d, error=%v, want no token and one rejected refresh", token != "", calls.Load(), err)
 	}
 }
 
