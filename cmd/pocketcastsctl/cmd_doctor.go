@@ -44,7 +44,7 @@ func (cli invocation) runDoctor(args []string, cfg config.Config) int {
 		return 2
 	}
 	if fs.NArg() != 0 {
-		fmt.Fprintln(cli.stderr, "usage: pocketcastsctl doctor [--json|--plain] [--quick|--full] [--fix [--apply]]")
+		fmt.Fprintln(cli.stderr, "usage: "+usageText["doctor"])
 		return 2
 	}
 	includeAPIValidation := true
@@ -469,7 +469,7 @@ func (cli invocation) runDoctorExplain(args []string) int {
 		return code
 	}
 	if fs.NArg() != 1 {
-		fmt.Fprintln(cli.stderr, "usage: pocketcastsctl doctor explain <code> [--json]")
+		fmt.Fprintln(cli.stderr, "usage: "+usageText["doctor explain"])
 		return 2
 	}
 	code := strings.TrimSpace(fs.Arg(0))

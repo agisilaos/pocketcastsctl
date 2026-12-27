@@ -28,7 +28,7 @@ func (cli invocation) runConfig(args []string) int {
 		return cli.runConfigInit(args[1:])
 	case "path":
 		if len(args) != 1 {
-			fmt.Fprintln(cli.stderr, "usage: pocketcastsctl config path")
+			fmt.Fprintln(cli.stderr, "usage: "+usageText["config path"])
 			return 2
 		}
 		return cli.plainStatus("config path", cli.writeLine(config.Path()))
@@ -53,7 +53,7 @@ func (cli invocation) runConfigInit(args []string) int {
 		return 2
 	}
 	if fs.NArg() != 0 {
-		fmt.Fprintln(cli.stderr, "usage: pocketcastsctl config init [--force]")
+		fmt.Fprintln(cli.stderr, "usage: "+usageText["config init"])
 		return 2
 	}
 	if err := config.Init(*force); err != nil {
@@ -74,7 +74,7 @@ func (cli invocation) runConfigShow(args []string) int {
 		return code
 	}
 	if fs.NArg() != 0 {
-		fmt.Fprintln(cli.stderr, "usage: pocketcastsctl config show [--saved] [--json] [--reveal-secrets]")
+		fmt.Fprintln(cli.stderr, "usage: "+usageText["config show"])
 		return 2
 	}
 
@@ -111,7 +111,7 @@ func (cli invocation) runConfigShow(args []string) int {
 
 func (cli invocation) runConfigSet(args []string) int {
 	if len(args) != 2 || args[0] != "browser" || strings.TrimSpace(args[1]) == "" {
-		fmt.Fprintln(cli.stderr, "usage: pocketcastsctl config set browser <name>")
+		fmt.Fprintln(cli.stderr, "usage: "+usageText["config set"])
 		return 2
 	}
 	cfg, err := config.Load()

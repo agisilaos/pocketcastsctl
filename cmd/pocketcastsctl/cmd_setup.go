@@ -57,7 +57,7 @@ func (cli invocation) runSetup(args []string, cfg config.Config, loadConfig conf
 			args = args[1:]
 		default:
 			fmt.Fprintf(cli.stderr, "unknown setup subcommand: %s\n", args[0])
-			fmt.Fprintln(cli.stderr, "usage: pocketcastsctl setup [run|check|auth|verify] [--json|--plain] [--no-input]")
+			fmt.Fprintln(cli.stderr, "usage: "+usageText["setup"])
 			return 2
 		}
 	}
@@ -75,7 +75,7 @@ func (cli invocation) runSetup(args []string, cfg config.Config, loadConfig conf
 		return code
 	}
 	if fs.NArg() != 0 {
-		fmt.Fprintln(cli.stderr, "usage: pocketcastsctl setup [run|check|auth|verify] [--json|--plain] [--no-input]")
+		fmt.Fprintln(cli.stderr, "usage: "+usageText["setup"])
 		return 2
 	}
 	if *jsonOut && *plainOut {
