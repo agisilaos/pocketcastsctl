@@ -240,25 +240,32 @@ func TestHelpSnapshots(t *testing.T) {
 		})
 	}
 
-	for name, registry := range map[string]string{
-		"empty":              "# no entries\n",
-		"missing separator":  "root.txt help\n",
-		"missing command":    "root.txt\t\n",
-		"unsafe filename":    "../root.txt\thelp\n",
-		"duplicate filename": "root.txt\thelp\nroot.txt\thelp setup\n",
+	for name, tc := range map[string]struct{ registry, want string }{
+		"empty":              {"# no entries\n", "error:"},
+		"missing separator":  {"root.txt help\n", "error:"},
+		"missing command":    {"root.txt\t\n", "error:"},
+		"unsafe filename":    {"../root.txt\thelp\n", "error:"},
+		"duplicate filename": {"root.txt\thelp\nsetup.txt\thelp setup\nroot.txt\thelp setup\n", "duplicate help snapshot"},
 	} {
 		t.Run("invalid registry "+name, func(t *testing.T) {
 			t.Parallel()
 			repo := setupHelpSnapshotsRepo(t)
-			mustWriteFile(t, filepath.Join(repo, "scripts/help-snapshots.txt"), registry)
+			mustWriteFile(t, filepath.Join(repo, "scripts/help-snapshots.txt"), tc.registry)
+			root := filepath.Join(repo, "docs/help/root.txt")
+			setup := filepath.Join(repo, "docs/help/setup.txt")
+			mustWriteFile(t, root, "original root\n")
+			mustWriteFile(t, setup, "original setup\n")
 			for _, args := range [][]string{{"--check"}, {}} {
 				out, err := runCmd(repo, "bash", append([]string{"scripts/update-help.sh"}, args...)...)
-				if err == nil || !strings.Contains(out, "error:") {
-					t.Fatalf("expected invalid registry failure: %v\n%s", err, out)
+				if err == nil || !strings.Contains(out, tc.want) {
+					t.Fatalf("expected %q for %v, got %v\n%s", tc.want, args, err, out)
 				}
-			}
-			if got := mustReadFile(t, filepath.Join(repo, "docs/help/root.txt")); got != "HELP ROOT\n" {
-				t.Fatalf("invalid registry changed snapshot: %q", got)
+				if got := mustReadFile(t, root); got != "original root\n" {
+					t.Fatalf("invalid registry changed root snapshot with %v: %q", args, got)
+				}
+				if got := mustReadFile(t, setup); got != "original setup\n" {
+					t.Fatalf("invalid registry changed setup snapshot with %v: %q", args, got)
+				}
 			}
 		})
 	}
