@@ -106,7 +106,7 @@ func (store fileStateStore) Load() (loadResult, error) {
 	}
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
-	if decoder.Decode(&decoded) == nil && ensureJSONEOF(decoder) == nil && decoded.Version.seen {
+	if decoder.Decode(&decoded) == nil && atJSONEnd(decoder) && decoded.Version.seen {
 		record := decoded.stateRecord
 		record.Version = decoded.Version.value
 		record.Process = processIdentity{PID: decoded.Process.value.PID.value, BirthUnixMicros: decoded.Process.value.Birth.value}
@@ -154,16 +154,9 @@ func (store fileStateStore) Load() (loadResult, error) {
 	}
 }
 
-func ensureJSONEOF(decoder *json.Decoder) error {
+func atJSONEnd(decoder *json.Decoder) bool {
 	var extra any
-	err := decoder.Decode(&extra)
-	if errors.Is(err, io.EOF) {
-		return nil
-	}
-	if err == nil {
-		return errors.New("multiple JSON values")
-	}
-	return err
+	return errors.Is(decoder.Decode(&extra), io.EOF)
 }
 
 // Preserve the kernel's traversal of symlinks before ".." in profile paths.
