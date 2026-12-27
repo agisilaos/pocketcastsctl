@@ -185,7 +185,25 @@ func (t authTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		}
 		return nil, fmt.Errorf("unexpected authentication response (HTTP %d)", r.StatusCode)
 	}
+	if r.StatusCode < 300 && r.Body != nil {
+		r.Body = authResponseBody{r.Body, r}
+	}
 	return r, nil
+}
+
+// net/http fills trailers at EOF. Reject a partial response here so token
+// exchange and verification share the check regardless of queue parsing.
+type authResponseBody struct {
+	io.ReadCloser
+	response *http.Response
+}
+
+func (b authResponseBody) Read(p []byte) (int, error) {
+	n, err := b.ReadCloser.Read(p)
+	if err == io.EOF && len(b.response.Trailer.Values("Content-Range")) != 0 {
+		return n, errors.New("partial authentication response")
+	}
+	return n, err
 }
 
 func (a *API) exchange(ctx context.Context, path string, payload any) (Session, error) {

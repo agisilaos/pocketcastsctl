@@ -54,3 +54,47 @@ func TestCandidateHonorsRetryAfterOnUnauthorized(t *testing.T) {
 		})
 	}
 }
+
+func TestAuthResponseTrailers(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		status  int
+		trailer string
+		reject  bool
+	}{
+		{"partial", http.StatusOK, "Content-Range", true},
+		{"other", http.StatusOK, "X-Trace", false},
+		{"created", http.StatusCreated, "X-Trace", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Trailer", tc.trailer)
+				w.WriteHeader(tc.status)
+				switch r.URL.Path {
+				case "/user/login_pocket_casts", "/user/token":
+					_, _ = w.Write([]byte(`{"accessToken":"fixture"}`))
+				case "/up_next/list":
+					_, _ = w.Write([]byte(`{"episodes":[]}`))
+				default:
+					t.Errorf("unexpected request %s", r.URL.Path)
+				}
+				// net/http omits Content-Range from ordinary declared trailers.
+				w.Header().Set(http.TrailerPrefix+tc.trailer, "bytes 0-19/100")
+			}))
+			defer srv.Close()
+			api := NewAPI(srv.URL, srv.Client())
+			login, loginErr := api.Login(t.Context(), "test@example.com", "fixture")
+			refresh, refreshErr := api.Refresh(t.Context(), Session{RefreshToken: "fixture"})
+			candidate, candidateErr := api.Validate(t.Context(), Session{AccessToken: "fixture"})
+			for _, result := range []struct {
+				name    string
+				session Session
+				err     error
+			}{{"login", login, loginErr}, {"refresh", refresh, refreshErr}, {"validate", candidate, candidateErr}} {
+				if (result.err != nil) != tc.reject || (result.session.AccessToken == "") != tc.reject {
+					t.Errorf("%s: error %v, token present %t, want rejection %t", result.name, result.err, result.session.AccessToken != "", tc.reject)
+				}
+			}
+		})
+	}
+}
