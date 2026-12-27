@@ -91,6 +91,17 @@ func retryPlaybackStart(ctx context.Context, play func(context.Context) error) e
 	}
 }
 
+func (cli commandHost) pickQueueEpisode(snapshot pocketcasts.UpNextSnapshot, search string, limit int, recent, unplayed, inProgress bool) (queueOccurrence, error) {
+	candidates := applyQueueOccurrenceFilters(playbackOccurrences(snapshot.Episodes), snapshot.Progress, search, recent, unplayed, inProgress)
+	if limit > 0 && limit < len(candidates) {
+		candidates = candidates[:limit]
+	}
+	if len(candidates) == 0 {
+		return queueOccurrence{}, errors.New("no episodes matched")
+	}
+	return cli.pickEpisodeInteractive(candidates)
+}
+
 func (cli commandHost) pickEpisodeInteractive(candidates []queueOccurrence) (queueOccurrence, error) {
 	fzfPath, err := cli.lookPath("fzf")
 	if err != nil {

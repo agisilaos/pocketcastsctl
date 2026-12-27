@@ -87,25 +87,14 @@ func (cli invocation) runLocalPick(args []string, cfg config.Config) int {
 		fmt.Fprintf(cli.stderr, "local pick: failed to parse queue: %v\n", err)
 		return 1
 	}
-	eps := snapshot.Episodes
-	progress := snapshot.Progress
-	candidates := applyQueueOccurrenceFilters(playbackOccurrences(eps), progress, *search, *recent, *unplayed, *inProgress)
-	if *limit > 0 && *limit < len(candidates) {
-		candidates = candidates[:*limit]
-	}
-	if len(candidates) == 0 {
-		fmt.Fprintln(cli.stderr, "local pick: no episodes matched")
-		return 1
-	}
-
-	chosen, err := cli.pickEpisodeInteractive(candidates)
+	chosen, err := cli.pickQueueEpisode(snapshot, *search, *limit, *recent, *unplayed, *inProgress)
 	if err != nil {
 		fmt.Fprintf(cli.stderr, "local pick: %v\n", err)
 		return 1
 	}
 	startAt := 0
 	if !*fromStart {
-		startAt = progress[chosen.Episode.EpisodeKey()].ResumeSeconds()
+		startAt = snapshot.Progress[chosen.Episode.EpisodeKey()].ResumeSeconds()
 	}
 	return cli.startLocalPlayback(chosen.Episode, startAt)
 }
