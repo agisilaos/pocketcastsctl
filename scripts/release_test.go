@@ -76,6 +76,10 @@ func TestReleaseStartup(t *testing.T) {
 		}, "every changelog list item must link"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			// Only the failing Git wrapper changes the process environment.
+			if tc.name != "status failed" {
+				t.Parallel()
+			}
 			repo := setupReleaseCheckRepo(t)
 			mustCopyFile(t, repoRootPath(t, "scripts/release.sh"), filepath.Join(repo, "scripts/release.sh"))
 			mustRun(t, repo, "git", "add", "scripts/release.sh")
