@@ -15,6 +15,6 @@ func currentReservation(*os.File) bool { return false }
 
 type NameCache struct{}
 
-func NewNameCache(*http.Client, *http.Request) NameCache { return NameCache{} }
-func (NameCache) Lookup() map[string]string              { return make(map[string]string) }
-func (NameCache) Merge(map[string]string, http.Header)   {}
+func NewNameCache(*http.Client, *http.Request) NameCache    { return NameCache{} }
+func (NameCache) Lookup() map[string]string                 { return make(map[string]string) }
+func (NameCache) Merge(map[string]string, http.Header) bool { return false }

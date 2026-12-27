@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -106,20 +107,47 @@ func TestPodcastNamesRejectReplacedFile(t *testing.T) {
 
 func TestPodcastNamesConcurrentWriters(t *testing.T) {
 	req, _ := fixture(t)
-	cache := NewNameCache(&http.Client{}, req)
-	var wg sync.WaitGroup
-	start := make(chan struct{})
-	for _, id := range []string{"a", "b"} {
-		wg.Go(func() {
-			<-start
-			cache.Merge(map[string]string{id: id}, nil)
-		})
-	}
-	close(start)
-	wg.Wait()
-	if got := cache.Lookup(); got["a"] != "a" || got["b"] != "b" {
-		t.Fatalf("concurrent merge: %v", got)
-	}
+	// Keep a slow filesystem from consuming the other writer's lock budget.
+	synctest.Test(t, func(t *testing.T) {
+		cache := NewNameCache(&http.Client{}, req)
+		var wg sync.WaitGroup
+		start := make(chan struct{})
+		for _, id := range []string{"a", "b"} {
+			wg.Go(func() {
+				<-start
+				if !cache.Merge(map[string]string{id: id}, nil) {
+					t.Errorf("writer %s did not publish", id)
+				}
+			})
+		}
+		close(start)
+		wg.Wait()
+		if t.Failed() {
+			return
+		}
+		if got := cache.Lookup(); got["a"] != "a" || got["b"] != "b" {
+			t.Fatalf("lost published name: %v", got)
+		}
+	})
+}
+
+func TestPodcastNamesBusyLockSkipsWrite(t *testing.T) {
+	req, _ := fixture(t)
+	synctest.Test(t, func(t *testing.T) {
+		cache := NewNameCache(&http.Client{}, req)
+		dir := cache.policy.root.lockNameDirectory(cache.ctx)
+		if dir == nil {
+			t.Fatal("could not hold writer lock")
+		}
+		defer dir.Close()
+		start := time.Now()
+		if cache.Merge(map[string]string{"a": "Alpha"}, nil) || len(cache.Lookup()) != 0 {
+			t.Fatal("published while writer lock was held")
+		}
+		if elapsed := time.Since(start); elapsed != 50*time.Millisecond {
+			t.Fatalf("lock wait = %v, want 50ms", elapsed)
+		}
+	})
 }
 
 func TestPodcastNamesRepairAfterClockCorrection(t *testing.T) {

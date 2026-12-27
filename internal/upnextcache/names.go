@@ -93,18 +93,19 @@ func (c NameCache) Lookup() map[string]string {
 
 // Merge rereads under the writer lock, never holding it over a network call.
 // A delayed response cannot overwrite a more recent title.
-func (c NameCache) Merge(found map[string]string, h http.Header) {
+// Merge reports whether it published the file.
+func (c NameCache) Merge(found map[string]string, h http.Header) bool {
 	if c.box == nil || len(found) == 0 || c.ctx.Err() != nil || !allowsReuse(h, c.started, nameLifetime) {
-		return
+		return false
 	}
 	dir := c.policy.root.lockNameDirectory(c.ctx)
 	if dir == nil {
-		return
+		return false
 	}
 	defer dir.Close()
 	entries, err := c.read(dir)
 	if err != nil {
-		return
+		return false
 	}
 	// A newer writer may have finished during the request. Only timestamps
 	// beyond the merge time indicate a clock correction.
@@ -121,9 +122,9 @@ func (c NameCache) Merge(found map[string]string, h http.Header) {
 	}
 	plain, err := json.Marshal(entries)
 	if err != nil || len(plain) > maxBody || c.ctx.Err() != nil {
-		return
+		return false
 	}
-	publishNames(dir, c.box.Seal(nil, nil, plain, nil))
+	return publishNames(dir, c.box.Seal(nil, nil, plain, nil))
 }
 
 // Bound contention to about 50 ms even if the caller has no deadline.
@@ -152,18 +153,16 @@ func (root cacheRoot) lockNameDirectory(ctx context.Context) *os.File {
 	}
 }
 
-func publishNames(dir *os.File, data []byte) {
+func publishNames(dir *os.File, data []byte) bool {
 	fd := int(dir.Fd())
 	tmp := nameSlot + "-" + rand.Text()
 	n, err := unix.Openat(fd, tmp, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_CLOEXEC, 0600)
 	if err != nil {
-		return
+		return false
 	}
 	defer unix.Unlinkat(fd, tmp, 0)
 	f := os.NewFile(uintptr(n), filepath.Join(dir.Name(), tmp))
 	_, err = f.Write(data)
 	ok := err == nil && currentReservation(f) && sameDirectory(dir)
-	if f.Close() == nil && ok {
-		_ = unix.Renameat(fd, tmp, fd, nameSlot)
-	}
+	return f.Close() == nil && ok && unix.Renameat(fd, tmp, fd, nameSlot) == nil
 }
