@@ -142,24 +142,31 @@ printf '%s\n' "$CI_FIXTURE"
 `)
 	args := []string{"ci", "--reviewed", head}
 	requireSessionRefusal(t, primary, "full", "ci", "--reviewed", head[:8])
-	t.Setenv("CI_FIXTURE", `{"workflow_runs":[]}`)
-	out, err := runCmd(primary, "scripts/session", args...)
-	if exit, ok := err.(*exec.ExitError); !ok || exit.ExitCode() != 2 || !strings.Contains(out, "waiting") {
-		t.Fatalf("missing run should be pending, got %v %q", err, out)
-	}
-	t.Setenv("CI_FIXTURE", "not-json")
-	requireSessionRefusal(t, primary, "invalid GitHub", args...)
 	run := `{"workflow_runs":[{"id":123,"head_sha":"` + head + `","head_branch":"main","event":"push","status":"completed","conclusion":"success","run_attempt":2}]}`
-	for _, tc := range []struct{ from, to, want string }{
-		{head, strings.Repeat("0", 40), "unexpected"},
-		{"push", "pull_request", "unexpected"},
-		{"main", "elsewhere", "unexpected"},
-		{"completed", "queued", "queued"},
-		{"success", "failure", "failure"},
-		{"success", "cancelled", "cancelled"},
+	pending := func(status string) string {
+		return strings.Replace(run, `"status":"completed","conclusion":"success"`, `"status":"`+status+`","conclusion":null`, 1)
+	}
+	for _, tc := range []struct {
+		name, fixture, want string
+		wantExit            int
+	}{
+		{"missing", `{"workflow_runs":[]}`, "waiting", 2},
+		{"invalid JSON", "not-json", "invalid GitHub", 1},
+		{"wrong SHA", strings.Replace(run, head, strings.Repeat("0", 40), 1), "unexpected", 1},
+		{"wrong event", strings.Replace(run, "push", "pull_request", 1), "unexpected", 1},
+		{"wrong branch", strings.Replace(run, "main", "elsewhere", 1), "unexpected", 1},
+		{"queued", pending("queued"), "queued", 2},
+		{"in progress", pending("in_progress"), "in_progress", 2},
+		{"failure", strings.Replace(run, "success", "failure", 1), "failure", 1},
+		{"cancelled", strings.Replace(run, "success", "cancelled", 1), "cancelled", 1},
 	} {
-		t.Setenv("CI_FIXTURE", strings.Replace(run, tc.from, tc.to, 1))
-		requireSessionRefusal(t, primary, tc.want, args...)
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("CI_FIXTURE", tc.fixture)
+			out, err := runCmd(primary, "scripts/session", args...)
+			if exit, ok := err.(*exec.ExitError); !ok || exit.ExitCode() != tc.wantExit || !strings.Contains(out, tc.want) {
+				t.Fatalf("want exit %d and %q, got %v %q", tc.wantExit, tc.want, err, out)
+			}
+		})
 	}
 	t.Setenv("CI_FIXTURE", run)
 	got := sessionOutput(t, primary, "scripts/session", args...)
