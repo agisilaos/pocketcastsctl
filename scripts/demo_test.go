@@ -73,6 +73,10 @@ print("end", end="")
 """
 assert terminal_lines([sys.executable, "-c", script], {}) == ["é" * 32768, "end"]
 
+with TestCase().assertRaises(subprocess.CalledProcessError) as failure:
+    terminal_lines(["/bin/sh", "-c", "exit 17"], {})
+TestCase().assertEqual(failure.exception.returncode, 17)
+
 # A child can stall either before or after it closes stdout.
 for prefix in ["", "exec 1>&-; "]:
     with TestCase().assertRaises(subprocess.TimeoutExpired):
@@ -85,20 +89,38 @@ for prefix in ["", "exec 1>&-; "]:
 func TestReadmeDemoCleanup(t *testing.T) {
 	runDemoFixture(t, `
 import io, subprocess
-from contextlib import redirect_stderr
+from contextlib import nullcontext, redirect_stderr
+from types import SimpleNamespace
 from unittest import TestCase
-from unittest.mock import patch
-from record import capture, ThreadingHTTPServer
+import record
 
-# Both queue and stop fail. Keep the queue failure and still stop the server.
+# Fail both commands without launching children or waiting for a server poll.
+events = []
+queue_error = subprocess.CalledProcessError(1, ["fixture", "queue", "api", "ls"])
+test = TestCase()
+
+def fail_queue(command, env):
+    test.assertEqual(command, queue_error.cmd)
+    raise queue_error
+
+def fail_stop(command, *, env, timeout, check):
+    events.append(command)
+    test.assertTrue(check)
+    raise subprocess.CalledProcessError(2, command)
+
+server = SimpleNamespace(server_port=8000, serve_forever=lambda: None,
+                         shutdown=lambda: events.append("shutdown"))
+record.ThreadingHTTPServer = lambda address, handler: nullcontext(server)
+record.terminal_lines = fail_queue
+record.subprocess.run = fail_stop
+
 errors = io.StringIO()
-with patch.object(ThreadingHTTPServer, "shutdown", autospec=True,
-                  side_effect=ThreadingHTTPServer.shutdown) as shutdown:
-    with redirect_stderr(errors), TestCase().assertRaises(subprocess.CalledProcessError) as failure:
-        next(capture("/usr/bin/false", "."))
-    assert failure.exception.cmd[1:] == ["queue", "api", "ls"]
-    assert "stop" in errors.getvalue()
-    shutdown.assert_called_once()
+with redirect_stderr(errors), test.assertRaises(subprocess.CalledProcessError) as failure:
+    next(record.capture("fixture", "."))
+test.assertIs(failure.exception, queue_error)
+test.assertEqual(events, [["fixture", "local", "stop"], "shutdown"])
+test.assertIn("Demo cleanup failed:", errors.getvalue())
+test.assertIn("stop", errors.getvalue())
 `)
 }
 
