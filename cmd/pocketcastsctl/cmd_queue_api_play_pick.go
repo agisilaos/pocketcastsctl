@@ -95,17 +95,12 @@ func (cli invocation) runQueueAPIPick(args []string, cfg config.Config, ctx cont
 }
 
 func (cli invocation) loadWebPlaybackQueue(ctx context.Context, cfg config.Config, command string) (pocketcasts.UpNextSnapshot, bool) {
-	client := cli.newAuthenticatedClient(cfg)
-	snapshot, err := fetchUpNextWithRetry(ctx, client, "0")
+	snapshot, err := cli.loadCompleteQueue(ctx, cfg)
 	if err != nil {
-		fmt.Fprintf(cli.stderr, "%s: failed to fetch queue: %v\n", command, err)
+		fmt.Fprintf(cli.stderr, "%s: %v\n", command, err)
 		if authutil.IsUnauthorizedError(err) {
 			cli.printAuthRecoveryHint()
 		}
-		return pocketcasts.UpNextSnapshot{}, false
-	}
-	if err := snapshot.RequireCompleteQueue(); err != nil {
-		fmt.Fprintf(cli.stderr, "%s: failed to parse queue: %v\n", command, err)
 		return pocketcasts.UpNextSnapshot{}, false
 	}
 	return snapshot, true

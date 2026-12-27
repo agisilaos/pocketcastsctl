@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"flag"
 	"fmt"
 	"slices"
@@ -13,21 +12,6 @@ import (
 	"pocketcastsctl/internal/config"
 	"pocketcastsctl/internal/pocketcasts"
 )
-
-func (cli invocation) queueReorderEpisodes(ctx context.Context, cfg config.Config) ([]pocketcasts.UpNextEpisode, error) {
-	client := cli.newAuthenticatedClient(cfg)
-	snapshot, err := fetchUpNextWithRetry(ctx, client, "0")
-	if err != nil {
-		return nil, fmt.Errorf("failed to fetch queue: %w", err)
-	}
-	if err := snapshot.RequireCompleteQueue(); err != nil {
-		return nil, fmt.Errorf("failed to parse queue: %w", err)
-	}
-	if len(snapshot.Episodes) == 0 {
-		return nil, errors.New("queue is empty")
-	}
-	return snapshot.Episodes, nil
-}
 
 func (cli commandHost) newQueueReorderFlags(topic string) (fs *flag.FlagSet, dryRun, jsonOut, raw *bool) {
 	fs = flag.NewFlagSet(topic, flag.ContinueOnError)
@@ -57,12 +41,17 @@ func (cli invocation) runQueueAPIReorder(action string, args []string, cfg confi
 		return 2
 	}
 
-	eps, err := cli.queueReorderEpisodes(ctx, cfg)
+	snapshot, err := cli.loadCompleteQueue(ctx, cfg)
 	if err != nil {
 		cli.errf("%s: %v\n", topic, err)
 		if authutil.IsUnauthorizedError(err) {
 			cli.printAuthRecoveryHint()
 		}
+		return 1
+	}
+	eps := snapshot.Episodes
+	if len(eps) == 0 {
+		cli.errln(topic + ": queue is empty")
 		return 1
 	}
 
