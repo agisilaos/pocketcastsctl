@@ -15,11 +15,6 @@ import (
 )
 
 func (cli invocation) queueReorderEpisodes(ctx context.Context, cfg config.Config) ([]pocketcasts.UpNextEpisode, error) {
-	// The API client appends paths to the base string. A query or fragment
-	// would swallow the list path and send the POST to a different route.
-	if strings.ContainsAny(cfg.APIBaseURL, "?#") {
-		return nil, errors.New("API base URL must not contain a query or fragment")
-	}
 	client, _ := cli.newAuthenticatedClient(cfg)
 	snapshot, err := fetchUpNextWithRetry(ctx, client, "0")
 	if err != nil {
