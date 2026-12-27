@@ -2,6 +2,7 @@ package scripts_test
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -9,6 +10,30 @@ import (
 
 	scriptspkg "pocketcastsctl/scripts"
 )
+
+func TestMain(m *testing.M) {
+	// Git hooks can point fixture commands at the caller's repository or index.
+	// Clear repository-local settings before any parallel subtests start.
+	keys, err := exec.Command("git", "rev-parse", "--local-env-vars").Output()
+	if err != nil {
+		panic("git rev-parse --local-env-vars: " + err.Error())
+	}
+	for _, key := range strings.Fields(string(keys)) {
+		if err := os.Unsetenv(key); err != nil {
+			panic(err)
+		}
+	}
+	m.Run()
+}
+
+func TestScriptFixturesIgnoreCallerIndex(t *testing.T) {
+	// Run through TestMain again with an index the fixture cannot write.
+	t.Setenv("GIT_INDEX_FILE", filepath.Join(t.TempDir(), "missing", "index"))
+	out, err := runCmd(".", os.Args[0], "-test.v", "-test.run=^TestDefaultMakeStillBuildsCLI$")
+	if err != nil || !strings.Contains(out, "--- PASS: TestDefaultMakeStillBuildsCLI ") {
+		t.Fatalf("build fixture with caller index: %v\n%s", err, out)
+	}
+}
 
 func TestReleaseCheckModes(t *testing.T) {
 	if runtime.GOOS != "darwin" {

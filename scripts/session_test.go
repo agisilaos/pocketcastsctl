@@ -66,14 +66,6 @@ func TestSessionDoesNotPushWhenMainMovesDuringValidation(t *testing.T) {
 
 func setupSessionRepo(t *testing.T) (primary, upstream string) {
 	t.Helper()
-	for _, key := range strings.Fields(sessionOutput(t, t.TempDir(), "git", "rev-parse", "--local-env-vars")) {
-		if _, ok := os.LookupEnv(key); ok {
-			t.Setenv(key, "")
-			if err := os.Unsetenv(key); err != nil {
-				t.Fatal(err)
-			}
-		}
-	}
 	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	t.Setenv("POCKETCASTSCTL_SESSION_LOG_ROOT", t.TempDir())
