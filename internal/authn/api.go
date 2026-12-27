@@ -265,15 +265,9 @@ func decodeTokenResponse(raw []byte, now time.Time) (Session, error) {
 
 func firstString(object map[string]any, keys ...string) string {
 	for _, key := range keys {
-		value, ok := object[key]
-		if !ok {
-			continue
-		}
-		switch value := value.(type) {
-		case string:
-			if strings.TrimSpace(value) != "" {
-				return strings.TrimSpace(value)
-			}
+		value, _ := object[key].(string)
+		if trimmed := strings.TrimSpace(value); trimmed != "" {
+			return trimmed
 		}
 	}
 	return ""
