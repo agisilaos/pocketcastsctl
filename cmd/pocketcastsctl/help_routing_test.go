@@ -3,8 +3,10 @@ package main
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -157,10 +159,8 @@ func TestHelpRejectsExtraWordsAndMissingTopicsWithoutConfig(t *testing.T) {
 
 	_, root, _ := cli.runForTest(t, []string{"help"}, "")
 	topics := []string{"missing", "auth missing", "queue api unknown", "queue api missing", "config set browser", "login", "queue api remove extra", "start unexpected", "getting-started unexpected", "version"}
-	for topic := range helpTopics {
-		if topic != "" {
-			topics = append(topics, topic+" unexpected", topic+" unexpected more")
-		}
+	for topic := range usageText {
+		topics = append(topics, topic+" unexpected", topic+" unexpected more")
 	}
 	arguments := [][]string{{""}, {"auth login"}, {"queue api", "rm"}, {"config init"}, {"auth", " login"}, {"auth", "login "}}
 	for _, topic := range topics {
@@ -186,7 +186,7 @@ func TestHelpRejectsExtraWordsAndMissingTopicsWithoutConfig(t *testing.T) {
 func TestAllExplicitHelpSkipsConfigLoader(t *testing.T) {
 	cli := newInvocation("pocketcastsctl")
 
-	for topic := range helpTopics {
+	for _, topic := range slices.AppendSeq([]string{""}, maps.Keys(usageText)) {
 		t.Run(topic, func(t *testing.T) {
 			loads := 0
 			code, stdout, stderr := cli.runForTestWithRunner(t, append([]string{"help"}, strings.Fields(topic)...), "", func(cli invocation, args []string) int {

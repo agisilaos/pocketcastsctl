@@ -88,68 +88,26 @@ func isHelpArg(s string) bool {
 	}
 }
 
-// helpTopics is private to explicit help routing; command dispatch and aliases
+// customHelp is private to explicit help routing; command dispatch and aliases
 // retain their own compatibility and parser rules.
-var helpTopics = map[string]func(commandHost){
-	"":                    commandHost.printRootHelp,
-	"alias":               commandHost.printAliasHelp,
-	"config":              commandHost.printConfigHelp,
-	"auth":                commandHost.printAuthHelp,
-	"web":                 commandHost.printWebHelp,
-	"queue":               commandHost.printQueueHelp,
-	"queue api":           commandHost.printQueueAPIHelp,
-	"local":               commandHost.printLocalHelp,
-	"har":                 commandHost.printHARHelp,
-	"completion":          commandHost.printCompletionHelp,
-	"doctor":              commandHost.printDoctorHelp,
-	"setup":               commandHost.printSetupHelp,
-	"continue":            usageHelp("continue"),
-	"now":                 commandHost.printNowHelp,
-	"config init":         usageHelp("config init"),
-	"config path":         usageHelp("config path"),
-	"config show":         usageHelp("config show"),
-	"config set":          usageHelp("config set"),
-	"auth login":          func(cli commandHost) { fmt.Fprint(cli.stdout, authLoginHelpText()) },
-	"auth import-browser": usageHelp("auth import-browser"),
-	"auth refresh":        usageHelp("auth refresh"),
-	"auth status":         usageHelp("auth status"),
-	"auth verify":         usageHelp("auth verify"),
-	"auth logout":         usageHelp("auth logout"),
-	"web login":           usageHelp("web login"),
-	"web tabs":            usageHelp("web tabs"),
-	"web play":            usageHelp("web play"),
-	"web pause":           usageHelp("web pause"),
-	"web toggle":          usageHelp("web toggle"),
-	"web next":            usageHelp("web next"),
-	"web prev":            usageHelp("web prev"),
-	"web status":          usageHelp("web status"),
-	"queue ls":            usageHelp("queue ls"),
-	"queue api ls":        usageHelp("queue api ls"),
-	"queue api add":       usageHelp("queue api add"),
-	"queue api rm":        usageHelp("queue api rm"),
-	"queue api play":      usageHelp("queue api play"),
-	"queue api pick":      usageHelp("queue api pick"),
-	"queue api bump":      queueReorderHelp("queue api bump"),
-	"queue api move":      queueReorderHelp("queue api move"),
-	"queue api dedupe":    queueReorderHelp("queue api dedupe"),
-	"local pick":          usageHelp("local pick"),
-	"local play":          usageHelp("local play"),
-	"local pause":         usageHelp("local pause"),
-	"local resume":        usageHelp("local resume"),
-	"local stop":          usageHelp("local stop"),
-	"local status":        usageHelp("local status"),
-	"har summarize":       usageHelp("har summarize"),
-	"har graphql":         usageHelp("har graphql"),
-	"har redact":          usageHelp("har redact"),
-	"doctor explain":      usageHelp("doctor explain"),
-	"setup run":           usageHelp("setup run"),
-	"setup check":         usageHelp("setup check"),
-	"setup auth":          usageHelp("setup auth"),
-	"setup verify":        usageHelp("setup verify"),
-}
-
-func usageHelp(topic string) func(commandHost) {
-	return func(cli commandHost) { cli.printUsage(topic) }
+var customHelp = map[string]func(commandHost){
+	"":                 commandHost.printRootHelp,
+	"alias":            commandHost.printAliasHelp,
+	"config":           commandHost.printConfigHelp,
+	"auth":             commandHost.printAuthHelp,
+	"web":              commandHost.printWebHelp,
+	"queue":            commandHost.printQueueHelp,
+	"queue api":        commandHost.printQueueAPIHelp,
+	"local":            commandHost.printLocalHelp,
+	"har":              commandHost.printHARHelp,
+	"completion":       commandHost.printCompletionHelp,
+	"doctor":           commandHost.printDoctorHelp,
+	"setup":            commandHost.printSetupHelp,
+	"now":              commandHost.printNowHelp,
+	"auth login":       func(cli commandHost) { fmt.Fprint(cli.stdout, authLoginHelpText()) },
+	"queue api bump":   queueReorderHelp("queue api bump"),
+	"queue api move":   queueReorderHelp("queue api move"),
+	"queue api dedupe": queueReorderHelp("queue api dedupe"),
 }
 
 func (cli commandHost) runHelp(args []string) int {
@@ -165,11 +123,14 @@ func (cli commandHost) runHelp(args []string) int {
 		}
 	}
 	canonical, _ := resolveCompatibilityAlias(args)
-	render, ok := helpTopics[strings.Join(canonical, " ")]
-	if !ok {
+	topic := strings.Join(canonical, " ")
+	if render, ok := customHelp[topic]; ok {
+		render(cli)
+	} else if _, ok := usageText[topic]; ok {
+		cli.printUsage(topic)
+	} else {
 		return cli.unknownHelpTopic(args)
 	}
-	render(cli)
 	return 0
 }
 
