@@ -192,7 +192,7 @@ func applyDoctorFixes(checks []doctorCheck, catalog doctorCatalog) []doctorFixRe
 
 func hasFailedDoctorFix(results []doctorFixResult) bool {
 	for _, r := range results {
-		if strings.TrimSpace(r.Status) == "fail" {
+		if r.Status == "fail" {
 			return true
 		}
 	}
