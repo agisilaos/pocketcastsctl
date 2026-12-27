@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"testing/synctest"
 )
 
 func TestDiaApplicationOverrideVerifiesPlay(t *testing.T) {
@@ -25,9 +26,11 @@ fi
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = controller.Do(context.Background(), ActionPlay)
-	var ignored *ActionNotAppliedError
-	if !errors.As(err, &ignored) || ignored.Application != "Dia" {
-		t.Fatalf("expected verification failure for paused Dia, got %v", err)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		_, err := controller.Do(context.Background(), ActionPlay)
+		var ignored *ActionNotAppliedError
+		if !errors.As(err, &ignored) || ignored.Application != "Dia" {
+			t.Fatalf("expected verification failure for paused Dia, got %v", err)
+		}
+	})
 }

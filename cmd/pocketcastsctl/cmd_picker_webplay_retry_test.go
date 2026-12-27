@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"pocketcastsctl/internal/browsercontrol"
@@ -86,15 +87,17 @@ esac
 			if err != nil {
 				t.Fatal(err)
 			}
-			ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
-			defer cancel()
-			destination, err := c.NavigateForPlayback(ctx, "https://example.org/episode")
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := startPlayback(ctx, destination); err == nil || ctx.Err() != nil {
-				t.Fatalf("unexpected result %v (%v)", err, ctx.Err())
-			}
+			synctest.Test(t, func(t *testing.T) {
+				ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+				defer cancel()
+				destination, err := c.NavigateForPlayback(ctx, "https://example.org/episode")
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := startPlayback(ctx, destination); err == nil || ctx.Err() != nil {
+					t.Fatalf("unexpected result %v (%v)", err, ctx.Err())
+				}
+			})
 			if calls, err := os.ReadFile(os.Getenv("CALLS")); err != nil || !strings.HasPrefix(string(calls), "xs") || strings.Count(string(calls), "x") != 1 {
 				t.Fatalf("calls=%q (x=click, s=status): %v", calls, err)
 			}

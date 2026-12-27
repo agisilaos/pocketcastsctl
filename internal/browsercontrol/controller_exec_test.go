@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"testing/synctest"
 )
 
 func TestSafariAppleScriptsCompile(t *testing.T) {
@@ -614,18 +615,20 @@ esac
 			t.Setenv("DIA_LABEL", tt.label)
 			c := testController()
 			c.browser = browser{kind: kindDia, appName: "Dia"}
-			result, err := c.Do(context.Background(), tt.action)
-			if result != (ActionResult{Action: tt.action, Label: tt.label}) {
-				t.Fatalf("action result = %+v", result)
-			}
-			if tt.ignored {
-				var ignored *ActionNotAppliedError
-				if !errors.As(err, &ignored) || ignored.Application != "Dia" || ignored.Label != tt.label || ignored.State != tt.after {
-					t.Fatalf("error = %v, want typed action-not-applied failure", err)
+			synctest.Test(t, func(t *testing.T) {
+				result, err := c.Do(context.Background(), tt.action)
+				if result != (ActionResult{Action: tt.action, Label: tt.label}) {
+					t.Fatalf("action result = %+v", result)
 				}
-			} else if err != nil {
-				t.Fatalf("applied action failed: %v", err)
-			}
+				if tt.ignored {
+					var ignored *ActionNotAppliedError
+					if !errors.As(err, &ignored) || ignored.Application != "Dia" || ignored.Label != tt.label || ignored.State != tt.after {
+						t.Fatalf("error = %v, want typed action-not-applied failure", err)
+					}
+				} else if err != nil {
+					t.Fatalf("applied action failed: %v", err)
+				}
+			})
 			got, readErr := os.ReadFile(calls)
 			reads := strings.Count(string(got), "after\n")
 
