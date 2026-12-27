@@ -179,11 +179,15 @@ func (cli commandHost) selectPlayback(queue, rows []queueOccurrence, selector st
 	return queueOccurrence{}, false, fmt.Errorf("ambiguous title %q (queue positions %s): use a more specific title or full UUID", title, strings.Join(positions, ", "))
 }
 
-func promptTitle(matches []queueOccurrence, in io.Reader, out io.Writer) (queueOccurrence, error) {
+func promptTitle(matches []queueOccurrence, in io.Reader, dst io.Writer) (queueOccurrence, error) {
+	out := &checkedWriter{dst: dst}
 	for _, row := range matches {
 		fmt.Fprintf(out, "%d. %q (%q)\n", row.QueueIndex+1, row.Episode.Title, row.Episode.UUID)
 	}
 	fmt.Fprint(out, "Queue position (blank to cancel): ")
+	if out.err != nil {
+		return queueOccurrence{}, fmt.Errorf("write title selection: %w", out.err)
+	}
 	return readQueuePosition(matches, bufio.NewReader(in))
 }
 

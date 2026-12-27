@@ -3,7 +3,9 @@
 package main
 
 import (
+	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -55,6 +57,86 @@ func TestContinueTerminalPreviewOutputFailure(t *testing.T) {
 	}
 	if code := cli.run([]string{"continue", "--dry-run"}); code != 1 || calls.Load() != 1 {
 		t.Errorf("exit %d, list requests %d, want 1 each", code, calls.Load())
+	}
+}
+
+func TestPlaybackSelectionRequiresWritableTerminal(t *testing.T) {
+	const queue = `{"episodes":[
+		{"uuid":"` + continueA + `","title":"Pilot","playedUpTo":31,"url":"https://example.invalid/a"},
+		{"uuid":"` + continueB + `","title":"Pilot","playedUpTo":11}]}`
+	for _, command := range []string{"continue", "continue --local", "play Pilot", "local play Pilot"} {
+		t.Run(command, func(t *testing.T) {
+			cli := newInvocation("pc")
+			calls := cli.continueFixture(t, queue)
+			web := cli.installWebRuntimeProbe(t)
+			cli.lookPath = func(name string) (string, error) {
+				t.Errorf("unexpected player lookup: %s", name)
+				return "", os.ErrNotExist
+			}
+			master, slave, err := pty.Open()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer slave.Close()
+			defer master.Close()
+			readOnly, err := os.Open(slave.Name())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer readOnly.Close()
+			cli.stdin, cli.stdout, cli.stderr = slave, slave, readOnly
+			if _, err := master.WriteString("1\n"); err != nil {
+				t.Fatal(err)
+			}
+			code := cli.run(strings.Fields(command))
+			// A second line keeps this read from blocking if the command took the first.
+			if _, err := master.WriteString("2\n"); err != nil {
+				t.Fatal(err)
+			}
+			line, err := bufio.NewReader(slave).ReadString('\n')
+			if err != nil || line != "1\n" || code == 0 || calls.Load() != 1 ||
+				len(web.controllerOptions) != 0 || len(web.applicationNames) != 0 {
+				t.Fatalf("exit %d, next line %q (%v), requests %d, browser %+v", code, line, err, calls.Load(), web)
+			}
+		})
+	}
+}
+
+func TestContinueSelectionRequiresCompleteOutput(t *testing.T) {
+	for _, tc := range []struct {
+		name, firstInput, at string
+		err, want            error
+		calls                int32
+	}{
+		{"row", "", "First", nil, io.ErrShortWrite, 1},
+		{"prompt", "", "Enter queue", io.ErrClosedPipe, io.ErrClosedPipe, 1},
+		{"short prompt", "", "Enter queue", nil, io.ErrShortWrite, 1},
+		{"retry", "3\n", "Choose one of", nil, io.ErrShortWrite, 1},
+		{"refresh", "4\n", "Refreshing", io.ErrClosedPipe, io.ErrClosedPipe, 2},
+		{"redraw", "4\n", "1. One", nil, io.ErrShortWrite, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cli := newInvocation("pc")
+			calls := cli.continueFixture(t, continueMany, continueOne)
+			cfg, err := config.Load()
+			if err != nil {
+				t.Fatal(err)
+			}
+			client := cli.newAuthenticatedClient(cfg)
+			rows, err := loadContinueCandidates(client)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// Deliver each line separately to avoid buffered read-ahead.
+			next := strings.NewReader("2\n")
+			cli.stdin = io.MultiReader(strings.NewReader(tc.firstInput), next)
+			cli.stderr = selectionWriteFailure{tc.at, tc.err}
+			view := continueView{commandHost: cli.commandHost, width: 80, route: "Web Player"}
+			_, err = view.pick(client, rows)
+			if !errors.Is(err, tc.want) || next.Len() != 2 || calls.Load() != tc.calls {
+				t.Errorf("error %v, unread %d, requests %d", err, next.Len(), calls.Load())
+			}
+		})
 	}
 }
 

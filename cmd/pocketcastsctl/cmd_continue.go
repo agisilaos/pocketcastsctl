@@ -132,8 +132,12 @@ func (cli invocation) runContinue(args []string, cfg config.Config) int {
 }
 
 func (view continueView) pick(client *pocketcasts.Client, rows []continueCandidate) (continueCandidate, error) {
+	out := view.checkedStderr()
 	for refreshed := false; ; refreshed = true {
-		view.list(view.stderr, rows, false)
+		view.list(out, rows, false)
+		if out.err != nil {
+			return continueCandidate{}, fmt.Errorf("write unfinished episodes: %w", out.err)
+		}
 		// Only accept a fresh choice on a replacement list. Discard input queued
 		// during the fetch or redraw and never reuse the previous buffered reader.
 		if refreshed {
@@ -141,7 +145,7 @@ func (view continueView) pick(client *pocketcasts.Client, rows []continueCandida
 				return continueCandidate{}, fmt.Errorf("cannot safely refresh selection: %w", err)
 			}
 		}
-		selected, err := view.promptContinue(bufio.NewReader(view.stdin), rows)
+		selected, err := promptContinue(bufio.NewReader(view.stdin), out, rows)
 		if err != nil {
 			return continueCandidate{}, err
 		}
@@ -155,11 +159,11 @@ func (view continueView) pick(client *pocketcasts.Client, rows []continueCandida
 		if found {
 			return chosen, nil
 		}
-		fmt.Fprintln(view.stderr, "This episode is no longer in progress.")
+		fmt.Fprintln(out, "This episode is no longer in progress.")
 		if len(rows) == 0 {
 			return continueCandidate{}, errNoUnfinished
 		}
-		fmt.Fprint(view.stderr, "Refreshing unfinished episodes…\n\n")
+		fmt.Fprint(out, "Refreshing unfinished episodes…\n\n")
 	}
 }
 
@@ -227,14 +231,17 @@ func printContinueRows(out io.Writer, rows []continueCandidate) {
 	}
 }
 
-func (cli commandHost) promptContinue(in *bufio.Reader, rows []continueCandidate) (continueCandidate, error) {
+func promptContinue(in *bufio.Reader, out *checkedWriter, rows []continueCandidate) (continueCandidate, error) {
 	for {
-		fmt.Fprint(cli.stderr, "\nEnter queue number (Enter to cancel) › ")
+		fmt.Fprint(out, "\nEnter queue number (Enter to cancel) › ")
+		if out.err != nil {
+			return continueCandidate{}, fmt.Errorf("write queue prompt: %w", out.err)
+		}
 		row, err := readQueuePosition(rows, in)
 		if !errors.Is(err, errInvalidPosition) {
 			return row, err
 		}
-		fmt.Fprintln(cli.stderr, continueChoices(rows))
+		fmt.Fprintln(out, continueChoices(rows))
 	}
 }
 

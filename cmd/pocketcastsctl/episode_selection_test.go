@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -136,6 +137,37 @@ func TestPlaybackReferenceSafety(t *testing.T) {
 	}
 	if _, _, err := systemHost().selectPlayback(rows, rows, "title:AB12", true); err == nil {
 		t.Fatal("forced title matched an ID")
+	}
+}
+
+// Interrupt just the targeted row or prompt. A later write could succeed.
+type selectionWriteFailure struct {
+	at  string
+	err error
+}
+
+func (w selectionWriteFailure) Write(p []byte) (int, error) {
+	if strings.Contains(string(p), w.at) {
+		return len(p) - 1, w.err
+	}
+	return len(p), nil
+}
+
+func TestTitlePromptRequiresCompleteOutput(t *testing.T) {
+	rows := []queueOccurrence{{QueueIndex: 0}, {QueueIndex: 1}}
+	for _, tc := range []struct {
+		at        string
+		err, want error
+	}{
+		{"2. ", nil, io.ErrShortWrite},
+		{"Queue position", io.ErrClosedPipe, io.ErrClosedPipe},
+		{"Queue position", nil, io.ErrShortWrite},
+	} {
+		in := strings.NewReader("1\n")
+		_, err := promptTitle(rows, in, selectionWriteFailure{tc.at, tc.err})
+		if !errors.Is(err, tc.want) || in.Len() != 2 {
+			t.Errorf("error %v, unread %d, want %v at %q", err, in.Len(), tc.want, tc.at)
+		}
 	}
 }
 
