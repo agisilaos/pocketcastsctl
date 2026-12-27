@@ -20,7 +20,6 @@ const ScopeWebPlayer = "webplayer"
 type Session struct {
 	AccessToken  string
 	RefreshToken string
-	TokenType    string
 	Scope        string
 	ExpiresAt    int64
 	AccountID    string
@@ -52,10 +51,6 @@ func (s Session) credentials() Credentials {
 func (s Session) normalized() Session {
 	s.AccessToken = authutil.NormalizeToken(s.AccessToken)
 	s.RefreshToken = strings.TrimSpace(s.RefreshToken)
-	s.TokenType = strings.TrimSpace(s.TokenType)
-	if s.TokenType == "" {
-		s.TokenType = "Bearer"
-	}
 	s.Scope = strings.TrimSpace(s.Scope)
 	s.AccountID = strings.TrimSpace(s.AccountID)
 	s.Email = strings.ToLower(strings.TrimSpace(s.Email))
@@ -93,10 +88,6 @@ func (s Session) refreshDue(now func() time.Time) bool {
 	return s.RefreshToken != "" && s.ExpiresAt != 0 && s.ExpiresAt <= now().Add(time.Minute).Unix()
 }
 
-func sessionKey(apiBaseURL string, session Session) string {
-	return session.normalized().key(apiBaseURL)
-}
-
 func (session Session) key(apiBaseURL string) string {
 	identity := session.AccountID
 	if identity == "" {
@@ -121,9 +112,6 @@ func NeedsAccountConfirmation(currentAccountID, currentEmail string, candidate S
 	candidate = candidate.normalized()
 	currentAccountID = strings.TrimSpace(currentAccountID)
 	currentEmail = strings.ToLower(strings.TrimSpace(currentEmail))
-	if currentAccountID == "" && currentEmail == "" {
-		return true
-	}
 	if currentAccountID != "" && candidate.AccountID != "" {
 		return currentAccountID != candidate.AccountID
 	}

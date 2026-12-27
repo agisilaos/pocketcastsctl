@@ -433,7 +433,7 @@ func TestStatePathKeepsDefaultPlaybackAndSeparatesProfiles(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv(EnvConfigPath, "")
-	dir := Dir()
+	dir := filepath.Dir(Path())
 	want := filepath.Join(dir, "state.json")
 	if got := StatePath(); got != want {
 		t.Fatalf("default state = %q, want %q", got, want)
@@ -456,7 +456,7 @@ func TestStatePathAliases(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv(EnvConfigPath, "")
-	dir := Dir()
+	dir := filepath.Dir(Path())
 	t.Setenv(EnvConfigPath, dir+"/./config.json")
 	if got := StatePath(); got != filepath.Join(dir, "state.json") {
 		t.Errorf("alias before config init chose %s", got)

@@ -8,28 +8,6 @@ import (
 	"testing"
 )
 
-func TestHasAuthorizationHeader(t *testing.T) {
-	tests := []struct {
-		name    string
-		headers map[string]string
-		want    bool
-	}{
-		{name: "nil map", headers: nil, want: false},
-		{name: "missing", headers: map[string]string{"X-Test": "1"}, want: false},
-		{name: "present exact", headers: map[string]string{"Authorization": "Bearer abc"}, want: true},
-		{name: "present case-insensitive", headers: map[string]string{" authorization ": "token"}, want: true},
-		{name: "empty value", headers: map[string]string{"Authorization": "   "}, want: false},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := HasAuthorizationHeader(tt.headers); got != tt.want {
-				t.Fatalf("HasAuthorizationHeader() = %v, want %v", got, tt.want)
-			}
-		})
-	}
-}
-
 func TestIsUnauthorizedError(t *testing.T) {
 	if IsUnauthorizedError(nil) {
 		t.Fatalf("nil error should not be unauthorized")
@@ -65,51 +43,6 @@ func TestNormalizeToken(t *testing.T) {
 	}
 }
 
-func TestTokenExpFromToken(t *testing.T) {
-	valid := "x.eyJleHAiOjE3MzU2ODk2MDB9.y" // {"exp":1735689600}
-	if got, ok := TokenExpFromToken(valid); !ok || got != 1735689600 {
-		t.Fatalf("TokenExpFromToken(valid) = (%d, %v), want (1735689600, true)", got, ok)
-	}
-
-	cases := []string{
-		"",
-		"abc",
-		"a.b",
-		"a.b.c.d",
-		"x.not-base64.y",
-		"x.eyJmb28iOiJiYXIifQ.y", // no exp
-	}
-	for _, tok := range cases {
-		if got, ok := TokenExpFromToken(tok); ok || got != 0 {
-			t.Fatalf("TokenExpFromToken(%q) = (%d, %v), want (0, false)", tok, got, ok)
-		}
-	}
-}
-
-func TestTokenIdentityFromToken(t *testing.T) {
-	payload := base64.RawURLEncoding.EncodeToString([]byte(`{"sub":"account-1","email":"Person@Example.com"}`))
-	accountID, email := TokenIdentityFromToken("x." + payload + ".y")
-	if accountID != "account-1" || email != "person@example.com" {
-		t.Fatalf("identity=(%q, %q)", accountID, email)
-	}
-}
-
-func TestTokenExpiryUnix(t *testing.T) {
-	if _, ok := TokenExpiryUnix(nil); ok {
-		t.Fatalf("TokenExpiryUnix(nil) should be false")
-	}
-
-	headers := map[string]string{"Authorization": "Bearer x.eyJleHAiOjE3MzU2ODk2MDB9.y"}
-	if got, ok := TokenExpiryUnix(headers); !ok || got != 1735689600 {
-		t.Fatalf("TokenExpiryUnix() = (%d, %v), want (1735689600, true)", got, ok)
-	}
-
-	headers = map[string]string{"authorization": "Bearer broken"}
-	if got, ok := TokenExpiryUnix(headers); ok || got != 0 {
-		t.Fatalf("TokenExpiryUnix(invalid) = (%d, %v), want (0, false)", got, ok)
-	}
-}
-
 func TestTokenHelpersJWTEncodings(t *testing.T) {
 	// Trailing JSON whitespace exercises payloads needing zero, one, or two '='.
 	for _, padding := range []string{"", " ", "  "} {
@@ -130,9 +63,6 @@ func TestTokenHelpersJWTEncodings(t *testing.T) {
 				}
 				if exp, ok := TokenExpFromToken(token); !ok || exp != 1735689600 {
 					t.Fatalf("expiry = (%d, %v), want (1735689600, true)", exp, ok)
-				}
-				if exp, ok := TokenExpiryUnix(map[string]string{" authorization ": "Bearer " + token}); !ok || exp != 1735689600 {
-					t.Fatalf("header expiry = (%d, %v), want (1735689600, true)", exp, ok)
 				}
 			})
 		}
@@ -184,6 +114,7 @@ func TestTokenExpiryClaims(t *testing.T) {
 		{name: "boolean", payload: `{"exp":true}`},
 		{name: "object", payload: `{"exp":{}}`},
 		{name: "numeric", payload: `{"exp":1735689600}`, want: 1735689600, present: true},
+		{name: "beyond 2038", payload: `{"exp":4102444800}`, want: 4102444800, present: true},
 		{name: "zero", payload: `{"exp":0}`, present: true},
 		{name: "negative", payload: `{"exp":-1}`, want: -1, present: true},
 		{name: "fractional", payload: `{"exp":123.75}`, want: 123, present: true},

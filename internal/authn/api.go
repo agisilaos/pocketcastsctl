@@ -52,10 +52,6 @@ func (a *API) Login(ctx context.Context, email, password string) (Session, error
 	return session, nil
 }
 
-func (a *API) Refresh(ctx context.Context, current Session) (Session, error) {
-	return a.refresh(ctx, current.normalized())
-}
-
 func (a *API) refresh(ctx context.Context, current Session) (Session, error) {
 	if current.RefreshToken == "" {
 		return Session{}, errors.New("active API session has no refresh token")
@@ -88,11 +84,6 @@ func (a *API) refresh(ctx context.Context, current Session) (Session, error) {
 	refreshed.Method = current.Method
 	refreshed.Scope = scope
 	return refreshed, nil
-}
-
-// Verify exercises the read-only route shared by every current API workflow.
-func (a *API) Verify(ctx context.Context, session Session) error {
-	return a.verify(ctx, session.normalized())
 }
 
 func (a *API) verify(ctx context.Context, session Session) error {
@@ -250,7 +241,6 @@ func decodeTokenResponse(raw []byte, now time.Time) (Session, error) {
 	session := Session{
 		AccessToken:  firstString(object, "accessToken", "access_token"),
 		RefreshToken: firstString(object, "refreshToken", "refresh_token"),
-		TokenType:    firstString(object, "tokenType", "token_type"),
 		Scope:        firstString(object, "scope"),
 		AccountID:    firstString(object, "userId", "user_id", "accountId", "account_id", "uuid", "sub"),
 		Email:        firstString(object, "email"),

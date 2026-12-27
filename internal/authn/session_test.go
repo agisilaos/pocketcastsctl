@@ -24,11 +24,11 @@ func TestSessionNormalizedMetadata(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			original := Session{
 				AccessToken: " Bearer " + token + " ", RefreshToken: " refresh-token ",
-				TokenType: " ", Scope: " webplayer ", Method: " test ",
+				Scope: " webplayer ", Method: " test ",
 				AccountID: tt.id, Email: tt.email, ExpiresAt: 42,
 			}
 			want := Session{
-				AccessToken: token, RefreshToken: "refresh-token", TokenType: "Bearer",
+				AccessToken: token, RefreshToken: "refresh-token",
 				Scope: ScopeWebPlayer, Method: "test",
 				AccountID: tt.wantID, Email: tt.wantEmail, ExpiresAt: 1735689600,
 			}
@@ -74,7 +74,6 @@ func TestSessionNormalizedMalformedAndOpaqueTokens(t *testing.T) {
 			for _, metadata := range []Session{{}, {AccountID: "explicit-account", Email: "explicit@example.com", ExpiresAt: 42}} {
 				want := metadata
 				want.AccessToken = token
-				want.TokenType = "Bearer"
 				input := want
 				if token != "" {
 					input.AccessToken = " Bearer " + token + " "

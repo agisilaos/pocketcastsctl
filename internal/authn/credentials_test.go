@@ -138,12 +138,11 @@ func TestManagerRefreshPersistenceRecovery(t *testing.T) {
 			if err != nil || string(after) != string(before) {
 				t.Fatal("failed metadata update changed saved config")
 			}
-			// A new process reconstructs account/method/scope from the old configuration
-			// even if credentials were rotated before metadata could be saved.
+			// A fresh manager must use the original metadata even after credential rotation.
 			reloadedManager := NewManager(cfg, ManagerOptions{Store: store})
 			reloaded, err := reloadedManager.Snapshot(context.Background())
 			if err != nil || reloadedManager.resolution.session.credentials() != want || reloaded.Email != cfg.Auth.Email || reloaded.Method != cfg.Auth.Method || reloaded.Scope != cfg.Auth.Scope {
-				t.Fatal("new process could not reconstruct recoverable session")
+				t.Fatal("fresh manager could not reconstruct recoverable session")
 			}
 		})
 	}
@@ -159,7 +158,7 @@ func TestInstallStoreFailureRollsBackOnlyNewKey(t *testing.T) {
 		t.Run(map[bool]string{false: "new account", true: "same account"}[sameKey], func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "config.json")
 			t.Setenv(config.EnvConfigPath, path)
-			key := sessionKey(server.URL, candidate)
+			key := candidate.key(server.URL)
 			oldKey := "old"
 			if sameKey {
 				oldKey = key

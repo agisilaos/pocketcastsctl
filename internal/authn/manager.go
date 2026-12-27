@@ -207,15 +207,6 @@ func (m *Manager) Snapshot(ctx context.Context) (ResolvedSession, error) {
 	return ResolvedSession{Source: m.resolution.source, SessionMetadata: m.resolution.session.Metadata()}, nil
 }
 
-func (m *Manager) Warning() string {
-	_ = m.enter(context.Background(), metadataOnly)
-	defer m.leave()
-	if m.resolution.source == SourceLegacy {
-		return "legacy plaintext Authorization config is deprecated; run `pocketcastsctl auth login` or `pocketcastsctl auth import-browser`"
-	}
-	return ""
-}
-
 // Cache completed resolutions, including definitive failures. Cancellation
 // leaves the next caller free to attempt its own lookup.
 func (m *Manager) resolve(ctx context.Context) error {

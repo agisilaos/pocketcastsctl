@@ -67,10 +67,6 @@ func defaultPath() string {
 	return filepath.Join(dir, "pocketcastsctl", "config.json")
 }
 
-func Dir() string {
-	return filepath.Dir(Path())
-}
-
 // StatePath keeps the original playback record for the default profile.
 // A custom profile can live in a shared directory or itself be named
 // state.json. Scope both the record and its lock to the profile filename.

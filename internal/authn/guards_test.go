@@ -136,9 +136,9 @@ func TestAuthenticationRequestBoundaries(t *testing.T) {
 				case "login":
 					_, err = api.Login(ctx, "user@example.invalid", "test")
 				case "refresh":
-					_, err = api.Refresh(ctx, session)
+					_, err = api.refresh(ctx, session)
 				case "verify":
-					err = api.Verify(ctx, session)
+					err = api.verify(ctx, session)
 				}
 				if err == nil || strings.Contains(err.Error(), "private-diagnostic") {
 					t.Error("expected sanitized authentication failure")
@@ -222,7 +222,7 @@ func TestRefreshRejectsChangedAccount(t *testing.T) {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			_, _ = w.Write([]byte(body))
 		}))
-		got, err := NewAPI(srv.URL, srv.Client()).Refresh(context.Background(), Session{AccountID: "original", RefreshToken: "fixture"})
+		got, err := NewAPI(srv.URL, srv.Client()).refresh(context.Background(), Session{AccountID: "original", RefreshToken: "fixture"})
 		srv.Close()
 		if !errors.Is(err, ErrSessionChanged) || got != (Session{}) {
 			t.Error("refresh accepted conflicting account identity")

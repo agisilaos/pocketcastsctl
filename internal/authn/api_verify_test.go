@@ -22,7 +22,7 @@ func TestAPIVerifyDoesNotDependOnQueueParsing(t *testing.T) {
 			}))
 			defer srv.Close()
 			api := NewAPI(srv.URL, srv.Client())
-			if err := api.Verify(context.Background(), Session{AccessToken: "candidate-token"}); err != nil {
+			if err := api.verify(context.Background(), Session{AccessToken: "candidate-token"}); err != nil {
 				t.Fatalf("successful API request failed auth verification: %v", err)
 			}
 		})
@@ -84,7 +84,7 @@ func TestAuthResponseTrailers(t *testing.T) {
 			defer srv.Close()
 			api := NewAPI(srv.URL, srv.Client())
 			login, loginErr := api.Login(t.Context(), "test@example.com", "fixture")
-			refresh, refreshErr := api.Refresh(t.Context(), Session{RefreshToken: "fixture"})
+			refresh, refreshErr := api.refresh(t.Context(), Session{RefreshToken: "fixture"})
 			candidate, candidateErr := api.Validate(t.Context(), Session{AccessToken: "fixture"})
 			for _, result := range []struct {
 				name    string

@@ -18,13 +18,7 @@ func TestLiveKeychainStoreRoundTrip(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	store := KeyringStore{}
-	key := sessionKey("https://keychain-live.invalid", Session{AccountID: time.Now().UTC().Format(time.RFC3339Nano), Scope: "test"})
-	t.Cleanup(func() {
-		cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cleanupCancel()
-		_ = store.Delete(cleanupCtx, key)
-	})
-
+	key := Session{AccountID: time.Now().UTC().Format(time.RFC3339Nano), Scope: "test"}.key("https://keychain-live.invalid")
 	testCredentialsRoundTrip(t, ctx, store, key)
 
 	// Exercise long password lines on both reads, close to the write limit.

@@ -53,7 +53,7 @@ func BenchmarkLiveKeychainLoad(b *testing.B) {
 		b.Run(name, func(b *testing.B) {
 			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 			defer cancel()
-			key := sessionKey("https://keychain-benchmark.invalid", Session{AccountID: time.Now().UTC().Format(time.RFC3339Nano), Scope: "test"})
+			key := Session{AccountID: time.Now().UTC().Format(time.RFC3339Nano), Scope: "test"}.key("https://keychain-benchmark.invalid")
 			store := NewKeyringStore()
 			want := Credentials{AccessToken: "fixture-access", RefreshToken: refresh}
 			b.Cleanup(func() {

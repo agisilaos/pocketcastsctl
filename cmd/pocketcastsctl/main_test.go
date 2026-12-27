@@ -902,18 +902,6 @@ func TestRunDoctorFixPrintsSuggestions(t *testing.T) {
 	}
 }
 
-func TestAuthTokenExpiry(t *testing.T) {
-	payload := `{"exp":4102444800}`
-	tok := "x." + base64.RawURLEncoding.EncodeToString([]byte(payload)) + ".y"
-	exp, ok := authutil.TokenExpiryUnix(map[string]string{"Authorization": "Bearer " + tok})
-	if !ok {
-		t.Fatalf("expected token expiry to be detected")
-	}
-	if exp != 4102444800 {
-		t.Fatalf("exp = %d, want 4102444800", exp)
-	}
-}
-
 func TestNestedHelpBypassesMalformedConfig(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.json")
 	t.Setenv(config.EnvConfigPath, path)

@@ -8,15 +8,6 @@ import (
 	"strings"
 )
 
-func HasAuthorizationHeader(headers map[string]string) bool {
-	for k, v := range headers {
-		if strings.EqualFold(strings.TrimSpace(k), "Authorization") && strings.TrimSpace(v) != "" {
-			return true
-		}
-	}
-	return false
-}
-
 func IsUnauthorizedError(err error) bool {
 	if err == nil {
 		return false
@@ -29,14 +20,6 @@ func IsUnauthorizedError(err error) bool {
 	// transport failure or diagnostic containing those words as a rejection.
 	line := strings.TrimSpace(err.Error())
 	return strings.EqualFold(line, "HTTP 401 Unauthorized") || strings.EqualFold(line, "HTTP 401: Unauthorized")
-}
-
-func TokenExpiryUnix(headers map[string]string) (int64, bool) {
-	source, token := legacyCredential(headers)
-	if source != SourceLegacy {
-		return 0, false
-	}
-	return TokenExpFromToken(token)
 }
 
 // TokenMetadata contains unverified JWT claims, not proof of authentication.

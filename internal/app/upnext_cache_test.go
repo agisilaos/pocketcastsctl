@@ -51,7 +51,7 @@ func TestVerificationIgnoresDisplayPermission(t *testing.T) {
 					t.Errorf("auth=%s", a.Status)
 				}
 			case "candidate":
-				if authn.NewAPI(server.URL, nil).Verify(ctx, authn.Session{AccessToken: "fixture"}) == nil {
+				if _, err := authn.NewAPI(server.URL, nil).Validate(ctx, authn.Session{AccessToken: "fixture"}); err == nil {
 					t.Error("accepted a rejected candidate")
 				}
 			}

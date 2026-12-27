@@ -210,8 +210,8 @@ func TestManagerCredentialPrecedence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if token != "legacy-token" || manager.Warning() == "" {
-		t.Fatalf("legacy fallback = %q, warning = %q", token, manager.Warning())
+	if token != "legacy-token" {
+		t.Fatalf("legacy fallback = %q, want legacy token", token)
 	}
 	snapshot, _ = manager.Snapshot(context.Background())
 	if snapshot.Source != SourceLegacy {
@@ -467,14 +467,15 @@ func TestInstallValidatesBeforeReplacingActiveSession(t *testing.T) {
 
 func TestSessionKeyIsStableAndScoped(t *testing.T) {
 	base := Session{AccountID: "account-1", Scope: ScopeWebPlayer}
-	key := sessionKey("https://api.pocketcasts.com/", base)
-	if len(key) != 64 || key != sessionKey("https://api.pocketcasts.com", base) {
+	key := base.key("https://api.pocketcasts.com/")
+	if len(key) != 64 || key != base.key("https://api.pocketcasts.com") {
 		t.Fatalf("key=%q is not a stable SHA-256 key", key)
 	}
-	if key == sessionKey("https://other.example", base) {
+	if key == base.key("https://other.example") {
 		t.Fatal("API base URL did not scope the credential key")
 	}
-	if key == sessionKey("https://api.pocketcasts.com", Session{AccountID: "account-2", Scope: ScopeWebPlayer}) {
+	other := Session{AccountID: "account-2", Scope: ScopeWebPlayer}
+	if key == other.key("https://api.pocketcasts.com") {
 		t.Fatal("account identity did not scope the credential key")
 	}
 }
@@ -485,7 +486,7 @@ func TestInstallMetadataFailureKeepsSameAccountCredentialUsable(t *testing.T) {
 	}))
 	defer server.Close()
 	candidate := Session{AccessToken: "new-access", AccountID: "account-1", Scope: ScopeWebPlayer}
-	key := sessionKey(server.URL, candidate)
+	key := candidate.key(server.URL)
 	store := newMemoryStore()
 	store.credentials[key] = Credentials{AccessToken: "old-access"}
 	cfg := config.Default()
