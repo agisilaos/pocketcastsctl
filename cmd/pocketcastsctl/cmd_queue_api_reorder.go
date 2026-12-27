@@ -47,110 +47,55 @@ func (cli commandHost) newQueueReorderFlags(topic string) (fs *flag.FlagSet, dry
 	return fs, dryRun, jsonOut, raw
 }
 
-func (cli invocation) runQueueAPIBump(args []string, cfg config.Config, ctx context.Context) int {
-	fs, dryRun, jsonOut, raw := cli.newQueueReorderFlags("queue api bump")
+func (cli invocation) runQueueAPIReorder(action string, args []string, cfg config.Config, ctx context.Context) int {
+	topic := "queue api " + action
+	arity := map[string]int{"bump": 1, "move": 2, "dedupe": 0}[action]
+	fs, dryRun, jsonOut, raw := cli.newQueueReorderFlags(topic)
 	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
 		return code
 	}
-	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 1, "usage: "+usageText[fs.Name()]); !ok {
+	if ok, code := cli.requireExactPositionalArgsOrExit(fs, arity, "usage: "+usageText[fs.Name()]); !ok {
 		return code
 	}
 	if *jsonOut && *raw {
-		cli.errln("queue api bump: use only one of --json or --raw")
+		cli.errln(topic + ": use only one of --json or --raw")
 		return 2
 	}
 
 	eps, err := cli.queueReorderEpisodes(ctx, cfg)
 	if err != nil {
-		cli.errf("queue api bump: %v\n", err)
+		cli.errf("%s: %v\n", topic, err)
 		if authutil.IsUnauthorizedError(err) {
 			cli.printAuthRecoveryHint()
 		}
 		return 1
 	}
 
+	if action == "dedupe" {
+		reordered, removed := dedupeEpisodes(eps)
+		return cli.finishQueueReorder(action, eps, reordered, queueReorderSummary{Removed: removed}, *dryRun, *jsonOut)
+	}
+
 	target, err := selectEpisode(queueOccurrences(eps), fs.Arg(0))
 	if err != nil {
-		cli.errf("queue api bump: %v\n", err)
+		cli.errf("%s: %v\n", topic, err)
 		return 2
 	}
-	reordered := moveEpisodeToPosition(eps, target.QueueIndex, 0)
-	return cli.finishQueueReorder("bump", eps, reordered, queueReorderSummary{
-		Selector: fs.Arg(0),
-		From:     target.QueueIndex + 1,
-		To:       1,
-		UUID:     strings.TrimSpace(target.Episode.UUID),
-		Title:    safeEpisodeTitle(target.Episode),
-	}, *dryRun, *jsonOut)
-}
-
-func (cli invocation) runQueueAPIMove(args []string, cfg config.Config, ctx context.Context) int {
-	fs, dryRun, jsonOut, raw := cli.newQueueReorderFlags("queue api move")
-	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
-		return code
-	}
-	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 2, "usage: "+usageText[fs.Name()]); !ok {
-		return code
-	}
-	if *jsonOut && *raw {
-		cli.errln("queue api move: use only one of --json or --raw")
-		return 2
-	}
-
-	eps, err := cli.queueReorderEpisodes(ctx, cfg)
-	if err != nil {
-		cli.errf("queue api move: %v\n", err)
-		if authutil.IsUnauthorizedError(err) {
-			cli.printAuthRecoveryHint()
+	toIndex := 1
+	if action == "move" {
+		toIndex, err = parseOneBasedIndex(fs.Arg(1), len(eps))
+		if err != nil {
+			cli.errf("%s: %v\n", topic, err)
+			return 2
 		}
-		return 1
-	}
-
-	target, err := selectEpisode(queueOccurrences(eps), fs.Arg(0))
-	if err != nil {
-		cli.errf("queue api move: %v\n", err)
-		return 2
-	}
-	toIndex, err := parseOneBasedIndex(fs.Arg(1), len(eps))
-	if err != nil {
-		cli.errf("queue api move: %v\n", err)
-		return 2
 	}
 	reordered := moveEpisodeToPosition(eps, target.QueueIndex, toIndex-1)
-	return cli.finishQueueReorder("move", eps, reordered, queueReorderSummary{
+	return cli.finishQueueReorder(action, eps, reordered, queueReorderSummary{
 		Selector: fs.Arg(0),
 		From:     target.QueueIndex + 1,
 		To:       toIndex,
 		UUID:     strings.TrimSpace(target.Episode.UUID),
 		Title:    safeEpisodeTitle(target.Episode),
-	}, *dryRun, *jsonOut)
-}
-
-func (cli invocation) runQueueAPIDedupe(args []string, cfg config.Config, ctx context.Context) int {
-	fs, dryRun, jsonOut, raw := cli.newQueueReorderFlags("queue api dedupe")
-	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
-		return code
-	}
-	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 0, "usage: "+usageText[fs.Name()]); !ok {
-		return code
-	}
-	if *jsonOut && *raw {
-		cli.errln("queue api dedupe: use only one of --json or --raw")
-		return 2
-	}
-
-	eps, err := cli.queueReorderEpisodes(ctx, cfg)
-	if err != nil {
-		cli.errf("queue api dedupe: %v\n", err)
-		if authutil.IsUnauthorizedError(err) {
-			cli.printAuthRecoveryHint()
-		}
-		return 1
-	}
-
-	reordered, removed := dedupeEpisodes(eps)
-	return cli.finishQueueReorder("dedupe", eps, reordered, queueReorderSummary{
-		Removed: removed,
 	}, *dryRun, *jsonOut)
 }
 
@@ -227,25 +172,8 @@ func (cli commandHost) finishQueueReorder(action string, current, target []pocke
 }
 
 func moveEpisodeToPosition(eps []pocketcasts.UpNextEpisode, from, to int) []pocketcasts.UpNextEpisode {
-	if from < 0 || from >= len(eps) || to < 0 || to >= len(eps) || from == to {
-		out := make([]pocketcasts.UpNextEpisode, len(eps))
-		copy(out, eps)
-		return out
-	}
-
-	out := make([]pocketcasts.UpNextEpisode, 0, len(eps))
-	item := eps[from]
-	for i, ep := range eps {
-		if i == from {
-			continue
-		}
-		out = append(out, ep)
-	}
-	prefix := append([]pocketcasts.UpNextEpisode{}, out[:to]...)
-	suffix := append([]pocketcasts.UpNextEpisode{}, out[to:]...)
-	prefix = append(prefix, item)
-	prefix = append(prefix, suffix...)
-	return prefix
+	out := slices.Delete(slices.Clone(eps), from, from+1)
+	return slices.Insert(out, to, eps[from])
 }
 
 func parseOneBasedIndex(v string, max int) (int, error) {

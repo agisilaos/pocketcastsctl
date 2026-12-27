@@ -140,12 +140,8 @@ func (cli invocation) runQueueAPI(args []string, cfg config.Config) int {
 	switch args[0] {
 	case "rm":
 		return cli.runQueueAPIRemove(args[1:], cfg, ctx, serverModified)
-	case "bump":
-		return cli.runQueueAPIBump(args[1:], cfg, ctx)
-	case "move":
-		return cli.runQueueAPIMove(args[1:], cfg, ctx)
-	case "dedupe":
-		return cli.runQueueAPIDedupe(args[1:], cfg, ctx)
+	case "bump", "move", "dedupe":
+		return cli.runQueueAPIReorder(args[0], args[1:], cfg, ctx)
 	case "ls":
 		ctx = upnextcache.ReadOnly(ctx, cfg, cli.listing)
 		return cli.runQueueAPILS(args[1:], cfg, ctx, serverModified)
