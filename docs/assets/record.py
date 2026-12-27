@@ -1,8 +1,10 @@
 """Record a released pocketcastsctl binary with an isolated queue and silent mpv."""
+import errno
 import io
 import json
 import os
 import pty
+import select
 import shutil
 import subprocess
 import sys
@@ -13,7 +15,36 @@ import wave
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont
+
+def terminal_lines(command, env, timeout=10):
+    master, slave = pty.openpty()
+    with open(master, "rb", buffering=0) as reader, open(slave, "wb") as writer:
+        with subprocess.Popen(command, env=env, stdout=writer, stdin=subprocess.DEVNULL) as child:
+            try:
+                # Only the child should hold the slave. Drain as it writes so a
+                # full PTY cannot block its exit, even for long transcripts.
+                writer.close()
+                deadline = time.monotonic() + timeout
+                output = bytearray()
+                while True:
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0 or not select.select([reader], [], [], remaining)[0]:
+                        raise subprocess.TimeoutExpired(command, timeout)
+                    try:
+                        chunk = reader.read(8192)
+                    except OSError as error:
+                        if error.errno == errno.EIO:  # Linux signals PTY EOF this way.
+                            break
+                        raise
+                    if not chunk:
+                        break
+                    output.extend(chunk)
+                if child.wait(timeout=deadline - time.monotonic()):
+                    raise subprocess.CalledProcessError(child.returncode, command)
+                return output.decode().splitlines()
+            finally:
+                if child.returncode is None:
+                    child.kill()  # Popen's context manager reaps it.
 
 
 def capture(binary, home):
@@ -44,7 +75,6 @@ def capture(binary, home):
 
     with ThreadingHTTPServer(("127.0.0.1", 0), Queue) as server:
         base = f"http://127.0.0.1:{server.server_port}"
-        threading.Thread(target=server.serve_forever, daemon=True).start()
         env = dict(PATH=os.environ["PATH"], HOME=home, POCKETCASTS_ACCESS_TOKEN="fixture",
                    POCKETCASTS_API_BASE_URL=base, POCKETCASTS_CONFIG=home + "/config.json")
         # Use a null audio output even for the silent recording.
@@ -52,30 +82,34 @@ def capture(binary, home):
         config.mkdir(parents=True)
         (config / "mpv.conf").write_text("ao=null\n")
 
-        def run(args):
-            master, slave = pty.openpty()
-            try:
-                subprocess.run([binary, *args.split()], env=env, stdout=slave,
-                               stdin=subprocess.DEVNULL, check=True, timeout=10)
-                return os.read(master, 8192).decode().splitlines()
-            finally:
-                os.close(master)
-                os.close(slave)
+        def stop():
+            subprocess.run([binary, "local", "stop"], env=env, timeout=10, check=True)
 
+        threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
             for args in ["queue api ls", "local play 2", "local pause", "local resume"]:
-                lines = run(args)
+                lines = terminal_lines([binary, *args.split()], env)
                 print("$ pocketcastsctl " + args, *lines, sep="\n")
                 yield "pocketcastsctl " + args, lines
                 time.sleep(0.5)
+        except BaseException:
+            try:
+                stop()
+            except (OSError, subprocess.SubprocessError) as error:
+                print(f"Demo cleanup failed: {error}", file=sys.stderr)
+            raise
+        else:
+            stop()
         finally:
-            subprocess.run([binary, "local", "stop"], env=env, timeout=10, check=True)
             server.shutdown()
 
 
 def render(session):
+    from PIL import Image, ImageDraw, ImageFont
+
     font = ImageFont.truetype("/System/Library/Fonts/Menlo.ttc", 26)
     label = ImageFont.truetype("/System/Library/Fonts/Menlo.ttc", 21)
+    session = list(session)
     y, line_step, command_step = 93, 38, 61
     last_line = y + command_step * (len(session) - 1) + line_step * sum(len(lines) for _, lines in session)
     canvas = Image.new("RGB", (1100, max(610, last_line + 64)), "#10151e")
@@ -119,4 +153,4 @@ if __name__ == "__main__":
     if len(sys.argv) != 2 or not shutil.which("mpv"):
         sys.exit("Install mpv and run python3 docs/assets/record.py /path/to/pocketcastsctl")
     with tempfile.TemporaryDirectory() as home:
-        render(list(capture(sys.argv[1], home)))
+        render(capture(sys.argv[1], home))
