@@ -20,6 +20,7 @@ func TestReadmeDemoFitsTwoLineQueueEntries(t *testing.T) {
 	mustCopyFile(t, "../docs/assets/record.py", filepath.Join(dir, "record.py"))
 	// Render a captured transcript without starting a player or overwriting the README asset.
 	cmd := exec.Command("python3", "-c", `
+from unittest import TestCase
 from PIL import Image, ImageChops
 from record import render
 
@@ -35,9 +36,11 @@ with Image.open("terminal.gif") as gif:
     gif.seek(gif.n_frames - 1)
     frame = gif.convert("RGB")
     background = Image.new("RGB", frame.size, frame.getpixel((0, frame.height - 1)))
-    # The last status must fit in full, with margin below it.
-    bounds = ImageChops.difference(frame, background).getbbox()
-    assert bounds[3] < frame.height - 10, bounds
+    # The captured transcript puts the resume status in the row starting at y=618.
+    ink = ImageChops.difference(frame, background)
+    check = TestCase()
+    check.assertIsNotNone(ink.crop((0, 618, frame.width, 656)).getbbox(), "missing resume status")
+    check.assertLess(ink.getbbox()[3], frame.height - 10)
 `)
 	cmd.Dir = dir
 	if out, err := cmd.CombinedOutput(); err != nil {
