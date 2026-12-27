@@ -46,19 +46,8 @@ func decodeQueue(raw []byte) UpNextSnapshot {
 	// empty or malformed queue. Other objects can still supply progress.
 	search := queueSearch{progress: s.Progress, discover: !recognized}
 	search.visit(root)
-	if !recognized {
-		s.Episodes = search.metadata
-		if search.score > 0 {
-			s.Episodes = make([]UpNextEpisode, 0, search.score)
-			for _, item := range search.best {
-				obj, _ := item.(map[string]any)
-				if ep := episodeFromObject(obj); ep.UUID != "" && ep.Title != "" {
-					s.Episodes = append(s.Episodes, ep)
-				}
-			}
-		}
-	}
-	if s.Episodes == nil {
+	// Metadata alone must block the listing diagnostic without supplying queue positions.
+	if s.Episodes == nil && !search.hasMetadata {
 		s.ParseError = ErrUnknownUpNextShape
 	}
 	return s
@@ -94,34 +83,15 @@ func recordProgress(progress map[string]EpisodeProgress, id string, seconds int)
 }
 
 type queueSearch struct {
-	progress map[string]EpisodeProgress
-	offsets  map[string]float64
-	discover bool
-	best     []any
-	score    int
-	metadata []UpNextEpisode
-	index    map[string]int
+	progress    map[string]EpisodeProgress
+	offsets     map[string]float64
+	discover    bool
+	hasMetadata bool
 }
 
-// For unknown envelopes, prefer the array with the most valid occurrences.
-// Only merge loose metadata when no array contains any episodes.
 func (q *queueSearch) visit(value any) {
 	switch v := value.(type) {
 	case []any:
-		// Keep a reference to the best array. Sparse metadata arrays should
-		// not reserve an episode struct for every unrelated element.
-		if q.discover && len(v) > q.score {
-			score := 0
-			for _, item := range v {
-				obj, ok := item.(map[string]any)
-				if ok && episodeID(obj) != "" && episodeField(obj, "title", "episodeTitle", "episode_title") != "" {
-					score++
-				}
-			}
-			if score > q.score {
-				q.best, q.score = v, score
-			}
-		}
 		for _, child := range v {
 			q.visit(child)
 		}
@@ -129,8 +99,8 @@ func (q *queueSearch) visit(value any) {
 		if id := checkedEpisodeID(v); id != "" {
 			q.recordEpisodeProgress(id, v)
 		}
-		if q.discover && q.score == 0 && episodeID(v) != "" {
-			q.merge(episodeFromObject(v))
+		if q.discover && !q.hasMetadata && episodeID(v) != "" {
+			q.hasMetadata = episodeField(v, "title", "episodeTitle", "episode_title") != ""
 		}
 		for _, child := range v {
 			q.visit(child)
@@ -177,31 +147,6 @@ func (q *queueSearch) recordEpisodeProgress(id string, obj map[string]any) {
 	q.offsets[id] = selected
 	if seconds := int(selected); seconds > 0 {
 		q.progress[id] = EpisodeProgress{State: ProgressSaved, Seconds: seconds}
-	}
-}
-
-func (q *queueSearch) merge(ep UpNextEpisode) {
-	if ep.Title == "" {
-		return
-	}
-	if q.index == nil {
-		q.index = make(map[string]int)
-	}
-	i, ok := q.index[ep.UUID]
-	if !ok {
-		q.index[ep.UUID] = len(q.metadata)
-		q.metadata = append(q.metadata, ep)
-		return
-	}
-	dst := &q.metadata[i]
-	if dst.Podcast == "" {
-		dst.Podcast = ep.Podcast
-	}
-	if dst.URL == "" {
-		dst.URL = ep.URL
-	}
-	if dst.Published == "" {
-		dst.Published = ep.Published
 	}
 }
 

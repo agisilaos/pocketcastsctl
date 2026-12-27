@@ -59,7 +59,11 @@ func BenchmarkUpNext(b *testing.B) {
 			if tc.name == "repeated" {
 				want = 1
 			}
-			if s.ParseError != nil || len(s.Episodes) != tc.n || len(s.Progress) != want {
+			wantEpisodes := tc.n
+			if tc.name == "alternate" {
+				wantEpisodes = 0
+			}
+			if s.ParseError != nil || len(s.Episodes) != wantEpisodes || len(s.Progress) != want {
 				b.Fatalf("episodes=%d progress=%d err=%v", len(s.Episodes), len(s.Progress), s.ParseError)
 			}
 			seconds := 45

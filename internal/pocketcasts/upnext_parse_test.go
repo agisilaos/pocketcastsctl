@@ -54,27 +54,27 @@ func TestParseUpNextSnapshotPreservesQueueOccurrences(t *testing.T) {
 	}
 }
 
-func TestParseUpNextSnapshotFallbackMergesRepeatedMetadata(t *testing.T) {
+func TestUnknownEnvelopeDiagnostics(t *testing.T) {
 	const id = "94c87775-4f63-42db-9684-e3b1b5fbac08"
-	raw := []byte(`{
-  "episode": {"uuid":"` + id + `","title":"Episode"},
-  "metadata": {"episodeUuid":"` + id + `","episodeTitle":"Episode","audioUrl":"https://example.test/a.mp3"},
-  "details": {"episode_uuid":"` + id + `","episode_title":"Episode","podcastUuid":"podcast-a","publishedAt":"2026-08-31","playedTo":42}
-}`)
-
-	snapshot := parseUpNextSnapshot(raw)
-	if snapshot.ParseError != nil {
-		t.Fatal(snapshot.ParseError)
-	}
-	eps := snapshot.Episodes
-	if len(eps) != 1 {
-		t.Fatalf("len = %d, want 1", len(eps))
-	}
-	if eps[0].URL != "https://example.test/a.mp3" {
-		t.Fatalf("merged URL = %q", eps[0].URL)
-	}
-	if eps[0].Podcast != "podcast-a" || eps[0].Published != "2026-08-31" || snapshot.Progress[id].ResumeSeconds() != 42 {
-		t.Fatalf("fallback metadata was not merged: %+v", snapshot)
+	for _, tc := range []struct {
+		raw     string
+		inspect bool
+	}{
+		{`{"metadata":{"episodeUuid":"` + id + `","episodeTitle":"Episode","playedTo":42}}`, false},
+		{`{"future":{"items":[null,{},{"episode_uuid":"` + id + `","episode_title":"Episode","playedTo":42}]}}`, false},
+		{`{"metadata":{"uuid":"` + id + `","episodeUuid":"826f30b0-adce-4f3b-b200-eacb1aa711eb","title":"Conflict"},"progress":{"uuid":"` + id + `","playedTo":42}}`, false},
+		{`{"details":{"uuid":"` + id + `","playedTo":42},"metadata":{"title":"Episode"}}`, true},
+	} {
+		s := parseUpNextSnapshot([]byte(tc.raw))
+		if s.RequireCompleteQueue() == nil || len(s.Episodes) != 0 {
+			t.Errorf("unexpected queue for %s", tc.raw)
+		}
+		if _, ok := s.ListingDiagnostic(); ok != tc.inspect {
+			t.Errorf("inspection = %t for %s", ok, tc.raw)
+		}
+		if s.RawResponse() != tc.raw || s.Progress[id].ResumeSeconds() != 42 {
+			t.Errorf("lost response or progress for %s", tc.raw)
+		}
 	}
 }
 
@@ -164,16 +164,15 @@ func TestParseUpNextSnapshotEmptyQueueIgnoresOtherEpisodeMetadata(t *testing.T) 
 	}
 }
 
-func TestParseUpNextSnapshotTolerantArrayAndProgress(t *testing.T) {
+func TestParseUpNextSnapshotAliasesAndProgress(t *testing.T) {
 	const a = "94c87775-4f63-42db-9684-e3b1b5fbac08"
 	const b = "826f30b0-adce-4f3b-b200-eacb1aa711eb"
 	raw := []byte(`{
-  "futureEnvelope":{"items":[
+  "episodes":[
     {"episode_uuid":"` + a + `","episode_title":"First A","podcast":{"uuid":"podcast-a"},"published_at":"2026-08-31","audio_url":"https://example.test/a.mp3"},
-    null, {},
     {"episodeUuid":"` + b + `","episodeTitle":"B"},
     {"uuid":"` + a + `","title":"Second A"}
-  ]},
+  ],
   "episodeSync":[
     {"episode_uuid":"` + a + `","played_up_to":95},
     {"episodeUuid":"` + b + `","position":12},
