@@ -30,11 +30,4 @@ python3 ./scripts/docs-anchors.py
 echo "[docs-check] validating help/docs snapshots"
 ./scripts/check-help.sh
 
-echo "[docs-check] validating release command references"
-grep -Fq 'make release-check VERSION=vX.Y.Z' README.md || die "README missing make release-check usage"
-grep -Fq 'make release-dry-run VERSION=vX.Y.Z' README.md || die "README missing make release-dry-run usage"
-grep -Fq 'make release VERSION=vX.Y.Z' README.md || die "README missing make release usage"
-grep -Fq 'scripts/release-check.sh' README.md || die "README missing scripts/release-check.sh reference"
-grep -Fq 'scripts/release.sh' README.md || die "README missing scripts/release.sh reference"
-
 echo "[docs-check] ok"

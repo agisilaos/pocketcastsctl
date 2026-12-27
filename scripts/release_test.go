@@ -43,7 +43,7 @@ func TestReleaseStartup(t *testing.T) {
 		prepare func(*testing.T, string)
 		want    string
 	}{
-		{"invalid version", "v1.2", nil, "version must match vX.Y.Z (got: v1.2)"},
+		{"invalid version", "v1.2", nil, "usage: scripts/release-check.sh"},
 		{"outside repository", "v0.1.1", func(t *testing.T, repo string) {
 			if err := os.RemoveAll(filepath.Join(repo, ".git")); err != nil {
 				t.Fatal(err)
@@ -90,14 +90,10 @@ func TestReleaseStartup(t *testing.T) {
 					args = append(args, "--dry-run")
 				}
 				want := tc.want
-				if tc.name == "invalid version" {
-					want = "usage: scripts/release-check.sh"
-					if script == "scripts/release.sh" {
-						want = "version must match vX.Y.Z"
-					}
-				}
 				if script == "scripts/release.sh" {
 					switch tc.name {
+					case "invalid version":
+						want = "version must match vX.Y.Z"
 					case "outside repository":
 						want = "must run inside a git repository"
 					case "existing tag":
