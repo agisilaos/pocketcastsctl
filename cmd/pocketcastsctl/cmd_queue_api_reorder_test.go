@@ -78,22 +78,6 @@ func TestReorderRepeatedEpisodeByUUIDSelector(t *testing.T) {
 	}
 }
 
-func TestFilteredSelectionPreservesOriginalQueueIndex(t *testing.T) {
-	eps := []pocketcasts.UpNextEpisode{
-		{UUID: testEpisodeA, Title: "Skip"},
-		{UUID: testEpisodeB, Title: "Keep B"},
-		{UUID: testEpisodeA, Title: "Keep A"},
-	}
-	candidates := filterQueueOccurrences(queueOccurrences(eps), "keep")
-	target, err := selectEpisode(candidates, "2")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if target.QueueIndex != 2 || target.Episode.Title != "Keep A" {
-		t.Fatalf("selection = %+v, want original queue index 2", target)
-	}
-}
-
 func TestPromptedSelectionPreservesOriginalQueueIndex(t *testing.T) {
 	candidates := filterQueueOccurrences(queueOccurrences([]pocketcasts.UpNextEpisode{
 		{UUID: testEpisodeA, Title: "Skip"},
@@ -101,7 +85,8 @@ func TestPromptedSelectionPreservesOriginalQueueIndex(t *testing.T) {
 		{UUID: testEpisodeA, Title: "Keep A"},
 	}), "keep")
 
-	target, err := pickWithPromptIO(candidates, strings.NewReader("2\n"), io.Discard, io.Discard)
+	host := commandHost{stdin: strings.NewReader("2\n"), stderr: io.Discard}
+	target, err := host.pickWithPrompt(candidates)
 	if err != nil {
 		t.Fatal(err)
 	}

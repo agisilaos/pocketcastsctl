@@ -145,23 +145,32 @@ func TestQueueReorderRejectsUnreliableList(t *testing.T) {
 }
 
 func TestQueueDedupeUsesNormalizedIdentity(t *testing.T) {
-	cli := newInvocation("pocketcastsctl")
-
 	duplicate := strings.ToUpper(testEpisodeA)
-	cli.continueFixture(t, `{"episodes":[
-		{"uuid":"`+testEpisodeA+`","title":"First A"},
-		{"uuid":"`+testEpisodeB+`","title":"B"},
-		{"uuid":"`+duplicate+`","title":"Second A"}
-	]}`)
-	code, out, stderr := cli.runForTest(t, strings.Fields("queue api dedupe --dry-run --json"), "")
-	var plan struct {
-		Changed     bool     `json:"changed"`
-		TargetCount int      `json:"target_count"`
-		Removed     []string `json:"removed_uuids"`
-	}
-	if code != 0 || stderr != "" || json.Unmarshal([]byte(out), &plan) != nil ||
-		!plan.Changed || plan.TargetCount != 2 || len(plan.Removed) != 1 || plan.Removed[0] != duplicate {
-		t.Fatalf("code=%d stdout=%q stderr=%q", code, out, stderr)
+	const first = `{"uuid":"` + testEpisodeA + `","title":"First A"}`
+	const other = `{"uuid":"` + testEpisodeB + `","title":"B"}`
+	repeat := `{"uuid":"` + duplicate + `","title":"Second A"}`
+	for _, tc := range []struct {
+		name     string
+		episodes []string
+		target   int
+	}{
+		{"adjacent", []string{first, repeat}, 1},
+		{"separated", []string{first, other, repeat}, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cli := newInvocation("pocketcastsctl")
+			cli.continueFixture(t, `{"episodes":[`+strings.Join(tc.episodes, ",")+`]}`)
+			code, out, stderr := cli.runForTest(t, strings.Fields("queue api dedupe --dry-run --json"), "")
+			var plan struct {
+				Changed     bool     `json:"changed"`
+				TargetCount int      `json:"target_count"`
+				Removed     []string `json:"removed_uuids"`
+			}
+			if code != 0 || stderr != "" || json.Unmarshal([]byte(out), &plan) != nil ||
+				!plan.Changed || plan.TargetCount != tc.target || len(plan.Removed) != 1 || plan.Removed[0] != duplicate {
+				t.Fatalf("code=%d stdout=%q stderr=%q", code, out, stderr)
+			}
+		})
 	}
 }
 

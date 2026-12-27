@@ -17,21 +17,17 @@ import (
 
 var errPickerCanceled = errors.New("canceled")
 
-func (cli invocation) playEpisodeInWebPlayer(ctx context.Context, browser, browserApp, urlContains, webBase string, ep pocketcasts.UpNextEpisode) int {
-	code := cli.startWebEpisode(ctx, browser, browserApp, urlContains, webBase, ep)
+func (cli invocation) playEpisodeInWebPlayer(ctx context.Context, web webControlFlags, webBase string, ep pocketcasts.UpNextEpisode) int {
+	code := cli.startWebEpisode(ctx, web, webBase, ep)
 	if code == 0 {
 		fmt.Fprintf(cli.stdout, "playing: %s\n", strings.TrimSpace(ep.Title))
 	}
 	return code
 }
 
-func (cli invocation) startWebEpisode(ctx context.Context, browser, browserApp, urlContains, webBase string, ep pocketcasts.UpNextEpisode) int {
-	target := cli.newBrowserTarget(browser, browserApp, urlContains)
-	controller, err := cli.webControllerFactory(browsercontrol.Options{
-		Browser:     browser,
-		BrowserApp:  browserApp,
-		URLContains: urlContains,
-	})
+func (cli invocation) startWebEpisode(ctx context.Context, web webControlFlags, webBase string, ep pocketcasts.UpNextEpisode) int {
+	target := cli.webTarget(web)
+	controller, err := cli.webControllerFactory(web.controllerOptions())
 	if err != nil {
 		fmt.Fprintf(cli.stderr, "invalid browser options: %v\n", err)
 		return 2
@@ -148,17 +144,12 @@ func (cli commandHost) pickWithFZF(fzfPath string, candidates []queueOccurrence)
 		return queueOccurrence{}, errors.New("fzf returned an empty selection")
 	}
 
-	// Parse leading index.
 	fields := strings.Fields(sel)
 	n, err := strconv.Atoi(fields[0])
 	if err != nil || n <= 0 || n > len(candidates) {
 		return queueOccurrence{}, fmt.Errorf("could not parse selection: %q", sel)
 	}
 	return candidates[n-1], nil
-}
-
-func (cli commandHost) pickWithPrompt(candidates []queueOccurrence) (queueOccurrence, error) {
-	return pickWithPromptIO(candidates, cli.stdin, cli.stderr, cli.stderr)
 }
 
 // fzf treats each line as a candidate. Keep embedded line breaks and control
@@ -171,10 +162,10 @@ func writePickerRows(w io.Writer, candidates []queueOccurrence, separator string
 	}
 }
 
-func pickWithPromptIO(candidates []queueOccurrence, input io.Reader, output, prompt io.Writer) (queueOccurrence, error) {
-	writePickerRows(output, candidates, ". ")
-	fmt.Fprint(prompt, "Pick number (or blank to cancel): ")
-	line, err := bufio.NewReader(input).ReadString('\n')
+func (cli commandHost) pickWithPrompt(candidates []queueOccurrence) (queueOccurrence, error) {
+	writePickerRows(cli.stderr, candidates, ". ")
+	fmt.Fprint(cli.stderr, "Pick number (or blank to cancel): ")
+	line, err := bufio.NewReader(cli.stdin).ReadString('\n')
 	if err != nil && !errors.Is(err, io.EOF) {
 		return queueOccurrence{}, fmt.Errorf("read selection: %w", err)
 	}

@@ -265,9 +265,6 @@ func dedupeEpisodes(eps []pocketcasts.UpNextEpisode) ([]pocketcasts.UpNextEpisod
 	removed := make([]string, 0)
 	for _, ep := range eps {
 		id := ep.EpisodeKey()
-		if id == "" {
-			continue
-		}
 		if seen[id] {
 			removed = append(removed, strings.TrimSpace(ep.UUID))
 			continue

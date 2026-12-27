@@ -12,13 +12,12 @@ import (
 func (cli invocation) runQueueAPIPlay(args []string, cfg config.Config, ctx context.Context) int {
 	fs := flag.NewFlagSet("queue api play", flag.ContinueOnError)
 	fs.SetOutput(cli.stderr)
-	browser := fs.String("browser", cfg.Browser, `browser name`)
-	browserApp := fs.String("browser-app", cfg.BrowserApp, `macOS application name (optional)`)
-	urlContains := fs.String("url-contains", cfg.URLContains, `substring to match the Pocket Casts tab URL`)
+	web := newWebControlFlags(cfg)
+	web.register(fs)
 	webBase := fs.String("web-base", "https://play.pocketcasts.com", "web player base URL")
 	search := fs.String("search", "", "filter by title (use index:N for a displayed position, bare result numbers must be unambiguous)")
 	dryRun := fs.Bool("dry-run", false, "resolve target episode and print planned action without starting playback")
-	if ok, code := cli.parseWebFlagsOrExit(fs, args, browserApp); !ok {
+	if ok, code := cli.parseWebFlagsOrExit(fs, args, &web.browserApp); !ok {
 		return code
 	}
 	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 1, "usage: "+usageText["queue api play"]); !ok {
@@ -63,15 +62,14 @@ func (cli invocation) runQueueAPIPlay(args []string, cfg config.Config, ctx cont
 		opCtx, stop = cli.queueOperationContext(ctx)
 		defer stop()
 	}
-	return cli.playEpisodeInWebPlayer(opCtx, *browser, *browserApp, *urlContains, *webBase, target.Episode)
+	return cli.playEpisodeInWebPlayer(opCtx, web, *webBase, target.Episode)
 }
 
 func (cli invocation) runQueueAPIPick(args []string, cfg config.Config, ctx context.Context) int {
 	fs := flag.NewFlagSet("queue api pick", flag.ContinueOnError)
 	fs.SetOutput(cli.stderr)
-	browser := fs.String("browser", cfg.Browser, `browser name`)
-	browserApp := fs.String("browser-app", cfg.BrowserApp, `macOS application name (optional)`)
-	urlContains := fs.String("url-contains", cfg.URLContains, `substring to match the Pocket Casts tab URL`)
+	web := newWebControlFlags(cfg)
+	web.register(fs)
 	webBase := fs.String("web-base", "https://play.pocketcasts.com", "web player base URL")
 	search := fs.String("search", "", "filter by substring in title before showing picker")
 	limit := fs.Int("limit", 0, "limit items in picker (0 = no limit)")
@@ -79,7 +77,7 @@ func (cli invocation) runQueueAPIPick(args []string, cfg config.Config, ctx cont
 	unplayed := fs.Bool("unplayed", false, "show only episodes with no saved progress")
 	inProgress := fs.Bool("in-progress", false, "show only episodes with saved progress")
 	noPlay := fs.Bool("no-play", false, "only print selected UUID (do not start playback)")
-	if ok, code := cli.parseWebFlagsOrExit(fs, args, browserApp); !ok {
+	if ok, code := cli.parseWebFlagsOrExit(fs, args, &web.browserApp); !ok {
 		return code
 	}
 	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 0, "usage: pocketcastsctl queue api pick [--search q] [--limit N] [--recent] [--unplayed|--in-progress] [--no-play] [--browser <name>] [--browser-app <app>] [--url-contains needle] [--web-base url]"); !ok {
@@ -126,5 +124,5 @@ func (cli invocation) runQueueAPIPick(args []string, cfg config.Config, ctx cont
 	}
 	playCtx, playCancel := cli.queueOperationContext(ctx)
 	defer playCancel()
-	return cli.playEpisodeInWebPlayer(playCtx, *browser, *browserApp, *urlContains, *webBase, chosen.Episode)
+	return cli.playEpisodeInWebPlayer(playCtx, web, *webBase, chosen.Episode)
 }

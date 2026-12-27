@@ -121,30 +121,14 @@ func sortQueueOccurrencesByPublishedRecent(occurrences []queueOccurrence) []queu
 	sort.SliceStable(out, func(i, j int) bool {
 		ti, okI := parsePublishedTime(out[i].Episode.Published)
 		tj, okJ := parsePublishedTime(out[j].Episode.Published)
-		switch {
-		case okI && okJ:
-			return ti.After(tj)
-		case okI && !okJ:
-			return true
-		case !okI && okJ:
-			return false
-		default:
-			return false
-		}
+		return okI && (!okJ || ti.After(tj))
 	})
 	return out
 }
 
 func parsePublishedTime(v string) (time.Time, bool) {
-	v = strings.TrimSpace(v)
-	if v == "" {
-		return time.Time{}, false
-	}
-	t, err := time.Parse(time.RFC3339, v)
-	if err == nil {
-		return t, true
-	}
-	return time.Time{}, false
+	t, err := time.Parse(time.RFC3339, strings.TrimSpace(v))
+	return t, err == nil
 }
 
 type webQueueRow struct {

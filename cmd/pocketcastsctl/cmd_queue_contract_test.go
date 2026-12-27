@@ -12,23 +12,21 @@ import (
 	"pocketcastsctl/internal/config"
 )
 
-func TestRunQueueAPIAddMissingUUID(t *testing.T) {
-	code, _, stderr := runForTest(t, []string{"queue", "api", "add"}, "")
-	if code != 2 {
-		t.Fatalf("exit code = %d, want 2", code)
-	}
-	if !strings.Contains(stderr, "missing episode uuid") {
-		t.Fatalf("stderr missing missing-uuid message: %q", stderr)
-	}
-}
-
-func TestRunQueueAPIAddInvalidEpisodeJSON(t *testing.T) {
-	code, _, stderr := runForTest(t, []string{"queue", "api", "add", "--episode-json", "{"}, "")
-	if code != 2 {
-		t.Fatalf("exit code = %d, want 2", code)
-	}
-	if !strings.Contains(stderr, "invalid --episode-json") {
-		t.Fatalf("stderr missing invalid episode json message: %q", stderr)
+func TestRunQueueAPIAddPlayPickErrors(t *testing.T) {
+	for _, tc := range []struct {
+		args, want string
+	}{
+		{"add", "missing episode uuid"},
+		{"add --episode-json {", "invalid --episode-json"},
+		{"play", "usage: pocketcastsctl queue api play <index|uuid|title>"},
+		{"pick --unplayed --in-progress", "use only one of --unplayed or --in-progress"},
+	} {
+		t.Run(tc.args, func(t *testing.T) {
+			code, stdout, stderr := runForTest(t, strings.Fields("queue api "+tc.args), "")
+			if code != 2 || stdout != "" || !strings.Contains(stderr, tc.want) {
+				t.Fatalf("want usage error containing %q, got code=%d stdout=%q stderr=%q", tc.want, code, stdout, stderr)
+			}
+		})
 	}
 }
 
@@ -106,52 +104,19 @@ func TestRunQueueAPIAddEpisodeJSON(t *testing.T) {
 	})
 }
 
-func TestRunQueueAPIPlayRequiresSelector(t *testing.T) {
-	code, _, stderr := runForTest(t, []string{"queue", "api", "play"}, "")
-	if code != 2 {
-		t.Fatalf("exit code = %d, want 2", code)
-	}
-	if !strings.Contains(stderr, "usage: pocketcastsctl queue api play <index|uuid|title>") {
-		t.Fatalf("stderr missing usage for queue api play: %q", stderr)
-	}
-}
-
-func TestRunQueueAPIPickRejectsConflictingFilters(t *testing.T) {
-	code, _, stderr := runForTest(t, []string{"queue", "api", "pick", "--unplayed", "--in-progress"}, "")
-	if code != 2 {
-		t.Fatalf("exit code = %d, want 2", code)
-	}
-	if !strings.Contains(stderr, "use only one of --unplayed or --in-progress") {
-		t.Fatalf("stderr missing conflicting filter message: %q", stderr)
-	}
-}
-
-func TestRunQueueAPIBumpRequiresSelector(t *testing.T) {
-	code, _, stderr := runForTest(t, []string{"queue", "api", "bump"}, "")
-	if code != 2 {
-		t.Fatalf("exit code = %d, want 2", code)
-	}
-	if stderr != "usage: pocketcastsctl queue api bump <index|uuid> [--dry-run] [--json|--raw]\n" {
-		t.Fatalf("unexpected usage for queue api bump: %q", stderr)
-	}
-}
-
-func TestRunQueueAPIMoveRequiresFromAndTo(t *testing.T) {
-	code, _, stderr := runForTest(t, []string{"queue", "api", "move", "1"}, "")
-	if code != 2 {
-		t.Fatalf("exit code = %d, want 2", code)
-	}
-	if stderr != "usage: pocketcastsctl queue api move <index|uuid> <to-index> [--dry-run] [--json|--raw]\n" {
-		t.Fatalf("unexpected usage for queue api move: %q", stderr)
-	}
-}
-
-func TestRunQueueAPIDedupeRejectsPositionalArgs(t *testing.T) {
-	code, _, stderr := runForTest(t, []string{"queue", "api", "dedupe", "extra"}, "")
-	if code != 2 {
-		t.Fatalf("exit code = %d, want 2", code)
-	}
-	if stderr != "usage: pocketcastsctl queue api dedupe [--dry-run] [--json|--raw]\n" {
-		t.Fatalf("unexpected usage for queue api dedupe: %q", stderr)
+func TestQueueReorderUsageErrors(t *testing.T) {
+	for _, tc := range []struct {
+		args, want string
+	}{
+		{"bump", "usage: pocketcastsctl queue api bump <index|uuid> [--dry-run] [--json|--raw]\n"},
+		{"move 1", "usage: pocketcastsctl queue api move <index|uuid> <to-index> [--dry-run] [--json|--raw]\n"},
+		{"dedupe extra", "usage: pocketcastsctl queue api dedupe [--dry-run] [--json|--raw]\n"},
+	} {
+		t.Run(tc.args, func(t *testing.T) {
+			code, stdout, stderr := runForTest(t, strings.Fields("queue api "+tc.args), "")
+			if code != 2 || stdout != "" || stderr != tc.want {
+				t.Fatalf("want usage %q, got code=%d stdout=%q stderr=%q", tc.want, code, stdout, stderr)
+			}
+		})
 	}
 }

@@ -139,24 +139,6 @@ func TestContinueValidatesBeforeFetching(t *testing.T) {
 	}
 }
 
-func TestContinueRefreshByIdentity(t *testing.T) {
-	cli := newInvocation("pocketcastsctl")
-
-	calls := cli.continueFixture(t, continueOne)
-	client := pocketcasts.New(pocketcasts.Options{BaseURL: os.Getenv(config.EnvAPIBaseURL)})
-	rows, err := loadContinueCandidates(client)
-	row, found := continueByID(rows, continueA)
-	if err != nil || !found || row.QueueIndex != 0 || row.Episode.Title != "One" || row.progress.Offset != 95 {
-		t.Fatal(row, err)
-	}
-	if _, found := continueByID(rows, continueB); found {
-		t.Fatal("removed episode selected")
-	}
-	if calls.Load() != 1 {
-		t.Fatal(calls.Load())
-	}
-}
-
 func TestContinueNoProgress(t *testing.T) {
 	cli := newInvocation("pocketcastsctl")
 
@@ -223,7 +205,7 @@ func TestContinueRefreshChangedQueue(t *testing.T) {
 				if found || row.Episode.UUID != "" || (tc.name == "conflicting") != (err != nil) {
 					t.Fatal("stale choice accepted", row)
 				}
-			} else if err != nil || !found || row.QueueIndex != 0 || row.Episode.UUID != continueA || row.Episode.URL != "https://example.invalid/a" || row.progress.WholeSeconds() != tc.want {
+			} else if err != nil || !found || row.QueueIndex != 0 || row.Episode.UUID != continueA || row.Episode.URL != "https://example.invalid/a" || row.Episode.Title != "One" || row.progress.Offset != float64(tc.want) {
 				t.Fatal(row, err)
 			}
 			if calls.Load() != 2 {

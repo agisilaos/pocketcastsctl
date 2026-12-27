@@ -50,7 +50,8 @@ esac
 			}
 			ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 			defer cancel()
-			code := cli.playEpisodeInWebPlayer(ctx, "chrome", "", "example.org", "https://example.org", pocketcasts.UpNextEpisode{UUID: "episode", Title: "Test"})
+			web := webControlFlags{browser: "chrome", urlContains: "example.org"}
+			code := cli.playEpisodeInWebPlayer(ctx, web, "https://example.org", pocketcasts.UpNextEpisode{UUID: "episode", Title: "Test"})
 			calls, err := os.ReadFile(os.Getenv("CALLS"))
 			if err != nil || string(calls) != tc.wantCalls || code != tc.wantCode || ctx.Err() != nil {
 				t.Fatalf("code=%d calls=%q (N=navigate, P=Play) err=%v context=%v", code, calls, err, ctx.Err())

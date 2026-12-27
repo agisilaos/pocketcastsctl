@@ -120,9 +120,9 @@ func (cli invocation) runContinue(args []string, cfg config.Config) int {
 	playback, stop := context.WithTimeout(context.Background(), queueAPIOperationTimeout)
 	defer stop()
 	if !interactive {
-		return cli.playEpisodeInWebPlayer(playback, web.browser, web.browserApp, web.urlContains, *base, chosen.Episode)
+		return cli.playEpisodeInWebPlayer(playback, web, *base, chosen.Episode)
 	}
-	code := cli.startWebEpisode(playback, web.browser, web.browserApp, web.urlContains, *base, chosen.Episode)
+	code := cli.startWebEpisode(playback, web, *base, chosen.Episode)
 	if code == 0 {
 		view.success(chosen, picked)
 	}

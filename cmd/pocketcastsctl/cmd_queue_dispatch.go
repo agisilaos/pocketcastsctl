@@ -22,10 +22,6 @@ func (cli invocation) runQueue(args []string, cfg config.Config) int {
 		return 0
 	}
 	if args[0] == "api" {
-		if len(args) > 1 && isHelpArg(args[1]) {
-			cli.printQueueAPIHelp()
-			return 0
-		}
 		return cli.runQueueAPI(args[1:], cfg)
 	}
 	if args[0] != "ls" {
@@ -39,10 +35,9 @@ func (cli invocation) runQueue(args []string, cfg config.Config) int {
 	plain := fs.Bool("plain", false, "tab-separated output (index, title, href), cannot combine with --json")
 	search := fs.String("search", "", "filter by substring in title")
 	limit := fs.Int("limit", 0, "limit output items (0 = no limit)")
-	browser := fs.String("browser", cfg.Browser, `browser name`)
-	browserApp := fs.String("browser-app", cfg.BrowserApp, `macOS application name (optional)`)
-	urlContains := fs.String("url-contains", cfg.URLContains, `substring to match the Pocket Casts tab URL`)
-	if ok, code := cli.parseWebFlagsOrExit(fs, args[1:], browserApp); !ok {
+	web := newWebControlFlags(cfg)
+	web.register(fs)
+	if ok, code := cli.parseWebFlagsOrExit(fs, args[1:], &web.browserApp); !ok {
 		return code
 	}
 
@@ -66,16 +61,12 @@ func (cli invocation) runQueue(args []string, cfg config.Config) int {
 		return 2
 	}
 
-	controller, err := cli.webControllerFactory(browsercontrol.Options{
-		Browser:     *browser,
-		BrowserApp:  *browserApp,
-		URLContains: *urlContains,
-	})
+	controller, err := cli.webControllerFactory(web.controllerOptions())
 	if err != nil {
 		fmt.Fprintf(cli.stderr, "invalid browser options: %v\n", err)
 		return 2
 	}
-	target := cli.newBrowserTarget(*browser, *browserApp, *urlContains)
+	target := cli.webTarget(web)
 	if err := target.applicationError(); err != nil {
 		target.printFailure(cli.stderr, "queue ls", err)
 		return 1
@@ -155,8 +146,6 @@ func (cli invocation) runQueueAPI(args []string, cfg config.Config) int {
 		return cli.runQueueAPIMove(args[1:], cfg, ctx)
 	case "dedupe":
 		return cli.runQueueAPIDedupe(args[1:], cfg, ctx)
-	}
-	switch args[0] {
 	case "ls":
 		ctx = upnextcache.ReadOnly(ctx, cfg, cli.listing)
 		return cli.runQueueAPILS(args[1:], cfg, ctx, serverModified)

@@ -155,10 +155,7 @@ func (cli invocation) runQueueAPILS(args []string, cfg config.Config, ctx contex
 			rows = append(rows, terminalQueueRow{occurrence, strings.TrimSpace(short)})
 			continue
 		}
-		title := strings.TrimSpace(ep.Title)
-		if title == "" {
-			title = "(untitled)"
-		}
+		title := safeEpisodeTitle(ep)
 		published := queueDate(strings.TrimSpace(ep.Published))
 		if *plain {
 			fmt.Fprintf(out, "%d\t%s\t%s\t%s\n", occurrence.QueueIndex+1,
