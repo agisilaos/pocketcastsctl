@@ -281,7 +281,7 @@ func validateAuthUpdate(doc document, apiBaseURL string) error {
 		return err
 	}
 	if NormalizeAPIBaseURL(saved.APIBaseURL) != NormalizeAPIBaseURL(apiBaseURL) {
-		return fmt.Errorf("%w: effective %q, saved %q", ErrAPIBaseURLOverride, apiBaseURL, saved.APIBaseURL)
+		return ErrAPIBaseURLOverride
 	}
 	unknown, err := unknownAuthFields(doc)
 	if err != nil {

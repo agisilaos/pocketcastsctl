@@ -48,6 +48,36 @@ func TestRunConfigShowJSONRedactsSecrets(t *testing.T) {
 	}
 }
 
+func TestRedactedAPIBaseURL(t *testing.T) {
+	const safe = "HTTPS://API.example:8443/Tenant%2FName/"
+	for _, tc := range []struct{ name, raw, want string }{
+		{"safe", safe, safe},
+		{"empty", "", ""},
+		{"password", "https://user:password@example.invalid/api", "[redacted]"},
+		{"username", "https://user@example.invalid/api", "[redacted]"},
+		{"query", "https://example.invalid/api?key=secret", "[redacted]"},
+		{"fragment", "https://example.invalid/api#secret", "[redacted]"},
+		{"malformed", "https://user:%zz@example.invalid/api", "[redacted]"},
+		{"opaque", "https:user:password@example.invalid", "[redacted]"},
+		{"relative", "//example.invalid/secret", "[redacted]"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			raw := tc.raw
+			effective := config.Config{APIBaseURL: raw}
+			saved := config.SavedConfig{APIBaseURL: &raw}
+			if got := redactedConfig(effective, false).APIBaseURL; got != tc.want {
+				t.Errorf("effective URL = %q, want %q", got, tc.want)
+			}
+			if got := redactedSavedConfig(saved, false).APIBaseURL; got == nil || *got != tc.want {
+				t.Errorf("saved URL without headers should display %q", tc.want)
+			}
+			if redactedConfig(effective, true).APIBaseURL != tc.raw || *redactedSavedConfig(saved, true).APIBaseURL != tc.raw {
+				t.Error("explicit reveal lost the original URL")
+			}
+		})
+	}
+}
+
 func TestRunConfigSetBrowserPersistsSelection(t *testing.T) {
 	cli := newInvocation("pocketcastsctl")
 
@@ -342,15 +372,20 @@ func TestRunAuthLoginRejectsTemporaryAPIBaseBeforeNetwork(t *testing.T) {
 		apiCalls++
 	}))
 	defer server.Close()
-	configureAPIBaseURLForTest(t, "https://saved.example")
-	t.Setenv(config.EnvAPIBaseURL, server.URL)
+	saved := strings.Replace(server.URL, "://", "://fixture:saved@", 1)
+	override := strings.Replace(server.URL, "://", "://fixture:override@", 1)
+	configureAPIBaseURLForTest(t, saved)
+	t.Setenv(config.EnvAPIBaseURL, override)
 
 	code, stdout, stderr := cli.runForTest(t, []string{"auth", "login", "--email", "person@example.com", "--password-stdin", "--json"}, "secret\n")
 	if code != 1 || stderr != "" || !strings.Contains(stdout, "API base URL is overridden") {
 		t.Fatalf("code=%d stdout=%q stderr=%q", code, stdout, stderr)
 	}
-	if apiCalls != 0 || store.saves != 0 {
-		t.Fatalf("apiCalls=%d saves=%d", apiCalls, store.saves)
+	if !strings.Contains(stdout, "auth.session.persist_blocked") || strings.Contains(stdout, "://") {
+		t.Errorf("expected a refusal without either URL, got %s", stdout)
+	}
+	if apiCalls != 0 || store.loads != 0 || store.saves != 0 || store.deletes != 0 {
+		t.Fatalf("apiCalls=%d loads=%d saves=%d deletes=%d", apiCalls, store.loads, store.saves, store.deletes)
 	}
 }
 

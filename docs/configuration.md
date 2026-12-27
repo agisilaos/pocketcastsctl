@@ -8,8 +8,12 @@
 For example, `pocketcastsctl config set --help` prints the same usage as
 `pocketcastsctl help config set`, even if the config file is damaged.
 
-Show the config path and non-secret settings. The CLI redacts legacy
-`api_headers.Authorization` values by default. It uses this credential only
+By default, `config show` hides nonempty `api_headers` values and replaces
+`api_base_url` with `[redacted]` if it contains user information, a query or a
+fragment, or cannot be parsed as an absolute HTTP or HTTPS URL. This also
+applies to `--saved`.
+
+The CLI uses the legacy `api_headers.Authorization` credential only
 when neither an environment token nor a saved Keychain session takes precedence.
 If legacy `Authorization` entries disagree, remove the conflicting values before
 signing in. Header names are case-insensitive. Use `auth login` or

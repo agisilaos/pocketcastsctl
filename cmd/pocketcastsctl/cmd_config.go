@@ -4,6 +4,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"net/url"
 	"os"
 	"sort"
 	"strings"
@@ -68,7 +69,7 @@ func (cli invocation) runConfigShow(args []string) int {
 	fs := flag.NewFlagSet("config show", flag.ContinueOnError)
 	fs.SetOutput(cli.stderr)
 	jsonOut := fs.Bool("json", false, "output JSON")
-	reveal := fs.Bool("reveal-secrets", false, "show raw api_headers values")
+	reveal := fs.Bool("reveal-secrets", false, "show raw api_base_url and api_headers values")
 	saved := fs.Bool("saved", false, "show persisted values without defaults or environment settings")
 	if err := cli.parseCommandFlags(fs, args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -205,17 +206,36 @@ func redactedConfig(cfg config.Config, reveal bool) config.Config {
 	if reveal {
 		return out
 	}
+	out.APIBaseURL = redactedAPIBaseURL(out.APIBaseURL)
 	out.APIHeaders = redactedHeaders(out.APIHeaders)
 	return out
 }
 
 func redactedSavedConfig(cfg config.SavedConfig, reveal bool) config.SavedConfig {
-	if reveal || cfg.APIHeaders == nil {
+	if reveal {
 		return cfg
 	}
-	redacted := redactedHeaders(*cfg.APIHeaders)
-	cfg.APIHeaders = &redacted
+	if cfg.APIBaseURL != nil {
+		base := redactedAPIBaseURL(*cfg.APIBaseURL)
+		cfg.APIBaseURL = &base
+	}
+	if cfg.APIHeaders != nil {
+		headers := redactedHeaders(*cfg.APIHeaders)
+		cfg.APIHeaders = &headers
+	}
 	return cfg
+}
+
+func redactedAPIBaseURL(raw string) string {
+	if raw == "" {
+		return ""
+	}
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Hostname() == "" ||
+		u.User != nil || strings.ContainsAny(raw, "?#") {
+		return "[redacted]"
+	}
+	return raw
 }
 
 func redactedHeaders(headers map[string]string) map[string]string {
