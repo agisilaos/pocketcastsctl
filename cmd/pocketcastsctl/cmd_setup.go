@@ -351,7 +351,9 @@ func (cli invocation) setupStepVerify(cfg config.Config) setupOutcome {
 	}
 	if err != nil {
 		hint := "run `pocketcastsctl auth login` or import a browser session"
-		if app.KindOf(err) == app.KindTransient {
+		if _, partial := errors.AsType[*authn.PartialPersistenceError](err); partial {
+			hint = authOutputRecoveryHint
+		} else if app.KindOf(err) == app.KindTransient {
 			hint = "retry `pocketcastsctl auth verify` after checking network"
 		} else if app.KindOf(err) == app.KindUnauthorized && environmentTokenActive() {
 			hint = rejectedEnvironmentHint

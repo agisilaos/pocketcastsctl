@@ -131,4 +131,15 @@ func TestAuthVerifyReportsPartialRefresh(t *testing.T) {
 			t.Errorf("missing partial refresh in plain output: %s", out)
 		}
 	}
+	for _, mode := range []string{"--json", "--plain", ""} {
+		reset()
+		code, out, stderr := cli.runForTest(t, strings.Fields("setup verify "+mode), "")
+		report := out + stderr
+		if code != 1 || store.credentials["active"].AccessToken != "new-secret" || strings.Contains(report, "-secret") {
+			t.Fatalf("setup verify %s: unexpected exit, credential state or secret leak", mode)
+		}
+		if !strings.Contains(report, authOutputRecoveryHint) || strings.Contains(report, "checking network") {
+			t.Errorf("setup verify %s: misleading recovery advice: %q", mode, report)
+		}
+	}
 }
