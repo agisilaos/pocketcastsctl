@@ -69,7 +69,7 @@ and update `POCKETCASTS_CONFIG` before using default playback.
 
 The player runs independently of the command that starts it. Local lifecycle commands are serialized across concurrent CLI processes, verify that a PID still refers to the player originally launched by pocketcastsctl, and observe the live process rather than trusting a saved paused flag. `local stop` is idempotent and confirms termination before returning.
 
-Audio preparation may take up to two minutes when the `afplay` fallback must download media. Once preparation finishes, `local play` limits pre-launch lock acquisition and replacement work to five seconds.
+`local play` allows up to two minutes for audio preparation. Within that time, the `afplay` fallback has up to one minute to download media. Once preparation finishes, `local play` limits pre-launch lock acquisition and replacement work to five seconds.
 
 Ctrl-C can cancel playback before the player launches. If the player has already launched, the CLI finishes saving its state or stops it before returning. Use `local status` to check and `local stop` to end playback.
 
