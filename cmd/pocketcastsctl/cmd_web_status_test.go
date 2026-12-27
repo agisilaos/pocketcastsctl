@@ -32,9 +32,10 @@ esac
 }
 
 func TestWebStatusDetailsRendersHumanSnapshot(t *testing.T) {
-	setupWebStatusFakeOsa(t, richWebPlaybackSnapshotJSON)
+	cli := newInvocation("pocketcastsctl")
+	cli.setupWebActionFakeOsa(t, richWebPlaybackSnapshotJSON)
 
-	code, stdout, stderr := runForTest(t, []string{"web", "status", "--details"}, "")
+	code, stdout, stderr := cli.runForTest(t, []string{"web", "status", "--details"}, "")
 	if code != 0 {
 		t.Fatalf("exit code = %d, want 0; stderr=%q", code, stderr)
 	}
@@ -51,13 +52,14 @@ func TestWebStatusDetailsRendersHumanSnapshot(t *testing.T) {
 }
 
 func TestWebStatusDefaultOutputRemainsStateOnly(t *testing.T) {
-	setupWebStatusFakeOsa(t, richWebPlaybackSnapshotJSON)
+	cli := newInvocation("pocketcastsctl")
+	cli.setupWebActionFakeOsa(t, richWebPlaybackSnapshotJSON)
 
 	for _, args := range [][]string{
 		{"web", "status"},
 		{"web", "status", "--plain"},
 	} {
-		code, stdout, stderr := runForTest(t, args, "")
+		code, stdout, stderr := cli.runForTest(t, args, "")
 		if code != 0 {
 			t.Fatalf("%v exit code = %d, want 0; stderr=%q", args, code, stderr)
 		}
@@ -68,9 +70,10 @@ func TestWebStatusDefaultOutputRemainsStateOnly(t *testing.T) {
 }
 
 func TestWebStatusDetailsRendersPlainSnapshot(t *testing.T) {
-	setupWebStatusFakeOsa(t, richWebPlaybackSnapshotJSON)
+	cli := newInvocation("pocketcastsctl")
+	cli.setupWebActionFakeOsa(t, richWebPlaybackSnapshotJSON)
 
-	code, stdout, stderr := runForTest(t, []string{"web", "status", "--details", "--plain"}, "")
+	code, stdout, stderr := cli.runForTest(t, []string{"web", "status", "--details", "--plain"}, "")
 	if code != 0 {
 		t.Fatalf("exit code = %d, want 0; stderr=%q", code, stderr)
 	}
@@ -89,9 +92,10 @@ func TestWebStatusDetailsRendersPlainSnapshot(t *testing.T) {
 }
 
 func TestWebStatusJSONIncludesPlaybackSnapshot(t *testing.T) {
-	setupWebStatusFakeOsa(t, richWebPlaybackSnapshotJSON)
+	cli := newInvocation("pocketcastsctl")
+	cli.setupWebActionFakeOsa(t, richWebPlaybackSnapshotJSON)
 
-	code, stdout, stderr := runForTest(t, []string{"web", "status", "--json"}, "")
+	code, stdout, stderr := cli.runForTest(t, []string{"web", "status", "--json"}, "")
 	if code != 0 {
 		t.Fatalf("exit code = %d, want 0; stderr=%q", code, stderr)
 	}
@@ -115,9 +119,10 @@ func TestWebStatusJSONIncludesPlaybackSnapshot(t *testing.T) {
 }
 
 func TestWebStatusPartialSnapshotPreservesState(t *testing.T) {
-	setupWebStatusFakeOsa(t, `{"state":"paused"}`)
+	cli := newInvocation("pocketcastsctl")
+	cli.setupWebActionFakeOsa(t, `{"state":"paused"}`)
 
-	code, stdout, stderr := runForTest(t, []string{"web", "status", "--json"}, "")
+	code, stdout, stderr := cli.runForTest(t, []string{"web", "status", "--json"}, "")
 	if code != 0 {
 		t.Fatalf("JSON exit code = %d, want 0; stderr=%q", code, stderr)
 	}
@@ -129,7 +134,7 @@ func TestWebStatusPartialSnapshotPreservesState(t *testing.T) {
 		t.Fatalf("partial JSON must omit unavailable details: %#v", payload)
 	}
 
-	code, stdout, stderr = runForTest(t, []string{"web", "status", "--details"}, "")
+	code, stdout, stderr = cli.runForTest(t, []string{"web", "status", "--details"}, "")
 	if code != 0 {
 		t.Fatalf("details exit code = %d, want 0; stderr=%q", code, stderr)
 	}
@@ -144,7 +149,7 @@ func TestWebStatusPartialSnapshotPreservesState(t *testing.T) {
 		}
 	}
 
-	code, stdout, stderr = runForTest(t, []string{"web", "status", "--details", "--plain"}, "")
+	code, stdout, stderr = cli.runForTest(t, []string{"web", "status", "--details", "--plain"}, "")
 	if code != 0 {
 		t.Fatalf("plain details exit code = %d, want 0; stderr=%q", code, stderr)
 	}
