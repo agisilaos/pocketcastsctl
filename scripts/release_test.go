@@ -123,6 +123,8 @@ func TestReleaseStartup(t *testing.T) {
 // The readiness seam and build tools are controlled here to prove execution
 // order and conflicts arising after readiness, without any remote writes.
 func TestReleaseExecution(t *testing.T) {
+	t.Setenv("HOMEBREW_FORMULA_PATH", "")
+
 	t.Run("readiness failure stops before execution", func(t *testing.T) {
 		repo, log := setupReleaseExecutionRepo(t)
 		mustWriteFile(t, filepath.Join(repo, "scripts/release-check.sh"), "#!/bin/bash\necho check:$1 >> \"$RELEASE_TEST_LOG\"\necho readiness rejected >&2\nexit 37\n")
