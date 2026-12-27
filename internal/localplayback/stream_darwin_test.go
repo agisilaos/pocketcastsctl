@@ -111,9 +111,12 @@ func TestStreamPreparationCancellation(t *testing.T) {
 }
 
 func TestStreamPreparationFallsBackWithoutRefetch(t *testing.T) {
+	const mislabeledM4A = "\x00\x00\x00\x1cftypM4A \x00\x00\x02\x00M4A isomiso2"
 	invalid := strings.Repeat("not an mp3", 3000)
 	for _, tc := range []struct{ kind, body, ext string }{
-		{"audio/x-m4a", invalid, ".m4a"}, {"audio/mpeg", invalid, ".mp3"},
+		{"audio/x-m4a", invalid, ".m4a"},
+		{"audio/mpeg", invalid, ".mp3"},
+		{"audio/mpeg", mislabeledM4A, ".m4a"},
 		{"application/octet-stream", invalid, ".mp3"},
 		{"application/octet-stream", "\xff\xfb\x90\xc4" + invalid, ".mp3"},
 		{"application/octet-stream", "ID3\x04\x00\x00\x00\x00\x00\x00" + "\xff\xf1\x50\x80" + invalid, ".mp3"},
@@ -350,25 +353,6 @@ func TestPausedStreamCannotExpireWhileSuspended(t *testing.T) {
 		}
 	case <-time.After(time.Second):
 		t.Fatal("missing timeout")
-	}
-}
-
-func TestMislabeledM4AUsesPlayableExtension(t *testing.T) {
-	const file = "\x00\x00\x00\x1cftypM4A \x00\x00\x02\x00M4A isomiso2"
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "audio/mpeg")
-		w.Write([]byte(file))
-	}))
-	defer server.Close()
-	p, err := prepareStream(context.Background(), server.URL, runtimeOptions{cacheDir: t.TempDir()}, "/usr/bin/afplay")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if filepath.Ext(p.cacheFile) != ".m4a" {
-		t.Fatal("M4A container would be opened as an MP3")
-	}
-	if data, err := os.ReadFile(p.cacheFile); err != nil || string(data) != file {
-		t.Fatal("changed the prefix")
 	}
 }
 

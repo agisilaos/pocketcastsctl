@@ -21,7 +21,6 @@ type Controller struct {
 	lock      lifecycleLock
 	processes processBackend
 	runtime   runtimeOptions
-	now       func() time.Time
 	durations controllerDurations
 }
 
@@ -29,7 +28,6 @@ type controllerDependencies struct {
 	store     stateStore
 	lock      lifecycleLock
 	processes processBackend
-	now       func() time.Time
 	durations controllerDurations
 }
 
@@ -50,16 +48,12 @@ func New(options Options) (*Controller, error) {
 		store:     fileStateStore{path: options.StatePath},
 		lock:      defaultLifecycleLock(options.StatePath + ".lock"),
 		processes: defaultProcessBackend(),
-		now:       time.Now,
 		durations: defaultDurations(),
 	}, cacheDir), nil
 }
 
 func newController(options Options, dependencies controllerDependencies, cacheDir string) *Controller {
 	durations := dependencies.durations
-	if durations.pollInterval <= 0 {
-		durations = defaultDurations()
-	}
 	if durations.nativeAck <= 0 {
 		durations.nativeAck = nativeAckTimeout
 	}
@@ -77,7 +71,6 @@ func newController(options Options, dependencies controllerDependencies, cacheDi
 			cacheDir:  cacheDir,
 			userAgent: strings.TrimSpace(options.UserAgent),
 		},
-		now:       dependencies.now,
 		durations: durations,
 	}
 }
@@ -123,7 +116,7 @@ func (controller *Controller) Start(ctx context.Context, request StartRequest) (
 			err = errors.Join(err, prepared.staged.abort())
 		}
 		if prepared.cacheFile != "" {
-			if cleanupErr := controller.removeOwnedCacheFile(prepared.cacheFile); cleanupErr != nil {
+			if cleanupErr := removeOwnedCacheFile(controller.runtime.cacheDir, prepared.cacheFile); cleanupErr != nil {
 				err = errors.Join(err, fmt.Errorf("clean prepared local playback cache: %w", cleanupErr))
 			}
 		}
@@ -185,17 +178,17 @@ func (controller *Controller) replaceLocked(ctx context.Context, staged stagedPl
 
 func (controller *Controller) launchLocked(req StartRequest, prepared preparedPlayback, warnings []string) (Snapshot, error) {
 	stopped := Snapshot{Status: StatusStopped, Warnings: warnings}
-	launched, err := controller.processes.Launch(prepared)
+	identity, err := controller.processes.Launch(prepared)
 	if err != nil {
 		return stopped, err
 	}
 	record := stateRecord{
 		Version:     stateSchemaVersion,
-		Process:     launched.identity,
+		Process:     identity,
 		Player:      prepared.player,
 		EpisodeUUID: strings.TrimSpace(req.EpisodeUUID),
 		Title:       strings.TrimSpace(req.Title),
-		LaunchedAt:  controller.now(),
+		LaunchedAt:  time.Now(),
 		CacheFile:   prepared.cacheFile,
 	}
 	if prepared.staged != nil {
@@ -547,7 +540,7 @@ func (controller *Controller) pollProcess(ctx context.Context, identity processI
 
 func (controller *Controller) cleanupRecord(record stateRecord) observedPlayback {
 	var warning string
-	if err := controller.removeOwnedCacheFile(record.CacheFile); err != nil {
+	if err := removeOwnedCacheFile(controller.runtime.cacheDir, record.CacheFile); err != nil {
 		warning = fmt.Sprintf("could not remove local playback cache file: %v", err)
 	} else if err := controller.store.Clear(); err != nil {
 		warning = fmt.Sprintf("could not clear local playback state: %v", err)
@@ -558,10 +551,6 @@ func (controller *Controller) cleanupRecord(record stateRecord) observedPlayback
 		snapshot:    Snapshot{Status: StatusStopped, Warnings: []string{warning}},
 		disposition: playbackCleanupPending,
 	}
-}
-
-func (controller *Controller) removeOwnedCacheFile(path string) error {
-	return removeOwnedCacheFile(controller.runtime.cacheDir, path)
 }
 
 func removeOwnedCacheFile(cacheDir, path string) error {
@@ -623,12 +612,10 @@ func removeOwnedCacheFile(cacheDir, path string) error {
 
 func snapshotFromRecord(record stateRecord, status Status, warnings []string) Snapshot {
 	return Snapshot{
-		Status:      status,
-		EpisodeUUID: record.EpisodeUUID,
-		Title:       record.Title,
-		Player:      record.Player,
-		LaunchedAt:  record.LaunchedAt,
-		Warnings:    append([]string(nil), warnings...),
+		Status:   status,
+		Title:    record.Title,
+		Player:   record.Player,
+		Warnings: append([]string(nil), warnings...),
 	}
 }
 

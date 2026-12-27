@@ -65,15 +65,8 @@ func TestDarwinFileLockSerializesProcessesAndRespectsContext(t *testing.T) {
 		_ = command.Wait()
 	})
 
-	deadline := time.Now().Add(time.Second)
-	for {
-		if _, err := os.Stat(readyPath); err == nil {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("lock helper did not acquire lock")
-		}
-		time.Sleep(time.Millisecond)
+	if err := waitForTestPath(readyPath, time.Second); err != nil {
+		t.Fatalf("lock helper did not acquire lock: %v", err)
 	}
 
 	lock := &darwinFileLock{path: lockPath, pollInterval: time.Millisecond}
@@ -119,7 +112,6 @@ func TestConcurrentStartsCommitInLockOrderWithoutLeavingTwoPlayers(t *testing.T)
 			store:     store,
 			lock:      &darwinFileLock{path: lockPath, pollInterval: time.Millisecond},
 			processes: processes,
-			now:       time.Now,
 			durations: controllerDurations{
 				pollInterval:       100 * time.Microsecond,
 				startStabilization: time.Millisecond,
@@ -177,17 +169,17 @@ type identityRecordingBackend struct {
 	identityPath string
 }
 
-func (backend identityRecordingBackend) Launch(prepared preparedPlayback) (launchedPlayback, error) {
-	launched, err := backend.helperProcessBackend.Launch(prepared)
+func (backend identityRecordingBackend) Launch(prepared preparedPlayback) (processIdentity, error) {
+	identity, err := backend.helperProcessBackend.Launch(prepared)
 	if err != nil {
-		return launchedPlayback{}, err
+		return processIdentity{}, err
 	}
-	data := []byte(fmt.Sprintf("%d %d\n", launched.identity.PID, launched.identity.BirthUnixMicros))
+	data := []byte(fmt.Sprintf("%d %d\n", identity.PID, identity.BirthUnixMicros))
 	if err := os.WriteFile(backend.identityPath, data, 0o600); err != nil {
-		_, _ = dispatchSignal(backend.helperProcessBackend, launched.identity, signalKill)
-		return launchedPlayback{}, err
+		_, _ = dispatchSignal(backend.helperProcessBackend, identity, signalKill)
+		return processIdentity{}, err
 	}
-	return launched, nil
+	return identity, nil
 }
 
 func TestControllerStartHelperProcess(t *testing.T) {
@@ -209,7 +201,6 @@ func TestControllerStartHelperProcess(t *testing.T) {
 			helperProcessBackend: helperProcessBackend{},
 			identityPath:         os.Getenv("IDENTITY_PATH"),
 		},
-		now: time.Now,
 		durations: controllerDurations{
 			lockWait:           2 * time.Second,
 			pollInterval:       time.Millisecond,

@@ -59,7 +59,6 @@ func TestControllerWithDarwinHelperSurvivesStartAndControlsObservedState(t *test
 		store:     fileStateStore{path: statePath},
 		lock:      defaultLifecycleLock(statePath + ".lock"),
 		processes: helperProcessBackend{},
-		now:       time.Now,
 		durations: controllerDurations{
 			pollInterval:       time.Millisecond,
 			startStabilization: 20 * time.Millisecond,
@@ -115,7 +114,6 @@ func TestControllerForcesTerminationOfUnresponsiveDarwinHelper(t *testing.T) {
 		store:     fileStateStore{path: statePath},
 		lock:      defaultLifecycleLock(statePath + ".lock"),
 		processes: helperProcessBackend{ignoreTerminate: true},
-		now:       time.Now,
 		durations: controllerDurations{
 			pollInterval:       time.Millisecond,
 			startStabilization: 20 * time.Millisecond,

@@ -18,8 +18,8 @@ func (unsupportedProcessBackend) Prepare(context.Context, StartRequest, runtimeO
 	return preparedPlayback{}, ErrUnsupportedPlatform
 }
 
-func (unsupportedProcessBackend) Launch(preparedPlayback) (launchedPlayback, error) {
-	return launchedPlayback{}, ErrUnsupportedPlatform
+func (unsupportedProcessBackend) Launch(preparedPlayback) (processIdentity, error) {
+	return processIdentity{}, ErrUnsupportedPlatform
 }
 
 func (unsupportedProcessBackend) Inspect(processIdentity) (processObservation, error) {

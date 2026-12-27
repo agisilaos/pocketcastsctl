@@ -2,7 +2,6 @@ package localplayback
 
 import (
 	"errors"
-	"time"
 
 	"pocketcastsctl/internal/playerentry"
 )
@@ -31,10 +30,8 @@ const (
 // Snapshot is a point-in-time observation of managed local playback.
 type Snapshot struct {
 	Status             Status
-	EpisodeUUID        string
 	Title              string
 	Player             string
-	LaunchedAt         time.Time
 	StartOffsetApplied bool
 	Warnings           []string
 }

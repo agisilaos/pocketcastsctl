@@ -121,7 +121,7 @@ func dispatchSignal(backend processBackend, identity processIdentity, signal pro
 // durable state or disposed before Start returns.
 type stagedPlayer interface {
 	validate() error
-	begin() (launchedPlayback, error)
+	begin() (processIdentity, error)
 	commit() error
 	abort() error
 }
@@ -135,13 +135,9 @@ type preparedPlayback struct {
 	startOffsetApplied bool
 }
 
-type launchedPlayback struct {
-	identity processIdentity
-}
-
 type processBackend interface {
 	Prepare(context.Context, StartRequest, runtimeOptions) (preparedPlayback, error)
-	Launch(preparedPlayback) (launchedPlayback, error)
+	Launch(preparedPlayback) (processIdentity, error)
 	Inspect(processIdentity) (processObservation, error)
 	sendSignal(signalAuthorization) error
 }

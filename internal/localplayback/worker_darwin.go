@@ -19,11 +19,6 @@ import (
 	"pocketcastsctl/internal/playerentry"
 )
 
-// Re-exec the current binary as a single detached player. No shell, public
-// command, persistent service, URL in argv or credentials in state. Only the
-// parent holds the control pipe. A child waiting to start cannot play on EOF.
-const workerName = playerentry.Name
-
 // After the JSON request only a ready worker accepts start. Commit follows
 // durable publication, and the parent waits for ownership before detaching.
 type workerCommand byte
@@ -53,6 +48,9 @@ type stagedStream struct {
 	identity processIdentity
 }
 
+// Re-exec the current binary as a single detached player. No shell, public
+// command, persistent service, URL in argv or credentials in state. Only the
+// parent holds the control pipe. A child waiting to start cannot play on EOF.
 func prepareStream(ctx context.Context, url string, opts runtimeOptions, afplay string) (preparedPlayback, error) {
 	if err := ensureCache(opts.cacheDir); err != nil {
 		return preparedPlayback{}, err
@@ -62,7 +60,7 @@ func prepareStream(ctx context.Context, url string, opts runtimeOptions, afplay 
 		return preparedPlayback{}, err
 	}
 	cmd := exec.Command(exe)
-	cmd.Args[0] = workerName
+	cmd.Args[0] = playerentry.Name
 	// The player only fetches the media URL. Do not retain Pocket Casts
 	// tokens or the parent process's other secrets in its environment.
 	cmd.Env = []string{}
@@ -169,11 +167,11 @@ func (p *stagedStream) exchange(command workerCommand, reply workerReply) error 
 	return nil
 }
 
-func (p *stagedStream) begin() (launchedPlayback, error) {
+func (p *stagedStream) begin() (processIdentity, error) {
 	if err := p.exchange(workerStart, workerRunning); err != nil {
-		return launchedPlayback{}, fmt.Errorf("start native audio: %w", err)
+		return processIdentity{}, fmt.Errorf("start native audio: %w", err)
 	}
-	return launchedPlayback{identity: p.identity}, nil
+	return p.identity, nil
 }
 
 func (p *stagedStream) commit() error {

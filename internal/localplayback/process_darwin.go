@@ -73,32 +73,32 @@ func (darwinProcessBackend) Prepare(ctx context.Context, request StartRequest, r
 	}, nil
 }
 
-func (backend darwinProcessBackend) Launch(prepared preparedPlayback) (launchedPlayback, error) {
+func (backend darwinProcessBackend) Launch(prepared preparedPlayback) (processIdentity, error) {
 	if prepared.staged != nil {
 		return prepared.staged.begin()
 	}
 	if strings.TrimSpace(prepared.executable) == "" {
-		return launchedPlayback{}, errors.New("missing player executable")
+		return processIdentity{}, errors.New("missing player executable")
 	}
 	cmd := exec.Command(prepared.executable, prepared.args...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := cmd.Start(); err != nil {
-		return launchedPlayback{}, err
+		return processIdentity{}, err
 	}
 
 	identity, err := inspectDarwinPID(cmd.Process.Pid)
 	if err != nil {
 		captureErr := fmt.Errorf("capture player identity: %w", err)
 		if killErr := cmd.Process.Kill(); killErr != nil {
-			return launchedPlayback{}, errors.Join(captureErr, fmt.Errorf("rollback unidentified player: %w", killErr))
+			return processIdentity{}, errors.Join(captureErr, fmt.Errorf("rollback unidentified player: %w", killErr))
 		}
 		_ = cmd.Wait() // Reap the child; a killed process is expected to return an exit error.
-		return launchedPlayback{}, captureErr
+		return processIdentity{}, captureErr
 	}
 	go func() {
 		_ = cmd.Wait()
 	}()
-	return launchedPlayback{identity: identity}, nil
+	return identity, nil
 }
 
 func (darwinProcessBackend) Inspect(identity processIdentity) (processObservation, error) {

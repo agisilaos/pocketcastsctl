@@ -89,7 +89,7 @@ func audioTables(movie []byte) map[string][]byte {
 	track := childBoxes(root["trak"], "tkhd", "edts", "mdia")
 	media := childBoxes(track["mdia"], "mdhd", "hdlr", "minf")
 	handler := media["hdlr"]
-	if !versionZero(root["mvhd"], 100) || !versionZero(track["tkhd"], 84) || !versionZero(media["mdhd"], 24) {
+	if len(root["mvhd"]) != 100 || len(track["tkhd"]) != 84 || len(media["mdhd"]) != 24 {
 		return nil
 	}
 	if !tableWords(root["mvhd"][:4], 0) || !tableWords(media["mdhd"][:4], 0) || !tableWords(track["tkhd"][:4], 3) ||
@@ -155,8 +155,6 @@ func validTimeline(movie, track, media, edits, entry, times []byte) bool {
 	end := uint64(start) + uint64(duration)
 	return start <= 1024 && end <= total && total-end < 1024
 }
-
-func versionZero(b []byte, size int) bool { return len(b) == size && b[0] == 0 }
 
 func sampleCount(tables map[string][]byte, offset, payload uint32) uint32 {
 	sizes := tables["stsz"]
