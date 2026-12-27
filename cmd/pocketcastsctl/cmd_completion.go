@@ -64,13 +64,6 @@ func (cli invocation) completionTree() completionCommand {
 	withOperands := func(name string, options ...completionOption) completionCommand {
 		return completionCommand{name: name, options: options, flagsAfterArguments: true}
 	}
-	combine := func(groups ...[]completionOption) []completionOption {
-		var options []completionOption
-		for _, group := range groups {
-			options = append(options, group...)
-		}
-		return options
-	}
 	output := flags("json", "plain")
 	onboarding := flags("json", "plain", "no-input")
 	setupCommands := []completionCommand{
@@ -92,7 +85,7 @@ func (cli invocation) completionTree() completionCommand {
 		{name: "alias", values: []string{"bash", "zsh", "fish"}},
 		{name: "help"}, {name: "version"},
 		{name: "completion", values: []string{"bash", "zsh", "fish"}},
-		leaf("continue", combine(flags("local", "dry-run"), browser, []completionOption{value("web-base")})...),
+		leaf("continue", slices.Concat(flags("local", "dry-run"), browser, []completionOption{value("web-base")})...),
 		leaf("now", append(flags("json", "plain", "watch", "interactive", "verify-auth"), value("interval"), value("max-updates"))...),
 		{name: "doctor", options: flags("json", "plain", "quick", "full", "fix", "apply"), children: []completionCommand{
 			{name: "explain", options: flags("json"), flagsAfterArguments: true, values: doctorCodes},
@@ -110,21 +103,21 @@ func (cli invocation) completionTree() completionCommand {
 		{name: "web", children: []completionCommand{
 			leaf("login", value("browser", browsers...), value("browser-app"), value("url")), leaf("tabs", tabs...),
 			leaf("play", browser...), leaf("pause", browser...), leaf("toggle", browser...), leaf("next", browser...), leaf("prev", browser...),
-			leaf("status", combine(browser, flags("details", "json", "plain"))...),
+			leaf("status", slices.Concat(browser, flags("details", "json", "plain"))...),
 		}},
 		{name: "queue", options: listing, children: []completionCommand{
-			leaf("ls", combine(flags("json", "plain"), []completionOption{value("search"), value("limit")}, browser)...),
+			leaf("ls", slices.Concat(flags("json", "plain"), []completionOption{value("search"), value("limit")}, browser)...),
 			{name: "api", children: []completionCommand{
 				leaf("ls", listing...),
 				leaf("add", value("episode-json"), value("uuid"), value("podcast"), value("title"), value("published"), value("url"), completionOption{name: "raw"}),
 				withOperands("rm", flags("dry-run", "force", "no-input", "raw")...), withOperands("remove", flags("dry-run", "force", "no-input", "raw")...),
-				withOperands("play", combine([]completionOption{value("search"), value("web-base")}, flags("dry-run"), browser)...),
-				leaf("pick", combine(picker, flags("no-play"), browser, []completionOption{value("web-base")})...),
+				withOperands("play", slices.Concat([]completionOption{value("search"), value("web-base")}, flags("dry-run"), browser)...),
+				leaf("pick", slices.Concat(picker, flags("no-play"), browser, []completionOption{value("web-base")})...),
 				withOperands("bump", reorder...), withOperands("move", reorder...), leaf("dedupe", reorder...),
 			}},
 		}},
 		{name: "local", children: []completionCommand{
-			leaf("pick", combine(picker, flags("from-start"))...),
+			leaf("pick", slices.Concat(picker, flags("from-start"))...),
 			withOperands("play", flags("from-start", "dry-run")...), leaf("pause"), leaf("resume"), leaf("stop"), leaf("status", output...),
 		}},
 		{name: "har", children: []completionCommand{withOperands("summarize", value("host"), completionOption{name: "json"}), withOperands("graphql", value("host"), completionOption{name: "json"}), leaf("redact")}},
@@ -244,7 +237,6 @@ _pocketcastsctl_candidates() {
   local active=' '
   local -a children option_names value_options values choices excluded
   for word in "$@" ''; do
-    children=() option_names=() value_options=() values=()
     case "$command_path" in
 `)
 	walkCompletion(tree, "", func(node completionCommand, path string) {
@@ -353,10 +345,6 @@ func renderFishCompletion(tree completionCommand) string {
     set -l active
     set -l remaining (count $tokens)
     for word in $tokens ''
-        set children
-        set option_names
-        set value_options
-        set values
         switch $command_path
 `)
 	walkCompletion(tree, "", func(node completionCommand, path string) {
