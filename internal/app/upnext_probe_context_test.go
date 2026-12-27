@@ -106,45 +106,39 @@ func TestNowProbeSharesDeadlineAcrossCredentialsAndRequests(t *testing.T) {
 	t.Setenv(config.EnvAccessToken, "")
 	for _, parentTimeout := range []time.Duration{time.Second, time.Minute} {
 		t.Run(parentTimeout.String(), func(t *testing.T) {
-			ctx, cancel := context.WithTimeout(context.Background(), parentTimeout)
-			defer cancel()
-			var loadDeadline time.Time
-			store := probeStore{load: func(ctx context.Context) (authn.Credentials, error) {
-				var ok bool
-				loadDeadline, ok = ctx.Deadline()
-				if !ok {
-					t.Fatal("credential load has no deadline")
+			synctest.Test(t, func(t *testing.T) {
+				wantDeadline := time.Now().Add(min(parentTimeout, 6*time.Second))
+				ctx, cancel := context.WithTimeout(context.Background(), parentTimeout)
+				defer cancel()
+				var loadDeadline time.Time
+				store := probeStore{load: func(ctx context.Context) (authn.Credentials, error) {
+					var ok bool
+					loadDeadline, ok = ctx.Deadline()
+					if !ok {
+						t.Fatal("credential load has no deadline")
+					}
+					return authn.Credentials{AccessToken: "token"}, nil
+				}}
+				calls := 0
+				client := &http.Client{Transport: probeTransport(func(request *http.Request) (*http.Response, error) {
+					calls++
+					deadline, ok := request.Context().Deadline()
+					if !ok || !deadline.Equal(loadDeadline) {
+						t.Fatal("credential lookup and requests have different deadlines")
+					}
+					if calls == 1 {
+						return probeResponse(503, "retry"), nil
+					}
+					return probeResponse(200, `{"episodes":[]}`), nil
+				})}
+				auth, queue := collectNowAPIStatus(ctx, config.Config{Auth: config.AuthConfig{SessionKey: "active"}}, NowOptions{VerifyAuth: true}, authn.ManagerOptions{Store: store, HTTP: client})
+				if auth.Status != "verified" || queue.Status != "empty" || calls != 2 {
+					t.Fatalf("auth=%+v queue=%+v calls=%d", auth, queue, calls)
 				}
-				return authn.Credentials{AccessToken: "token"}, nil
-			}}
-			calls := 0
-			client := &http.Client{Transport: probeTransport(func(request *http.Request) (*http.Response, error) {
-				calls++
-				deadline, ok := request.Context().Deadline()
-				if !ok || !deadline.Equal(loadDeadline) {
-					t.Fatal("credential lookup and requests have different deadlines")
+				if !loadDeadline.Equal(wantDeadline) {
+					t.Fatalf("credential deadline = %v, want %v", loadDeadline, wantDeadline)
 				}
-				if calls == 1 {
-					return probeResponse(503, "retry"), nil
-				}
-				return probeResponse(200, `{"episodes":[]}`), nil
-			})}
-			started := time.Now()
-			auth, queue := collectNowAPIStatus(ctx, config.Config{Auth: config.AuthConfig{SessionKey: "active"}}, NowOptions{VerifyAuth: true}, authn.ManagerOptions{Store: store, HTTP: client})
-			if auth.Status != "verified" || queue.Status != "empty" || calls != 2 {
-				t.Fatalf("auth=%+v queue=%+v calls=%d", auth, queue, calls)
-			}
-			if parentTimeout == time.Second {
-				parentDeadline, _ := ctx.Deadline()
-				if !loadDeadline.Equal(parentDeadline) {
-					t.Fatal("probe extended its parent deadline")
-				}
-			} else {
-				budget := loadDeadline.Sub(started)
-				if budget < 6*time.Second || budget > 6*time.Second+100*time.Millisecond {
-					t.Fatalf("budget=%s, want six seconds", budget)
-				}
-			}
+			})
 		})
 	}
 }
