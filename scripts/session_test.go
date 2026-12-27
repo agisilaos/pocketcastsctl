@@ -2,9 +2,11 @@ package scripts_test
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestSessionStartsFromRemoteAndLandsReviewedCommit(t *testing.T) {
@@ -124,5 +126,94 @@ func assertSessionRemote(t *testing.T, dir, head string) {
 	t.Helper()
 	if got := sessionOutput(t, dir, "git", "ls-remote", "origin", "refs/heads/main"); got != head+"\trefs/heads/main" {
 		t.Fatalf("remote main = %s, want %s", got, head)
+	}
+}
+
+func ciFixture(t *testing.T) (primary, bin, head string) {
+	t.Helper()
+	primary, bin, head = t.TempDir(), t.TempDir(), strings.Repeat("a", 40)
+	mustRun(t, primary, "git", "init", "-q")
+	mustCopyFile(t, repoRootPath(t, "scripts/session"), filepath.Join(primary, "scripts/session"))
+	t.Setenv("POCKETCASTSCTL_SESSION_LOG_ROOT", t.TempDir())
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("EXPECTED_SHA", head)
+	return primary, bin, head
+}
+
+func TestSessionCIChecksOnlyTheReviewedPush(t *testing.T) {
+	primary, bin, head := ciFixture(t)
+	mustWriteFile(t, filepath.Join(bin, "gh"), `#!/bin/sh
+set -eu
+test "$1" = api
+test "$2" = "repos/agisilaos/pocketcastsctl/actions/workflows/ci.yml/runs?event=push&branch=main&head_sha=$EXPECTED_SHA&per_page=1"
+printf '%s\n' "$CI_FIXTURE"
+`)
+	args := []string{"ci", "--reviewed", head}
+	requireSessionRefusal(t, primary, "full", "ci", "--reviewed", head[:8])
+	t.Setenv("CI_FIXTURE", `{"workflow_runs":[]}`)
+	out, err := runCmd(primary, "scripts/session", args...)
+	if exit, ok := err.(*exec.ExitError); !ok || exit.ExitCode() != 2 || !strings.Contains(out, "waiting") {
+		t.Fatalf("missing run should be pending, got %v %q", err, out)
+	}
+	t.Setenv("CI_FIXTURE", "not-json")
+	requireSessionRefusal(t, primary, "invalid GitHub", args...)
+	run := `{"workflow_runs":[{"id":123,"head_sha":"` + head + `","head_branch":"main","event":"push","status":"completed","conclusion":"success","run_attempt":2}]}`
+	for _, tc := range []struct{ from, to, want string }{
+		{head, strings.Repeat("0", 40), "unexpected"},
+		{"push", "pull_request", "unexpected"},
+		{"main", "elsewhere", "unexpected"},
+		{"completed", "queued", "queued"},
+		{"success", "failure", "failure"},
+		{"success", "cancelled", "cancelled"},
+	} {
+		t.Setenv("CI_FIXTURE", strings.Replace(run, tc.from, tc.to, 1))
+		requireSessionRefusal(t, primary, tc.want, args...)
+	}
+	t.Setenv("CI_FIXTURE", run)
+	got := sessionOutput(t, primary, "scripts/session", args...)
+	for _, want := range []string{head, "success", "actions/runs/123/attempts/2"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("missing %q in %q", want, got)
+		}
+	}
+}
+
+func TestSessionCIBackgroundSharesWatcher(t *testing.T) {
+	primary, bin, head := ciFixture(t)
+	t.Setenv("WATCH_DIR", bin)
+	mustWriteFile(t, filepath.Join(bin, "gh"), `#!/bin/sh
+set -eu
+echo called >> "$WATCH_DIR/calls"
+while [ -d "$WATCH_DIR" ] && [ ! -f "$WATCH_DIR/release" ]; do sleep 0.05; done
+echo '{"workflow_runs":[{"id":123,"head_sha":"'"$EXPECTED_SHA"'","head_branch":"main","event":"push","status":"completed","conclusion":"success","run_attempt":1}]}'
+`)
+	mustWriteFile(t, filepath.Join(bin, "osascript"), `#!/bin/sh
+echo "$2" > "$WATCH_DIR/notice"
+`)
+	args := []string{"ci", "--reviewed", head, "--background"}
+	release := filepath.Join(bin, "release")
+	defer os.WriteFile(release, nil, 0600)
+	for _, want := range []string{"Started", "Already watching"} {
+		if out := sessionOutput(t, primary, "scripts/session", args...); !strings.Contains(out, want) {
+			t.Fatalf("expected %s, got %s", want, out)
+		}
+	}
+	mustWriteFile(t, release, "")
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); {
+		b, _ := os.ReadFile(filepath.Join(bin, "notice"))
+		if strings.Contains(string(b), head[:10]+" passed") {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if s := mustReadFile(t, filepath.Join(bin, "notice")); !strings.Contains(s, head[:10]+" passed") {
+		t.Fatal(s)
+	}
+	if s := mustReadFile(t, filepath.Join(bin, "calls")); s != "called\n" {
+		t.Fatalf("duplicate calls: %q", s)
+	}
+	log := filepath.Join(os.Getenv("POCKETCASTSCTL_SESSION_LOG_ROOT"), "ci", head+".log")
+	if s := mustReadFile(t, log); !strings.Contains(s, head+" success") {
+		t.Fatal(s)
 	}
 }

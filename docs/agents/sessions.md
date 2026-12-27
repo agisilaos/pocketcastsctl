@@ -60,6 +60,23 @@ credentials, Keychain, browser profiles, queues and playback. Clearly separate
 fixture evidence from live results. Save redacted evidence outside the checkout
 in `~/Library/Logs/pocketcastsctl/threads/<name>/`.
 
+### Long-running experiments
+
+When elapsed time matters, keep the full run. Put timed actions and checkpoint
+checks in the harness so a late agent response cannot shift a pause or stall.
+For playback, follow the [fixture isolation guide](../../.agents/skills/pocketcasts-playback-verification/SKILL.md#isolate-the-run).
+
+Start the harness once in a background task with completion notifications.
+For a terminal tool that returns a session ID, use a short initial yield and
+keep the ID with the command, revision and evidence path. Capture redacted
+output and preserve the exit code. Continue independent work that will not
+distort the measurement. Avoid sleeping in the chat until each checkpoint.
+
+On completion, collect the original task’s exit status and verify every
+expected checkpoint and final artifact. If notifications are unavailable,
+recheck that same task when a decision depends on it. If the task disappears
+without a final result, report the gap before considering a rerun.
+
 ## Review with Agis
 
 For each proposed fix or design decision, link one self-contained local review
@@ -109,6 +126,28 @@ fetch, rebase, and review the updated range. Separate clones do not share the
 lock; Git also rejects a push that would discard remote commits. Verify that
 `origin/main` contains the landed commit and check the GitHub CI run. Landing
 does not publish a release.
+
+### Monitor the pushed commit
+
+After a real push, start one background check for the reviewed SHA. Continue
+independent work while GitHub assigns a runner and executes the job.
+
+```sh
+scripts/session ci --reviewed "$reviewed" --background
+```
+
+The command prints the log path. Repeating it while the watcher is running
+shares the same log. The watcher checks the push workflow on main every
+30 seconds for up to an hour, records changes and requests a local macOS
+notification on exit. When your agent supports background tasks with completion
+notifications, you can run `--watch` in one such task instead. Avoid duplicate
+watchers and foreground polling loops.
+
+Before reporting CI success, check the latest attempt once with
+`scripts/session ci --reviewed "$reviewed"`. Only a successful run exits 0.
+Exit 2 means the run is pending or has yet to appear. A failed check or
+unavailable result exits 1. Report pending or unavailable CI separately from
+the push and link the run when available.
 
 ## Close
 

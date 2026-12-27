@@ -1,16 +1,20 @@
 #!/usr/bin/env python3
-"""Create an isolated worktree or qualify and push a reviewed commit to main."""
+"""Manage worktrees, land reviewed commits and check CI on main."""
 
 import argparse
 import fcntl
+import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 
+REPO = "agisilaos/pocketcastsctl"
 MAIN = "refs/heads/main"
 SESSION_NAME = r"[a-z0-9]+(?:-[a-z0-9]+)*"
 
@@ -52,7 +56,7 @@ def require_checkout(branch, head):
             raise ValueError("finish the in-progress Git operation before landing")
 
 
-def log_directory(name):
+def evidence_root(name):
     default = Path.home() / "Library" / "Logs" / "pocketcastsctl" / "threads"
     root = (Path(os.environ.get("POCKETCASTSCTL_SESSION_LOG_ROOT", default)) / name).resolve()
     for entry in git("worktree", "list", "--porcelain", "-z").split("\0"):
@@ -61,7 +65,7 @@ def log_directory(name):
             if root == worktree or worktree in root.parents:
                 raise ValueError("session evidence must be outside repository worktrees")
     root.mkdir(parents=True, exist_ok=True)
-    return Path(tempfile.mkdtemp(prefix="landing-", dir=root))
+    return root
 
 
 def land(base, head, dry_run):
@@ -83,7 +87,7 @@ def land(base, head, dry_run):
             raise ValueError("the reviewed commit must descend from current origin/main")
         git("diff", "--check", f"{base}..{head}", capture=False)
 
-        evidence = log_directory(match[1])
+        evidence = Path(tempfile.mkdtemp(prefix="landing-", dir=evidence_root(match[1])))
         log = evidence / "validation.log"
         print(f"Qualifying {head}; log: {log}", flush=True)
         with log.open("w") as output:
@@ -111,6 +115,100 @@ def land(base, head, dry_run):
         print(f"{'Dry run passed for' if dry_run else 'Landed'} {head}; log: {log}")
 
 
+
+def ci_status(head):
+    endpoint = (
+        f"repos/{REPO}/actions/workflows/ci.yml/runs"
+        f"?event=push&branch=main&head_sha={head}&per_page=1"
+    )
+    result = subprocess.run(["gh", "api", endpoint], capture_output=True, timeout=30, check=True)
+    runs = json.loads(result.stdout)["workflow_runs"]
+    if not isinstance(runs, list):
+        raise ValueError("invalid GitHub workflow list")
+    if not runs:
+        return "waiting for push workflow", None
+    run = runs[0]
+    if (run["head_sha"], run["head_branch"], run["event"]) != (head, "main", "push"):
+        raise ValueError("unexpected GitHub run for reviewed push")
+    if not all(type(run[key]) is int and run[key] > 0 for key in ("id", "run_attempt")):
+        raise ValueError("invalid GitHub run or attempt")
+    url = f"https://github.com/{REPO}/actions/runs/{run['id']}/attempts/{run['run_attempt']}"
+    if run["status"] != "completed":
+        return f"{run['status']} {url}", None
+    return f"{run['conclusion']} {url}", run["conclusion"] == "success"
+
+
+def check_ci(head, watch):
+    deadline = time.monotonic() + 3600
+    previous = None
+    failures = 0
+    while True:
+        try:
+            status, passed = ci_status(head)
+            failures = 0
+        except (KeyError, TypeError, IndexError, json.JSONDecodeError) as error:
+            raise ValueError("invalid GitHub workflow response") from error
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+            failures += 1
+            if not watch or failures >= 3:
+                raise ValueError("could not read CI status, check gh access") from error
+            status, passed = "GitHub unavailable, retrying", None
+        if status != previous:
+            print(f"{head} {status}", flush=True)
+            previous = status
+        if passed is not None:
+            return 0 if passed else 1
+        if not watch:
+            return 2
+        if time.monotonic() >= deadline:
+            raise ValueError("CI still pending after one hour")
+        time.sleep(30)
+
+
+def notify_ci(head, outcome):
+    if not shutil.which("osascript"):
+        return
+    message = f'display notification "{head[:10]} {outcome}" with title "pocketcastsctl CI"'
+    try:
+        subprocess.run(["osascript", "-e", message], timeout=5, check=True)
+    except (OSError, subprocess.SubprocessError):
+        print("Desktop notification unavailable", file=sys.stderr)
+
+
+def start_ci_watch(head):
+    # The child inherits the open log and its lock until the watcher exits.
+    path = evidence_root("ci") / f"{head}.log"
+    with path.open("a") as log:
+        try:
+            fcntl.flock(log, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            print(f"Already watching CI for {head}, log: {path}")
+            return
+        print(f"Starting CI watch for {head}", file=log, flush=True)
+        subprocess.Popen(
+            [sys.executable, str(Path(__file__).resolve()), "ci", "--reviewed", head, "--watch"],
+            stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, start_new_session=True,
+        )
+        print(f"Started CI watch for {head}, log: {path}")
+
+
+def ci_command(head, background, watch):
+    if not re.fullmatch(r"[a-f0-9]{40}", head):
+        raise ValueError("CI requires the full reviewed SHA")
+    if background:
+        start_ci_watch(head)
+        return 0
+    if not watch:
+        return check_ci(head, False)
+    outcome = "watch interrupted"
+    try:
+        code = check_ci(head, True)
+        outcome = "passed" if code == 0 else "did not pass"
+        return code
+    finally:
+        notify_ci(head, outcome)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -119,9 +217,16 @@ def main():
     landing.add_argument("--base", required=True, help="full SHA of the reviewed base")
     landing.add_argument("--reviewed", required=True, help="full SHA of the reviewed commit")
     landing.add_argument("--dry-run", action="store_true", help="run qualification without updating main")
+    ci = commands.add_parser("ci", help="check the push workflow for a reviewed main commit")
+    ci.add_argument("--reviewed", required=True, help="full SHA of the landed commit")
+    mode = ci.add_mutually_exclusive_group()
+    mode.add_argument("--background", action="store_true", help="start one logged watcher per SHA")
+    mode.add_argument("--watch", action="store_true", help="wait for CI and notify on macOS")
     args = parser.parse_args()
     try:
         os.chdir(read_git("rev-parse", "--show-toplevel"))
+        if args.command == "ci":
+            return ci_command(args.reviewed, args.background, args.watch)
         if args.command == "start":
             start(args.name)
         else:
