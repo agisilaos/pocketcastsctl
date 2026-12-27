@@ -1,12 +1,14 @@
 package pocketcasts
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"testing"
 	"time"
 
@@ -18,7 +20,7 @@ func TestMain(m *testing.M) { testenv.RunWithPrivateCache(m) }
 
 type rotatingTokenSource struct {
 	accessToken string
-	refreshed   bool
+	refreshes   int
 }
 
 type failingRefreshTokenSource struct{ err error }
@@ -36,7 +38,7 @@ func (s *rotatingTokenSource) AccessToken(context.Context) (string, error) {
 }
 
 func (s *rotatingTokenSource) ForceRefresh(context.Context) (string, error) {
-	s.refreshed = true
+	s.refreshes++
 	s.accessToken = "fresh-token"
 	return s.accessToken, nil
 }
@@ -94,16 +96,25 @@ func TestUpNextMutationsRequests(t *testing.T) {
 }
 
 func TestClientRefreshesOnceAfterUnauthorizedAndReplaysBody(t *testing.T) {
-	requests := 0
+	var mu sync.Mutex
+	var bodies [][]byte
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		requests++
-		body, _ := io.ReadAll(r.Body)
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Errorf("read request body: %v", err)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
 		if len(body) == 0 {
 			t.Error("request body was empty")
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
-		if requests == 1 {
+		mu.Lock()
+		bodies = append(bodies, body)
+		first := len(bodies) == 1
+		mu.Unlock()
+		if first {
 			if got := r.Header.Get("Authorization"); got != "Bearer stale-token" {
 				t.Error("unexpected first Authorization header")
 				w.WriteHeader(http.StatusBadRequest)
@@ -126,8 +137,13 @@ func TestClientRefreshesOnceAfterUnauthorizedAndReplaysBody(t *testing.T) {
 	if _, err := client.UpNextList(context.Background(), "0"); err != nil {
 		t.Fatal(err)
 	}
-	if requests != 2 || !source.refreshed {
-		t.Fatalf("requests=%d refreshed=%v", requests, source.refreshed)
+	mu.Lock()
+	defer mu.Unlock()
+	if len(bodies) != 2 || source.refreshes != 1 {
+		t.Fatalf("requests=%d refreshes=%d", len(bodies), source.refreshes)
+	}
+	if !bytes.Equal(bodies[0], bodies[1]) {
+		t.Fatal("request body changed during replay")
 	}
 }
 
