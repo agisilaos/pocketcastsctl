@@ -21,6 +21,7 @@ import (
 
 	"pocketcastsctl/internal/authn"
 	"pocketcastsctl/internal/config"
+	"pocketcastsctl/internal/pocketcasts"
 )
 
 func TestClassifyAuthValidationError(t *testing.T) {
@@ -29,6 +30,7 @@ func TestClassifyAuthValidationError(t *testing.T) {
 		err      error
 		wantCode string
 	}{
+		{name: "response with deadline", err: errors.Join(pocketcasts.NewHTTPError(http.StatusRequestTimeout, ""), context.DeadlineExceeded), wantCode: "doctor.auth.unverified"},
 		{name: "wrapped deadline", err: fmt.Errorf("auth verify: %w", context.DeadlineExceeded), wantCode: "doctor.auth.network.timeout"},
 		{name: "timeout", err: errors.New("context deadline exceeded timeout"), wantCode: "doctor.auth.network.timeout"},
 		{name: "unreachable", err: errors.New("dial tcp: no such host"), wantCode: "doctor.auth.network.unreachable"},
@@ -160,9 +162,11 @@ func TestDoctorAuthValidationGuidance(t *testing.T) {
 	}{
 		{http.StatusUnauthorized, "doctor.auth.invalid", []string{cli.cliCommand("auth verify --json")}},
 		{http.StatusServiceUnavailable, "doctor.auth.api.unavailable", []string{cli.cliCommand("queue api ls --raw")}},
+		{http.StatusGatewayTimeout, "doctor.auth.api.unavailable", []string{cli.cliCommand("queue api ls --raw")}},
+		{http.StatusRequestTimeout, "doctor.auth.unverified", []string{cli.cliCommand("auth verify")}},
 		{http.StatusBadRequest, "doctor.auth.unverified", []string{cli.cliCommand("auth verify")}},
 	} {
-		t.Run(tt.code, func(t *testing.T) {
+		t.Run(http.StatusText(tt.status), func(t *testing.T) {
 			var requests atomic.Int32
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				requests.Add(1)

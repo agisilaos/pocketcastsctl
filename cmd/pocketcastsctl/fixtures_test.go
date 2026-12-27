@@ -57,8 +57,8 @@ func TestMain(m *testing.M) {
 }
 
 func writeVerificationStatus(w http.ResponseWriter, status int) {
-	if status == http.StatusServiceUnavailable {
-		// Keep the 503 for guidance checks, with the next attempt beyond the verification deadline.
+	if status == http.StatusRequestTimeout || status >= 500 {
+		// Keep the next attempt beyond the verification deadline.
 		w.Header().Set("Retry-After", "60")
 	}
 	w.WriteHeader(status)
