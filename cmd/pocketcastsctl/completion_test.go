@@ -1,12 +1,15 @@
 package main
 
 import (
+	"bufio"
+	"bytes"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -69,43 +72,115 @@ func (cli *invocation) completionShell(t *testing.T, shell string) (string, stri
 	return executable, path
 }
 
-func shellCandidates(t *testing.T, executable, script, shell, cur string, prior []string) []string {
+// Keep one real shell per group of sequential subtests. NUL separates
+// literal arguments and terminates each reply, even for an empty match set.
+func (cli *invocation) completionQueries(t *testing.T, shell string) func(*testing.T, string, []string) []string {
 	t.Helper()
+	executable, script := cli.completionShell(t, shell)
+	const readQuery = `
+read_query() {
+  local n word
+  IFS= read -r -d '' line || return 1
+  IFS= read -r -d '' n || exit 1
+  request=(pocketcastsctl)
+  while (( n-- > 0 )); do
+    IFS= read -r -d '' word || exit 1
+    request+=("$word")
+  done
+}
+`
 	var cmd *exec.Cmd
+	quote := completionQuote
 	switch shell {
 	case "bash":
-		var words []string
-		for _, word := range prior {
-			words = append(words, completionQuote(word))
-		}
-		line := "pocketcastsctl " + strings.Join(words, " ") + " " + cur
-		cmd = exec.Command(executable, append([]string{"--noprofile", "--norc", "-c", `source "$1"; COMP_LINE="$2"; LC_ALL=C; COMP_POINT=${#COMP_LINE}; shift 2; COMP_WORDS=(pocketcastsctl "$@"); COMP_CWORD=$((${#COMP_WORDS[@]}-1)); _pocketcastsctl_completions; printf '%s\n' "${COMPREPLY[@]}"`, "_", script, line}, append(prior, cur)...)...)
+		cmd = exec.Command(executable, "--noprofile", "--norc", "-c", readQuery+`
+source "$1" || exit 1
+LC_ALL=C
+while read_query; do
+  COMP_LINE="$line"; COMP_POINT=${#COMP_LINE}
+  COMP_WORDS=("${request[@]}"); COMP_CWORD=$((${#COMP_WORDS[@]}-1))
+  _pocketcastsctl_completions || exit 1
+  printf '%s\n' "${COMPREPLY[@]}"
+  printf '\0'
+done`, "_", script)
 	case "zsh":
-		// compadd requires an interactive completion context. Capture its array
-		// here to exercise the real adapter and reject empty matches; the
-		// consumer review tests it on a PTY.
-		cmd = exec.Command(executable, append([]string{"-f", "-c", `compadd() { local candidate; local -a matches; matches=("${(@P)2}"); for candidate in "${matches[@]}"; do [[ -n "$candidate" ]] || { print -u2 "empty completion match"; return 1; }; done; print -rl -- "${matches[@]}"; }; script="$1"; shift; words=(pocketcastsctl "$@"); CURRENT=${#words[@]}; source "$script"`, "_", script}, append(prior, cur)...)...)
+		// Capture the real adapter's compadd array outside an interactive PTY.
+		cmd = exec.Command(executable, "-f", "-c", readQuery+`
+compadd() {
+  local candidate
+  local -a matches
+  matches=("${(@P)2}")
+  for candidate in "${matches[@]}"; do
+    [[ -n "$candidate" ]] || { print -u2 "empty completion match"; return 1; }
+  done
+  print -rl -- "${matches[@]}"
+}
+while read_query; do
+  words=("${request[@]}"); CURRENT=${#words[@]}
+  if (( $# )); then
+    # Sourcing the generated script also runs the first completion.
+    source "$1" || exit 1
+    shift
+  else
+    _pocketcastsctl_completions || exit 1
+  fi
+  printf '\0'
+done`, "_", script)
 	case "fish":
-		var words []string
-		for _, word := range prior {
-			words = append(words, completionFishQuote(word))
-		}
-		line := "pocketcastsctl " + strings.Join(words, " ") + " " + cur
-		cmd = exec.Command(executable, "--no-config", "-c", `source $argv[1]; complete -C "$argv[2]"`, script, line)
+		quote = completionFishQuote
+		cmd = exec.Command(executable, "--no-config", "-c", `
+source $argv[1]; or exit 1
+while read --null line
+  complete -C "$line"; or exit 1
+  printf '\0'
+end`, script)
 	}
 	cmd.Env = append(os.Environ(), "HOME="+t.TempDir(), "XDG_CONFIG_HOME="+t.TempDir())
-	output, err := cmd.CombinedOutput()
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	in, err := cmd.StdinPipe()
 	if err != nil {
-		t.Fatalf("%s %v cur=%q: %v\n%s", shell, prior, cur, err, output)
+		t.Fatal(err)
 	}
-	var candidates []string
-	for _, line := range strings.Split(strings.TrimSpace(string(output)), "\n") {
-		if line != "" {
-			candidates = append(candidates, strings.SplitN(line, "\t", 2)[0])
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		in.Close()
+		if err := cmd.Wait(); err != nil || stderr.Len() != 0 {
+			t.Errorf("%s completions: %v\n%s", shell, err, stderr.String())
 		}
+	})
+	replies := bufio.NewReader(out)
+	return func(t *testing.T, cur string, prior []string) []string {
+		t.Helper()
+		line := "pocketcastsctl " + completionWords(prior, quote) + " " + cur
+		fields := []string{line}
+		if shell != "fish" {
+			fields = append(fields, strconv.Itoa(len(prior)+1))
+			fields = append(fields, prior...)
+			fields = append(fields, cur)
+		}
+		if _, err := in.Write([]byte(strings.Join(fields, "\x00") + "\x00")); err != nil {
+			t.Fatalf("%s %v cur=%q: %v", shell, prior, cur, err)
+		}
+		output, err := replies.ReadString(0)
+		if err != nil {
+			t.Fatalf("%s %v cur=%q: %v\n%s", shell, prior, cur, err, output)
+		}
+		var candidates []string
+		for _, line := range strings.Split(strings.TrimSpace(strings.TrimSuffix(output, "\x00")), "\n") {
+			if line != "" {
+				candidates = append(candidates, strings.SplitN(line, "\t", 2)[0])
+			}
+		}
+		sort.Strings(candidates)
+		return candidates
 	}
-	sort.Strings(candidates)
-	return candidates
 }
 
 func assertCandidates(t *testing.T, got, want []string) {
@@ -122,7 +197,7 @@ func TestCompletionScriptsEveryPath(t *testing.T) {
 
 	for _, shell := range []string{"bash", "zsh", "fish"} {
 		t.Run(shell, func(t *testing.T) {
-			executable, script := cli.completionShell(t, shell)
+			query := cli.completionQueries(t, shell)
 			walkCompletion(cli.completionTree(), "", func(node completionCommand, path string) {
 				t.Run(path, func(t *testing.T) {
 					var want []string
@@ -133,13 +208,13 @@ func TestCompletionScriptsEveryPath(t *testing.T) {
 						want = append(want, "--"+option.name)
 					}
 					want = append(want, node.values...)
-					assertCandidates(t, shellCandidates(t, executable, script, shell, "", strings.Fields(path)), want)
+					assertCandidates(t, query(t, "", strings.Fields(path)), want)
 					for _, option := range node.options {
 						if !option.takesValue {
 							continue
 						}
 						prior := append(strings.Fields(path), "--"+option.name)
-						assertCandidates(t, shellCandidates(t, executable, script, shell, "", prior), option.values)
+						assertCandidates(t, query(t, "", prior), option.values)
 					}
 				})
 			})
@@ -245,7 +320,7 @@ func TestCompletionValuesAndScope(t *testing.T) {
 	}
 	for _, shell := range []string{"bash", "zsh", "fish"} {
 		t.Run(shell, func(t *testing.T) {
-			executable, script := cli.completionShell(t, shell)
+			query := cli.completionQueries(t, shell)
 			for _, tc := range cases {
 				t.Run(tc.name, func(t *testing.T) {
 					want := tc.want
@@ -254,7 +329,7 @@ func TestCompletionValuesAndScope(t *testing.T) {
 					if shell == "bash" && strings.Contains(tc.name, "inline browser") {
 						want = []string{"chrome"}
 					}
-					assertCandidates(t, shellCandidates(t, executable, script, shell, tc.cur, tc.prior), want)
+					assertCandidates(t, query(t, tc.cur, tc.prior), want)
 				})
 			}
 		})
