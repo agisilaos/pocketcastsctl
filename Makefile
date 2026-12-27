@@ -35,7 +35,8 @@ fmt:
 	gofmt -w cmd internal scripts
 
 fmt-check:
-	@files="$$(gofmt -l cmd internal scripts)" || exit $$?; test -z "$$files"
+	@files="$$(gofmt -l cmd internal scripts)" || exit $$?; \
+	test -z "$$files" || { printf 'Run make fmt to format these files\n%s\n' "$$files" >&2; exit 1; }
 
 check-help check-help-docs:
 	./scripts/check-help.sh
