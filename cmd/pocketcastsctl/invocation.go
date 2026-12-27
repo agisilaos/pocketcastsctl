@@ -8,6 +8,7 @@ import (
 	"pocketcastsctl/internal/browsercontrol"
 	"pocketcastsctl/internal/playerentry"
 	"pocketcastsctl/internal/upnextcache"
+	"pocketcastsctl/internal/upnextretry"
 )
 
 // Each dispatch gets a value copy so probing flags and running a suggested
@@ -43,7 +44,7 @@ func newInvocation(command string) invocation {
 		},
 		listing: upnextcache.Listing,
 		queueOperationContext: func(parent context.Context) (context.Context, context.CancelFunc) {
-			return context.WithTimeout(parent, queueAPIOperationTimeout)
+			return context.WithTimeout(parent, upnextretry.QueueTimeout)
 		},
 		credentialStoreFactory: authn.NewKeyringStore,
 		browserReaderFactory:   func() authn.BrowserReader { return authn.NewSweetCookieReader() },

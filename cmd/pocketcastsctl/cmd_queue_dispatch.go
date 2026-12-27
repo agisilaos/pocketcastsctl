@@ -11,10 +11,7 @@ import (
 	"pocketcastsctl/internal/browsercontrol"
 	"pocketcastsctl/internal/config"
 	"pocketcastsctl/internal/upnextcache"
-	"pocketcastsctl/internal/upnextretry"
 )
-
-const queueAPIOperationTimeout = upnextretry.QueueTimeout
 
 func (cli invocation) runQueue(args []string, cfg config.Config) int {
 	if len(args) == 0 || isHelpArg(args[0]) {
