@@ -5,12 +5,14 @@ package localplayback
 import (
 	"context"
 	"errors"
+	"flag"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -21,13 +23,13 @@ const playbackHelperEnv = "POCKETCASTSCTL_LOCAL_PLAYBACK_HELPER"
 
 type helperProcessBackend struct {
 	darwinProcessBackend
-	ignoreTerminate bool
+	ignoreTermReady string
 }
 
 func (backend helperProcessBackend) Prepare(context.Context, StartRequest, Options) (preparedPlayback, error) {
 	args := []string{"-test.run=^TestLocalPlaybackHelperProcess$"}
-	if backend.ignoreTerminate {
-		args = append(args, "--", "ignore-term")
+	if backend.ignoreTermReady != "" {
+		args = append(args, "--", "ignore-term", backend.ignoreTermReady)
 	}
 	return preparedPlayback{
 		executable: os.Args[0],
@@ -40,10 +42,10 @@ func TestLocalPlaybackHelperProcess(t *testing.T) {
 	if os.Getenv(playbackHelperEnv) != "1" {
 		return
 	}
-	for _, arg := range os.Args {
-		if arg == "ignore-term" {
-			signal.Ignore(syscall.SIGTERM)
-			break
+	if args := flag.Args(); len(args) == 2 && args[0] == "ignore-term" {
+		signal.Ignore(syscall.SIGTERM)
+		if err := os.WriteFile(args[1], nil, 0o600); err != nil {
+			t.Fatal(err)
 		}
 	}
 	for {
@@ -107,13 +109,47 @@ func TestControllerWithDarwinHelperSurvivesStartAndControlsObservedState(t *test
 	}
 }
 
+type terminationRecordingBackend struct {
+	helperProcessBackend
+	child   processIdentity
+	signals []processSignal
+}
+
+func (b *terminationRecordingBackend) Launch(prepared preparedPlayback) (processIdentity, error) {
+	id, err := b.helperProcessBackend.Launch(prepared)
+	b.child = id
+	return id, err
+}
+
+func (b *terminationRecordingBackend) sendSignal(auth signalAuthorization) error {
+	if auth.identity != b.child {
+		return errors.New("signal targets a different process than the test helper")
+	}
+	if err := b.helperProcessBackend.sendSignal(auth); err != nil {
+		return err
+	}
+	b.signals = append(b.signals, auth.signal)
+	return nil
+}
+
 func TestControllerForcesTerminationOfUnresponsiveDarwinHelper(t *testing.T) {
 	t.Setenv(playbackHelperEnv, "1")
-	statePath := filepath.Join(t.TempDir(), "state.json")
+	dir := t.TempDir()
+	statePath := filepath.Join(dir, "state.json")
+	backend := &terminationRecordingBackend{
+		helperProcessBackend: helperProcessBackend{ignoreTermReady: filepath.Join(dir, "ready")},
+	}
+	t.Cleanup(func() {
+		if backend.child.valid() {
+			if _, err := dispatchSignal(backend.helperProcessBackend, backend.child, signalKill); err != nil {
+				t.Errorf("clean up test helper: %v", err)
+			}
+		}
+	})
 	controller := newController(Options{CacheDir: t.TempDir()}, controllerDependencies{
 		store:     fileStateStore{path: statePath},
 		lock:      defaultLifecycleLock(statePath + ".lock"),
-		processes: helperProcessBackend{ignoreTerminate: true},
+		processes: backend,
 		durations: controllerDurations{
 			pollInterval:       time.Millisecond,
 			startStabilization: 20 * time.Millisecond,
@@ -126,11 +162,17 @@ func TestControllerForcesTerminationOfUnresponsiveDarwinHelper(t *testing.T) {
 	if _, err := controller.Start(context.Background(), StartRequest{URL: "helper://audio"}); err != nil {
 		t.Fatalf("Start() error = %v", err)
 	}
+	if err := waitForTestPath(backend.ignoreTermReady, 5*time.Second); err != nil {
+		t.Fatal(err)
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 	stopped, err := controller.Stop(ctx)
 	if err != nil || stopped.Status != StatusStopped {
 		t.Fatalf("Stop() = %+v, %v", stopped, err)
+	}
+	if !slices.Equal(backend.signals, []processSignal{signalTerminate, signalKill}) {
+		t.Errorf("signals = %v, want SIGTERM then SIGKILL", backend.signals)
 	}
 	if _, err := os.Stat(statePath); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("state still exists after forced stop: %v", err)
