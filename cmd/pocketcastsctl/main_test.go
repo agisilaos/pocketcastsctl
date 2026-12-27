@@ -617,10 +617,10 @@ func TestIsRetryableTransientError(t *testing.T) {
 }
 
 func TestIsUnauthorizedError(t *testing.T) {
-	if !authutil.IsUnauthorizedError(fmt.Errorf("http 401: Unauthorized")) {
+	if !authutil.IsUnauthorizedError(fmt.Errorf("queue: %w", pocketcasts.NewHTTPError(401, ""))) {
 		t.Fatalf("expected unauthorized error to be detected")
 	}
-	if authutil.IsUnauthorizedError(fmt.Errorf("http 500: internal error")) {
+	if authutil.IsUnauthorizedError(fmt.Errorf("queue: %w", pocketcasts.NewHTTPError(403, ""))) {
 		t.Fatalf("did not expect non-401 error to be detected as unauthorized")
 	}
 }

@@ -9,17 +9,8 @@ import (
 )
 
 func IsUnauthorizedError(err error) bool {
-	if err == nil {
-		return false
-	}
 	var statusErr interface{ HTTPStatusCode() int }
-	if errors.As(err, &statusErr) {
-		return statusErr.HTTPStatusCode() == http.StatusUnauthorized
-	}
-	// Older callers passed bare status lines. Do not treat a URL,
-	// transport failure or diagnostic containing those words as a rejection.
-	line := strings.TrimSpace(err.Error())
-	return strings.EqualFold(line, "HTTP 401 Unauthorized") || strings.EqualFold(line, "HTTP 401: Unauthorized")
+	return errors.As(err, &statusErr) && statusErr.HTTPStatusCode() == http.StatusUnauthorized
 }
 
 // TokenMetadata contains unverified JWT claims, not proof of authentication.

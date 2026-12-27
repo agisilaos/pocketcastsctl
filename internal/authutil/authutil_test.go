@@ -12,17 +12,10 @@ func TestIsUnauthorizedError(t *testing.T) {
 	if IsUnauthorizedError(nil) {
 		t.Fatalf("nil error should not be unauthorized")
 	}
-	if !IsUnauthorizedError(errors.New("HTTP 401 Unauthorized")) {
-		t.Fatalf("expected 401 unauthorized to match")
-	}
-	if IsUnauthorizedError(errors.New("request 4012: unauthorized transport")) {
-		t.Fatal("diagnostic text must not signal API rejection")
-	}
-	if IsUnauthorizedError(errors.New("401 but forbidden")) {
-		t.Fatalf("missing unauthorized keyword should not match")
-	}
-	if IsUnauthorizedError(errors.New("unauthorized but no code")) {
-		t.Fatalf("missing 401 should not match")
+	for _, message := range []string{"HTTP 401 Unauthorized", "http 401: Unauthorized", "request 4012: unauthorized transport", "401 but forbidden", "unauthorized but no code"} {
+		if IsUnauthorizedError(errors.New(message)) {
+			t.Errorf("diagnostic %q must not signal API rejection", message)
+		}
 	}
 }
 
