@@ -24,8 +24,31 @@ const (
 // Use it synchronously within WithSessionWrite. Do not call the standalone
 // writers from a session callback.
 type SessionWriter interface {
+	AcquireInstallLock(context.Context) (func(), error)
 	UpdateAuth(apiBaseURL string, auth AuthConfig) (Config, Publication, error)
 	ClearAuth() (Config, Publication, error)
+}
+
+// AcquireInstallLock serializes candidate checks, writes and rollback across
+// profiles in different directories. The profile lock stays held by withLock.
+func (w *lockedWriter) AcquireInstallLock(ctx context.Context) (func(), error) {
+	if w.writer == nil {
+		return nil, errors.New("config write outside session lock")
+	}
+	root, err := os.UserCacheDir()
+	if err != nil {
+		return nil, err
+	}
+	wait, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	lock, err := acquirePersistenceLock(wait, filepath.Join(root, "pocketcastsctl-install"), w.lock)
+	if err != nil {
+		return nil, err
+	}
+	if lock == w.lock {
+		return func() {}, nil
+	}
+	return func() { _ = lock.Close() }, nil
 }
 
 // WithSessionWrite reloads under the same lock as Init and browser updates.
@@ -58,6 +81,7 @@ func (w documentWriter) standalone(write func(*lockedWriter) (Config, Publicatio
 }
 
 type lockedWriter struct {
+	lock   *os.File
 	dir    string
 	path   string
 	writer *documentWriter
@@ -79,15 +103,15 @@ func (w documentWriter) withLock(ctx context.Context, fallback Config, write fun
 	if name == "" || name == "." || name == ".." {
 		return fallback, errors.New("config path must name a file")
 	}
-	release, err := acquirePersistenceLock(ctx, dir)
+	lock, err := acquirePersistenceLock(ctx, dir, nil)
 	if err != nil {
 		return fallback, err
 	}
-	defer release()
+	defer lock.Close()
 	if err := ctx.Err(); err != nil {
 		return fallback, err
 	}
-	locked := &lockedWriter{writer: &w, dir: dir, path: path}
+	locked := &lockedWriter{lock: lock, writer: &w, dir: dir, path: path}
 	defer func() { locked.writer = nil }()
 	return write(locked)
 }

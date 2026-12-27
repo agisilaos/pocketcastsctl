@@ -19,8 +19,9 @@ const (
 // PartialPersistenceError means credentials changed or logout took effect.
 // Callers can inspect Outcome without parsing user-facing diagnostics.
 type PartialPersistenceError struct {
-	Outcome PersistenceOutcome
-	Err     error
+	Outcome          PersistenceOutcome
+	Err              error
+	profileUnchanged bool
 }
 
 func (e *PartialPersistenceError) Unwrap() error { return e.Err }
@@ -33,7 +34,11 @@ func (e *PartialPersistenceError) Error() string {
 	case RefreshCredentialsIncomplete:
 		message = "API session rotation incomplete after saving or clearing the refresh token"
 	case InstallMetadataFailed:
-		message = "API session installed, but active session metadata could not be updated"
+		if e.profileUnchanged {
+			message = "shared credentials changed, but this profile could not save the new session"
+		} else {
+			message = "API session installed, but active session metadata could not be updated"
+		}
 	case InstallDurabilityUncertain:
 		message = "API session installed, but config durability could not be confirmed"
 	case InstallCleanupFailed:

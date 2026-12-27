@@ -274,8 +274,12 @@ func TestAuthLoginReplacementUsesResolvedKeychainAccount(t *testing.T) {
 			if tt.wantError != strings.Contains(stdout, `"code": "auth.account.replace_required"`) {
 				t.Fatalf("replacement error mismatch: %s", stdout)
 			}
-			if store.loads != 1 {
-				t.Fatalf("credential-store loads = %d, want 1", store.loads)
+			wantLoads := 1 // Resolve the active account before asking to replace it.
+			if !tt.wantError {
+				wantLoads++ // Check the distinct candidate key before saving.
+			}
+			if store.loads != wantLoads {
+				t.Fatalf("credential-store loads = %d, want %d", store.loads, wantLoads)
 			}
 			if loginCalls.Load() != 1 {
 				t.Fatalf("login calls = %d, want 1", loginCalls.Load())
@@ -384,4 +388,68 @@ func (r *countingBrowserReader) Profiles(string) ([]string, error) {
 func (r *countingBrowserReader) Read(context.Context, string, string) ([]string, []string, error) {
 	r.calls++
 	return nil, nil, nil
+}
+
+func TestAuthLoginReportsSharedMetadataFailure(t *testing.T) {
+	var secondLogin atomic.Bool
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/user/login_pocket_casts":
+			token := "original"
+			if secondLogin.Load() {
+				token = "replacement"
+			}
+			_ = json.NewEncoder(w).Encode(map[string]string{"accessToken": token})
+		case "/up_next/list":
+			_, _ = w.Write([]byte(`{"episodes":[]}`))
+		default:
+			t.Errorf("unexpected path %q", r.URL.Path)
+			w.WriteHeader(http.StatusBadRequest)
+		}
+	}))
+	defer server.Close()
+
+	for _, mode := range []string{"--json", "--plain"} {
+		t.Run(mode, func(t *testing.T) {
+			secondLogin.Store(false)
+			cli := newInvocation("pocketcastsctl")
+			store := cli.useCommandMemoryStore(t)
+			args := []string{"auth", "login", "--email", "shared@example.test", "--password-stdin", "--no-input", mode}
+			t.Setenv(config.EnvConfigPath, filepath.Join(t.TempDir(), "first.json"))
+			configureAPIBaseURLForTest(t, server.URL)
+			if code, _, _ := cli.runForTest(t, args, "fixture\n"); code != 0 {
+				t.Fatalf("first login exited %d", code)
+			}
+			first, err := config.Load()
+			if err != nil || store.credentials[first.Auth.SessionKey].AccessToken != "original" {
+				t.Fatal("first profile missing its original pair")
+			}
+
+			// The second profile can read its config but cannot publish a replacement.
+			dir := t.TempDir()
+			t.Setenv(config.EnvConfigPath, filepath.Join(dir, "second.json"))
+			configureAPIBaseURLForTest(t, server.URL)
+			if err := os.Chmod(dir, 0500); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(dir, 0700) })
+			secondLogin.Store(true)
+			code, out, stderr := cli.runForTest(t, args, "fixture\n")
+			second, err := config.Load()
+			if err != nil || second.Auth.SessionKey != "" || store.deletes != 0 || store.credentials[first.Auth.SessionKey].AccessToken != "replacement" {
+				t.Fatal("expected a changed shared pair and an unchanged second profile")
+			}
+			if code != 1 || stderr != "" || !strings.Contains(out, "shared credentials changed") || strings.Contains(out, "session installed") {
+				t.Fatalf("unexpected partial install report, exit %d", code)
+			}
+			if mode == "--json" {
+				var result map[string]any
+				if err := json.Unmarshal([]byte(out), &result); err != nil || result["persistence_outcome"] != "install_metadata_failed" {
+					t.Error("missing shared metadata outcome in JSON")
+				}
+			} else if !strings.Contains(out, "persistence_outcome\tinstall_metadata_failed\n") {
+				t.Error("missing shared metadata outcome in plain output")
+			}
+		})
+	}
 }

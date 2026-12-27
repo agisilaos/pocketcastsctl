@@ -13,7 +13,7 @@ import (
 
 // Lock the directory rather than config.json: atomic config replacement changes
 // the file inode. Holding this lock spans both credential and metadata writes.
-func acquirePersistenceLock(ctx context.Context, dir string) (func(), error) {
+func acquirePersistenceLock(ctx context.Context, dir string, held *os.File) (*os.File, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -24,6 +24,19 @@ func acquirePersistenceLock(ctx context.Context, dir string) (func(), error) {
 	if err != nil {
 		return nil, err
 	}
+	// A custom profile may already lock this directory through a different path.
+	if held != nil {
+		profile, profileErr := held.Stat()
+		target, targetErr := directory.Stat()
+		if err := errors.Join(profileErr, targetErr); err != nil {
+			_ = directory.Close()
+			return nil, err
+		}
+		if os.SameFile(profile, target) {
+			_ = directory.Close()
+			return held, nil
+		}
+	}
 	for {
 		if err := ctx.Err(); err != nil {
 			_ = directory.Close()
@@ -31,7 +44,7 @@ func acquirePersistenceLock(ctx context.Context, dir string) (func(), error) {
 		}
 		err := unix.Flock(int(directory.Fd()), unix.LOCK_EX|unix.LOCK_NB)
 		if err == nil {
-			return func() { _ = directory.Close() }, nil
+			return directory, nil
 		}
 		if !errors.Is(err, unix.EWOULDBLOCK) && !errors.Is(err, unix.EINTR) {
 			_ = directory.Close()

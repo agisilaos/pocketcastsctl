@@ -67,8 +67,21 @@ func Install(ctx context.Context, cfg config.Config, store Store, api *API, cand
 func installValidated(ctx context.Context, current config.Config, writer config.SessionWriter, store Store, issuer, previous string, s Session) (config.Config, error) {
 	key := s.key(issuer)
 	metadata := savedMetadata(key, s)
-	// Only a new, unreferenced pair may be rolled back. After rename even a
-	// durability error can mean the new pair is already in use.
+	// A different key can already belong to another profile. Unidentified
+	// sessions get a fresh random key and need no lookup.
+	newPair := key != previous
+	if newPair && (s.AccountID != "" || s.Email != "") {
+		unlock, err := writer.AcquireInstallLock(ctx)
+		if err != nil {
+			return current, fmt.Errorf("lock API session install: %w", err)
+		}
+		defer unlock()
+		_, err = store.Load(ctx, key)
+		newPair = errors.Is(err, ErrSessionNotFound)
+		if err != nil && !newPair {
+			return current, fmt.Errorf("check existing API session: %w", err)
+		}
+	}
 	rollback := func(cause error) error {
 		if err := cleanupCredentials(ctx, store, key); err != nil {
 			return errors.Join(cause, fmt.Errorf("clean up incomplete API session: %w", err))
@@ -76,7 +89,7 @@ func installValidated(ctx context.Context, current config.Config, writer config.
 		return cause
 	}
 	if err := store.Save(ctx, key, s.credentials()); err != nil {
-		if key != previous {
+		if newPair {
 			return current, rollback(err)
 		}
 		if _, interrupted := errors.AsType[*incompleteCredentialPair](err); interrupted {
@@ -86,12 +99,15 @@ func installValidated(ctx context.Context, current config.Config, writer config.
 		return current, err
 	}
 	updated, publication, err := writer.UpdateAuth(issuer, metadata)
-	if publication == config.NotPublished && key != previous {
+	if publication == config.NotPublished && newPair {
 		return current, rollback(fmt.Errorf("save active API session metadata: %w", err))
 	}
 	defer upnextcache.Invalidate()
 	switch publication {
 	case config.NotPublished:
+		if key != previous {
+			return current, &PartialPersistenceError{Outcome: InstallMetadataFailed, Err: err, profileUnchanged: true}
+		}
 		current.Auth = metadata
 		current.APIHeaders = withoutAuthorization(current.APIHeaders)
 		return current, &PartialPersistenceError{Outcome: InstallMetadataFailed, Err: err}

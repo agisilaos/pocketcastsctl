@@ -254,6 +254,15 @@ func (w failedPublication) UpdateAuth(_ string, auth config.AuthConfig) (config.
 	return config.Config{Auth: auth}, w.state, config.ErrDurabilityUncertain
 }
 
+func installWithFailedPublication(t *testing.T, cfg config.Config, store Store, candidate Session, state config.Publication) (config.Config, error) {
+	t.Helper()
+	t.Setenv(config.EnvConfigPath, filepath.Join(t.TempDir(), "config.json"))
+	return config.WithSessionWrite(t.Context(), cfg, func(_ config.Config, writer config.SessionWriter) (config.Config, error) {
+		publication := failedPublication{SessionWriter: writer, state: state}
+		return installValidated(t.Context(), cfg, publication, store, cfg.APIBaseURL, cfg.Auth.SessionKey, candidate)
+	})
+}
+
 func TestInstallCleanupRespectsPublicationBoundary(t *testing.T) {
 	cfg := config.Default()
 	cfg.Auth.SessionKey = "previous"
@@ -270,8 +279,7 @@ func TestInstallCleanupRespectsPublicationBoundary(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			store := newMemoryStore()
 			store.credentials[cfg.Auth.SessionKey] = Credentials{AccessToken: "previous"}
-			writer := failedPublication{state: tc.state}
-			got, err := installValidated(t.Context(), cfg, writer, store, cfg.APIBaseURL, cfg.Auth.SessionKey, candidate)
+			got, err := installWithFailedPublication(t, cfg, store, candidate, tc.state)
 			if err == nil || got.Auth.SessionKey != tc.active {
 				t.Fatalf("unexpected active session or error after metadata failure: %v", err)
 			}
@@ -282,6 +290,55 @@ func TestInstallCleanupRespectsPublicationBoundary(t *testing.T) {
 			partial, applied := errors.AsType[*PartialPersistenceError](err)
 			if applied != retained || (applied && partial.Outcome != InstallDurabilityUncertain) {
 				t.Fatalf("unexpected partial persistence: %v", err)
+			}
+		})
+	}
+}
+
+func TestInstallProtectsExistingCandidateOnFailure(t *testing.T) {
+	cfg := config.Default()
+	cfg.Auth.SessionKey = "previous"
+	candidate := Session{AccessToken: "replacement", RefreshToken: "rotated", AccountID: "shared"}
+	key := candidate.key(cfg.APIBaseURL)
+	old := Credentials{AccessToken: "original", RefreshToken: "original-refresh"}
+	previous := Credentials{AccessToken: "previous"}
+	for _, failure := range []string{"unreadable", "interrupted", "before rename"} {
+		t.Run(failure, func(t *testing.T) {
+			items := newMemoryStore()
+			items.credentials[key] = old
+			items.credentials[cfg.Auth.SessionKey] = previous
+			var store Store = items
+			want := old
+			switch failure {
+			case "unreadable":
+				items.loadErr = errors.New("access denied")
+			case "interrupted":
+				store = interruptedPairStore{items}
+				want.RefreshToken = candidate.RefreshToken
+			case "before rename":
+				want = candidate.credentials()
+			}
+			got, err := installWithFailedPublication(t, cfg, store, candidate, config.NotPublished)
+			if err == nil || got.Auth != cfg.Auth || items.credentials[cfg.Auth.SessionKey] != previous {
+				t.Fatalf("failed install changed the active profile: %v", err)
+			}
+			if items.loadErr != nil && (!errors.Is(err, items.loadErr) || items.saves != 0) {
+				t.Fatalf("install did not stop on unreadable credentials: %v", err)
+			}
+			if failure == "interrupted" {
+				partial, ok := errors.AsType[*PartialPersistenceError](err)
+				if !errors.Is(err, context.Canceled) || !ok || partial.Outcome != InstallCredentialsIncomplete {
+					t.Fatalf("lost interruption: %v", err)
+				}
+			}
+			if failure == "before rename" {
+				partial, ok := errors.AsType[*PartialPersistenceError](err)
+				if !ok || partial.Outcome != InstallMetadataFailed || strings.Contains(err.Error(), "session installed") {
+					t.Fatalf("missing or misleading shared metadata outcome: %v", err)
+				}
+			}
+			if items.credentials[key] != want || len(items.deletes) != 0 {
+				t.Fatal("rollback damaged the shared candidate")
 			}
 		})
 	}

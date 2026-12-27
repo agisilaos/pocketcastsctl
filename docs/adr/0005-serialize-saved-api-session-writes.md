@@ -28,6 +28,16 @@ restoring a logged-out or replaced session without holding a lock across network
 requests. Logout reloads the current saved session under the lock, disables it in
 config, and then deletes its credentials.
 
+A new profile can reuse an identified account’s key. Before switching to
+such a key, install takes a second directory lock on `pocketcastsctl-install`
+in the user cache and checks the store. Only a missing pair permits rollback.
+An unreadable pair stops the install. Holding this lock through publication
+and cleanup prevents two profiles with different config directories from
+both treating the same key as new. Lock acquisition allows up to ten seconds
+within the caller’s deadline. This coordination requires a shared cache root.
+If the profile and install locks refer to the same directory, even through
+a symlink, the writer keeps the profile lock for both operations.
+
 The two stores still commit separately. `config.Publication` distinguishes a
 failure before rename, a visible replacement whose directory sync failed, and
 a durable replacement. The first state permits cleanup of a new, unreferenced
@@ -38,6 +48,10 @@ refresh item before writing the access item. If the second step fails on the
 active key, the pair may be inconsistent. If both writes succeed but metadata
 publication fails, new credentials can already be active. Both cases stop
 automatic list retries and produce distinct [persistence outcomes](../automation.md#partial-changes-to-a-saved-session).
+
+When a shared pair is updated but the new profile cannot publish its metadata,
+the existing profile sees the updated pair. The new profile keeps its previous
+settings and reports `install_metadata_failed`.
 
 When the key changes, install keeps the previous Keychain item until the new
 credentials and metadata are durable. Cleanup after a durable replacement or
