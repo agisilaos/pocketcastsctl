@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+
 	"pocketcastsctl/internal/app"
 	"pocketcastsctl/internal/authn"
 	"pocketcastsctl/internal/browsercontrol"
@@ -16,6 +18,7 @@ type invocation struct {
 	browserEnvironment
 	helpProbe              *flagHelpProbeState
 	listing                upnextcache.Display
+	queueOperationContext  func(context.Context) (context.Context, context.CancelFunc)
 	credentialStoreFactory func() authn.Store
 	browserReaderFactory   func() authn.BrowserReader
 	webControllerFactory   func(browsercontrol.Options) (*browsercontrol.Controller, error)
@@ -38,7 +41,10 @@ func newInvocation(command string) invocation {
 			applicationAvailable: macOSApplicationAvailable,
 			inspectDiaProcess:    detectDiaProcess,
 		},
-		listing:                upnextcache.Listing,
+		listing: upnextcache.Listing,
+		queueOperationContext: func(parent context.Context) (context.Context, context.CancelFunc) {
+			return context.WithTimeout(parent, queueAPIOperationTimeout)
+		},
 		credentialStoreFactory: authn.NewKeyringStore,
 		browserReaderFactory:   func() authn.BrowserReader { return authn.NewSweetCookieReader() },
 		webControllerFactory:   browsercontrol.New,

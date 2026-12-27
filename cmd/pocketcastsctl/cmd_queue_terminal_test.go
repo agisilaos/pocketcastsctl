@@ -467,3 +467,53 @@ func TestQueueRemoveRequiresCompleteConfirmation(t *testing.T) {
 		})
 	}
 }
+
+type confirmationPrompt struct {
+	output strings.Builder
+	reply  func()
+}
+
+func (p *confirmationPrompt) Write(b []byte) (int, error) {
+	n, err := p.output.Write(b)
+	if strings.HasSuffix(p.output.String(), "[y/N]: ") {
+		p.reply()
+	}
+	return n, err
+}
+
+func TestQueueRemoveAllowsTimeForHumanConfirmation(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CACHE_HOME", home)
+	cli := newInvocation("pocketcastsctl")
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/up_next/remove" {
+			t.Errorf("unexpected request: %s", r.URL.Path)
+		}
+		io.WriteString(w, `{"removed":true}`)
+	}))
+	defer server.Close()
+	t.Setenv(config.EnvAccessToken, "test-token")
+	writeSmokeConfig(t, server.URL)
+	master, slave, err := pty.Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer master.Close()
+	defer slave.Close()
+	expire := cli.expireQueueOperationsOnInput(t)
+	prompt := &confirmationPrompt{reply: func() {
+		expire()
+		if _, err := master.WriteString("y\n"); err != nil {
+			t.Fatal(err)
+		}
+	}}
+	var output strings.Builder
+	cli.stdin, cli.stdout, cli.stderr = slave, &output, prompt
+	timeout := time.AfterFunc(12*time.Second, func() { master.WriteString("\n") })
+	defer timeout.Stop()
+	code := cli.run([]string{"queue", "api", "rm", firstID})
+	if code != 0 || !strings.Contains(output.String(), `"removed": true`) {
+		t.Fatalf("confirmation after API timeout failed: exit=%d output=%q prompt=%q", code, output.String(), prompt.output.String())
+	}
+}
