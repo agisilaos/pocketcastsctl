@@ -54,8 +54,7 @@ func TestRefreshDoesNotRestoreAChangedSession(t *testing.T) {
 			defer cancel()
 			started := make(chan struct{})
 			release := make(chan struct{})
-			var releaseOnce sync.Once
-			unblock := func() { releaseOnce.Do(func() { close(release) }) }
+			unblock := sync.OnceFunc(func() { close(release) })
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.URL.Path == "/user/token" {
 					close(started)
@@ -134,8 +133,7 @@ func TestInstallDoesNotRestoreSessionLoggedOutDuringValidation(t *testing.T) {
 	defer cancel()
 	started := make(chan struct{})
 	release := make(chan struct{})
-	var releaseOnce sync.Once
-	unblock := func() { releaseOnce.Do(func() { close(release) }) }
+	unblock := sync.OnceFunc(func() { close(release) })
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") == "Bearer replacement-access" {
 			close(started)
