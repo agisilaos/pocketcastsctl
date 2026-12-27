@@ -88,3 +88,37 @@ func TestWebActionOutputFailure(t *testing.T) {
 		})
 	}
 }
+
+func TestWebEpisodeConfirmationOutput(t *testing.T) {
+	for _, command := range []string{"queue api play 1", "play 1", "queue api pick", "continue"} {
+		for _, mode := range []string{"success", "closed", "short"} {
+			t.Run(command+"/"+mode, func(t *testing.T) {
+				cli := newInvocation("pc")
+				requests := cli.continueFixture(t, continueOne)
+				if command == "queue api pick" {
+					installFakeFZF(t, "#!/bin/sh\nprintf ' 1 One\\n'\n")
+				}
+				browser := cli.setupWebActionFakeOsa(t, `{"clicked":true,"clickedLabel":"Play"}`)
+				args := strings.Fields(command)
+				var diag string
+				switch mode {
+				case "success":
+					code, out, stderr := cli.runForTest(t, args, "")
+					if code != 0 || out != "playing: One\n" || stderr != "" {
+						t.Errorf("exit %d, stdout %q, stderr %q", code, out, stderr)
+					}
+				case "closed":
+					diag = checkWriteFailure(t, cli, args, 1)
+				case "short":
+					diag = checkShortWrite(t, cli, args, "playing: One")
+				}
+				if mode != "success" && (!strings.Contains(diag, "clicked") || !strings.Contains(diag, "Check the Web Player before retrying")) {
+					t.Errorf("missing recovery guidance after click: %q", diag)
+				}
+				if got, err := os.ReadFile(browser); err != nil || string(got) != "xx" || requests.Load() != 1 {
+					t.Errorf("want one listing, navigation and click, got requests %d, browser calls %q, err %v", requests.Load(), got, err)
+				}
+			})
+		}
+	}
+}

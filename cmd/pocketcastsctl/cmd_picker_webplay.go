@@ -18,11 +18,14 @@ import (
 var errPickerCanceled = errors.New("canceled")
 
 func (cli invocation) playEpisodeInWebPlayer(ctx context.Context, web webControlFlags, webBase string, ep pocketcasts.UpNextEpisode) int {
-	code := cli.startWebEpisode(ctx, web, webBase, ep)
-	if code == 0 {
-		fmt.Fprintf(cli.stdout, "playing: %s\n", strings.TrimSpace(ep.Title))
+	if code := cli.startWebEpisode(ctx, web, webBase, ep); code != 0 {
+		return code
 	}
-	return code
+	if err := cli.writeLine("playing: " + strings.TrimSpace(ep.Title)); err != nil {
+		cli.errf("playback: clicked Play, but writing the confirmation failed: %v. Check the Web Player before retrying.\n", err)
+		return 1
+	}
+	return 0
 }
 
 func (cli invocation) startWebEpisode(ctx context.Context, web webControlFlags, webBase string, ep pocketcasts.UpNextEpisode) int {
