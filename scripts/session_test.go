@@ -51,6 +51,25 @@ func TestSessionStartsFromRemoteAndLandsReviewedCommit(t *testing.T) {
 	}
 }
 
+func TestSessionDoesNotPushWhenCheckoutChangesDuringValidation(t *testing.T) {
+	primary, _ := setupSessionRepo(t)
+	session := sessionOutput(t, primary, "scripts/session", "start", "checkout-race")
+	base := sessionOutput(t, session, "git", "rev-parse", "HEAD")
+	mustWriteFile(t, filepath.Join(session, "Makefile"), `release-check-ci test-race-local:
+	@true
+bench-local-ci:
+	@echo "keep this" > during-validation.txt
+`)
+	mustRun(t, session, "git", "commit", "-m", "leave a file during the last check", "--", "Makefile")
+	head := sessionOutput(t, session, "git", "rev-parse", "HEAD")
+
+	requireSessionRefusal(t, session, "must be clean", "land", "--base", base, "--reviewed", head)
+	assertSessionRemote(t, session, base)
+	if got := mustReadFile(t, filepath.Join(session, "during-validation.txt")); got != "keep this\n" {
+		t.Fatalf("validation file changed: %q", got)
+	}
+}
+
 func TestSessionDoesNotPushWhenMainMovesDuringValidation(t *testing.T) {
 	primary, upstream := setupSessionRepo(t)
 	session := sessionOutput(t, primary, "scripts/session", "start", "landing-race")
