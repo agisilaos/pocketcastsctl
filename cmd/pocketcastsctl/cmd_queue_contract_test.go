@@ -131,8 +131,8 @@ func TestRunQueueAPIBumpRequiresSelector(t *testing.T) {
 	if code != 2 {
 		t.Fatalf("exit code = %d, want 2", code)
 	}
-	if !strings.Contains(stderr, "usage: pocketcastsctl queue api bump <index|uuid>") {
-		t.Fatalf("stderr missing usage for queue api bump: %q", stderr)
+	if stderr != "usage: pocketcastsctl queue api bump <index|uuid> [--dry-run] [--json|--raw]\n" {
+		t.Fatalf("unexpected usage for queue api bump: %q", stderr)
 	}
 }
 
@@ -141,8 +141,8 @@ func TestRunQueueAPIMoveRequiresFromAndTo(t *testing.T) {
 	if code != 2 {
 		t.Fatalf("exit code = %d, want 2", code)
 	}
-	if !strings.Contains(stderr, "usage: pocketcastsctl queue api move <index|uuid> <to-index>") {
-		t.Fatalf("stderr missing usage for queue api move: %q", stderr)
+	if stderr != "usage: pocketcastsctl queue api move <index|uuid> <to-index> [--dry-run] [--json|--raw]\n" {
+		t.Fatalf("unexpected usage for queue api move: %q", stderr)
 	}
 }
 
@@ -151,7 +151,7 @@ func TestRunQueueAPIDedupeRejectsPositionalArgs(t *testing.T) {
 	if code != 2 {
 		t.Fatalf("exit code = %d, want 2", code)
 	}
-	if !strings.Contains(stderr, "usage: pocketcastsctl queue api dedupe") {
-		t.Fatalf("stderr missing usage for queue api dedupe: %q", stderr)
+	if stderr != "usage: pocketcastsctl queue api dedupe [--dry-run] [--json|--raw]\n" {
+		t.Fatalf("unexpected usage for queue api dedupe: %q", stderr)
 	}
 }

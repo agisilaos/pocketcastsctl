@@ -52,7 +52,7 @@ func (cli invocation) runQueueAPIBump(args []string, cfg config.Config, ctx cont
 	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
 		return code
 	}
-	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 1, "usage: pocketcastsctl queue api bump <index|uuid> [--dry-run] [--json] [--raw]"); !ok {
+	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 1, "usage: "+usageText[fs.Name()]); !ok {
 		return code
 	}
 	if *jsonOut && *raw {
@@ -89,7 +89,7 @@ func (cli invocation) runQueueAPIMove(args []string, cfg config.Config, ctx cont
 	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
 		return code
 	}
-	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 2, "usage: pocketcastsctl queue api move <index|uuid> <to-index> [--dry-run] [--json] [--raw]"); !ok {
+	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 2, "usage: "+usageText[fs.Name()]); !ok {
 		return code
 	}
 	if *jsonOut && *raw {
@@ -131,7 +131,7 @@ func (cli invocation) runQueueAPIDedupe(args []string, cfg config.Config, ctx co
 	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
 		return code
 	}
-	if ok, code := cli.requireNoPositionalArgsOrExit(fs, "usage: pocketcastsctl queue api dedupe [--dry-run] [--json] [--raw]"); !ok {
+	if ok, code := cli.requireNoPositionalArgsOrExit(fs, "usage: "+usageText[fs.Name()]); !ok {
 		return code
 	}
 	if *jsonOut && *raw {
