@@ -206,7 +206,7 @@ func TestTailMovieExactFallback(t *testing.T) {
 			srv := tailServer(t, data, end, mode, &calls)
 			ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
 			defer cancel()
-			p, err := prepareStream(ctx, srv.URL, runtimeOptions{cacheDir: t.TempDir()}, "/usr/bin/afplay")
+			p, err := prepareStream(ctx, srv.URL, Options{CacheDir: t.TempDir()}, "/usr/bin/afplay")
 			if p.staged != nil {
 				p.staged.abort()
 				t.Fatal("invalid movie staged")
@@ -231,7 +231,7 @@ func TestTailMovieRejectsTruncatedOriginal(t *testing.T) {
 	var calls atomic.Int32
 	srv := tailServer(t, data, end, "original truncated", &calls)
 	dir := t.TempDir()
-	p, err := prepareStream(t.Context(), srv.URL, runtimeOptions{cacheDir: dir}, "/usr/bin/afplay")
+	p, err := prepareStream(t.Context(), srv.URL, Options{CacheDir: dir}, "/usr/bin/afplay")
 	if p.staged != nil {
 		p.staged.abort()
 		t.Fatal("staged truncated body")
@@ -283,7 +283,7 @@ func TestTailMovieNative(t *testing.T) {
 			} else {
 				ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 				defer cancel()
-				p, err := prepareStream(ctx, srv.URL, runtimeOptions{cacheDir: t.TempDir()}, "/usr/bin/afplay")
+				p, err := prepareStream(ctx, srv.URL, Options{CacheDir: t.TempDir()}, "/usr/bin/afplay")
 				if p.staged != nil {
 					defer p.staged.abort()
 				}

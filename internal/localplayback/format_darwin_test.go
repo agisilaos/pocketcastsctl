@@ -141,7 +141,7 @@ func TestM4ARejectsShortenedBodyBeforeHandoff(t *testing.T) {
 	}))
 	defer server.Close()
 	dir := t.TempDir()
-	p, err := prepareStream(context.Background(), server.URL, runtimeOptions{cacheDir: dir}, "/usr/bin/afplay")
+	p, err := prepareStream(context.Background(), server.URL, Options{CacheDir: dir}, "/usr/bin/afplay")
 	if p.staged != nil {
 		p.staged.abort()
 	}

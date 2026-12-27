@@ -14,7 +14,7 @@ func EnableWorker() playerentry.Worker { return playerentry.Worker{} }
 
 type unsupportedProcessBackend struct{}
 
-func (unsupportedProcessBackend) Prepare(context.Context, StartRequest, runtimeOptions) (preparedPlayback, error) {
+func (unsupportedProcessBackend) Prepare(context.Context, StartRequest, Options) (preparedPlayback, error) {
 	return preparedPlayback{}, ErrUnsupportedPlatform
 }
 

@@ -5,8 +5,6 @@ import (
 	"errors"
 	"syscall"
 	"time"
-
-	"pocketcastsctl/internal/playerentry"
 )
 
 type processIdentity struct {
@@ -136,7 +134,7 @@ type preparedPlayback struct {
 }
 
 type processBackend interface {
-	Prepare(context.Context, StartRequest, runtimeOptions) (preparedPlayback, error)
+	Prepare(context.Context, StartRequest, Options) (preparedPlayback, error)
 	Launch(preparedPlayback) (processIdentity, error)
 	Inspect(processIdentity) (processObservation, error)
 	sendSignal(signalAuthorization) error
@@ -144,14 +142,6 @@ type processBackend interface {
 
 type lifecycleLock interface {
 	Acquire(context.Context) (func() error, error)
-}
-
-type runtimeOptions struct {
-	lookPath  func(string) (string, error)
-	worker    playerentry.Worker
-	statePath string
-	cacheDir  string
-	userAgent string
 }
 
 // Allow the worker to finish its running-property checks before the

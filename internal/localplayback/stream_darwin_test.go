@@ -35,7 +35,7 @@ func TestWorkerSupportBelongsToController(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !withWorker.runtime.worker.Enabled() || withoutWorker.runtime.worker.Enabled() {
+	if !withWorker.runtime.Worker.Enabled() || withoutWorker.runtime.Worker.Enabled() {
 		t.Fatal("controller did not preserve its own worker support")
 	}
 }
@@ -74,7 +74,7 @@ func TestStreamPreparationRejectsIncompleteMedia(t *testing.T) {
 			dir := t.TempDir()
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
-			p, err := prepareStream(ctx, server.URL+"/secret", runtimeOptions{cacheDir: dir}, "/usr/bin/afplay")
+			p, err := prepareStream(ctx, server.URL+"/secret", Options{CacheDir: dir}, "/usr/bin/afplay")
 			if p.staged != nil {
 				p.staged.abort()
 			}
@@ -104,7 +104,7 @@ func TestStreamPreparationCancellation(t *testing.T) {
 		case <-ctx.Done():
 		}
 	}()
-	_, err := prepareStream(ctx, server.URL, runtimeOptions{cacheDir: t.TempDir()}, "/usr/bin/afplay")
+	_, err := prepareStream(ctx, server.URL, Options{CacheDir: t.TempDir()}, "/usr/bin/afplay")
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("prepare error %v", err)
 	}
@@ -139,7 +139,7 @@ func TestStreamPreparationFallsBackWithoutRefetch(t *testing.T) {
 			}))
 			defer server.Close()
 			dir := t.TempDir()
-			p, err := prepareStream(context.Background(), server.URL, runtimeOptions{cacheDir: dir, userAgent: "fixture"}, "/usr/bin/afplay")
+			p, err := prepareStream(context.Background(), server.URL, Options{CacheDir: dir, UserAgent: "fixture"}, "/usr/bin/afplay")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -304,7 +304,7 @@ func TestMPVStillUsesProgress(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", dir)
-	p, err := (darwinProcessBackend{}).Prepare(context.Background(), StartRequest{URL: "https://example.invalid", StartAt: 123}, runtimeOptions{})
+	p, err := (darwinProcessBackend{}).Prepare(context.Background(), StartRequest{URL: "https://example.invalid", StartAt: 123}, Options{})
 	if err != nil || p.player != "mpv" || p.staged != nil || !p.startOffsetApplied || !strings.Contains(strings.Join(p.args, " "), "--start=123 -- https://example.invalid") {
 		t.Fatal("mpv selection or offset changed")
 	}
@@ -507,7 +507,7 @@ func testStreamBeforeEOF(t *testing.T, body []byte, kinds ...string) {
 			defer server.Close()
 			defer cancel()
 			dir := t.TempDir()
-			p, err := prepareStream(ctx, server.URL+"/opaque", runtimeOptions{cacheDir: dir}, "/usr/bin/afplay")
+			p, err := prepareStream(ctx, server.URL+"/opaque", Options{CacheDir: dir}, "/usr/bin/afplay")
 			if p.staged != nil {
 				defer p.staged.abort()
 			}

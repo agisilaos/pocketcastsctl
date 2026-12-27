@@ -24,7 +24,7 @@ const (
 
 type darwinProcessBackend struct{}
 
-func (darwinProcessBackend) Prepare(ctx context.Context, request StartRequest, runtime runtimeOptions) (preparedPlayback, error) {
+func (darwinProcessBackend) Prepare(ctx context.Context, request StartRequest, runtime Options) (preparedPlayback, error) {
 	urlString := strings.TrimSpace(request.URL)
 	if urlString == "" {
 		return preparedPlayback{}, errors.New("missing audio URL")
@@ -33,7 +33,7 @@ func (darwinProcessBackend) Prepare(ctx context.Context, request StartRequest, r
 	if request.RequireStartOffset && request.StartAt <= 0 {
 		return preparedPlayback{}, errors.New("continuing requires positive saved progress")
 	}
-	lookPath := runtime.lookPath
+	lookPath := runtime.LookPath
 	if lookPath == nil {
 		lookPath = exec.LookPath
 	}
@@ -58,10 +58,10 @@ func (darwinProcessBackend) Prepare(ctx context.Context, request StartRequest, r
 	if err != nil || executable == "" {
 		return preparedPlayback{}, errors.New("no supported player found (install mpv or ensure afplay exists)")
 	}
-	if runtime.worker.Enabled() && executable == "/usr/bin/afplay" {
+	if runtime.Worker.Enabled() && executable == "/usr/bin/afplay" {
 		return prepareStream(ctx, urlString, runtime, executable)
 	}
-	cacheFile, err := downloadAudio(ctx, urlString, runtime.cacheDir, runtime.userAgent)
+	cacheFile, err := downloadAudio(ctx, urlString, runtime.CacheDir, runtime.UserAgent)
 	if err != nil {
 		return preparedPlayback{}, err
 	}

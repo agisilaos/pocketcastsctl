@@ -108,7 +108,7 @@ func TestConcurrentStartsCommitInLockOrderWithoutLeavingTwoPlayers(t *testing.T)
 	store := &fakeStateStore{result: loadResult{kind: loadMissing}}
 	processes := newFakeProcessBackend()
 	newLifecycle := func() *Controller {
-		return newController(Options{}, controllerDependencies{
+		return newController(Options{CacheDir: dir}, controllerDependencies{
 			store:     store,
 			lock:      &darwinFileLock{path: lockPath, pollInterval: time.Millisecond},
 			processes: processes,
@@ -119,7 +119,7 @@ func TestConcurrentStartsCommitInLockOrderWithoutLeavingTwoPlayers(t *testing.T)
 				terminateGrace:     5 * time.Millisecond,
 				killConfirmation:   5 * time.Millisecond,
 			},
-		}, dir)
+		})
 	}
 
 	controllers := []*Controller{newLifecycle(), newLifecycle()}
@@ -194,7 +194,7 @@ func TestControllerStartHelperProcess(t *testing.T) {
 	}
 
 	statePath := os.Getenv("STATE_PATH")
-	controller := newController(Options{}, controllerDependencies{
+	controller := newController(Options{CacheDir: os.Getenv("CACHE_PATH")}, controllerDependencies{
 		store: fileStateStore{path: statePath},
 		lock:  &darwinFileLock{path: statePath + ".lock", pollInterval: time.Millisecond},
 		processes: identityRecordingBackend{
@@ -209,7 +209,7 @@ func TestControllerStartHelperProcess(t *testing.T) {
 			terminateGrace:     500 * time.Millisecond,
 			killConfirmation:   250 * time.Millisecond,
 		},
-	}, os.Getenv("CACHE_PATH"))
+	})
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	if _, err := controller.Start(ctx, StartRequest{URL: "helper://concurrent"}); err != nil {

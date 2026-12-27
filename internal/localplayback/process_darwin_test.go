@@ -24,7 +24,7 @@ type helperProcessBackend struct {
 	ignoreTerminate bool
 }
 
-func (backend helperProcessBackend) Prepare(context.Context, StartRequest, runtimeOptions) (preparedPlayback, error) {
+func (backend helperProcessBackend) Prepare(context.Context, StartRequest, Options) (preparedPlayback, error) {
 	args := []string{"-test.run=^TestLocalPlaybackHelperProcess$"}
 	if backend.ignoreTerminate {
 		args = append(args, "--", "ignore-term")
@@ -55,7 +55,7 @@ func TestControllerWithDarwinHelperSurvivesStartAndControlsObservedState(t *test
 	t.Setenv(playbackHelperEnv, "1")
 	statePath := filepath.Join(t.TempDir(), "state.json")
 	cacheDir := t.TempDir()
-	controller := newController(Options{}, controllerDependencies{
+	controller := newController(Options{CacheDir: cacheDir}, controllerDependencies{
 		store:     fileStateStore{path: statePath},
 		lock:      defaultLifecycleLock(statePath + ".lock"),
 		processes: helperProcessBackend{},
@@ -66,7 +66,7 @@ func TestControllerWithDarwinHelperSurvivesStartAndControlsObservedState(t *test
 			terminateGrace:     250 * time.Millisecond,
 			killConfirmation:   250 * time.Millisecond,
 		},
-	}, cacheDir)
+	})
 
 	ctx, cancel := context.WithCancel(context.Background())
 	snapshot, err := controller.Start(ctx, StartRequest{URL: "helper://audio", Title: "Helper"})
@@ -110,7 +110,7 @@ func TestControllerWithDarwinHelperSurvivesStartAndControlsObservedState(t *test
 func TestControllerForcesTerminationOfUnresponsiveDarwinHelper(t *testing.T) {
 	t.Setenv(playbackHelperEnv, "1")
 	statePath := filepath.Join(t.TempDir(), "state.json")
-	controller := newController(Options{}, controllerDependencies{
+	controller := newController(Options{CacheDir: t.TempDir()}, controllerDependencies{
 		store:     fileStateStore{path: statePath},
 		lock:      defaultLifecycleLock(statePath + ".lock"),
 		processes: helperProcessBackend{ignoreTerminate: true},
@@ -121,7 +121,7 @@ func TestControllerForcesTerminationOfUnresponsiveDarwinHelper(t *testing.T) {
 			terminateGrace:     20 * time.Millisecond,
 			killConfirmation:   250 * time.Millisecond,
 		},
-	}, t.TempDir())
+	})
 
 	if _, err := controller.Start(context.Background(), StartRequest{URL: "helper://audio"}); err != nil {
 		t.Fatalf("Start() error = %v", err)
@@ -395,7 +395,7 @@ func TestContinueRequiresSeekingBeforeFallback(t *testing.T) {
 	t.Setenv("PATH", dir)
 	request := StartRequest{URL: "https://example.invalid/audio", StartAt: 4250, RequireStartOffset: true}
 	prepare := func() (preparedPlayback, error) {
-		return (darwinProcessBackend{}).Prepare(context.Background(), request, runtimeOptions{})
+		return (darwinProcessBackend{}).Prepare(context.Background(), request, Options{})
 	}
 	if err := os.WriteFile(filepath.Join(dir, "afplay"), []byte("#!/bin/sh\nexit 1\n"), 0700); err != nil {
 		t.Fatal(err)

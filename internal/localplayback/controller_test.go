@@ -90,7 +90,7 @@ func newFakeProcessBackend() *fakeProcessBackend {
 	}
 }
 
-func (backend *fakeProcessBackend) Prepare(context.Context, StartRequest, runtimeOptions) (preparedPlayback, error) {
+func (backend *fakeProcessBackend) Prepare(context.Context, StartRequest, Options) (preparedPlayback, error) {
 	return preparedPlayback{
 		executable:         "/fake/player",
 		player:             "mpv",
@@ -169,7 +169,7 @@ func testStateRecord(identity processIdentity) stateRecord {
 
 func newTestController(t *testing.T, store stateStore, processes processBackend, lock lifecycleLock) *Controller {
 	t.Helper()
-	return newController(Options{UserAgent: "test"}, controllerDependencies{
+	return newController(Options{UserAgent: "test", CacheDir: t.TempDir()}, controllerDependencies{
 		store:     store,
 		lock:      lock,
 		processes: processes,
@@ -180,7 +180,7 @@ func newTestController(t *testing.T, store stateStore, processes processBackend,
 			terminateGrace:     5 * time.Millisecond,
 			killConfirmation:   5 * time.Millisecond,
 		},
-	}, t.TempDir())
+	})
 }
 
 func TestStartCommitsAfterCallerCancellationAndRollsBackSaveFailure(t *testing.T) {
@@ -213,7 +213,7 @@ func TestStartCommitsAfterCallerCancellationAndRollsBackSaveFailure(t *testing.T
 		processes := newFakeProcessBackend()
 		processes.cacheFile = cacheFile
 		controller := newTestController(t, store, processes, &fakeLock{})
-		controller.runtime.cacheDir = cacheDir
+		controller.runtime.CacheDir = cacheDir
 
 		_, err := controller.Start(context.Background(), StartRequest{URL: "https://example.test/audio"})
 		if err == nil || !errors.Is(err, store.saveErr) {
@@ -435,7 +435,7 @@ func TestDeadPlaybackRetainsStateUntilCleanupCanFinish(t *testing.T) {
 	clearErr := errors.New("state directory is read-only")
 	store := &fakeStateStore{result: loadResult{kind: loadCurrent, record: record}, clearErr: clearErr}
 	controller := newTestController(t, store, newFakeProcessBackend(), &fakeLock{})
-	controller.runtime.cacheDir = cacheDir
+	controller.runtime.CacheDir = cacheDir
 
 	first, err := controller.Snapshot(context.Background())
 	if err != nil || first.Status != StatusStopped || len(first.Warnings) != 1 {
@@ -537,12 +537,12 @@ func BenchmarkSnapshotActive(benchmark *testing.B) {
 }
 
 func newTestControllerForBenchmark(store stateStore, processes processBackend) *Controller {
-	return newController(Options{}, controllerDependencies{
+	return newController(Options{CacheDir: os.TempDir()}, controllerDependencies{
 		store:     store,
 		lock:      &fakeLock{},
 		processes: processes,
 		durations: defaultDurations(),
-	}, os.TempDir())
+	})
 }
 
 type stagedFixture struct {
@@ -552,7 +552,7 @@ type stagedFixture struct {
 	commits, aborts int
 }
 
-func (s *stagedFixture) Prepare(context.Context, StartRequest, runtimeOptions) (preparedPlayback, error) {
+func (s *stagedFixture) Prepare(context.Context, StartRequest, Options) (preparedPlayback, error) {
 	return preparedPlayback{player: "audioqueue", staged: s, cacheFile: s.cacheFile}, nil
 }
 
@@ -827,7 +827,7 @@ func TestAbortedHandoffReapsWorkerAndRemovesPreparedCache(t *testing.T) {
 	abortsAtUnlock := 0
 	lock := handoffTestLock{onUnlock: func() { abortsAtUnlock = player.aborts }}
 	c := newTestController(t, store, player, lock)
-	player.cacheFile = filepath.Join(c.runtime.cacheDir, "pocketcastsctl-prepared.mp3")
+	player.cacheFile = filepath.Join(c.runtime.CacheDir, "pocketcastsctl-prepared.mp3")
 	if err := os.WriteFile(player.cacheFile, []byte("fixture"), 0600); err != nil {
 		t.Fatal(err)
 	}

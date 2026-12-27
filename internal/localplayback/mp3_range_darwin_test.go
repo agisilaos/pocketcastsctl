@@ -157,7 +157,7 @@ func TestMP3RangeFallbackPreservesOriginal(t *testing.T) {
 			defer srv.Close()
 			ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
 			defer cancel()
-			p, err := prepareStream(ctx, srv.URL+"/media", runtimeOptions{cacheDir: t.TempDir(), userAgent: "fixture"}, "/usr/bin/afplay")
+			p, err := prepareStream(ctx, srv.URL+"/media", Options{CacheDir: t.TempDir(), UserAgent: "fixture"}, "/usr/bin/afplay")
 			if p.staged != nil {
 				p.staged.abort()
 				t.Fatal("played invalid audio")
@@ -271,7 +271,7 @@ func TestMP3RangeBeforeArtwork(t *testing.T) {
 	defer close(release)
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	p, err := prepareStream(ctx, srv.URL, runtimeOptions{cacheDir: t.TempDir()}, "/usr/bin/afplay")
+	p, err := prepareStream(ctx, srv.URL, Options{CacheDir: t.TempDir()}, "/usr/bin/afplay")
 	if p.staged != nil {
 		defer p.staged.abort()
 	}
@@ -331,7 +331,7 @@ func TestMP3RangeRejectsPlayableSubstitution(t *testing.T) {
 				w.Write(audio)
 			}))
 			defer srv.Close()
-			p, err := prepareStream(t.Context(), srv.URL, runtimeOptions{cacheDir: t.TempDir()}, "/usr/bin/afplay")
+			p, err := prepareStream(t.Context(), srv.URL, Options{CacheDir: t.TempDir()}, "/usr/bin/afplay")
 			if p.staged != nil {
 				p.staged.abort()
 				t.Fatal("staged substituted audio")

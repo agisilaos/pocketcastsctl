@@ -20,7 +20,7 @@ type Controller struct {
 	store     stateStore
 	lock      lifecycleLock
 	processes processBackend
-	runtime   runtimeOptions
+	runtime   Options
 	durations controllerDurations
 }
 
@@ -36,10 +36,11 @@ func New(options Options) (*Controller, error) {
 	if strings.TrimSpace(options.StatePath) == "" {
 		return nil, errors.New("missing local playback state path")
 	}
-	cacheDir := strings.TrimSpace(options.CacheDir)
-	if cacheDir == "" {
+	options.UserAgent = strings.TrimSpace(options.UserAgent)
+	options.CacheDir = strings.TrimSpace(options.CacheDir)
+	if options.CacheDir == "" {
 		var err error
-		cacheDir, err = defaultCacheDir()
+		options.CacheDir, err = defaultCacheDir()
 		if err != nil {
 			return nil, err
 		}
@@ -49,10 +50,10 @@ func New(options Options) (*Controller, error) {
 		lock:      defaultLifecycleLock(options.StatePath + ".lock"),
 		processes: defaultProcessBackend(),
 		durations: defaultDurations(),
-	}, cacheDir), nil
+	}), nil
 }
 
-func newController(options Options, dependencies controllerDependencies, cacheDir string) *Controller {
+func newController(options Options, dependencies controllerDependencies) *Controller {
 	durations := dependencies.durations
 	if durations.nativeAck <= 0 {
 		durations.nativeAck = nativeAckTimeout
@@ -64,13 +65,7 @@ func newController(options Options, dependencies controllerDependencies, cacheDi
 		store:     dependencies.store,
 		lock:      dependencies.lock,
 		processes: dependencies.processes,
-		runtime: runtimeOptions{
-			lookPath:  options.LookPath,
-			worker:    options.Worker,
-			statePath: options.StatePath,
-			cacheDir:  cacheDir,
-			userAgent: strings.TrimSpace(options.UserAgent),
-		},
+		runtime:   options,
 		durations: durations,
 	}
 }
@@ -116,7 +111,7 @@ func (controller *Controller) Start(ctx context.Context, request StartRequest) (
 			err = errors.Join(err, prepared.staged.abort())
 		}
 		if prepared.cacheFile != "" {
-			if cleanupErr := removeOwnedCacheFile(controller.runtime.cacheDir, prepared.cacheFile); cleanupErr != nil {
+			if cleanupErr := removeOwnedCacheFile(controller.runtime.CacheDir, prepared.cacheFile); cleanupErr != nil {
 				err = errors.Join(err, fmt.Errorf("clean prepared local playback cache: %w", cleanupErr))
 			}
 		}
@@ -388,7 +383,7 @@ func (controller *Controller) stopActiveLocked(ctx context.Context, current obse
 	signal := signalTerminate
 	reporter, supported := controller.processes.(pausedStreamReporter)
 	if record.Version == streamStateVersion && current.snapshot.Status == StatusPaused && supported {
-		paused, err := reporter.streamPaused(controller.runtime.statePath, record.Process)
+		paused, err := reporter.streamPaused(controller.runtime.StatePath, record.Process)
 		if err != nil {
 			return current, fmt.Errorf("check native pause: %w", err)
 		}
@@ -540,7 +535,7 @@ func (controller *Controller) pollProcess(ctx context.Context, identity processI
 
 func (controller *Controller) cleanupRecord(record stateRecord) observedPlayback {
 	var warning string
-	if err := removeOwnedCacheFile(controller.runtime.cacheDir, record.CacheFile); err != nil {
+	if err := removeOwnedCacheFile(controller.runtime.CacheDir, record.CacheFile); err != nil {
 		warning = fmt.Sprintf("could not remove local playback cache file: %v", err)
 	} else if err := controller.store.Clear(); err != nil {
 		warning = fmt.Sprintf("could not clear local playback state: %v", err)
@@ -647,7 +642,7 @@ func (controller *Controller) waitForStream(ctx context.Context, id processIdent
 		if obs != processRunning {
 			return false, ErrPostcondition
 		}
-		return reporter.streamRunning(controller.runtime.statePath, id)
+		return reporter.streamRunning(controller.runtime.StatePath, id)
 	})
 	if err != nil {
 		return err

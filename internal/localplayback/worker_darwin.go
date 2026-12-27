@@ -51,8 +51,8 @@ type stagedStream struct {
 // Re-exec the current binary as a single detached player. No shell, public
 // command, persistent service, URL in argv or credentials in state. Only the
 // parent holds the control pipe. A child waiting to start cannot play on EOF.
-func prepareStream(ctx context.Context, url string, opts runtimeOptions, afplay string) (preparedPlayback, error) {
-	if err := ensureCache(opts.cacheDir); err != nil {
+func prepareStream(ctx context.Context, url string, opts Options, afplay string) (preparedPlayback, error) {
+	if err := ensureCache(opts.CacheDir); err != nil {
 		return preparedPlayback{}, err
 	}
 	exe, err := os.Executable()
@@ -93,7 +93,7 @@ func prepareStream(ctx context.Context, url string, opts runtimeOptions, afplay 
 		stop()
 		interrupt()
 		if waitErr != nil || prep.Err() != nil {
-			return preparedPlayback{}, errors.Join(errors.New("incomplete audio download"), prep.Err(), removeOwnedCacheFile(opts.cacheDir, result.cacheFile))
+			return preparedPlayback{}, errors.Join(errors.New("incomplete audio download"), prep.Err(), removeOwnedCacheFile(opts.CacheDir, result.cacheFile))
 		}
 		return result, nil
 	}
@@ -107,13 +107,13 @@ func prepareStream(ctx context.Context, url string, opts runtimeOptions, afplay 
 	return result, nil
 }
 
-func (p *stagedStream) prepare(url string, opts runtimeOptions, afplay string) (preparedPlayback, error) {
+func (p *stagedStream) prepare(url string, opts Options, afplay string) (preparedPlayback, error) {
 	id, err := inspectDarwinPID(p.cmd.Process.Pid)
 	if err != nil {
 		return preparedPlayback{}, err
 	}
 	p.identity = id
-	if err = json.NewEncoder(p.input).Encode(mediaRequest{url, opts.userAgent, opts.statePath}); err != nil {
+	if err = json.NewEncoder(p.input).Encode(mediaRequest{url, opts.UserAgent, opts.StatePath}); err != nil {
 		return preparedPlayback{}, err
 	}
 	var status [1]byte
@@ -129,7 +129,7 @@ func (p *stagedStream) prepare(url string, opts runtimeOptions, afplay string) (
 		if reply == workerFallbackM4A {
 			ext = ".m4a"
 		}
-		path, err := cacheAudio(opts.cacheDir, ext, p.output)
+		path, err := cacheAudio(opts.CacheDir, ext, p.output)
 		if err != nil {
 			return preparedPlayback{}, err
 		}
