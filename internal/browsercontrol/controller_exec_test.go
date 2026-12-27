@@ -45,8 +45,10 @@ type appleScriptCompileCase struct {
 
 func testAppleScriptsCompile(t *testing.T, appName string, tests []appleScriptCompileCase) {
 	t.Helper()
+	t.Parallel()
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			compiled := filepath.Join(t.TempDir(), "script.scpt")
 			output, err := exec.Command("/usr/bin/osacompile", "-o", compiled, "-e", tt.script).CombinedOutput()
 			if err != nil {
