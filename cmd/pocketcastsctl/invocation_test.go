@@ -38,7 +38,9 @@ func TestIndependentFlagProbes(t *testing.T) {
 		t.Run(command, func(t *testing.T) {
 			t.Parallel()
 			for range 20 {
-				usage, ok := cli.probeDirectFlagHelp(append(strings.Fields(command), "--help"))
+				args := append(strings.Fields(command), "--help")
+				topic, start := commandTopic(args)
+				usage, ok := cli.probeDirectFlagHelp(args, topic, start)
 				if !ok || !strings.Contains(usage, command) {
 					t.Fatalf("%s help crossed invocation: %q", command, usage)
 				}

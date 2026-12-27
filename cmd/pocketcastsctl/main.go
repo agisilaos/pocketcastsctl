@@ -48,15 +48,16 @@ func (cli invocation) runWithConfigLoader(args []string, loadConfig configLoader
 	}
 	args = rewriteAliases(args)
 
-	if !isKnownRootCommand(args[0]) {
+	topic, argumentStart := commandTopic(args)
+	if topic == "" {
 		fmt.Fprintf(cli.stderr, "unknown command: %s\n\n", args[0])
 		cli.printRootHelp()
 		return 2
 	}
-	if !requiresConfig(args) || hasDirectGroupHelp(args) {
+	if !requiresConfig(args) || hasDirectGroupHelp(topic, args[argumentStart:]) {
 		return cli.dispatch(args, config.Default(), loadConfig)
 	}
-	if help, ok := cli.probeDirectFlagHelp(args); ok {
+	if help, ok := cli.probeDirectFlagHelp(args, topic, argumentStart); ok {
 		fmt.Fprint(cli.stderr, help)
 		if hasLocalVariant(shortcut) && args[0] != "local" {
 			fmt.Fprintf(cli.stderr, "\nFor local playback use pocketcastsctl %s --local. See pocketcastsctl help %s.\n", shortcut, shortcut)
@@ -105,11 +106,6 @@ func (cli invocation) dispatch(args []string, cfg config.Config, loadConfig conf
 	}
 }
 
-func isKnownRootCommand(command string) bool {
-	_, ok := usageText[command]
-	return ok
-}
-
 func requiresConfig(args []string) bool {
 	switch args[0] {
 	case "config", "completion", "har", "alias":
@@ -135,29 +131,38 @@ func requiresConfig(args []string) bool {
 	}
 }
 
-func hasDirectGroupHelp(args []string) bool {
-	topic, argumentStart := commandTopic(args)
-	if argumentStart >= len(args) {
+func hasDirectGroupHelp(topic string, args []string) bool {
+	if len(args) == 0 {
 		return false
 	}
 	switch topic {
 	case "auth", "completion", "har", "local", "queue", "queue api", "web":
-		return isHelpArg(args[argumentStart])
+		return isHelpArg(args[0])
 	case "doctor", "setup":
-		return args[argumentStart] == "-h" || args[argumentStart] == "--help"
+		return args[0] == "-h" || args[0] == "--help"
 	default:
 		return false
 	}
 }
 
+// Each word extends a registered topic. Stop before flags and operands so
+// a long list of episode IDs never becomes part of a help lookup.
 func commandTopic(args []string) (string, int) {
-	for end := len(args); end > 0; end-- {
-		topic := strings.Join(args[:end], " ")
-		if _, ok := usageText[topic]; ok {
-			return topic, end
+	var topic string
+	for i, word := range args {
+		if strings.HasPrefix(word, "-") || strings.Contains(word, " ") {
+			return topic, i
 		}
+		candidate := word
+		if i > 0 {
+			candidate = topic + " " + word
+		}
+		if _, ok := usageText[candidate]; !ok {
+			return topic, i
+		}
+		topic = candidate
 	}
-	return "", 1
+	return topic, len(args)
 }
 
 func hasHelpSubtopics(topic string) bool {
@@ -170,8 +175,7 @@ func hasHelpSubtopics(topic string) bool {
 	return false
 }
 
-func (cli invocation) probeDirectFlagHelp(args []string) (string, bool) {
-	topic, argumentStart := commandTopic(args)
+func (cli invocation) probeDirectFlagHelp(args []string, topic string, argumentStart int) (string, bool) {
 	if topic == "" || !strings.Contains(usageText[topic], "--") {
 		return "", false
 	}
