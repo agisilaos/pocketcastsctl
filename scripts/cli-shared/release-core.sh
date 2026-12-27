@@ -52,6 +52,12 @@ print('CLI tooling integrity passed')
 PY
 }
 
+cli_release_require_clean_tree() {
+  local changes
+  changes="$(git status --porcelain --untracked-files=all)" || cli_release_die "cannot determine working tree status"
+  [[ -z "$changes" ]] || cli_release_die "$1"
+}
+
 cli_release_preflight() {
   ci_mode=0
   version=""
@@ -69,7 +75,7 @@ cli_release_preflight() {
     command -v "$tool" >/dev/null 2>&1 || cli_release_die "$tool is required"
   done
   git rev-parse --is-inside-work-tree >/dev/null 2>&1 || cli_release_die "not inside a git work tree"
-  [[ -z "$(git status --porcelain --untracked-files=all)" ]] || cli_release_die "working tree is not clean (tracked, staged, or untracked changes present)"
+  cli_release_require_clean_tree "working tree is not clean (tracked, staged, or untracked changes present)"
   if [[ "$ci_mode" -eq 0 ]] && git rev-parse -q --verify "refs/tags/$version" >/dev/null 2>&1; then
     cli_release_die "tag already exists: $version"
   fi

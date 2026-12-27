@@ -59,7 +59,7 @@ if [[ "$current_branch" != "$DEFAULT_BRANCH" ]]; then
     release_error "release must run from $DEFAULT_BRANCH (current: ${current_branch:-detached HEAD})"
   fi
 fi
-[[ -z "$(git status --porcelain --untracked-files=all)" ]] || release_error "working tree is not clean (tracked, staged, or untracked changes present)"
+cli_release_require_clean_tree "working tree is not clean (tracked, staged, or untracked changes present)"
 if git rev-parse --quiet --verify "refs/tags/$VERSION" >/dev/null 2>&1; then
   release_error "tag $VERSION already exists"
 fi
@@ -421,7 +421,7 @@ fi
 
 # Recheck source identity immediately before the first publication write.
 [[ "$(git rev-parse HEAD)" == "$release_commit" ]] || release_error "release commit changed during preparation"
-[[ -z "$(git status --porcelain --untracked-files=all)" ]] || release_error "working tree changed during preparation"
+cli_release_require_clean_tree "working tree changed during preparation"
 if git rev-parse --quiet --verify "refs/tags/$VERSION" >/dev/null 2>&1; then
   release_error "tag $VERSION appeared during preparation"
 fi

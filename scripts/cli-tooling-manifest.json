@@ -18,14 +18,14 @@
     },
     "scripts/cli-shared/release-core.sh": {
       "mode": "0755",
-      "sha256": "55d27a1acc970ca8f17cdcaa87f7e2c07d84166f00fe2e4c9f2b6b532e72b6a6"
+      "sha256": "9b17def834ca3b3eb6861f2750de58b59288747182bdc09669cce65b2abedca1"
     },
     "scripts/cli-shared/release.sh": {
       "mode": "0755",
-      "sha256": "c3756bd98694cd8417ec3d19c76aaa44a38c3d27213f6f7de51fd1b291169ea3"
+      "sha256": "696332b89c345e8a9d64825380ed89143a98f1df6ef0b4340a8f620eb25ed427"
     }
   },
   "schema_version": 1,
-  "source_fingerprint": "816f217b3a5c95477b24e3fb8ba1f3db5470654441b71b16e5385c9cb5b73290",
-  "template_revision": "sha256:816f217b3a5c95477b24e3fb8ba1f3db5470654441b71b16e5385c9cb5b73290"
+  "source_fingerprint": "a720766e0350b595befac04e007b671154f4c87b43d2638d29c548c27c35bd67",
+  "template_revision": "sha256:a720766e0350b595befac04e007b671154f4c87b43d2638d29c548c27c35bd67"
 }

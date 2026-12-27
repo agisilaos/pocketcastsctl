@@ -9,6 +9,30 @@ import (
 	"testing"
 )
 
+// Keep real Git for the repository and tag checks. A failed status can
+// produce the same empty stdout as a clean worktree.
+func failGitStatus(t *testing.T, afterBuild bool) {
+	t.Helper()
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin := t.TempDir()
+	t.Setenv("REAL_GIT", git)
+	if afterBuild {
+		t.Setenv("FAIL_STATUS", "late")
+	} else {
+		t.Setenv("FAIL_STATUS", "early")
+	}
+	mustWriteFile(t, filepath.Join(bin, "git"), `#!/bin/sh
+if [ "$1" = status ] && { [ "$FAIL_STATUS" = early ] || [ -f dist/SHA256SUMS ]; }; then
+    exit 128
+fi
+exec "$REAL_GIT" "$@"
+`)
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
 func TestReleaseStartup(t *testing.T) {
 	if runtime.GOOS != "darwin" {
 		t.Skip("release-check.sh requires Darwin")
@@ -31,6 +55,9 @@ func TestReleaseStartup(t *testing.T) {
 		{"unborn repository", "v0.1.1", func(t *testing.T, repo string) {
 			mustRun(t, repo, "git", "checkout", "--orphan", "unborn")
 		}, "repository has no commits yet"},
+		{"status failed", "v0.1.1", func(t *testing.T, repo string) {
+			failGitStatus(t, false)
+		}, "cannot determine working tree status"},
 		{"untracked file", "v0.1.1", func(t *testing.T, repo string) {
 			mustWriteFile(t, filepath.Join(repo, "unexpected.txt"), "untracked\n")
 		}, "working tree is not clean"},
@@ -78,7 +105,12 @@ func TestReleaseStartup(t *testing.T) {
 				}
 				out, err := runCmd(repo, "bash", args...)
 				if err == nil || !strings.Contains(out, want) {
-					t.Fatalf("%s: expected %q, got %v\n%s", script, want, err, out)
+					t.Errorf("%s: expected %q, got %v\n%s", script, want, err, out)
+				}
+				// The publisher must stop before delegating to release-check.sh,
+				// which would emit the same diagnostic for a failed status.
+				if tc.name == "status failed" && strings.Contains(out, "stopped during: preflight") {
+					t.Errorf("publisher delegated a failed status check to readiness: %s", out)
 				}
 				if _, err := os.Stat(filepath.Join(repo, "dist")); !os.IsNotExist(err) {
 					t.Fatalf("startup failure created dist: %v", err)
@@ -168,12 +200,15 @@ func TestReleaseExecution(t *testing.T) {
 }
 
 func TestReleasePublishesToConfiguredTapBranch(t *testing.T) {
-	for _, divergent := range []bool{false, true} {
-		name := "target behind default branch"
-		if divergent {
-			name = "target diverged from default branch"
-		}
-		t.Run(name, func(t *testing.T) {
+	for _, tc := range []struct {
+		name                  string
+		divergent, failStatus bool
+	}{
+		{name: "target behind default branch"},
+		{name: "target diverged from default branch", divergent: true},
+		{name: "status failed before tagging", failStatus: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
 			t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 			t.Setenv("GIT_AUTHOR_NAME", "Release Fixture")
@@ -200,7 +235,7 @@ func TestReleasePublishesToConfiguredTapBranch(t *testing.T) {
 			mustRun(t, seed, "git", "add", ".")
 			mustRun(t, seed, "git", "commit", "-m", "tap baseline")
 			mustRun(t, seed, "git", "checkout", "-b", "stable")
-			if divergent {
+			if tc.divergent {
 				mustWriteFile(t, filepath.Join(seed, "stable-only.txt"), "keep target branch content\n")
 				mustRun(t, seed, "git", "add", ".")
 				mustRun(t, seed, "git", "commit", "-m", "stable branch content")
@@ -228,6 +263,18 @@ func TestReleasePublishesToConfiguredTapBranch(t *testing.T) {
 			t.Setenv("HOMEBREW_TAP_BRANCH", "stable")
 			t.Setenv("HOMEBREW_FORMULA_PATH", "Formula/pocketcastsctl.rb")
 
+			if tc.failStatus {
+				t.Setenv("TMPDIR", t.TempDir())
+				failGitStatus(t, true)
+				out, err := runCmd(repo, "bash", "scripts/release.sh", "v0.1.1")
+				if err == nil || !strings.Contains(out, "cannot determine working tree status") {
+					t.Errorf("expected final status failure: %v\n%s", err, out)
+				}
+				if tags, err := runCmd(repo, "git", "tag", "--list", "v0.1.1"); err != nil || tags != "" {
+					t.Fatalf("unexpected tag after status failure: %q, %v", tags, err)
+				}
+				return
+			}
 			if out, err := runCmd(repo, "bash", "scripts/release.sh", "v0.1.1"); err != nil {
 				t.Fatalf("release to configured tap branch failed: %v\n%s", err, out)
 			}
