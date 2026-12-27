@@ -60,3 +60,18 @@ func TestLocalSavedProgressRequiresMPV(t *testing.T) {
 		}
 	}
 }
+
+func TestLocalPauseResumeWithoutPlayback(t *testing.T) {
+	for _, action := range []string{"pause", "resume"} {
+		t.Run(action, func(t *testing.T) {
+			t.Setenv(config.EnvConfigPath, filepath.Join(t.TempDir(), "config.json"))
+			code, stdout, stderr := runForTest(t, []string{"local", action}, "")
+			if code != 1 || stdout != "" || stderr != "local "+action+": nothing playing\n" {
+				t.Fatalf("code=%d stdout=%q stderr=%q", code, stdout, stderr)
+			}
+			if _, err := os.Stat(config.StatePath()); !os.IsNotExist(err) {
+				t.Fatalf("expected no playback state, stat error=%v", err)
+			}
+		})
+	}
+}
