@@ -57,12 +57,12 @@ func TestDiaUsesNativeAppleScriptDictionary(t *testing.T) {
 		t.Fatalf("parseBrowser(dia): %v", err)
 	}
 
-	scripts := map[string]string{
-		"JavaScript": browser.appleScript(),
-		"set URL":    browser.appleScriptSetURL(),
-		"list URLs":  browser.appleScriptListURLs(),
-	}
-	for name, script := range scripts {
+	scripts := browser.scripts()
+	for name, script := range map[string]string{
+		"JavaScript": scripts.evaluate,
+		"set URL":    scripts.setURL,
+		"list URLs":  scripts.listURLs,
+	} {
 		if !strings.Contains(script, `using terms from application "Dia"`) {
 			t.Errorf("%s script does not use Dia's AppleScript dictionary", name)
 		}

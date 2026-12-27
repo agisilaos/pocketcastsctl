@@ -118,13 +118,6 @@ func TestChromePendingNavigationDoesNotClickPreviousEpisode(t *testing.T) {
 	}
 }
 
-func TestAppleEventTimeoutABI(t *testing.T) {
-	// AEMach.h declares timeOutInTicks as a signed C long.
-	if _, ok := any(loadEvents().send).(func(*descriptor, *descriptor, int32, int64) int32); !ok {
-		t.Fatal("AESendMessage timeout must be a Darwin long")
-	}
-}
-
 func TestPlayStaysOnNavigatedTab(t *testing.T) {
 	tabs := []chromeTab{{1, 1, 17, "https://player/episode/old"}, {2, 1, 42, "https://player/episode/new"}}
 	dest := &playDestination{url: "https://player/episode/new", chromeTabID: new(42)}

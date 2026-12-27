@@ -2,13 +2,10 @@ package browsercontrol
 
 import (
 	"context"
-	"os"
-	"path/filepath"
 	"testing"
 )
 
 func TestScriptBrowserRoutes(t *testing.T) {
-	dir := t.TempDir()
 	const script = `#!/bin/sh
 set -eu
 [ "$1" = -e ] && [ "$3" = "$APP" ] || exit 1
@@ -23,10 +20,7 @@ case "$5" in
   *) exit 4 ;;
 esac
 `
-	if err := os.WriteFile(filepath.Join(dir, "osascript"), []byte(script), 0700); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", dir)
+	installFakeOsa(t, script)
 	for _, tc := range []struct{ name, override, app, dictionary string }{
 		{"chrome", "", "Google Chrome", "Google Chrome"},
 		{"brave", "", "Brave Browser", "Google Chrome"},

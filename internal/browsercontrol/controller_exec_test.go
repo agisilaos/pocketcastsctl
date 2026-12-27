@@ -71,10 +71,17 @@ func TestSafariScriptPreservesMatchingTabFailure(t *testing.T) {
 	}
 }
 
-func setupFakeOsa(t *testing.T) {
+func installFakeOsa(t *testing.T, script string) {
 	t.Helper()
 	dir := t.TempDir()
-	bin := filepath.Join(dir, "osascript")
+	if err := os.WriteFile(filepath.Join(dir, "osascript"), []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+}
+
+func setupFakeOsa(t *testing.T) {
+	t.Helper()
 	script := "#!/bin/sh\n" +
 		"if [ -n \"$OSASCRIPT_OUT\" ]; then\n" +
 		"  printf '%s' \"$OSASCRIPT_OUT\"\n" +
@@ -84,22 +91,14 @@ func setupFakeOsa(t *testing.T) {
 		"fi\n" +
 		"code=${OSASCRIPT_CODE:-0}\n" +
 		"exit \"$code\"\n"
-	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
-		t.Fatalf("write fake osascript: %v", err)
-	}
-	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	installFakeOsa(t, script)
 }
 
 func setupJXAFakeOsa(t *testing.T) {
 	t.Helper()
-	dir := t.TempDir()
-	bin := filepath.Join(dir, "osascript")
 	script := "#!/bin/sh\n" +
 		"exec /usr/bin/osascript -l JavaScript -e \"$MOCK_BROWSER_JS\" -e \"$5\"\n"
-	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
-		t.Fatalf("write JXA fake osascript: %v", err)
-	}
-	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	installFakeOsa(t, script)
 }
 
 func testController() *Controller {
@@ -573,7 +572,6 @@ JSON.stringify = function(value) {
 }
 
 func TestControllerDiaVerifiesActionAndPreservesTypedFailure(t *testing.T) {
-	dir := t.TempDir()
 	script := `#!/bin/sh
 case "$5" in
   *'clickedLabel'*)
@@ -587,10 +585,7 @@ case "$5" in
   *) exit 2 ;;
 esac
 `
-	if err := os.WriteFile(filepath.Join(dir, "osascript"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	installFakeOsa(t, script)
 	tests := []struct {
 		name, label   string
 		action        Action
@@ -645,17 +640,13 @@ func TestPlayAfterNavigationRejectsStaleDocument(t *testing.T) {
 	if runtime.GOOS != "darwin" {
 		t.Skip("requires JavaScript for Automation")
 	}
-	dir := t.TempDir()
 	const script = `#!/bin/sh
 case "$5" in
  *clickedLabel*) exec /usr/bin/osascript -l JavaScript -e "$PAGE" -e "$5";;
  *) echo ok;;
 esac
 `
-	if err := os.WriteFile(filepath.Join(dir, "osascript"), []byte(script), 0700); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", dir)
+	installFakeOsa(t, script)
 	c, err := New(Options{Browser: "chrome", URLContains: "player"})
 	if err != nil {
 		t.Fatal(err)
@@ -763,7 +754,6 @@ func TestPlayControlMissEvidence(t *testing.T) {
 }
 
 func TestIndependentPlaybackDestinations(t *testing.T) {
-	dir := t.TempDir()
 	const script = `#!/bin/sh
 case "$5" in
  https://player/episode/*) echo ok;;
@@ -771,10 +761,7 @@ case "$5" in
  *) echo "wrong destination" >&2; exit 1;;
 esac
 `
-	if err := os.WriteFile(filepath.Join(dir, "osascript"), []byte(script), 0700); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", dir)
+	installFakeOsa(t, script)
 	c, err := New(Options{Browser: "chrome", URLContains: "player"})
 	if err != nil {
 		t.Fatal(err)

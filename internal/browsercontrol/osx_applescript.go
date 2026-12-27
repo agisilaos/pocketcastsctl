@@ -17,12 +17,6 @@ type browserScripts struct {
 
 func (b browser) scripts() browserScripts {
 	switch b.kind {
-	case kindChromium:
-		return browserScripts{
-			evaluate: appleScriptChromium,
-			setURL:   appleScriptChromiumSetURL,
-			listURLs: appleScriptChromiumListURLs,
-		}
 	case kindSafari:
 		return browserScripts{
 			evaluate: appleScriptSafari,
@@ -42,18 +36,6 @@ func (b browser) scripts() browserScripts {
 			listURLs: appleScriptChromiumListURLs,
 		}
 	}
-}
-
-func (b browser) appleScript() string {
-	return b.scripts().evaluate
-}
-
-func (b browser) appleScriptSetURL() string {
-	return b.scripts().setURL
-}
-
-func (b browser) appleScriptListURLs() string {
-	return b.scripts().listURLs
 }
 
 const selectChromiumTab = `try
