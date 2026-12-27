@@ -46,6 +46,10 @@ func (s *rotatingTokenSource) ForceRefresh(context.Context) (string, error) {
 func TestNewAppliesDefaultsAndClonesHeaders(t *testing.T) {
 	opts := Options{Headers: map[string]string{" Authorization ": "Bearer abc", "": "x"}}
 	c := New(opts)
+	if len(opts.Headers) != 2 || opts.Headers[" Authorization "] != "Bearer abc" || opts.Headers[""] != "x" {
+		t.Fatal("New modified the caller's headers")
+	}
+	opts.Headers["Authorization"] = "Bearer changed"
 	if c.baseURL != "https://api.pocketcasts.com" {
 		t.Fatalf("baseURL = %q, want default", c.baseURL)
 	}
