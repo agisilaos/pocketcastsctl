@@ -116,35 +116,6 @@ func TestRunConfigSetBrowserRejectsMissingApplication(t *testing.T) {
 	}
 }
 
-func TestRunConfigSetBrowserDoesNotPersistRuntimeSettings(t *testing.T) {
-	cli := newInvocation("pocketcastsctl")
-
-	path := filepath.Join(t.TempDir(), "config.json")
-	t.Setenv(config.EnvConfigPath, path)
-	writeSavedConfigForTest(t, map[string]any{
-		"browser":      "chrome",
-		"url_contains": "saved.example",
-		"api_base_url": "https://saved.example",
-		"future":       map[string]any{"keep": true},
-	})
-	t.Setenv(config.EnvBrowserApp, "Temporary App")
-	t.Setenv(config.EnvURLContains, "temporary.example")
-	t.Setenv(config.EnvAPIBaseURL, "https://temporary.example")
-	cli.applicationAvailable = func(appName string) bool { return appName == "Safari" }
-
-	code, _, stderr := cli.runForTest(t, []string{"config", "set", "browser", "safari"}, "")
-	if code != 0 {
-		t.Fatalf("code=%d stderr=%q", code, stderr)
-	}
-	doc := readSavedConfigForTest(t)
-	if doc["browser"] != "safari" || doc["browser_app"] != "" || doc["url_contains"] != "saved.example" || doc["api_base_url"] != "https://saved.example" {
-		t.Fatalf("saved config = %#v", doc)
-	}
-	if _, ok := doc["future"]; !ok {
-		t.Fatal("config set discarded an unknown field")
-	}
-}
-
 func TestRuntimeSettingCombinationsNeverPersistFromCLI(t *testing.T) {
 	cli := newInvocation("pocketcastsctl")
 
@@ -161,15 +132,21 @@ func TestRuntimeSettingCombinationsNeverPersistFromCLI(t *testing.T) {
 		} {
 			t.Run(fmt.Sprintf("mask_%04b/%s", mask, command.name), func(t *testing.T) {
 				t.Setenv(config.EnvConfigPath, filepath.Join(t.TempDir(), "config.json"))
-				writeSavedConfigForTest(t, map[string]any{
+				saved := map[string]any{
 					"browser":      "chrome",
 					"browser_app":  "Saved App",
 					"url_contains": "saved.example",
 					"api_base_url": "https://saved.example",
-					"future":       true,
-				})
+					"future":       map[string]any{"keep": true},
+				}
+				run := cli
+				if command.name == "config_set" && mask == 0b1110 {
+					delete(saved, "browser_app")
+					run.applicationAvailable = func(app string) bool { return app == "Safari" }
+				}
+				writeSavedConfigForTest(t, saved)
 				setRuntimeSettingMask(t, mask)
-				code, _, stderr := cli.runForTest(t, command.args, "")
+				code, _, stderr := run.runForTest(t, command.args, "")
 				if code != 0 {
 					t.Fatalf("code=%d stderr=%q", code, stderr)
 				}
@@ -177,7 +154,7 @@ func TestRuntimeSettingCombinationsNeverPersistFromCLI(t *testing.T) {
 				if doc["browser"] != "safari" || doc["browser_app"] != "" || doc["url_contains"] != "saved.example" || doc["api_base_url"] != "https://saved.example" {
 					t.Fatalf("saved config = %#v", doc)
 				}
-				if _, ok := doc["future"]; !ok {
+				if future, _ := doc["future"].(map[string]any); future["keep"] != true {
 					t.Fatal("CLI update discarded an unknown field")
 				}
 			})
