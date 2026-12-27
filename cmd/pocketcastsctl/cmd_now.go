@@ -191,10 +191,6 @@ func watchNow(ctx context.Context, interval time.Duration, limit int, collect fu
 }
 
 func (cli invocation) runNowInteractive(actions [][]string) int {
-	if len(actions) == 0 {
-		fmt.Fprintln(cli.stderr, "now: no suggested actions available")
-		return 0
-	}
 	fmt.Fprint(cli.stderr, "Run suggested action number (or press Enter to skip): ")
 	input := bufio.NewReader(cli.stdin)
 	line, err := input.ReadString('\n')
@@ -213,10 +209,6 @@ func (cli invocation) runNowInteractive(actions [][]string) int {
 		return 2
 	}
 	actionArgs := actions[n-1]
-	if len(actionArgs) == 0 {
-		fmt.Fprintln(cli.stderr, "now: selected action is empty")
-		return 2
-	}
 	fmt.Fprintf(cli.stderr, "now: running `%s`\n", strings.Join(actionArgs, " "))
 	// A pipe can supply both answers in one read. Keep terminal files
 	// intact so interactive commands can still check their descriptors.
@@ -272,9 +264,6 @@ func (cli invocation) printNowHuman(s app.NowSnapshot, cfg config.Config) {
 	fmt.Fprintln(cli.stdout, "Recommended next actions:")
 	for i, args := range s.SuggestedCommands() {
 		fmt.Fprintf(cli.stdout, "  %d. %s\n", i+1, cli.cliCommand(strings.Join(args, " ")))
-		if i >= 4 {
-			break
-		}
 	}
 }
 
