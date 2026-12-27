@@ -47,6 +47,10 @@ go test ./cmd/pocketcastsctl -run '^TestPlaybackStart' -count=100
 
 ### Coverage, races and benchmarks
 
+`make test-scripts-cover` runs the script tests. Its percentage measures only
+the Go command runner in [runner.go](../scripts/runner.go). The tests exercise
+shell and Python scripts, but Go cannot measure coverage inside those scripts.
+
 ```bash
 go test -cover ./internal/pocketcasts ./internal/browsercontrol ./internal/authn ./internal/localplayback ./internal/app
 make test-scripts
