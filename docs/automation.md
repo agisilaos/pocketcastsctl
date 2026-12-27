@@ -144,6 +144,10 @@ when your script needs to detect write failures. In Bash, use `set -o pipefail`
 to catch failures in a pipeline. If a partial result could trigger a change,
 write to a temporary file and check the command’s exit status before using it.
 
+On `main`, `config path`, `version` and `--version` also report a failed or
+short write on stderr and exit 1. Check the exit status before using the
+value. In v0.4.0, these commands can exit 0 with missing or partial output.
+
 On `main`, `queue api pick --no-play` and `queue api rm --dry-run` stop
 at the first failed or short UUID write, report it on stderr and exit 1.
 Discard the entire result on failure. The picker starts no playback and

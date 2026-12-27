@@ -37,8 +37,7 @@ func (cli invocation) runWithConfigLoader(args []string, loadConfig configLoader
 		return cli.runHelp(args[1:])
 	}
 	if args[0] == "--version" || args[0] == "version" {
-		fmt.Fprintln(cli.stdout, cli.versionText)
-		return 0
+		return cli.plainStatus("version", cli.writeLine(cli.versionText))
 	}
 
 	shortcut := args[0]
