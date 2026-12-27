@@ -91,3 +91,35 @@ func TestBrowserReadCancellation(t *testing.T) {
 		t.Fatalf("calls=%d err=%v", calls, err)
 	}
 }
+
+func TestBrowserReadCancellationDuringWait(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		failure     error
+		cancelAfter time.Duration
+	}{
+		{"settled tab confirmation", settledMiss(1), 5 * time.Millisecond},
+		{"transient backoff", errors.New("connection refused"), 50 * time.Millisecond},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				start := time.Now()
+				timer := time.AfterFunc(tc.cancelAfter, cancel)
+				defer timer.Stop()
+				calls := 0
+				err := retryBrowserRead(ctx, func() error {
+					calls++
+					return tc.failure
+				})
+				if elapsed := time.Since(start); elapsed != tc.cancelAfter {
+					t.Fatalf("returned after %s, canceled at %s", elapsed, tc.cancelAfter)
+				}
+				if calls != 1 || !errors.Is(err, context.Canceled) || !strings.Contains(err.Error(), "after 1 attempt(s)") {
+					t.Fatalf("calls=%d err=%v", calls, err)
+				}
+			})
+		})
+	}
+}
