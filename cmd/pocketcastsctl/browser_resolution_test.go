@@ -58,21 +58,24 @@ func TestBrowserResolutionLogin(t *testing.T) {
 	cli := newInvocation("pocketcastsctl")
 
 	for _, tc := range []struct {
-		name                 string
-		flags                []string
-		app, saved, override string
+		name                       string
+		initialBrowser, initialApp string
+		flags                      []string
+		app, saved, override       string
 	}{
-		{"alias", []string{"--browser", "Google-Chrome"}, "Google Chrome", "chrome", ""},
-		{"override", []string{"--browser", "google_chrome", "--browser-app", "Chrome Beta"}, "Chrome Beta", "chrome", "Chrome Beta"},
-		{"known override", []string{"--browser", "chromium", "--browser-app", "Safari"}, "Safari", "chromium", "Safari"},
-		{"custom", []string{"--browser", "Browser-X Beta"}, "Browser-X Beta", "Browser-X Beta", ""},
-		{"chromium", []string{"--browser", "Chromium", "--browser-app", "My Browser"}, "My Browser", "chromium", "My Browser"},
-		{"legacy", nil, "Google Chrome", "google-chrome", ""},
-		{"app only", []string{"--browser-app", "Chrome Dev"}, "Chrome Dev", "google-chrome", "Chrome Dev"},
+		{"alias", "google-chrome", "", []string{"--browser", "Google-Chrome"}, "Google Chrome", "chrome", ""},
+		{"override", "google-chrome", "", []string{"--browser", "google_chrome", "--browser-app", "Chrome Beta"}, "Chrome Beta", "chrome", "Chrome Beta"},
+		{"known override", "google-chrome", "", []string{"--browser", "chromium", "--browser-app", "Safari"}, "Safari", "chromium", "Safari"},
+		{"custom", "google-chrome", "", []string{"--browser", "Browser-X Beta"}, "Browser-X Beta", "Browser-X Beta", ""},
+		{"chromium", "google-chrome", "", []string{"--browser", "Chromium", "--browser-app", "My Browser"}, "My Browser", "chromium", "My Browser"},
+		{"legacy", "google-chrome", "", nil, "Google Chrome", "google-chrome", ""},
+		{"app only", "google-chrome", "", []string{"--browser-app", "Chrome Dev"}, "Chrome Dev", "google-chrome", "Chrome Dev"},
+		{"browser replaces inherited app", "safari", "Safari", []string{"--browser", "chrome"}, "Google Chrome", "chrome", ""},
+		{"explicit app wins", "safari", "Safari", []string{"--browser", "chrome", "--browser-app", "Custom Chrome"}, "Custom Chrome", "chrome", "Custom Chrome"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cli.isolateBrowserSettings(t)
-			writeSavedConfigForTest(t, map[string]any{"browser": "google-chrome", "browser_app": ""})
+			writeSavedConfigForTest(t, map[string]any{"browser": tc.initialBrowser, "browser_app": tc.initialApp})
 			var checked, opened string
 			cli.applicationAvailable = func(app string) bool { checked = app; return true }
 			cli.openWebLoginBrowser = func(app, url string, args ...string) error { opened = app; return nil }
@@ -80,6 +83,13 @@ func TestBrowserResolutionLogin(t *testing.T) {
 			doc := readSavedConfigForTest(t)
 			if code != 0 || checked != tc.app || opened != tc.app || doc["browser"] != tc.saved || doc["browser_app"] != tc.override {
 				t.Fatalf("exit=%d checked=%q opened=%q saved=%v out=%q err=%q", code, checked, opened, doc, out, stderr)
+			}
+			cfg, err := config.Load()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if target := cli.newBrowserTarget(cfg.Browser, cfg.BrowserApp, cfg.URLContains); target.AppName != opened {
+				t.Fatalf("saved application %q differs from launched %q", target.AppName, opened)
 			}
 		})
 	}

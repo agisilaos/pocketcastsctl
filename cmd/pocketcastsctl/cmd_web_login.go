@@ -45,16 +45,11 @@ func (cli invocation) runWebLogin(args []string, cfg config.Config) int {
 		return 1
 	}
 	if explicitBrowser || explicitBrowserApp {
-		update := config.BrowserUpdate{}
+		update := config.BrowserUpdate{BrowserApp: browserApp}
 		if explicitBrowser {
 			// The app override may select a different scripting target.
 			name := browsercontrol.ResolveBrowser(*browser, "").Name
 			update.Browser = &name
-			emptyApp := ""
-			update.BrowserApp = &emptyApp
-		}
-		if explicitBrowserApp {
-			update.BrowserApp = browserApp
 		}
 		if _, err := config.UpdateBrowser(update); err != nil {
 			fmt.Fprintf(cli.stderr, "web login: failed to save browser preference: %v\n", err)
