@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -64,6 +65,45 @@ func TestRunQueueAPIAddRejectsExtraArgumentsBeforeMutation(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestRunQueueAPIAddEpisodeJSON(t *testing.T) {
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		var body struct{ Episode struct{ UUID string } }
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Episode.UUID != "fixture" {
+			t.Errorf("received uuid %q, want fixture (decode error %v)", body.Episode.UUID, err)
+		}
+		_, _ = w.Write([]byte(`{"result":"ok"}`))
+	}))
+	defer server.Close()
+	writeSmokeConfig(t, server.URL)
+	for _, tc := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"blank UUID", []string{"--episode-json", `{"uuid":"  "}`}, "missing episode uuid"},
+		{"conflicting UUID", []string{"--episode-json", `{"uuid":"fixture"}`, "--uuid", "other"}, "--episode-json"},
+		{"empty metadata flag", []string{"--title=", "--episode-json", `{"uuid":"fixture"}`}, "--episode-json"},
+		{"empty JSON flag", []string{"--episode-json=", "--uuid", "fixture"}, "--episode-json"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			before := requests.Load()
+			code, stdout, stderr := runForTest(t, append([]string{"queue", "api", "add"}, tc.args...), "")
+			if n := requests.Load() - before; n != 0 || code != 2 || stdout != "" || !strings.Contains(stderr, tc.want) {
+				t.Fatalf("want usage error and zero requests, got requests=%d code=%d stdout=%q stderr=%q", n, code, stdout, stderr)
+			}
+		})
+	}
+	t.Run("trim UUID and allow raw output", func(t *testing.T) {
+		before := requests.Load()
+		code, out, stderr := runForTest(t, []string{"queue", "api", "add", "--episode-json", `{"uuid":" fixture "}`, "--raw"}, "")
+		if n := requests.Load() - before; n != 1 || code != 0 || strings.TrimSpace(out) != `{"result":"ok"}` {
+			t.Fatalf("requests=%d code=%d stdout=%q stderr=%q", n, code, out, stderr)
+		}
+	})
 }
 
 func TestRunQueueAPIPlayRequiresSelector(t *testing.T) {

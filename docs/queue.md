@@ -128,6 +128,9 @@ Replace `EPISODE_UUID` with a full UUID from `queue api ls --json`. In an intera
 > `--title "First Episode"`. On v0.3.0 an unquoted title can be cut short and
 > sent to the server. v0.4.0 rejects extra arguments before sending the request.
 
+Choose either individual episode flags or `--episode-json`. Both require a
+nonblank UUID. You can use `--raw` with either input format.
+
 Supply the episode fields for “Play Next” with `--episode-json` using this template.
 
 ```bash

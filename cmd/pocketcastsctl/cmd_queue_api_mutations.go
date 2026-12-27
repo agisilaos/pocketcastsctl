@@ -29,21 +29,35 @@ func (cli invocation) runQueueAPIAdd(args []string, cfg config.Config, ctx conte
 		return code
 	}
 
+	var hasJSON, hasFields bool
+	fs.Visit(func(f *flag.Flag) {
+		switch f.Name {
+		case "episode-json":
+			hasJSON = true
+		case "uuid", "podcast", "title", "published", "url":
+			hasFields = true
+		}
+	})
+	if hasJSON && hasFields {
+		fmt.Fprintln(cli.stderr, "queue api add: use either --episode-json or individual episode flags")
+		return 2
+	}
 	var ep pocketcasts.UpNextEpisode
-	if strings.TrimSpace(*episodeJSON) != "" {
+	if hasJSON {
 		if err := json.Unmarshal([]byte(*episodeJSON), &ep); err != nil {
 			fmt.Fprintf(cli.stderr, "invalid --episode-json: %v\n", err)
 			return 2
 		}
 	} else {
 		ep = pocketcasts.UpNextEpisode{
-			UUID:      strings.TrimSpace(*uuid),
+			UUID:      *uuid,
 			Podcast:   strings.TrimSpace(*podcast),
 			Title:     strings.TrimSpace(*title),
 			Published: strings.TrimSpace(*published),
 			URL:       strings.TrimSpace(*urlStr),
 		}
 	}
+	ep.UUID = strings.TrimSpace(ep.UUID)
 	if ep.UUID == "" {
 		fmt.Fprintln(cli.stderr, "missing episode uuid; provide --uuid or --episode-json")
 		return 2
