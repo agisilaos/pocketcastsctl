@@ -60,10 +60,6 @@ func detectDiaProcess(appName string) diaProcessState {
 	if err != nil {
 		return diaUnknown
 	}
-	appName = strings.TrimSpace(appName)
-	if appName == "" {
-		appName = "Dia"
-	}
 	appBundleMarker := "/" + appName + ".app/Contents/MacOS/"
 	state := diaNotRunning
 	for _, command := range strings.Split(string(output), "\n") {
@@ -133,12 +129,8 @@ func (t browserTarget) failure(err error) (string, string) {
 	appName := t.AppName
 	var actionErr *browsercontrol.ActionNotAppliedError
 	if errors.As(err, &actionErr) {
-		if fallback, ok := t.browserFallback(appName); ok {
-			return fmt.Sprintf("%s did not apply the Web Player playback action", appName),
-				fmt.Sprintf("run `%s`", t.cliCommand("config set browser "+fallback))
-		}
-		return fmt.Sprintf("%s did not apply the Web Player playback action", appName),
-			"use Safari or Chrome for Web Player playback actions"
+		return t.fallbackAdvice(fmt.Sprintf("%s did not apply the Web Player playback action", appName),
+			"use Safari or Chrome for Web Player playback actions")
 	}
 
 	raw := "browser automation failed"
@@ -158,11 +150,8 @@ func (t browserTarget) failure(err error) (string, string) {
 			"quit Dia, then " + loginHint(t.loginCommand())
 	}
 	if strings.Contains(lower, "is not installed") || strings.Contains(lower, "unable to find application named") {
-		if fallback, ok := t.browserFallback(appName); ok {
-			return fmt.Sprintf("browser application %q is not installed", appName),
-				fmt.Sprintf("run `%s`", t.cliCommand("config set browser "+fallback))
-		}
-		return fmt.Sprintf("browser application %q is not installed", appName), "install it or choose another browser with `--browser`"
+		return t.fallbackAdvice(fmt.Sprintf("browser application %q is not installed", appName),
+			"install it or choose another browser with `--browser`")
 	}
 
 	if strings.Contains(lower, "allow javascript from apple events") || strings.Contains(lower, "javascript execution is not currently allowed") {
@@ -179,11 +168,8 @@ func (t browserTarget) failure(err error) (string, string) {
 	}
 
 	if strings.Contains(lower, "can’t make |tabs|") || strings.Contains(lower, "can't make |tabs|") || strings.Contains(lower, "(-1700)") {
-		if fallback, ok := t.browserFallback(appName); ok {
-			return fmt.Sprintf("%s does not expose a compatible tab automation interface", appName),
-				fmt.Sprintf("run `%s`", t.cliCommand("config set browser "+fallback))
-		}
-		return fmt.Sprintf("%s does not expose a compatible tab automation interface", appName), "choose another browser with `--browser`"
+		return t.fallbackAdvice(fmt.Sprintf("%s does not expose a compatible tab automation interface", appName),
+			"choose another browser with `--browser`")
 	}
 
 	if strings.Contains(lower, "syntax error") || strings.Contains(lower, "expected end of line") {
@@ -198,6 +184,13 @@ func (t browserTarget) failure(err error) (string, string) {
 	}
 
 	return raw, ""
+}
+
+func (t browserTarget) fallbackAdvice(message, hint string) (string, string) {
+	if fallback, ok := t.browserFallback(t.AppName); ok {
+		hint = fmt.Sprintf("run `%s`", t.cliCommand("config set browser "+fallback))
+	}
+	return message, hint
 }
 
 func (t browserTarget) missingTabFailure() (string, string) {

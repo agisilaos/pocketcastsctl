@@ -184,11 +184,7 @@ func (cli commandHost) runWebAction(ctx context.Context, controller *browsercont
 		target.printFailure(cli.stderr, string(action), err)
 		return 1
 	}
-	label := res.Label
-	if label == "" {
-		label = "ok"
-	}
-	if err := cli.writeLine(label); err != nil {
+	if err := cli.writeLine(res.Label); err != nil {
 		cli.errf("web %s: clicked the control, but writing the confirmation failed: %v. Check the Web Player before retrying.\n", action, err)
 		return 1
 	}

@@ -224,16 +224,6 @@ func TestNowPlainIncludesWebPlaybackSnapshot(t *testing.T) {
 	}
 }
 
-func TestWebDetailsIsNotAPlaybackActionFlag(t *testing.T) {
-	code, stdout, stderr := runForTest(t, []string{"web", "play", "--details"}, "")
-	if code != 2 {
-		t.Fatalf("exit code = %d, want 2; stdout=%q stderr=%q", code, stdout, stderr)
-	}
-	if !strings.Contains(stderr, "flag provided but not defined") {
-		t.Fatalf("unexpected stderr: %q", stderr)
-	}
-}
-
 func TestWebTextOutputFailure(t *testing.T) {
 	for _, tc := range []struct{ command, reply, prefix string }{
 		{"web status", richWebPlaybackSnapshotJSON, "play"},

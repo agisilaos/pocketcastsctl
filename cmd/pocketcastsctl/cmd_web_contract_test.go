@@ -36,12 +36,13 @@ func (cli *invocation) installWebRuntimeProbe(t *testing.T) *webRuntimeProbe {
 func TestWebLeavesAcceptOnlyTheirDocumentedFlags(t *testing.T) {
 	cli := newInvocation("pocketcastsctl")
 
-	tests := []struct {
+	type webCase struct {
 		name                  string
 		args                  []string
 		wantControllerOptions *browsercontrol.Options
 		wantApplicationName   string
-	}{
+	}
+	tests := []webCase{
 		{
 			name:                "login",
 			args:                []string{"web", "login", "--browser", "custom", "--browser-app", "Test Browser", "--url", "https://example.com"},
@@ -74,38 +75,6 @@ func TestWebLeavesAcceptOnlyTheirDocumentedFlags(t *testing.T) {
 			},
 		},
 		{
-			name: "pause",
-			args: []string{"web", "pause", "--url-contains", "pause.example"},
-			wantControllerOptions: &browsercontrol.Options{
-				Browser:     "chrome",
-				URLContains: "pause.example",
-			},
-		},
-		{
-			name: "toggle",
-			args: []string{"web", "toggle", "--url-contains", "toggle.example"},
-			wantControllerOptions: &browsercontrol.Options{
-				Browser:     "chrome",
-				URLContains: "toggle.example",
-			},
-		},
-		{
-			name: "next",
-			args: []string{"web", "next", "--url-contains", "next.example"},
-			wantControllerOptions: &browsercontrol.Options{
-				Browser:     "chrome",
-				URLContains: "next.example",
-			},
-		},
-		{
-			name: "prev",
-			args: []string{"web", "prev", "--url-contains", "prev.example"},
-			wantControllerOptions: &browsercontrol.Options{
-				Browser:     "chrome",
-				URLContains: "prev.example",
-			},
-		},
-		{
 			name: "status details plain",
 			args: []string{"web", "status", "--details", "--plain", "--url-contains", "status.example"},
 			wantControllerOptions: &browsercontrol.Options{
@@ -121,6 +90,15 @@ func TestWebLeavesAcceptOnlyTheirDocumentedFlags(t *testing.T) {
 				URLContains: "pocketcasts.com",
 			},
 		},
+	}
+
+	for _, action := range []string{"pause", "toggle", "next", "prev"} {
+		needle := action + ".example"
+		tests = append(tests, webCase{
+			name:                  action,
+			args:                  []string{"web", action, "--url-contains", needle},
+			wantControllerOptions: &browsercontrol.Options{Browser: "chrome", URLContains: needle},
+		})
 	}
 
 	for _, tt := range tests {
@@ -171,6 +149,7 @@ func TestWebLeavesRejectUsageBeforeRuntimeSetup(t *testing.T) {
 		{name: "tabs conflicting output", args: []string{"web", "tabs", "--json", "--plain"}, wantStderr: "web tabs: use only one of --json or --plain"},
 		{name: "tabs wrong flag", args: []string{"web", "tabs", "--details"}, wantStderr: "flag provided but not defined"},
 		{name: "play extra argument", args: []string{"web", "play", "extra"}, wantStderr: "usage: pocketcastsctl web play"},
+		{name: "play with details", args: []string{"web", "play", "--details"}, wantStderr: "flag provided but not defined"},
 		{name: "play wrong flag", args: []string{"web", "play", "--json"}, wantStderr: "flag provided but not defined"},
 		{name: "pause extra argument", args: []string{"web", "pause", "extra"}, wantStderr: "usage: pocketcastsctl web pause"},
 		{name: "pause wrong flag", args: []string{"web", "pause", "--plain"}, wantStderr: "flag provided but not defined"},

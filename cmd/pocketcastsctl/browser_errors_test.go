@@ -20,9 +20,7 @@ func TestCLICommandPreservesLocalInvocation(t *testing.T) {
 func TestBrowserAutomationFailureExplainsRecovery(t *testing.T) {
 	cli := newInvocation("pocketcastsctl")
 
-	previous := cli.applicationAvailable
 	cli.applicationAvailable = func(appName string) bool { return appName == "Safari" }
-	t.Cleanup(func() { cli.applicationAvailable = previous })
 
 	tests := []struct {
 		name        string
@@ -106,9 +104,6 @@ func TestBrowserAutomationFailureExplainsRecovery(t *testing.T) {
 func TestBrowserLaunchArgumentsEnableDiaJavaScript(t *testing.T) {
 	cli := newInvocation("pocketcastsctl")
 
-	previous := cli.inspectDiaProcess
-	t.Cleanup(func() { cli.inspectDiaProcess = previous })
-
 	cli.inspectDiaProcess = func(string) diaProcessState { return diaNotRunning }
 	target := cli.newBrowserTarget("dia", "", "pocketcasts.com")
 	args, err := target.launchArguments()
@@ -131,9 +126,6 @@ func TestBrowserLaunchArgumentsEnableDiaJavaScript(t *testing.T) {
 func TestDiaBrowserAppOverrideKeepsDiaLaunchHandling(t *testing.T) {
 	cli := newInvocation("pocketcastsctl")
 
-	previous := cli.inspectDiaProcess
-	t.Cleanup(func() { cli.inspectDiaProcess = previous })
-
 	inspectedApp := ""
 	cli.inspectDiaProcess = func(appName string) diaProcessState {
 		inspectedApp = appName
@@ -155,16 +147,10 @@ func TestDiaBrowserAppOverrideKeepsDiaLaunchHandling(t *testing.T) {
 func TestRunWebLoginHumanizesDiaLaunchFlagError(t *testing.T) {
 	cli := newInvocation("pocketcastsctl")
 
-	previousAvailable := cli.applicationAvailable
-	previousInspect := cli.inspectDiaProcess
 	cli.applicationAvailable = func(string) bool { return true }
 	cli.inspectDiaProcess = func(string) diaProcessState {
 		return diaJavaScriptDisabled
 	}
-	t.Cleanup(func() {
-		cli.applicationAvailable = previousAvailable
-		cli.inspectDiaProcess = previousInspect
-	})
 
 	code, _, stderr := cli.runForTest(t, []string{"web", "login", "--browser", "dia"}, "")
 	if code != 1 {
@@ -241,8 +227,6 @@ func TestDiaRecoveryKeepsSelectedApp(t *testing.T) {
 
 	cli.isolateBrowserSettings(t)
 	cli.applicationAvailable = func(string) bool { return true }
-	previous := cli.inspectDiaProcess
-	t.Cleanup(func() { cli.inspectDiaProcess = previous })
 	running := true
 	cli.inspectDiaProcess = func(string) diaProcessState {
 		if running {

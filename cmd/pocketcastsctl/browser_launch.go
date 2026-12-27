@@ -11,11 +11,7 @@ func (cli commandHost) openInBrowser(appName, url string, launchArgs ...string) 
 	if url == "" {
 		return fmt.Errorf("url cannot be empty")
 	}
-	args := []string{}
-	if strings.TrimSpace(appName) != "" {
-		args = append(args, "-a", appName)
-	}
-	args = append(args, url)
+	args := []string{"-a", appName, url}
 	if len(launchArgs) > 0 {
 		args = append(args, "--args")
 		args = append(args, launchArgs...)
