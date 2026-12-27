@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -102,6 +103,44 @@ func TestRunQueueAPIAddEpisodeJSON(t *testing.T) {
 			t.Fatalf("requests=%d code=%d stdout=%q stderr=%q", n, code, out, stderr)
 		}
 	})
+}
+
+func TestQueueRemoveMatchesPreview(t *testing.T) {
+	want := []string{testEpisodeB, testEpisodeA}
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		if r.Method != http.MethodPost || r.URL.Path != "/up_next/remove" {
+			t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
+		}
+		var body struct {
+			UUIDs []string `json:"uuids"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Errorf("decode remove request: %v", err)
+		} else if !slices.Equal(body.UUIDs, want) {
+			t.Errorf("removed %q, want previewed IDs %q", body.UUIDs, want)
+		}
+		_, _ = w.Write([]byte(`{"result":"ok"}`))
+	}))
+	defer server.Close()
+	t.Setenv(config.EnvConfigPath, filepath.Join(t.TempDir(), "config.json"))
+	t.Setenv(config.EnvAccessToken, "fixture")
+	t.Setenv(config.EnvAPIBaseURL, server.URL)
+
+	ids := []string{" " + testEpisodeB, "  ", testEpisodeA + " "}
+	code, out, stderr := runForTest(t, append([]string{"queue", "api", "rm", "--dry-run"}, ids...), "")
+	if n := requests.Load(); n != 0 || code != 0 || out != strings.Join(want, "\n")+"\n" || stderr != "" {
+		t.Fatalf("preview: requests=%d code=%d stdout=%q stderr=%q", n, code, out, stderr)
+	}
+	code, out, stderr = runForTest(t, []string{"queue", "api", "rm", "--force", "  "}, "")
+	if n := requests.Load(); n != 0 || code != 2 || out != "" || !strings.Contains(stderr, "no uuids provided") {
+		t.Fatalf("blank IDs: requests=%d code=%d stdout=%q stderr=%q", n, code, out, stderr)
+	}
+	code, out, stderr = runForTest(t, append([]string{"queue", "api", "rm", "--force"}, ids...), "")
+	if n := requests.Load(); n != 1 || code != 0 || stderr != "" {
+		t.Fatalf("remove: requests=%d code=%d stdout=%q stderr=%q", n, code, out, stderr)
+	}
 }
 
 func TestQueueReorderUsageErrors(t *testing.T) {
