@@ -1,6 +1,7 @@
 package authn
 
 import (
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"strings"
@@ -102,7 +103,9 @@ func (session Session) key(apiBaseURL string) string {
 		identity = session.Email
 	}
 	if identity == "" {
-		identity = "unknown-account"
+		// Without an account, give each install its own Keychain items.
+		// Reads and refreshes reuse the key persisted in the profile.
+		identity = rand.Text()
 	}
 	scope := session.Scope
 	if scope == "" {
