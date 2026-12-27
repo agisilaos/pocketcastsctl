@@ -277,6 +277,9 @@ func TestQueueConflictingOffsets(t *testing.T) {
 		{"same episode", `"playedUpTo":12,"played_up_to":75`, ""},
 		{"same sync record", `"playedUpTo":15`, `{"uuid":"` + continueA + `","played_up_to":15,"playedTo":75}` + repeat},
 		{"fractional offsets", `"playedUpTo":15.25,"playedTo":15.75`, ""},
+		{"split fractional offsets", `"playedUpTo":15.25`, `{"uuid":"` + continueA + `","playedTo":15.75}`},
+		{"split fractional offsets reversed", `"playedUpTo":15.75`, `{"uuid":"` + continueA + `","playedTo":15.25}`},
+		{"whole and fractional offsets", `"playedUpTo":15`, `{"uuid":"` + continueA + `","playedTo":15.25}` + repeat},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			raw := `{"episodes":[{"uuid":"` + continueA + `","title":"One",` + tc.offsets + `},

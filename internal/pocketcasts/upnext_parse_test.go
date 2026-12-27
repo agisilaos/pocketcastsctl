@@ -222,3 +222,13 @@ func TestQueueProgressStates(t *testing.T) {
 		}
 	}
 }
+
+func TestQueueConsistentFractionalProgress(t *testing.T) {
+	const id = "aaaa1111-1111-1111-1111-111111111111"
+	raw := []byte(`{"episodes":[{"uuid":"` + id + `","title":"A","playedUpTo":15.75}],
+		"episodeSync":[{"uuid":"` + id + `","playedTo":15.75}]}`)
+	snapshot := parseUpNextSnapshot(raw)
+	if got := snapshot.Progress[id]; got.State != ProgressSaved || got.ResumeSeconds() != 15 {
+		t.Fatalf("progress = %+v, want 15 seconds", got)
+	}
+}

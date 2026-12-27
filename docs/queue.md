@@ -101,7 +101,8 @@ ignore records with conflicting IDs. They distinguish three cases.
 - When positive positions disagree, neither filter includes the episode. Local playback starts from the beginning.
 
 The CLI checks for conflicting positive positions both within a single
-record and across records for the same episode.
+record and across records for the same episode. It compares fractional
+positions before rounding down to whole seconds.
 
 Automatic `continue` rejects conflicting IDs or saved positions, including a
 zero position that disagrees with a positive one for the same episode.

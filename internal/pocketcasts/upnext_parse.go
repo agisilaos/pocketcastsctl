@@ -95,6 +95,7 @@ func recordProgress(progress map[string]EpisodeProgress, id string, seconds int)
 
 type queueSearch struct {
 	progress map[string]EpisodeProgress
+	offsets  map[string]float64
 	discover bool
 	best     []any
 	score    int
@@ -159,8 +160,23 @@ func (q *queueSearch) recordEpisodeProgress(id string, obj map[string]any) {
 		}
 		positive = n
 	}
+	if selected <= 0 || q.progress[id].State == ProgressConflict {
+		return
+	}
+	// Keep the first offset at source precision even when the usable
+	// resume point has already been truncated to whole seconds.
+	if prior, ok := q.offsets[id]; ok {
+		if prior != selected {
+			q.progress[id] = EpisodeProgress{State: ProgressConflict}
+		}
+		return
+	}
+	if q.offsets == nil {
+		q.offsets = make(map[string]float64)
+	}
+	q.offsets[id] = selected
 	if seconds := int(selected); seconds > 0 {
-		recordProgress(q.progress, id, seconds)
+		q.progress[id] = EpisodeProgress{State: ProgressSaved, Seconds: seconds}
 	}
 }
 
