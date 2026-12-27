@@ -35,8 +35,7 @@ type controllerDependencies struct {
 
 // New creates a local-playback lifecycle controller.
 func New(options Options) (*Controller, error) {
-	statePath := strings.TrimSpace(options.StatePath)
-	if statePath == "" {
+	if strings.TrimSpace(options.StatePath) == "" {
 		return nil, errors.New("missing local playback state path")
 	}
 	cacheDir := strings.TrimSpace(options.CacheDir)
@@ -48,8 +47,8 @@ func New(options Options) (*Controller, error) {
 		}
 	}
 	return newController(options, controllerDependencies{
-		store:     fileStateStore{path: statePath},
-		lock:      defaultLifecycleLock(statePath + ".lock"),
+		store:     fileStateStore{path: options.StatePath},
+		lock:      defaultLifecycleLock(options.StatePath + ".lock"),
 		processes: defaultProcessBackend(),
 		now:       time.Now,
 		durations: defaultDurations(),
@@ -74,7 +73,7 @@ func newController(options Options, dependencies controllerDependencies, cacheDi
 		runtime: runtimeOptions{
 			lookPath:  options.LookPath,
 			worker:    options.Worker,
-			statePath: strings.TrimSpace(options.StatePath),
+			statePath: options.StatePath,
 			cacheDir:  cacheDir,
 			userAgent: strings.TrimSpace(options.UserAgent),
 		},

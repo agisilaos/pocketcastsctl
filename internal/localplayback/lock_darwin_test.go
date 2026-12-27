@@ -426,3 +426,32 @@ func TestPausedTerminationSerializesControls(t *testing.T) {
 		})
 	}
 }
+
+func TestSnapshotKeepsDistinctRelativeStatePaths(t *testing.T) {
+	t.Chdir(t.TempDir())
+	const legacy = `{"pid":12}`
+	for _, dir := range []string{" profile", "profile"} {
+		if err := os.Mkdir(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "state.json"), []byte(legacy), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	controller, err := New(Options{StatePath: " profile/state.json", CacheDir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := controller.Snapshot(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(" profile/state.json"); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("expected selected legacy record to be removed, stat error = %v", err)
+	}
+	if data, err := os.ReadFile("profile/state.json"); err != nil || string(data) != legacy {
+		t.Errorf("sibling state changed: data = %q, err = %v", data, err)
+	}
+	if _, err := os.Stat("profile/state.json.lock"); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("unexpected sibling lock, stat error = %v", err)
+	}
+}
