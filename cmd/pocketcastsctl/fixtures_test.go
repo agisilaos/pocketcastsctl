@@ -13,17 +13,15 @@ import (
 )
 
 func TestMain(m *testing.M) {
-	// These helpers inherit a fixture profile, token and loopback endpoint from
-	// their parent test. Ordinary test runs must start without caller settings.
-	const remove = "POCKETCASTS_TEST_REMOVE_CONFIRMATION"
+	// The interrupt worker inherits its parent's fixture profile, token and
+	// loopback endpoint. Ordinary test runs must start without caller settings.
 	const play = "POCKETCASTS_TEST_INTERRUPT_PLAY"
-	if len(os.Args) == 2 && ((os.Args[1] == "-test.run=^TestQueueRemovalConfirmationProcess$" && os.Getenv(remove) == "1") ||
-		(os.Args[1] == "-test.run=^TestLocalPlayInterruptWorker$" && os.Getenv(play) == "1")) {
+	if len(os.Args) == 2 && os.Args[1] == "-test.run=^TestLocalPlayInterruptWorker$" && os.Getenv(play) == "1" {
 		m.Run()
 		return
 	}
 	for _, key := range []string{
-		remove, play, config.EnvConfigPath, config.EnvAPIBaseURL, config.EnvAccessToken,
+		play, config.EnvConfigPath, config.EnvAPIBaseURL, config.EnvAccessToken,
 		config.EnvBrowser, config.EnvBrowserApp, config.EnvURLContains, "POCKETCASTS_UP_NEXT_CACHE",
 	} {
 		if err := os.Unsetenv(key); err != nil {
@@ -93,7 +91,7 @@ func TestCommandFixturesIgnoreCallerSettings(t *testing.T) {
 	cmd.Env = append(os.Environ(),
 		"PATH="+dir, "CALLER_MARKER="+marker, "HTTPS_PROXY="+server.URL, "NO_PROXY=",
 		config.EnvAPIBaseURL+"="+server.URL, config.EnvAccessToken+"=caller-token",
-		"POCKETCASTS_TEST_REMOVE_CONFIRMATION=1",
+		"POCKETCASTS_TEST_INTERRUPT_PLAY=1",
 	)
 	out, err := cmd.CombinedOutput()
 	if err != nil || bytes.Count(out, []byte("\n--- PASS: Test")) != 5 ||
