@@ -25,6 +25,7 @@ var errNoUnfinished = errors.New("no unfinished episodes")
 
 func (cli invocation) runContinue(args []string, cfg config.Config) int {
 	fs := flag.NewFlagSet("continue", flag.ContinueOnError)
+	fs.SetOutput(cli.stderr)
 	local := fs.Bool("local", false, "continue locally with mpv instead of the Web Player")
 	dry := fs.Bool("dry-run", false, "list unfinished episodes and saved positions without starting playback")
 	web := newWebControlFlags(cfg)

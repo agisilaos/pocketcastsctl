@@ -117,10 +117,14 @@ func TestContinueValidatesBeforeFetching(t *testing.T) {
 	cli := newInvocation("pocketcastsctl")
 
 	calls := cli.continueFixture(t, continueOne)
-	for _, args := range []string{"continue 1", "continue --local --browser chrome", "continue --web-base=x --local", "continue --from-start"} {
+	for _, args := range []string{"continue 1", "continue --local --browser chrome", "continue --web-base=x --local"} {
 		if code, _, _ := cli.runForTest(t, strings.Fields(args), ""); code != 2 {
 			t.Fatalf("%s: %d", args, code)
 		}
+	}
+	code, out, stderr := cli.runForTest(t, []string{"continue", "--from-start"}, "")
+	if code != 2 || out != "" || !strings.HasPrefix(stderr, "flag provided but not defined: -from-start\nUsage of continue:\n") {
+		t.Errorf("unknown flag: exit %d, stdout %q, stderr %q", code, out, stderr)
 	}
 	for _, args := range []string{"help continue", "continue --help", "continue --local --help"} {
 		code, out, stderr := cli.runForTestWithRunner(t, strings.Fields(args), "", func(cli invocation, a []string) int {
