@@ -117,7 +117,8 @@ func TestClientCookieJarAlwaysFetches(t *testing.T) {
 
 func TestUpNextListingReusesFillValidation(t *testing.T) {
 	ctx := displayContext(t)
-	const row = `{"uuid":"a1111111-1111-1111-1111-111111111111","title":"A"}`
+	// Use the alias so the cache fill validates membership before the first listing.
+	const row = `{"episode_uuid":"a1111111-1111-1111-1111-111111111111","title":"A"}`
 	body := `{"episodes":[` + strings.Repeat(row+",", 44) + row + `]}`
 	var calls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -148,7 +149,7 @@ func TestUpNextListingReusesFillValidation(t *testing.T) {
 
 func TestFillValidationIsBoundToQueueMembership(t *testing.T) {
 	ctx := displayContext(t)
-	const body = `{"episodes":[{"uuid":"a1111111-1111-1111-1111-111111111111","title":"A"},{"uuid":"b2222222-2222-2222-2222-222222222222","title":"B"}]}`
+	const body = `{"episodes":[{"episode_uuid":"a1111111-1111-1111-1111-111111111111","title":"A"},{"episode_uuid":"b2222222-2222-2222-2222-222222222222","title":"B"}]}`
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		fmt.Fprint(w, body)
 	}))
@@ -157,6 +158,9 @@ func TestFillValidationIsBoundToQueueMembership(t *testing.T) {
 	s, err := client.UpNextList(ctx, "0")
 	if err != nil || len(s.Episodes) != 2 || s.RequireCompleteQueue() != nil {
 		t.Fatalf("initial listing: %v, %v", err, s.ParseError)
+	}
+	if s.validated == nil {
+		t.Fatal("cache fill did not retain validated membership")
 	}
 	changed := s
 	changed.Episodes = changed.Episodes[:1]
