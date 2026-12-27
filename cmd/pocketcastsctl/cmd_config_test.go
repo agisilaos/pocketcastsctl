@@ -304,14 +304,8 @@ func TestRunWebLoginPersistsOnlyExplicitBrowserFlags(t *testing.T) {
 			t.Setenv(config.EnvBrowserApp, "Temporary App")
 			t.Setenv(config.EnvURLContains, "temporary.example")
 			t.Setenv(config.EnvAPIBaseURL, "https://temporary.example")
-			previousAvailable := cli.applicationAvailable
-			previousOpen := cli.openWebLoginBrowser
 			cli.applicationAvailable = func(string) bool { return true }
 			cli.openWebLoginBrowser = func(string, string, ...string) error { return nil }
-			t.Cleanup(func() {
-				cli.applicationAvailable = previousAvailable
-				cli.openWebLoginBrowser = previousOpen
-			})
 
 			code, _, stderr := cli.runForTest(t, append([]string{"web", "login"}, tt.args...), "")
 			if code != 0 || stderr != "" {
