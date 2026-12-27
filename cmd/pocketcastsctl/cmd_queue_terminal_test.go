@@ -431,3 +431,39 @@ func TestNowSuggestsInProgressPickerOnlyWithSavedProgress(t *testing.T) {
 		})
 	}
 }
+
+func TestQueueRemoveRequiresCompleteConfirmation(t *testing.T) {
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		if r.Method != http.MethodPost || r.URL.Path != "/up_next/remove" {
+			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
+		}
+		io.WriteString(w, `{"removed":true}`)
+	}))
+	defer server.Close()
+	writeSmokeConfig(t, server.URL)
+	t.Setenv(config.EnvAPIBaseURL, server.URL)
+	t.Setenv(config.EnvAccessToken, "fixture-token")
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+
+	cli := newInvocation("pocketcastsctl")
+	for _, tc := range []struct {
+		name, input string
+		code        int
+		posts       int32
+	}{
+		// In canonical mode the first Ctrl-D delivers the partial line and the second signals EOF.
+		{"partial", "y\x04\x04", 1, 0},
+		{"complete", "y\n", 0, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls.Store(0)
+			code, out := cli.terminalCommand(t, 80, tc.input, "queue", "api", "rm", firstID)
+			if got := calls.Load(); code != tc.code || got != tc.posts || (tc.code != 0 && !strings.Contains(out, "aborted")) {
+				t.Fatalf("exit %d, requests %d, want exit %d, requests %d: %q", code, got, tc.code, tc.posts, out)
+			}
+		})
+	}
+}

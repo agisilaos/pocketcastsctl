@@ -96,9 +96,9 @@ func (cli invocation) runQueueAPIRemove(args []string, cfg config.Config, ctx co
 			return 2
 		}
 		fmt.Fprintf(cli.stderr, "Remove %d episode(s) from Up Next? [y/N]: ", len(uuids))
-		line, _ := bufio.NewReader(cli.stdin).ReadString('\n')
+		line, err := bufio.NewReader(cli.stdin).ReadString('\n')
 		answer := strings.ToLower(strings.TrimSpace(line))
-		if answer != "y" && answer != "yes" {
+		if err != nil || (answer != "y" && answer != "yes") {
 			fmt.Fprintln(cli.stderr, "aborted")
 			return 1
 		}

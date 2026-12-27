@@ -117,7 +117,7 @@ zero position that disagrees with a positive one for the same episode.
 pocketcastsctl queue api rm --dry-run EPISODE_UUID
 ```
 
-Replace `EPISODE_UUID` with a full UUID from `queue api ls --json`. In an interactive terminal, the CLI asks for confirmation by default.
+Replace `EPISODE_UUID` with a full UUID from `queue api ls --json`. In an interactive terminal, the CLI asks for confirmation by default. Type `y` or `yes` and press Enter. If input ends before Enter, the CLI aborts without sending the removal request.
 
 ## Add an episode
 
