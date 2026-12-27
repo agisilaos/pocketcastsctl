@@ -34,10 +34,6 @@ func (cli browserEnvironment) cliCommand(args string) string {
 	if command == "" {
 		command = "pocketcastsctl"
 	}
-	args = strings.TrimSpace(args)
-	if args == "" {
-		return command
-	}
 	return command + " " + args
 }
 
@@ -70,11 +66,4 @@ func formatRelativeExpiry(unix int64) string {
 		return fmt.Sprintf("in %dm", int(d.Minutes()))
 	}
 	return fmt.Sprintf("in %dh", int(d.Hours()))
-}
-
-func max(a, b int) int {
-	if a > b {
-		return a
-	}
-	return b
 }

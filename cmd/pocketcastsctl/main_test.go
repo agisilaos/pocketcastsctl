@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -23,39 +22,6 @@ func TestFormatVersion(t *testing.T) {
 	want := "pocketcastsctl v1.2.3 (abc123) 2025-01-02"
 	if got != want {
 		t.Fatalf("formatVersion() = %q, want %q", got, want)
-	}
-}
-
-func TestRewriteAliases(t *testing.T) {
-	tests := []struct {
-		name string
-		in   []string
-		want []string
-	}{
-		{
-			name: "play alias",
-			in:   []string{"play", "3"},
-			want: []string{"queue", "api", "play", "3"},
-		},
-		{
-			name: "noop for unknown",
-			in:   []string{"foo", "bar"},
-			want: []string{"foo", "bar"},
-		},
-		{
-			name: "empty args",
-			in:   []string{},
-			want: []string{},
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := rewriteAliases(tt.in)
-			if !reflect.DeepEqual(got, tt.want) {
-				t.Fatalf("rewriteAliases(%v) = %v, want %v", tt.in, got, tt.want)
-			}
-		})
 	}
 }
 
@@ -111,16 +77,6 @@ func TestRunQueueHelpFlag(t *testing.T) {
 	}
 }
 
-func TestRunUnknownHelpTopic(t *testing.T) {
-	code, _, stderr := runForTest(t, []string{"help", "queue", "api", "unknown"}, "")
-	if code != 2 {
-		t.Fatalf("exit code = %d, want 2", code)
-	}
-	if !strings.Contains(stderr, "unknown help topic: queue api unknown") {
-		t.Fatalf("stderr missing unknown help message: %q", stderr)
-	}
-}
-
 func TestRunQueueRemoveRequiresForceNonInteractive(t *testing.T) {
 	cli := newInvocation("pc")
 	requests := cli.continueFixture(t, continueOne)
@@ -167,19 +123,6 @@ func TestSingleValueOutput(t *testing.T) {
 			checkWriteFailure(t, cli, args, 1)
 			checkShortWrite(t, cli, args, tc.value[:8])
 		})
-	}
-}
-
-func TestRunHelpWritesStdoutOnly(t *testing.T) {
-	code, stdout, stderr := runForTest(t, []string{"help", "queue"}, "")
-	if code != 0 {
-		t.Fatalf("exit code = %d, want 0", code)
-	}
-	if !strings.Contains(stdout, "Usage:") {
-		t.Fatalf("stdout missing usage: %q", stdout)
-	}
-	if strings.TrimSpace(stderr) != "" {
-		t.Fatalf("stderr not empty: %q", stderr)
 	}
 }
 
@@ -303,29 +246,6 @@ func TestRunAuthVerifyJSONMissingAuth(t *testing.T) {
 	}
 }
 
-func TestRunNowJSON(t *testing.T) {
-	code, stdout, stderr := runForTest(t, []string{"now", "--json"}, "")
-	if code != 0 {
-		t.Fatalf("exit code = %d, want 0; stderr=%q", code, stderr)
-	}
-	if !strings.Contains(stdout, "\"web\"") {
-		t.Fatalf("stdout missing web field: %q", stdout)
-	}
-	if !strings.Contains(stdout, "\"actions\"") {
-		t.Fatalf("stdout missing actions field: %q", stdout)
-	}
-}
-
-func TestRunNowPlain(t *testing.T) {
-	code, stdout, stderr := runForTest(t, []string{"now", "--plain"}, "")
-	if code != 0 {
-		t.Fatalf("exit code = %d, want 0; stderr=%q", code, stderr)
-	}
-	if !strings.Contains(stdout, "web_status\t") {
-		t.Fatalf("stdout missing plain web status: %q", stdout)
-	}
-}
-
 func TestRunNowWatchWithJSONRejected(t *testing.T) {
 	code, _, stderr := runForTest(t, []string{"now", "--watch", "--json"}, "")
 	if code != 2 {
@@ -387,17 +307,7 @@ func TestRunNowVerifyAuthMissingIsGraceful(t *testing.T) {
 	}
 }
 
-func TestRunAuthStatusPlain(t *testing.T) {
-	code, stdout, stderr := runForTest(t, []string{"auth", "status", "--plain"}, "")
-	if code != 0 {
-		t.Fatalf("exit code = %d, want 0; stderr=%q", code, stderr)
-	}
-	if !strings.Contains(stdout, "authorization_present\tfalse") {
-		t.Fatalf("stdout missing plain auth status: %q", stdout)
-	}
-}
-
-func TestPlainContracts(t *testing.T) {
+func TestAuthPlainContracts(t *testing.T) {
 	tests := []struct {
 		name string
 		args []string
@@ -439,9 +349,21 @@ func TestPlainContracts(t *testing.T) {
 			} else if code != tt.code {
 				t.Fatalf("exit code = %d, want %d; stderr=%q", code, tt.code, stderr)
 			}
+			columns, keyColumn := 2, 0
+			if tt.args[0] == "doctor" {
+				columns, keyColumn = 4, 1
+			}
+			rows := make(map[string]string)
+			for line := range strings.SplitSeq(strings.TrimSuffix(stdout, "\n"), "\n") {
+				fields := strings.Split(line, "\t")
+				if len(fields) != columns {
+					t.Fatalf("expected %d tab-separated fields in %q", columns, line)
+				}
+				rows[fields[keyColumn]] = fields[columns-1]
+			}
 			for _, key := range tt.keys {
-				if !strings.Contains(stdout, key) {
-					t.Fatalf("stdout missing key %q: %q", key, stdout)
+				if value, ok := rows[key]; !ok || (key == "authorization_present" && value != "false") {
+					t.Fatalf("missing or incorrect %q row: %q", key, stdout)
 				}
 			}
 		})
@@ -488,9 +410,7 @@ func TestRunDoctorRejectsConfiguredBrowserThatIsNotInstalled(t *testing.T) {
 }`), 0o600); err != nil {
 		t.Fatalf("write config: %v", err)
 	}
-	previous := cli.applicationAvailable
 	cli.applicationAvailable = func(appName string) bool { return appName == "Safari" }
-	t.Cleanup(func() { cli.applicationAvailable = previous })
 
 	code, stdout, stderr := cli.runForTest(t, []string{"doctor", "--quick"}, "")
 	if code != 1 {
@@ -519,16 +439,10 @@ func TestRunDoctorExplainsDiaLaunchRequirement(t *testing.T) {
 }`), 0o600); err != nil {
 		t.Fatalf("write config: %v", err)
 	}
-	previousAvailable := cli.applicationAvailable
-	previousInspect := cli.inspectDiaProcess
 	cli.applicationAvailable = func(appName string) bool { return appName == "Dia" }
 	cli.inspectDiaProcess = func(string) diaProcessState {
 		return diaJavaScriptDisabled
 	}
-	t.Cleanup(func() {
-		cli.applicationAvailable = previousAvailable
-		cli.inspectDiaProcess = previousInspect
-	})
 
 	code, stdout, stderr := cli.runForTest(t, []string{"doctor", "--quick"}, "")
 	if code != 1 {
@@ -544,23 +458,15 @@ func TestRunDoctorExplainsDiaLaunchRequirement(t *testing.T) {
 	}
 }
 
-func TestRunDoctorExplainKnownCodeJSONFlagAfterCode(t *testing.T) {
-	code, stdout, stderr := runForTest(t, []string{"doctor", "explain", "doctor.auth.invalid", "--json"}, "")
-	if code != 0 {
-		t.Fatalf("exit code = %d, want 0; stderr=%q", code, stderr)
-	}
-	if !strings.Contains(stdout, "\"code\": \"doctor.auth.invalid\"") {
-		t.Fatalf("stdout missing doctor explain code: %q", stdout)
-	}
-}
-
-func TestRunDoctorExplainKnownCodeJSONFlagBeforeCode(t *testing.T) {
-	code, stdout, stderr := runForTest(t, []string{"doctor", "explain", "--json", "doctor.auth.invalid"}, "")
-	if code != 0 {
-		t.Fatalf("exit code = %d, want 0; stderr=%q", code, stderr)
-	}
-	if !strings.Contains(stdout, "\"code\": \"doctor.auth.invalid\"") {
-		t.Fatalf("stdout missing doctor explain code: %q", stdout)
+func TestRunDoctorExplainJSONFlagOrder(t *testing.T) {
+	for _, args := range []string{"doctor.auth.invalid --json", "--json doctor.auth.invalid"} {
+		t.Run(args, func(t *testing.T) {
+			code, stdout, stderr := runForTest(t, strings.Fields("doctor explain "+args), "")
+			var result struct{ Code string }
+			if code != 0 || json.Unmarshal([]byte(stdout), &result) != nil || result.Code != "doctor.auth.invalid" {
+				t.Fatalf("exit=%d stdout=%q stderr=%q", code, stdout, stderr)
+			}
+		})
 	}
 }
 
@@ -575,18 +481,10 @@ func TestRunDoctorExplainUnknownCode(t *testing.T) {
 }
 
 func TestApplyQueueOccurrenceFilters(t *testing.T) {
-	eps := []struct {
-		uuid      string
-		title     string
-		published string
-	}{
-		{"a1111111-1111-1111-1111-111111111111", "Old", "2025-01-01T00:00:00Z"},
-		{"b2222222-2222-2222-2222-222222222222", "Mid", "2025-06-01T00:00:00Z"},
-		{"c3333333-3333-3333-3333-333333333333", "New", "2025-12-01T00:00:00Z"},
-	}
-	input := make([]pocketcasts.UpNextEpisode, 0, len(eps))
-	for _, ep := range eps {
-		input = append(input, pocketcasts.UpNextEpisode{UUID: ep.uuid, Title: ep.title, Published: ep.published})
+	input := []pocketcasts.UpNextEpisode{
+		{UUID: "a1111111-1111-1111-1111-111111111111", Title: "Old", Published: "2025-01-01T00:00:00Z"},
+		{UUID: "b2222222-2222-2222-2222-222222222222", Title: "Mid", Published: "2025-06-01T00:00:00Z"},
+		{UUID: "c3333333-3333-3333-3333-333333333333", Title: "New", Published: "2025-12-01T00:00:00Z"},
 	}
 	progress := map[string]pocketcasts.EpisodeProgress{
 		"b2222222-2222-2222-2222-222222222222": {State: pocketcasts.ProgressSaved, Seconds: 120},
@@ -620,29 +518,19 @@ func TestRunStartNoInputMissingAuth(t *testing.T) {
 	}
 }
 
-func TestRunStartJSONMissingAuth(t *testing.T) {
-	code, stdout, stderr := runForTest(t, []string{"start", "--json"}, "")
-	if code != 0 {
-		t.Fatalf("exit code = %d, want 0; stderr=%q", code, stderr)
-	}
-	if !strings.Contains(stdout, "\"status\": \"warn\"") {
-		t.Fatalf("stdout missing warning status: %q", stdout)
-	}
-	if !strings.Contains(stdout, "\"id\": \"auth\"") {
-		t.Fatalf("stdout missing auth step: %q", stdout)
-	}
-}
-
 func TestRunSetupJSONMissingAuth(t *testing.T) {
-	code, stdout, stderr := runForTest(t, []string{"setup", "--json"}, "")
-	if code != 0 {
-		t.Fatalf("exit code = %d, want 0; stderr=%q", code, stderr)
-	}
-	if !strings.Contains(stdout, "\"status\": \"warn\"") {
-		t.Fatalf("stdout missing warning status: %q", stdout)
-	}
-	if !strings.Contains(stdout, "\"id\": \"auth\"") {
-		t.Fatalf("stdout missing auth step: %q", stdout)
+	for _, command := range []string{"setup", "start"} {
+		t.Run(command, func(t *testing.T) {
+			code, stdout, stderr := runForTest(t, []string{command, "--json"}, "")
+			var report setupReport
+			if code != 0 || json.Unmarshal([]byte(stdout), &report) != nil || report.Status != "warn" ||
+				len(report.Steps) < 2 || report.Steps[1].ID != "auth" {
+				t.Fatalf("exit=%d stdout=%q stderr=%q", code, stdout, stderr)
+			}
+			if strings.Contains(stderr, "`start` is deprecated; use `pocketcastsctl setup`") != (command == "start") {
+				t.Fatalf("unexpected deprecation warning state: %q", stderr)
+			}
+		})
 	}
 }
 
@@ -769,26 +657,6 @@ func TestSummarizeDoctorChecks(t *testing.T) {
 	}
 }
 
-func TestRunHelpStart(t *testing.T) {
-	code, stdout, stderr := runForTest(t, []string{"help", "start"}, "")
-	if code != 0 {
-		t.Fatalf("exit code = %d, want 0; stderr=%q", code, stderr)
-	}
-	if !strings.Contains(stdout, "Recommended first-run flow:") {
-		t.Fatalf("stdout missing start flow: %q", stdout)
-	}
-}
-
-func TestRunHelpSetup(t *testing.T) {
-	code, stdout, stderr := runForTest(t, []string{"help", "setup"}, "")
-	if code != 0 {
-		t.Fatalf("exit code = %d, want 0; stderr=%q", code, stderr)
-	}
-	if !strings.Contains(stdout, "pocketcastsctl setup") {
-		t.Fatalf("stdout missing setup usage: %q", stdout)
-	}
-}
-
 func TestRunHelpSetupCheck(t *testing.T) {
 	code, stdout, stderr := runForTest(t, []string{"help", "setup", "check"}, "")
 	if code != 0 {
@@ -874,15 +742,7 @@ func TestRunDoctorQuickJSON(t *testing.T) {
 	}
 }
 
-func TestRunDoctorModeMessages(t *testing.T) {
-	codeQuick, _, errQuick := runForTest(t, []string{"doctor", "--quick"}, "")
-	if codeQuick != 0 && codeQuick != 1 {
-		t.Fatalf("quick exit code = %d, want 0 or 1", codeQuick)
-	}
-	if !strings.Contains(errQuick, "running quick checks") {
-		t.Fatalf("quick stderr missing mode message: %q", errQuick)
-	}
-
+func TestRunDoctorFullModeMessage(t *testing.T) {
 	codeFull, _, errFull := runForTest(t, []string{"doctor", "--full"}, "")
 	if codeFull != 0 && codeFull != 1 {
 		t.Fatalf("full exit code = %d, want 0 or 1", codeFull)

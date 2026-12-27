@@ -89,14 +89,15 @@ func TestCommandFixturesIgnoreCallerSettings(t *testing.T) {
 	defer server.Close()
 	marker := filepath.Join(dir, "called")
 	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.v",
-		"-test.run=^Test(RunAuthLoginRejectsTemporaryAPIBaseBeforeNetwork|NowJSONIncludesWebPlaybackSnapshot|RunNowJSON|QueuePickNoPlayPrintsOnlySelectedUUID|CLISmokeQueueAPIPlayDryRun)$")
+		"-test.run=^Test(RunAuthLoginRejectsTemporaryAPIBaseBeforeNetwork|NowJSONIncludesWebPlaybackSnapshot|CLISmokeCoreCommands|QueuePickNoPlayPrintsOnlySelectedUUID|CLISmokeQueueAPIPlayDryRun)$")
 	cmd.Env = append(os.Environ(),
 		"PATH="+dir, "CALLER_MARKER="+marker, "HTTPS_PROXY="+server.URL, "NO_PROXY=",
 		config.EnvAPIBaseURL+"="+server.URL, config.EnvAccessToken+"=caller-token",
 		"POCKETCASTS_TEST_REMOVE_CONFIRMATION=1",
 	)
 	out, err := cmd.CombinedOutput()
-	if err != nil || bytes.Count(out, []byte("--- PASS: Test")) != 5 {
+	if err != nil || bytes.Count(out, []byte("\n--- PASS: Test")) != 5 ||
+		!bytes.Contains(out, []byte("--- PASS: TestCLISmokeCoreCommands/now_json ")) {
 		t.Errorf("expected all five fixtures to pass: %v\n%s", err, out)
 	}
 	if data, err := os.ReadFile(profile); err != nil || string(data) != sentinel {

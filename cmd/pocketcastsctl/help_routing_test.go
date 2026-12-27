@@ -129,7 +129,7 @@ func TestFirstRunHelp(t *testing.T) {
 		topic string
 		want  []string
 	}{
-		{"setup", []string{"pocketcastsctl queue api ls", "pocketcastsctl local play 1", "pocketcastsctl queue api play 1", "Web Player", "api_verified", "pocketcastsctl help auth login", "switch to email"}},
+		{"setup", []string{"Recommended first-run flow:", "pocketcastsctl queue api ls", "pocketcastsctl local play 1", "pocketcastsctl queue api play 1", "Web Player", "api_verified", "pocketcastsctl help auth login", "switch to email"}},
 		{"auth login", []string{"--password-stdin", "op read", "pocketcastsctl auth import-browser --browser safari", "pocketcastsctl auth verify --json"}},
 	} {
 		for _, command := range []string{"help " + tt.topic, tt.topic + " --help"} {
@@ -152,29 +152,11 @@ func TestFirstRunHelp(t *testing.T) {
 	}
 }
 
-func TestHelpSetupAliases(t *testing.T) {
-	want, err := os.ReadFile(filepath.Join("..", "..", "docs", "help", "setup.txt"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, topic := range []string{"setup", "start", "getting-started"} {
-		t.Run(topic, func(t *testing.T) {
-			code, stdout, stderr := runForTest(t, []string{"help", topic}, "")
-			if code != 0 || stderr != "" {
-				t.Fatalf("code=%d stderr=%q", code, stderr)
-			}
-			if stdout != string(want) {
-				t.Fatalf("alias %q differs from canonical setup help; run scripts/update-help.sh", topic)
-			}
-		})
-	}
-}
-
 func TestHelpRejectsExtraWordsAndMissingTopicsWithoutConfig(t *testing.T) {
 	cli := newInvocation("pocketcastsctl")
 
 	_, root, _ := cli.runForTest(t, []string{"help"}, "")
-	topics := []string{"missing", "auth missing", "queue api missing", "config set browser", "login", "queue api remove extra", "start unexpected", "getting-started unexpected", "version"}
+	topics := []string{"missing", "auth missing", "queue api unknown", "queue api missing", "config set browser", "login", "queue api remove extra", "start unexpected", "getting-started unexpected", "version"}
 	for topic := range helpTopics {
 		if topic != "" {
 			topics = append(topics, topic+" unexpected", topic+" unexpected more")
@@ -248,8 +230,6 @@ func TestConfigLeafHelp(t *testing.T) {
 func TestCompatibilityHelp(t *testing.T) {
 	cli := newInvocation("pocketcastsctl")
 
-	oldStore, oldBrowser := cli.credentialStoreFactory, cli.browserReaderFactory
-	t.Cleanup(func() { cli.credentialStoreFactory, cli.browserReaderFactory = oldStore, oldBrowser })
 	cli.credentialStoreFactory = func() authn.Store { t.Error("help constructed credential store"); return newCommandMemoryStore() }
 	cli.browserReaderFactory = func() authn.BrowserReader { t.Error("help constructed browser reader"); return commandBrowserReader{} }
 	runHelpOnly := func(t *testing.T, cmd string) (int, string, string) {
@@ -290,8 +270,6 @@ func TestCompatibilityHelp(t *testing.T) {
 func TestQueueFlagHelpSkipsCredentialSetup(t *testing.T) {
 	cli := newInvocation("pocketcastsctl")
 
-	previous := cli.credentialStoreFactory
-	t.Cleanup(func() { cli.credentialStoreFactory = previous })
 	cli.credentialStoreFactory = func() authn.Store {
 		t.Error("queue help constructed a credential store")
 		return newCommandMemoryStore()

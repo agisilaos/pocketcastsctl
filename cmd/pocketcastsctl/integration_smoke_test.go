@@ -3,7 +3,6 @@ package main
 import (
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -17,15 +16,12 @@ func writeSmokeConfig(t *testing.T, baseURL string) {
 	t.Helper()
 	cfgPath := filepath.Join(t.TempDir(), "config.json")
 	t.Setenv(config.EnvConfigPath, cfgPath)
-	err := os.WriteFile(cfgPath, []byte(`{
-  "browser":"chrome",
-  "url_contains":"pocketcasts.com",
-  "api_base_url":"`+baseURL+`",
-  "api_headers":{"Authorization":"Bearer test-token"}
-}`), 0o600)
-	if err != nil {
-		t.Fatalf("write config: %v", err)
-	}
+	writeSavedConfigForTest(t, map[string]any{
+		"browser":      "chrome",
+		"url_contains": "pocketcasts.com",
+		"api_base_url": baseURL,
+		"api_headers":  map[string]string{"Authorization": "Bearer test-token"},
+	})
 }
 
 func TestCLISmokeCoreCommands(t *testing.T) {

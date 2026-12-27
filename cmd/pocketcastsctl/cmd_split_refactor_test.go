@@ -2,22 +2,13 @@ package main
 
 import "testing"
 
-func TestRunQueueUnknownSubcommand(t *testing.T) {
-	code, _, stderr := runForTest(t, []string{"queue", "nope"}, "")
-	if code != 2 {
-		t.Fatalf("exit code = %d, want 2", code)
-	}
-	if stderr == "" {
-		t.Fatalf("stderr should not be empty")
-	}
-}
-
-func TestRunLocalUnknownSubcommand(t *testing.T) {
-	code, _, stderr := runForTest(t, []string{"local", "nope"}, "")
-	if code != 2 {
-		t.Fatalf("exit code = %d, want 2", code)
-	}
-	if stderr == "" {
-		t.Fatalf("stderr should not be empty")
+func TestRunUnknownSubcommand(t *testing.T) {
+	for _, group := range []string{"queue", "local"} {
+		t.Run(group, func(t *testing.T) {
+			code, stdout, stderr := runForTest(t, []string{group, "nope"}, "")
+			if code != 2 || stdout != "" || stderr != "unknown "+group+" subcommand: nope\n" {
+				t.Fatalf("exit=%d stdout=%q stderr=%q", code, stdout, stderr)
+			}
+		})
 	}
 }
