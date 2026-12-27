@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"time"
 
-	"pocketcastsctl/internal/browsercontrol"
 	"pocketcastsctl/internal/config"
 )
 
@@ -27,25 +26,19 @@ func (cli invocation) runWebTabs(args []string, cfg config.Config) int {
 		fmt.Fprintln(cli.stderr, "web tabs: use only one of --json or --plain")
 		return 2
 	}
-	controller, err := cli.webControllerFactory(browsercontrol.Options{
-		Browser:     *browser,
-		BrowserApp:  *browserApp,
-		URLContains: "pocketcasts", // not used for TabURLs
-	})
-	if err != nil {
-		fmt.Fprintf(cli.stderr, "invalid browser options: %v\n", err)
-		return 2
-	}
-	target := cli.newBrowserTarget(*browser, *browserApp, "pocketcasts")
-	if err := target.applicationError(); err != nil {
-		target.printFailure(cli.stderr, "web tabs", err)
-		return 1
+	controller, target, code := cli.prepareWebController(webControlFlags{
+		browser:     *browser,
+		browserApp:  *browserApp,
+		urlContains: "pocketcasts", // not used for TabURLs
+	}, fs.Name())
+	if code != 0 {
+		return code
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
 	var urls []string
-	err = retryBrowserRead(ctx, func() error {
+	err := retryBrowserRead(ctx, func() error {
 		var tabErr error
 		urls, tabErr = controller.TabURLs(ctx)
 		return tabErr

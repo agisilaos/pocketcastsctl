@@ -88,6 +88,20 @@ func resolveBrowserFlags(fs *flag.FlagSet, appName *string) (browser, app bool) 
 	return browser, app
 }
 
+func (cli invocation) prepareWebController(flags webControlFlags, operation string) (*browsercontrol.Controller, browserTarget, int) {
+	controller, err := cli.webControllerFactory(flags.controllerOptions())
+	if err != nil {
+		fmt.Fprintf(cli.stderr, "invalid browser options: %v\n", err)
+		return nil, browserTarget{}, 2
+	}
+	target := cli.webTarget(flags)
+	if err := target.applicationError(); err != nil {
+		target.printFailure(cli.stderr, operation, err)
+		return nil, browserTarget{}, 1
+	}
+	return controller, target, 0
+}
+
 func (cli invocation) runWebPlaybackAction(action browsercontrol.Action, args []string, cfg config.Config) int {
 	command := "web " + string(action)
 	fs := flag.NewFlagSet(command, flag.ContinueOnError)
@@ -101,15 +115,9 @@ func (cli invocation) runWebPlaybackAction(action browsercontrol.Action, args []
 		return code
 	}
 
-	controller, err := cli.webControllerFactory(controlFlags.controllerOptions())
-	if err != nil {
-		fmt.Fprintf(cli.stderr, "invalid browser options: %v\n", err)
-		return 2
-	}
-	target := cli.webTarget(controlFlags)
-	if err := target.applicationError(); err != nil {
-		target.printFailure(cli.stderr, string(action), err)
-		return 1
+	controller, target, code := cli.prepareWebController(controlFlags, string(action))
+	if code != 0 {
+		return code
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -138,22 +146,16 @@ func (cli invocation) runWebStatus(args []string, cfg config.Config) int {
 		return 2
 	}
 
-	controller, err := cli.webControllerFactory(controlFlags.controllerOptions())
-	if err != nil {
-		fmt.Fprintf(cli.stderr, "invalid browser options: %v\n", err)
-		return 2
-	}
-	target := cli.webTarget(controlFlags)
-	if err := target.applicationError(); err != nil {
-		target.printFailure(cli.stderr, "status", err)
-		return 1
+	controller, target, code := cli.prepareWebController(controlFlags, "status")
+	if code != 0 {
+		return code
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
 	var st browsercontrol.PlaybackSnapshot
-	err = retryBrowserRead(ctx, func() error {
+	err := retryBrowserRead(ctx, func() error {
 		var statusErr error
 		st, statusErr = controller.Status(ctx)
 		return statusErr
