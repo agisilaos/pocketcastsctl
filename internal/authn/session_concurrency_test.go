@@ -56,7 +56,6 @@ func TestRefreshDoesNotRestoreAChangedSession(t *testing.T) {
 			release := make(chan struct{})
 			var releaseOnce sync.Once
 			unblock := func() { releaseOnce.Do(func() { close(release) }) }
-			defer unblock()
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.URL.Path == "/user/token" {
 					close(started)
@@ -71,6 +70,7 @@ func TestRefreshDoesNotRestoreAChangedSession(t *testing.T) {
 				fmt.Fprint(w, `{"episodes":[]}`)
 			}))
 			defer server.Close()
+			defer unblock()
 			store := &concurrentCredentialStore{values: make(map[string]Credentials)}
 			cfg := config.Default()
 			cfg.APIBaseURL = server.URL
