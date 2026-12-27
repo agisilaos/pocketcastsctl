@@ -43,6 +43,7 @@ func TestPrintRawOrPrettyJSON(t *testing.T) {
 		{"raw", `{"ok":true}`, true, "{\"ok\":true}\n"},
 		{"empty body", "", false, "ok\n"},
 		{"non-JSON body", "accepted", false, "accepted\n"},
+		{"number spelling and repeated keys", `{"id":9007199254740993,"id":1e+20}` + "\n\n", false, "{\n  \"id\": 9007199254740993,\n  \"id\": 1e+20\n}\n"},
 		{"pretty JSON", `{"status":"ok"}`, false, "{\n  \"status\": \"ok\"\n}\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

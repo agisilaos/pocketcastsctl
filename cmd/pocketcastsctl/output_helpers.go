@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -88,9 +89,9 @@ func (cli commandHost) printRawOrPrettyJSON(body []byte, raw bool) error {
 	if len(body) == 0 {
 		return cli.writeLine("ok")
 	}
-	var v any
-	if err := json.Unmarshal(body, &v); err != nil {
+	var out bytes.Buffer
+	if err := json.Indent(&out, bytes.TrimRight(body, " \t\r\n"), "", "  "); err != nil {
 		return cli.writeLine(string(body))
 	}
-	return cli.printJSON(v)
+	return cli.writeLine(out.String())
 }
