@@ -141,6 +141,12 @@ when your script needs to detect write failures. In Bash, use `set -o pipefail`
 to catch failures in a pipeline. If a partial result could trigger a change,
 write to a temporary file and check the command’s exit status before using it.
 
+On `main`, `queue api pick --no-play` and `queue api rm --dry-run` stop
+at the first failed or short UUID write, report it on stderr and exit 1.
+Discard the entire result on failure. The picker starts no playback and
+the preview sends no removal request, even with `--force`. In v0.4.0,
+either command can exit 0 with incomplete UUID output.
+
 On v0.3.0, some commands can exit 0 even when output is missing or incomplete.
 Check the exit status and validate the JSON before using it. A change can
 succeed even if its output fails. Before retrying, check `pocketcastsctl queue`,

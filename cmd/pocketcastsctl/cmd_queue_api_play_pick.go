@@ -127,8 +127,7 @@ func (cli invocation) runQueueAPIPick(args []string, cfg config.Config, ctx cont
 		return 1
 	}
 	if *noPlay {
-		fmt.Fprintln(cli.stdout, chosen.Episode.UUID)
-		return 0
+		return cli.renderEpisodeUUIDs("queue api pick", chosen.Episode.UUID)
 	}
 	playCtx, playCancel := context.WithTimeout(ctx, queueAPIOperationTimeout)
 	defer playCancel()

@@ -84,10 +84,7 @@ func (cli invocation) runQueueAPIRemove(args []string, cfg config.Config, ctx co
 		return 2
 	}
 	if *dryRun {
-		for _, u := range uuids {
-			fmt.Fprintln(cli.stdout, u)
-		}
-		return 0
+		return cli.renderEpisodeUUIDs("queue api rm", uuids...)
 	}
 
 	if !*force {

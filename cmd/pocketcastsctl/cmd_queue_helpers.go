@@ -10,6 +10,16 @@ import (
 	"pocketcastsctl/internal/pocketcasts"
 )
 
+func (cli commandHost) renderEpisodeUUIDs(command string, uuids ...string) int {
+	for _, uuid := range uuids {
+		if err := cli.writeLine(uuid); err != nil {
+			cli.errf("%s: failed to write episode UUID: %v\n", command, err)
+			return 1
+		}
+	}
+	return 0
+}
+
 // Reserve tabs and line breaks for the row format. Preserve ordinary spaces.
 func plainQueueField(s string) string {
 	if !strings.ContainsAny(s, "\t\r\n") {

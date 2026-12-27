@@ -299,3 +299,42 @@ func TestPlainOutputFailure(t *testing.T) {
 		})
 	}
 }
+
+func TestQueuePickUUIDOutputFailure(t *testing.T) {
+	cli := newInvocation("pc")
+	calls := cli.continueFixture(t, continueOne)
+	web := cli.installWebRuntimeProbe(t)
+	installFakeFZF(t, "#!/bin/sh\nexec /bin/cat\n")
+	args := []string{"queue", "api", "pick", "--no-play"}
+	code, out, stderr := cli.runForTest(t, args, "")
+	if code != 0 || out != continueA+"\n" || stderr != "" {
+		t.Fatalf("writable stdout: exit %d, output %q, stderr %q", code, out, stderr)
+	}
+	checkWriteFailure(t, cli, args, 1)
+	checkShortWrite(t, cli, args, continueA[:8])
+	if len(web.controllerOptions) != 0 || len(web.applicationNames) != 0 {
+		t.Error("--no-play unexpectedly accessed the Web Player")
+	}
+	if calls.Load() != 3 {
+		t.Errorf("expected one listing per pick, got %d", calls.Load())
+	}
+}
+
+func TestQueueRemovePreviewUUIDOutputFailure(t *testing.T) {
+	cli := newInvocation("pc")
+	calls := cli.continueFixture(t, continueOne)
+	for _, command := range []string{"rm --dry-run", "rm --dry-run --raw", "remove --force --dry-run"} {
+		t.Run(command, func(t *testing.T) {
+			args := append(strings.Fields("queue api "+command), firstID, secondID, continueA)
+			code, out, stderr := cli.runForTest(t, args, "")
+			if code != 0 || out != firstID+"\n"+secondID+"\n"+continueA+"\n" || stderr != "" {
+				t.Fatalf("writable stdout: exit %d, output %q, stderr %q", code, out, stderr)
+			}
+			checkWriteFailure(t, cli, args, 1)
+			checkShortWrite(t, cli, args, firstID+"\n"+secondID[:8])
+		})
+	}
+	if calls.Load() != 0 {
+		t.Errorf("removal previews made %d unexpected API requests", calls.Load())
+	}
+}
