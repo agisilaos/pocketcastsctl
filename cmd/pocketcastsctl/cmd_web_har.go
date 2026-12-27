@@ -167,12 +167,14 @@ func (cli invocation) runWebStatus(args []string, cfg config.Config) int {
 		return cli.renderJSON("web status", st)
 	}
 	if *plain {
+		out := cli.checkedStdout()
 		if *details {
+			cli.stdout = out
 			cli.printWebStatusDetailsPlain(st)
-			return 0
+		} else {
+			fmt.Fprintln(out, st.State)
 		}
-		fmt.Fprintln(cli.stdout, st.State)
-		return 0
+		return cli.plainStatus("web status", out.err)
 	}
 	if *details {
 		cli.printWebStatusDetails(st)

@@ -30,12 +30,47 @@ func (cli commandHost) printJSON(v any) error {
 	return cli.writeLine(string(b))
 }
 
-func (cli commandHost) writeLine(line string) error {
-	n, err := fmt.Fprintln(cli.stdout, line)
-	if err == nil && n != len(line)+1 {
-		return io.ErrShortWrite
+// Keep the first failure across a multi-line report. A later write must
+// never fill the gap left by a partial row.
+type checkedWriter struct {
+	dst io.Writer
+	err error
+}
+
+func (cli commandHost) checkedStdout() *checkedWriter {
+	return &checkedWriter{dst: cli.stdout}
+}
+
+func (w *checkedWriter) Write(p []byte) (int, error) {
+	if w.err != nil {
+		return 0, w.err
 	}
+	n, err := w.dst.Write(p)
+	if err == nil && n != len(p) {
+		err = io.ErrShortWrite
+	}
+	w.err = err
+	return n, err
+}
+
+func (cli commandHost) writeLine(line string) error {
+	_, err := fmt.Fprintln(cli.checkedStdout(), line)
 	return err
+}
+
+func reportFormat(jsonOut bool) string {
+	if jsonOut {
+		return "JSON"
+	}
+	return "plain output"
+}
+
+func (cli commandHost) plainStatus(command string, err error) int {
+	if err != nil {
+		cli.errf("%s: failed to write plain output: %v\n", command, err)
+		return 1
+	}
+	return 0
 }
 
 func (cli commandHost) renderJSON(command string, v any) int {

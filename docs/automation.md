@@ -17,6 +17,7 @@
 | Command | Human | `--plain` | `--json` |
 | --- | --- | --- | --- |
 | `queue api ls` | numbered episodes | tab-separated rows | [episode array](#queue-output) |
+| `queue ls` | numbered Web Player episodes | tab-separated rows | Web Player queue items |
 | `now` | dashboard with Web Player playback details | key/value lines | full snapshot object |
 | `setup` | guided onboarding | key/value step report | structured step report |
 | `doctor` | checklist | tab-separated checks | structured checks + counts |
@@ -133,6 +134,12 @@ In v0.4.0, if stdout returns an error or a short write for JSON
 or a raw queue response, the CLI reports the failure on stderr and exits 1.
 An auth usage error keeps exit status 2. If a downstream program closes a
 pipe, `SIGPIPE` can terminate the CLI before it prints a diagnostic.
+
+On `main`, the same checks apply to `--plain`. In v0.4.0, plain reports
+can exit 0 with missing or partial output. Use `--json` on that release
+when your script needs to detect write failures. In Bash, use `set -o pipefail`
+to catch failures in a pipeline. If a partial result could trigger a change,
+write to a temporary file and check the command’s exit status before using it.
 
 On v0.3.0, some commands can exit 0 even when output is missing or incomplete.
 Check the exit status and validate the JSON before using it. A change can

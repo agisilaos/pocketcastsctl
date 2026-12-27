@@ -367,9 +367,15 @@ func (cli invocation) setupStepVerify(cfg config.Config) setupOutcome {
 }
 
 func (cli commandHost) renderSetupOutput(report setupReport, opts setupOptions, exitCode int) int {
-	if opts.jsonOut {
-		if err := cli.printJSON(report); err != nil {
-			cli.errf("setup: failed to write JSON: %v\n", err)
+	if opts.jsonOut || opts.plainOut {
+		var writeErr error
+		if opts.jsonOut {
+			writeErr = cli.printJSON(report)
+		} else {
+			writeErr = cli.printSetupPlain(report)
+		}
+		if writeErr != nil {
+			cli.errf("setup: failed to write %s: %v\n", reportFormat(opts.jsonOut), writeErr)
 			// Verification can refresh saved credentials before output fails.
 			for _, step := range report.Steps {
 				if step.ID == "verify" {
@@ -378,29 +384,6 @@ func (cli commandHost) renderSetupOutput(report setupReport, opts setupOptions, 
 				}
 			}
 			return 1
-		}
-		return exitCode
-	}
-	if opts.plainOut {
-		fmt.Fprintf(cli.stdout, "status\t%s\n", report.Status)
-		fmt.Fprintf(cli.stdout, "mode\t%s\n", report.Mode)
-		fmt.Fprintf(cli.stdout, "command\t%s\n", report.Command)
-		if report.APIVerified != nil {
-			fmt.Fprintf(cli.stdout, "api_verified\t%t\n", *report.APIVerified)
-		}
-		for i, step := range report.Steps {
-			fmt.Fprintf(cli.stdout, "step_%d_id\t%s\n", i+1, step.ID)
-			fmt.Fprintf(cli.stdout, "step_%d_status\t%s\n", i+1, step.Status)
-			fmt.Fprintf(cli.stdout, "step_%d_message\t%s\n", i+1, step.Message)
-			if strings.TrimSpace(step.Hint) != "" {
-				fmt.Fprintf(cli.stdout, "step_%d_hint\t%s\n", i+1, step.Hint)
-			}
-		}
-		if strings.TrimSpace(report.Error) != "" {
-			fmt.Fprintf(cli.stdout, "error\t%s\n", report.Error)
-		}
-		for i, n := range report.Next {
-			fmt.Fprintf(cli.stdout, "next_%d\t%s\n", i+1, n)
 		}
 		return exitCode
 	}
@@ -433,4 +416,29 @@ func (cli commandHost) renderSetupOutput(report setupReport, opts setupOptions, 
 		}
 	}
 	return exitCode
+}
+
+func (cli commandHost) printSetupPlain(report setupReport) error {
+	out := cli.checkedStdout()
+	fmt.Fprintf(out, "status\t%s\n", report.Status)
+	fmt.Fprintf(out, "mode\t%s\n", report.Mode)
+	fmt.Fprintf(out, "command\t%s\n", report.Command)
+	if report.APIVerified != nil {
+		fmt.Fprintf(out, "api_verified\t%t\n", *report.APIVerified)
+	}
+	for i, step := range report.Steps {
+		fmt.Fprintf(out, "step_%d_id\t%s\n", i+1, step.ID)
+		fmt.Fprintf(out, "step_%d_status\t%s\n", i+1, step.Status)
+		fmt.Fprintf(out, "step_%d_message\t%s\n", i+1, step.Message)
+		if strings.TrimSpace(step.Hint) != "" {
+			fmt.Fprintf(out, "step_%d_hint\t%s\n", i+1, step.Hint)
+		}
+	}
+	if strings.TrimSpace(report.Error) != "" {
+		fmt.Fprintf(out, "error\t%s\n", report.Error)
+	}
+	for i, n := range report.Next {
+		fmt.Fprintf(out, "next_%d\t%s\n", i+1, n)
+	}
+	return out.err
 }

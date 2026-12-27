@@ -27,6 +27,13 @@ func TestPlainStatusKeepsTitlesInOneField(t *testing.T) {
 	}
 }
 
+func TestLocalStatusPlainShortWrite(t *testing.T) {
+	cli := newInvocation("pc")
+	cli.continueFixture(t, continueOne)
+	cli.startSilentPlayer(t)
+	checkShortWrite(t, cli, []string{"local", "status", "--plain"}, "status\tplaying\ntitle\t")
+}
+
 func (cli invocation) startSilentPlayer(t *testing.T) {
 	t.Helper()
 	if err := os.WriteFile(filepath.Join(os.Getenv("PATH"), "mpv"), []byte("#!/bin/sh\nexec /bin/sleep 8\n"), 0700); err != nil {

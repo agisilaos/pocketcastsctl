@@ -107,14 +107,18 @@ func (cli invocation) runQueue(args []string, cfg config.Config) int {
 		return cli.renderJSON("queue ls", rows)
 	}
 
+	out := cli.checkedStdout()
 	for _, it := range rows {
 		title := it.Title
 		if strings.TrimSpace(title) == "" {
 			title = "(untitled)"
 		}
 		if *plain {
-			fmt.Fprintf(cli.stdout, "%d\t%s\t%s\n", it.number,
+			fmt.Fprintf(out, "%d\t%s\t%s\n", it.number,
 				plainQueueField(strings.TrimSpace(title)), plainQueueField(strings.TrimSpace(it.Href)))
+			if out.err != nil {
+				return cli.plainStatus("queue ls", out.err)
+			}
 			continue
 		}
 		if it.Href != "" {

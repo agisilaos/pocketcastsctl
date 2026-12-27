@@ -93,6 +93,7 @@ func (cli invocation) runAuthStatus(args []string, cfg config.Config) int {
 	case authOutputJSON:
 		return cli.renderJSON("auth status", status)
 	case authOutputPlain:
+		out := cli.checkedStdout()
 		keys := []string{
 			"config_path",
 			"api_headers_count",
@@ -104,20 +105,20 @@ func (cli invocation) runAuthStatus(args []string, cfg config.Config) int {
 			"url_contains",
 		}
 		for _, k := range keys {
-			fmt.Fprintf(cli.stdout, "%s\t%v\n", k, status[k])
+			fmt.Fprintf(out, "%s\t%v\n", k, status[k])
 		}
 		for _, key := range []string{"account_id", "email", "method", "scope", "error"} {
 			if value, ok := status[key]; ok {
-				fmt.Fprintf(cli.stdout, "%s\t%v\n", key, value)
+				fmt.Fprintf(out, "%s\t%v\n", key, value)
 			}
 		}
 		if exp, ok := status["token_expiry_unix"]; ok {
-			fmt.Fprintf(cli.stdout, "token_expiry_unix\t%v\n", exp)
+			fmt.Fprintf(out, "token_expiry_unix\t%v\n", exp)
 		}
 		if rem, ok := status["token_seconds_remaining"]; ok {
-			fmt.Fprintf(cli.stdout, "token_seconds_remaining\t%v\n", rem)
+			fmt.Fprintf(out, "token_seconds_remaining\t%v\n", rem)
 		}
-		return 0
+		return cli.plainStatus("auth status", out.err)
 	}
 
 	fmt.Fprintln(cli.stdout, "auth status: WARN")
@@ -200,28 +201,30 @@ func (cli invocation) runAuthVerify(args []string, cfg config.Config) int {
 		}
 	}
 
-	switch mode {
-	case authOutputJSON:
-		if writeErr := cli.printJSON(status); writeErr != nil {
+	if mode == authOutputJSON || mode == authOutputPlain {
+		var writeErr error
+		if mode == authOutputJSON {
+			writeErr = cli.printJSON(status)
+		} else {
+			out := cli.checkedStdout()
+			fmt.Fprintf(out, "verified\t%v\n", status["verified"])
+			fmt.Fprintf(out, "status\t%v\n", status["status"])
+			if e, ok := status["error"]; ok {
+				fmt.Fprintf(out, "error\t%v\n", e)
+			}
 			if outcome, ok := status["persistence_outcome"]; ok {
-				cli.errf("auth verify: %s, failed to write JSON: %v. %s\n", outcome, writeErr, authOutputRecoveryHint)
+				fmt.Fprintf(out, "persistence_outcome\t%s\n", outcome)
+			}
+			writeErr = out.err
+		}
+		if writeErr != nil {
+			format := reportFormat(mode == authOutputJSON)
+			if outcome, ok := status["persistence_outcome"]; ok {
+				cli.errf("auth verify: %s, failed to write %s: %v. %s\n", outcome, format, writeErr, authOutputRecoveryHint)
 			} else {
-				cli.errf("auth verify: failed to write JSON: %v\n", writeErr)
+				cli.errf("auth verify: failed to write %s: %v\n", format, writeErr)
 			}
 			return 1
-		}
-		if err != nil {
-			return 1
-		}
-		return 0
-	case authOutputPlain:
-		fmt.Fprintf(cli.stdout, "verified\t%v\n", status["verified"])
-		fmt.Fprintf(cli.stdout, "status\t%v\n", status["status"])
-		if e, ok := status["error"]; ok {
-			fmt.Fprintf(cli.stdout, "error\t%v\n", e)
-		}
-		if outcome, ok := status["persistence_outcome"]; ok {
-			fmt.Fprintf(cli.stdout, "persistence_outcome\t%s\n", outcome)
 		}
 		if err != nil {
 			return 1

@@ -170,38 +170,42 @@ func (cli commandHost) confirmSessionReplacement(current authn.ResolvedSession, 
 func (cli commandHost) renderAuthCommandError(command, code string, err error, mode authOutputMode, exitCode int) int {
 	message := strings.TrimSpace(err.Error())
 	partial, applied := errors.AsType[*authn.PartialPersistenceError](err)
+	var writeErr error
 	switch mode {
 	case authOutputJSON:
 		result := map[string]any{"status": "error", "command": command, "code": code, "error": message}
 		if applied {
 			result["persistence_outcome"] = partial.Outcome
 		}
-		if writeErr := cli.printJSON(result); writeErr != nil {
-			if applied {
-				cli.errf("%s: %s (%s), failed to write JSON: %v. %s\n", command, code, partial.Outcome, writeErr, authOutputRecoveryHint)
-			} else {
-				cli.errf("%s: %s, failed to write JSON: %v\n", command, code, writeErr)
-			}
-		}
-		return exitCode
+		writeErr = cli.printJSON(result)
 	case authOutputPlain:
-		fmt.Fprintln(cli.stdout, "status\terror")
-		fmt.Fprintf(cli.stdout, "command\t%s\n", command)
-		fmt.Fprintf(cli.stdout, "code\t%s\n", code)
-		fmt.Fprintf(cli.stdout, "error\t%s\n", message)
+		out := cli.checkedStdout()
+		fmt.Fprintln(out, "status\terror")
+		fmt.Fprintf(out, "command\t%s\n", command)
+		fmt.Fprintf(out, "code\t%s\n", code)
+		fmt.Fprintf(out, "error\t%s\n", message)
 		if applied {
-			fmt.Fprintf(cli.stdout, "persistence_outcome\t%s\n", partial.Outcome)
+			fmt.Fprintf(out, "persistence_outcome\t%s\n", partial.Outcome)
 		}
-		return exitCode
+		writeErr = out.err
 	default:
 		fmt.Fprintf(cli.stderr, "%s: %s\n", command, message)
 		return exitCode
 	}
+	if writeErr != nil {
+		format := reportFormat(mode == authOutputJSON)
+		if applied {
+			cli.errf("%s: %s (%s), failed to write %s: %v. %s\n", command, code, partial.Outcome, format, writeErr, authOutputRecoveryHint)
+		} else {
+			cli.errf("%s: %s, failed to write %s: %v\n", command, code, format, writeErr)
+		}
+	}
+	return exitCode
 }
 
-func (cli commandHost) renderAuthSuccessJSON(command string, result map[string]any) int {
-	if err := cli.printJSON(result); err != nil {
-		cli.errf("%s succeeded, but writing JSON failed: %v. %s\n", command, err, authOutputRecoveryHint)
+func (cli commandHost) authSuccessStatus(command string, mode authOutputMode, err error) int {
+	if err != nil {
+		cli.errf("%s succeeded, but writing %s failed: %v. %s\n", command, reportFormat(mode == authOutputJSON), err, authOutputRecoveryHint)
 		return 1
 	}
 	return 0
@@ -228,19 +232,20 @@ func (cli commandHost) renderAuthSuccess(command string, session authn.SessionMe
 		if profile != "" {
 			result["profile"] = profile
 		}
-		return cli.renderAuthSuccessJSON(command, result)
+		return cli.authSuccessStatus(command, mode, cli.printJSON(result))
 	case authOutputPlain:
-		fmt.Fprintln(cli.stdout, "status\tok")
-		fmt.Fprintf(cli.stdout, "command\t%s\n", command)
-		fmt.Fprintf(cli.stdout, "method\t%s\n", session.Method)
-		fmt.Fprintf(cli.stdout, "scope\t%s\n", session.Scope)
+		out := cli.checkedStdout()
+		fmt.Fprintln(out, "status\tok")
+		fmt.Fprintf(out, "command\t%s\n", command)
+		fmt.Fprintf(out, "method\t%s\n", session.Method)
+		fmt.Fprintf(out, "scope\t%s\n", session.Scope)
 		if source != "" {
-			fmt.Fprintf(cli.stdout, "browser\t%s\n", source)
+			fmt.Fprintf(out, "browser\t%s\n", source)
 		}
 		if profile != "" {
-			fmt.Fprintf(cli.stdout, "profile\t%s\n", profile)
+			fmt.Fprintf(out, "profile\t%s\n", profile)
 		}
-		return 0
+		return cli.authSuccessStatus(command, mode, out.err)
 	default:
 		fmt.Fprintf(cli.stdout, "%s: OK\n", command)
 		fmt.Fprintf(cli.stdout, "session: %s (%s)\n", session.Method, session.Scope)

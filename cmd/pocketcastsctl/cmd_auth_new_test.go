@@ -382,7 +382,7 @@ func TestAuthRefreshOutputsUpdatedMetadataWithoutCredentials(t *testing.T) {
 
 	t.Setenv(config.EnvAccessToken, "")
 	t.Setenv(config.EnvAPIBaseURL, "")
-	for _, mode := range []string{"--json", "--plain", "", "closed stdout"} {
+	for _, mode := range []string{"--json", "--plain", "", "closed --json", "closed --plain"} {
 		t.Run(mode, func(t *testing.T) {
 			store := cli.useCommandMemoryStore(t)
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -407,8 +407,8 @@ func TestAuthRefreshOutputsUpdatedMetadataWithoutCredentials(t *testing.T) {
 			cfg.Auth = config.AuthConfig{SessionKey: "active", Email: "old@example.com", Method: "password", Scope: authn.ScopeWebPlayer}
 			writeEffectiveConfigForTest(t, cfg)
 			store.credentials["active"] = authn.Credentials{AccessToken: "old-access-secret", RefreshToken: "old-refresh-secret"}
-			if mode == "closed stdout" {
-				diag := checkJSONWriteFailure(t, cli, []string{"auth", "refresh", "--json"}, 1)
+			if flag, closed := strings.CutPrefix(mode, "closed "); closed {
+				diag := checkWriteFailure(t, cli, []string{"auth", "refresh", flag}, 1)
 				if !strings.Contains(diag, "auth refresh succeeded") || strings.Contains(diag, "-secret") || store.saves != 1 {
 					t.Errorf("refresh result: saves=%d stderr=%q", store.saves, diag)
 				}

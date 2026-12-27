@@ -323,18 +323,17 @@ func (cli invocation) runLocalStatus(args []string) int {
 		}
 		return cli.renderJSON("local status", status)
 	}
-	if snapshot.Status == localplayback.StatusStopped {
-		if *plain {
-			fmt.Fprintln(cli.stdout, "status\tstopped")
-			return 0
-		}
-		fmt.Fprintln(cli.stdout, "stopped")
-		return 0
-	}
 	if *plain {
-		fmt.Fprintf(cli.stdout, "status\t%s\n", snapshot.Status)
-		fmt.Fprintf(cli.stdout, "title\t%s\n", plainQueueField(title))
-		fmt.Fprintf(cli.stdout, "player\t%s\n", snapshot.Player)
+		out := cli.checkedStdout()
+		fmt.Fprintf(out, "status\t%s\n", snapshot.Status)
+		if snapshot.Status != localplayback.StatusStopped {
+			fmt.Fprintf(out, "title\t%s\n", plainQueueField(title))
+			fmt.Fprintf(out, "player\t%s\n", snapshot.Player)
+		}
+		return cli.plainStatus("local status", out.err)
+	}
+	if snapshot.Status == localplayback.StatusStopped {
+		fmt.Fprintln(cli.stdout, "stopped")
 		return 0
 	}
 	fmt.Fprintf(cli.stdout, "%s: %s (%s)\n", snapshot.Status, title, snapshot.Player)

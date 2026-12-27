@@ -55,39 +55,56 @@ func TestPrintRawOrPrettyJSON(t *testing.T) {
 	}
 }
 
-type shortJSONWriter struct {
-	written int
+// Truncate one write, then accept more bytes so the test catches any
+// further rows written after the first failure.
+type shortWriter struct {
+	buf   strings.Builder
+	limit int
 }
 
-func (w *shortJSONWriter) Write(p []byte) (int, error) {
-	n := len(p) / 2
-	w.written += n
-	return n, nil
+func (w *shortWriter) Write(p []byte) (int, error) {
+	if w.limit >= 0 && w.buf.Len()+len(p) > w.limit {
+		p = p[:w.limit-w.buf.Len()]
+		w.limit = -1
+	}
+	return w.buf.Write(p)
+}
+
+func checkShortWrite(t *testing.T, cli invocation, args []string, prefix string) string {
+	t.Helper()
+	out := &shortWriter{limit: len(prefix)}
+	var diag strings.Builder
+	cli.stdin, cli.stdout, cli.stderr = strings.NewReader(""), out, &diag
+	code := cli.run(args)
+	if code != 1 || out.buf.String() != prefix || strings.Count(diag.String(), io.ErrShortWrite.Error()) != 1 {
+		t.Errorf("short write: exit %d, output %q, stderr %q", code, out.buf.String(), diag.String())
+	}
+	return diag.String()
 }
 
 func TestJSONShortWrite(t *testing.T) {
 	cli := newInvocation("pc")
 	cli.setupEnvironmentForTest(t, false, false)
-	var out shortJSONWriter
-	var diag strings.Builder
-	cli.stdout, cli.stderr = &out, &diag
-	code := cli.run([]string{"doctor", "explain", "doctor.config.missing", "--json"})
-	if code != 1 || out.written == 0 || !strings.Contains(diag.String(), io.ErrShortWrite.Error()) {
-		t.Fatalf("short write: exit %d, wrote %d bytes, stderr %q", code, out.written, diag.String())
-	}
+	checkShortWrite(t, cli, []string{"doctor", "explain", "doctor.config.missing", "--json"}, "{")
 }
 
-func TestJSONOutputFailure(t *testing.T) {
+func outputFixture(t *testing.T) invocation {
+	t.Helper()
 	cli := newInvocation("pocketcastsctl")
 	cli.setupEnvironmentForTest(t, false, false)
 	t.Setenv("POCKETCASTS_UP_NEXT_CACHE", "")
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, `{"episodes":[]}`)
 	}))
-	defer server.Close()
+	t.Cleanup(server.Close)
 	configureAPIBaseURLForTest(t, server.URL)
 	t.Setenv(config.EnvBrowser, "safari")
 	setupWebStatusFakeOsa(t, "")
+	return cli
+}
+
+func TestJSONOutputFailure(t *testing.T) {
+	cli := outputFixture(t)
 	t.Chdir(t.TempDir())
 	if err := os.WriteFile("sample.har", []byte(`{"log":{"entries":[]}}`), 0o600); err != nil {
 		t.Fatal(err)
@@ -123,12 +140,12 @@ func TestJSONOutputFailure(t *testing.T) {
 			if tc.want != "" && out != tc.want {
 				t.Errorf("output %q, want %q", out, tc.want)
 			}
-			checkJSONWriteFailure(t, cli, args, 1)
+			checkWriteFailure(t, cli, args, 1)
 		})
 	}
 }
 
-func checkJSONWriteFailure(t *testing.T, cli invocation, args []string, wantCode int) string {
+func checkWriteFailure(t *testing.T, cli invocation, args []string, wantCode int) string {
 	t.Helper()
 	reader, writer := io.Pipe()
 	reader.Close()
@@ -143,47 +160,70 @@ func checkJSONWriteFailure(t *testing.T, cli invocation, args []string, wantCode
 	return diag.String()
 }
 
-func TestDoctorRepairJSONOutputFailure(t *testing.T) {
-	cli := newInvocation("pc")
-	cli.setupEnvironmentForTest(t, false, false)
-	diag := checkJSONWriteFailure(t, cli, []string{"doctor", "--quick", "--fix", "--apply", "--json"}, 1)
-	if _, err := os.Stat(config.Path()); err != nil {
-		t.Fatalf("expected doctor to create the config: %v", err)
-	}
-	if !strings.Contains(diag, "config show --saved") {
-		t.Errorf("missing repair recovery hint: %q", diag)
+func TestDoctorRepairOutputFailure(t *testing.T) {
+	for _, mode := range []string{"--json", "--plain"} {
+		t.Run(mode, func(t *testing.T) {
+			cli := newInvocation("pc")
+			cli.setupEnvironmentForTest(t, false, false)
+			diag := checkWriteFailure(t, cli, []string{"doctor", "--quick", "--fix", "--apply", mode}, 1)
+			if _, err := os.Stat(config.Path()); err != nil {
+				t.Fatalf("expected doctor to create the config: %v", err)
+			}
+			if !strings.Contains(diag, "config show --saved") {
+				t.Errorf("missing repair recovery hint: %q", diag)
+			}
+		})
 	}
 }
 
-func TestAuthJSONOutputFailure(t *testing.T) {
+func TestDoctorRepairPlainShortWrite(t *testing.T) {
 	cli := newInvocation("pc")
-	store := cli.setupEnvironmentForTest(t, false, false)
-	t.Setenv(config.EnvAccessToken, "")
-	cfg := config.Default()
-	cfg.Auth.SessionKey = "active"
-	writeEffectiveConfigForTest(t, cfg)
-	store.credentials["active"] = authn.Credentials{AccessToken: "secret-access"}
+	cli.setupEnvironmentForTest(t, false, false)
+	code, checks, stderr := cli.runForTest(t, []string{"doctor", "--quick", "--plain"}, "")
+	if code != 0 || !strings.Contains(checks, "doctor.config.missing") {
+		t.Fatalf("before repair: exit %d, checks %q, stderr %q", code, checks, stderr)
+	}
+	args := []string{"doctor", "--quick", "--fix", "--apply", "--plain"}
+	diag := checkShortWrite(t, cli, args, checks+"ok\tdoctor_fix\t")
+	if _, err := os.Stat(config.Path()); err != nil || !strings.Contains(diag, "config show --saved") {
+		t.Errorf("repair result: config error %v, stderr %q", err, diag)
+	}
+}
 
-	// A usage error retains its original exit status even if its JSON is lost.
-	checkJSONWriteFailure(t, cli, []string{"auth", "login", "--json"}, 2)
-	t.Setenv(config.EnvAccessToken, "process-only-token")
-	diag := checkJSONWriteFailure(t, cli, []string{"auth", "logout", "--json"}, 1)
-	if !strings.Contains(diag, config.EnvAccessToken) || strings.Contains(diag, "process-only-token") {
-		t.Errorf("missing or unsafe environment override warning: %q", diag)
-	}
-	if !strings.Contains(diag, "auth logout succeeded") || strings.Contains(diag, "secret-access") {
-		t.Errorf("missing or unsafe logout result: %q", diag)
-	}
-	if store.deletes != 1 || len(store.credentials) != 0 {
-		t.Errorf("expected a single logout, deletes=%d remaining=%d", store.deletes, len(store.credentials))
+func TestAuthOutputFailure(t *testing.T) {
+	for _, mode := range []string{"--json", "--plain"} {
+		t.Run(mode, func(t *testing.T) {
+			cli := newInvocation("pc")
+			store := cli.setupEnvironmentForTest(t, false, false)
+			t.Setenv(config.EnvAccessToken, "")
+			cfg := config.Default()
+			cfg.Auth.SessionKey = "active"
+			writeEffectiveConfigForTest(t, cfg)
+			store.credentials["active"] = authn.Credentials{AccessToken: "secret-access"}
+
+			// A usage error retains its original exit status even if its report is lost.
+			checkWriteFailure(t, cli, []string{"auth", "login", mode}, 2)
+			checkWriteFailure(t, cli, []string{"auth", "import-browser", mode}, 2)
+			t.Setenv(config.EnvAccessToken, "process-only-token")
+			diag := checkWriteFailure(t, cli, []string{"auth", "logout", mode}, 1)
+			if !strings.Contains(diag, config.EnvAccessToken) || strings.Contains(diag, "process-only-token") {
+				t.Errorf("missing or unsafe environment override warning: %q", diag)
+			}
+			if !strings.Contains(diag, "auth logout succeeded") || strings.Contains(diag, "secret-access") {
+				t.Errorf("missing or unsafe logout result: %q", diag)
+			}
+			if store.deletes != 1 || len(store.credentials) != 0 {
+				t.Errorf("expected a single logout, deletes=%d remaining=%d", store.deletes, len(store.credentials))
+			}
+		})
 	}
 }
 
 func TestQueueReorderJSONOutputFailure(t *testing.T) {
 	cli := newInvocation("pc")
 	cli.continueFixture(t, continueOne)
-	checkJSONWriteFailure(t, cli, strings.Fields("queue api dedupe --dry-run --json"), 1)
-	checkJSONWriteFailure(t, cli, strings.Fields("queue api dedupe --json"), 1)
+	checkWriteFailure(t, cli, strings.Fields("queue api dedupe --dry-run --json"), 1)
+	checkWriteFailure(t, cli, strings.Fields("queue api dedupe --json"), 1)
 }
 
 func TestQueueMutationJSONOutputFailure(t *testing.T) {
@@ -200,10 +240,62 @@ func TestQueueMutationJSONOutputFailure(t *testing.T) {
 			}))
 			defer server.Close()
 			configureAPIBaseURLForTest(t, server.URL)
-			diag := checkJSONWriteFailure(t, cli, strings.Fields(command), 1)
+			diag := checkWriteFailure(t, cli, strings.Fields(command), 1)
 			if calls.Load() != 1 || !strings.Contains(diag, "Check Up Next") || strings.Contains(diag, "private-response") {
 				t.Errorf("expected a single request and a recovery hint, requests=%d stderr=%q", calls.Load(), diag)
 			}
+		})
+	}
+}
+
+func TestQueuePlainOutputFailure(t *testing.T) {
+	cli := newInvocation("pc")
+	const rows = `{"episodes":[` + legoRow + `,` + otherRow + `]}`
+	calls := cli.continueFixture(t, rows)
+	args := []string{"queue", "--plain"}
+	const first = "1\tLEGO\t11111111\t\n"
+	code, out, stderr := cli.runForTest(t, args, "")
+	if code != 0 || out != first+"2\tOther\t22222222\t\n" || stderr != "" {
+		t.Fatalf("writable stdout: exit %d, rows %q, stderr %q", code, out, stderr)
+	}
+	checkWriteFailure(t, cli, args, 1)
+	checkShortWrite(t, cli, args, first)
+	if calls.Load() != 3 {
+		t.Errorf("expected one request per command, got %d", calls.Load())
+	}
+}
+
+func TestQueuePlainDiagnosticOutputFailure(t *testing.T) {
+	cli := newInvocation("pc")
+	cli.continueFixture(t, "not JSON")
+	checkWriteFailure(t, cli, []string{"queue", "api", "ls", "--plain"}, 1)
+}
+
+func TestPlainOutputFailure(t *testing.T) {
+	cli := outputFixture(t)
+	for _, tc := range []struct {
+		command, browserOutput, field string
+	}{
+		{"doctor --quick --plain", "", "macos_automation\t"},
+		{"now --plain", richWebPlaybackSnapshotJSON, "web_episode_title\tEpisode 7\n"},
+		{"local status --plain", "", "status\tstopped\n"},
+		{"web status --plain", richWebPlaybackSnapshotJSON, "playing\n"},
+		{"web status --details --plain", richWebPlaybackSnapshotJSON, "episode_title\tEpisode 7\n"},
+		{"web tabs --plain", `["https://example.invalid/"]`, "https://example.invalid/\n"},
+		{"queue ls --plain", `[{"title":"Example","href":"example"}]`, "1\tExample\texample\n"},
+		{"auth status --plain", "", "authorization_present\ttrue\n"},
+		{"auth verify --plain", "", "verified\ttrue\n"},
+		{"setup check --plain", "", "command\tcheck\n"},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			t.Setenv("OSASCRIPT_OUT", tc.browserOutput)
+			args := strings.Fields(tc.command)
+			code, out, stderr := cli.runForTest(t, args, "")
+			if code != 0 || !strings.Contains(out, tc.field) {
+				t.Fatalf("writable stdout: exit %d, output %q, stderr %q", code, out, stderr)
+			}
+			checkWriteFailure(t, cli, args, 1)
+			checkShortWrite(t, cli, args, out[:1])
 		})
 	}
 }

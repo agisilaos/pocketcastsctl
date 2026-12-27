@@ -74,6 +74,9 @@ func (cli invocation) runQueueAPILS(args []string, cfg config.Config, ctx contex
 			return 1
 		}
 		if diagnostic, ok := snapshot.ListingDiagnostic(); ok {
+			if *plain {
+				return cli.plainStatus("queue api ls", cli.writeLine(string(diagnostic)))
+			}
 			fmt.Fprintln(cli.stdout, string(diagnostic))
 			return 0
 		}
@@ -136,6 +139,7 @@ func (cli invocation) runQueueAPILS(args []string, cfg config.Config, ctx contex
 			ids[prefix] = match
 		}
 	}
+	out := cli.checkedStdout()
 	for _, occurrence := range occurrences {
 		ep := occurrence.Episode
 		short := shortUUID(ep.UUID)
@@ -157,8 +161,11 @@ func (cli invocation) runQueueAPILS(args []string, cfg config.Config, ctx contex
 		}
 		published := queueDate(strings.TrimSpace(ep.Published))
 		if *plain {
-			fmt.Fprintf(cli.stdout, "%d\t%s\t%s\t%s\n", occurrence.QueueIndex+1,
+			fmt.Fprintf(out, "%d\t%s\t%s\t%s\n", occurrence.QueueIndex+1,
 				plainQueueField(title), plainQueueField(short), plainQueueField(published))
+			if out.err != nil {
+				return cli.plainStatus("queue api ls", out.err)
+			}
 			continue
 		}
 		if published != "" {

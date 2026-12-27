@@ -35,24 +35,22 @@ func (cli invocation) runAuthLogout(args []string, cfg config.Config) int {
 	if environmentTokenActive() {
 		warning = config.EnvAccessToken + " still overrides saved sessions; unset it to finish logging out"
 	}
+	var writeErr error
 	switch mode {
 	case authOutputJSON:
 		result := map[string]any{"status": "ok", "command": "auth logout"}
 		if warning != "" {
 			result["warning"] = warning
 		}
-		code := cli.renderAuthSuccessJSON("auth logout", result)
-		if code != 0 && warning != "" {
-			cli.errln("warning:", warning)
-		}
-		return code
+		writeErr = cli.printJSON(result)
 	case authOutputPlain:
-		fmt.Fprintln(cli.stdout, "status\tok")
-		fmt.Fprintln(cli.stdout, "command\tauth logout")
+		out := cli.checkedStdout()
+		fmt.Fprintln(out, "status\tok")
+		fmt.Fprintln(out, "command\tauth logout")
 		if warning != "" {
-			fmt.Fprintf(cli.stdout, "warning\t%s\n", warning)
+			fmt.Fprintf(out, "warning\t%s\n", warning)
 		}
-		return 0
+		writeErr = out.err
 	default:
 		fmt.Fprintln(cli.stdout, "auth logout: OK")
 		if warning != "" {
@@ -60,4 +58,9 @@ func (cli invocation) runAuthLogout(args []string, cfg config.Config) int {
 		}
 		return 0
 	}
+	code = cli.authSuccessStatus("auth logout", mode, writeErr)
+	if code != 0 && warning != "" {
+		cli.errln("warning:", warning)
+	}
+	return code
 }

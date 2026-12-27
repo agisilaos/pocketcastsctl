@@ -68,12 +68,8 @@ func (cli invocation) runNow(args []string, cfg config.Config, loadConfig config
 		return 2
 	}
 
-	render := func(s app.NowSnapshot) {
-		if *plain {
-			cli.printNowPlain(s)
-		} else {
-			cli.printNowHuman(s, cfg)
-		}
+	renderHuman := func(s app.NowSnapshot) {
+		cli.printNowHuman(s, cfg)
 		printNowWarnings(cli.stderr, s.Warnings)
 	}
 
@@ -104,7 +100,7 @@ func (cli invocation) runNow(args []string, cfg config.Config, loadConfig config
 			if cli.stdoutIsTTY() {
 				fmt.Fprint(cli.stdout, "\033[H\033[2J")
 			}
-			render(s)
+			renderHuman(s)
 		})
 		if errors.Is(err, context.Canceled) {
 			return 130
@@ -125,7 +121,14 @@ func (cli invocation) runNow(args []string, cfg config.Config, loadConfig config
 	if *jsonOut {
 		return cli.renderJSON("now", s)
 	}
-	render(s)
+	if *plain {
+		out := cli.checkedStdout()
+		cli.stdout = out
+		cli.printNowPlain(s)
+		printNowWarnings(cli.stderr, s.Warnings)
+		return cli.plainStatus("now", out.err)
+	}
+	renderHuman(s)
 	if *interactive {
 		return cli.runNowInteractive(s.SuggestedCommands())
 	}

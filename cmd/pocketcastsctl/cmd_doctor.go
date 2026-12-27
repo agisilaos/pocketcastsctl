@@ -77,6 +77,7 @@ func (cli invocation) runDoctor(args []string, cfg config.Config) int {
 		appliedFixes = applyDoctorFixes(checks, catalog)
 	}
 
+	var writeErr error
 	if *jsonOut {
 		out := map[string]any{
 			"status": overall,
@@ -92,28 +93,26 @@ func (cli invocation) runDoctor(args []string, cfg config.Config) int {
 		if len(appliedFixes) > 0 {
 			out["applied_fixes"] = appliedFixes
 		}
-		if err := cli.printJSON(out); err != nil {
-			if len(appliedFixes) > 0 {
-				cli.errf("doctor: failed to write JSON after attempting repairs: %v. Check config show --saved before retrying.\n", err)
-			} else {
-				cli.errf("doctor: failed to write JSON: %v\n", err)
-			}
-			return 1
-		}
-		if failCount > 0 || hasFailedDoctorFix(appliedFixes) {
-			return 1
-		}
-		return 0
-	}
-	if *plain {
+		writeErr = cli.printJSON(out)
+	} else if *plain {
+		out := cli.checkedStdout()
 		for _, c := range checks {
-			fmt.Fprintf(cli.stdout, "%s\t%s\t%s\t%s\n", c.Status, c.ID, c.Code, c.Message)
+			fmt.Fprintf(out, "%s\t%s\t%s\t%s\n", c.Status, c.ID, c.Code, c.Message)
 		}
+		for _, fx := range appliedFixes {
+			fmt.Fprintf(out, "%s\tdoctor_fix\t%s\t%s\n", fx.Status, fx.Action, fx.Message)
+		}
+		writeErr = out.err
+	}
+	if writeErr != nil {
 		if len(appliedFixes) > 0 {
-			for _, fx := range appliedFixes {
-				fmt.Fprintf(cli.stdout, "%s\t%s\t%s\t%s\n", fx.Status, "doctor_fix", fx.Action, fx.Message)
-			}
+			cli.errf("doctor: failed to write %s after attempting repairs: %v. Check config show --saved before retrying.\n", reportFormat(*jsonOut), writeErr)
+		} else {
+			cli.errf("doctor: failed to write %s: %v\n", reportFormat(*jsonOut), writeErr)
 		}
+		return 1
+	}
+	if *jsonOut || *plain {
 		if failCount > 0 || hasFailedDoctorFix(appliedFixes) {
 			return 1
 		}
