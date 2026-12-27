@@ -122,6 +122,15 @@ func load(path string) (Config, error) {
 	return resolve(doc, true)
 }
 
+// RequestBaseURL defaults only an omitted base. Clients must reject a
+// nonempty override that trims to empty before sending credentials.
+func RequestBaseURL(value string) string {
+	if value == "" {
+		return Default().APIBaseURL
+	}
+	return strings.TrimRight(strings.TrimSpace(value), "/")
+}
+
 // NormalizeAPIBaseURL is the canonical issuer identity used by config guards
 // and credential-store keys.
 func NormalizeAPIBaseURL(value string) string {

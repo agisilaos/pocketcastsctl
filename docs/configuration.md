@@ -53,6 +53,10 @@ in the selected output format and stops before API verification.
 - `POCKETCASTS_UP_NEXT_CACHE` (set to `1` to cache read-only queue displays for five seconds)
 - `POCKETCASTS_ACCESS_TOKEN` (process-only override; never persisted or refreshed)
 
+The API defaults to `https://api.pocketcasts.com`. Leaving `POCKETCASTS_API_BASE_URL`
+empty keeps the saved or default endpoint. A value containing only spaces or
+slashes is rejected before the CLI sends credentials.
+
 Browser, browser-application, URL-match, and API-base environment settings are
 runtime-only and are never copied into the config file by another update. An
 API session cannot be installed, imported, or refreshed while

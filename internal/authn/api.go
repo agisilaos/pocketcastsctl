@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"pocketcastsctl/internal/authutil"
+	"pocketcastsctl/internal/config"
 	"pocketcastsctl/internal/pocketcasts"
 	"pocketcastsctl/internal/upnextcache"
 )
@@ -24,14 +25,10 @@ type API struct {
 }
 
 func NewAPI(baseURL string, httpClient *http.Client) *API {
-	baseURL = strings.TrimRight(strings.TrimSpace(baseURL), "/")
-	if baseURL == "" {
-		baseURL = "https://api.pocketcasts.com"
-	}
 	if httpClient == nil {
 		httpClient = &http.Client{Timeout: 15 * time.Second}
 	}
-	return &API{BaseURL: baseURL, HTTP: httpClient, Now: time.Now}
+	return &API{BaseURL: config.RequestBaseURL(baseURL), HTTP: httpClient, Now: time.Now}
 }
 
 func (a *API) Login(ctx context.Context, email, password string) (Session, error) {
@@ -150,6 +147,9 @@ func (a *API) validate(ctx context.Context, s Session) (Session, error) {
 // Never replay passwords, refresh tokens or verification headers at a
 // redirected destination. Leave the caller's HTTP client untouched.
 func (a *API) directClient() (*http.Client, error) {
+	if a.BaseURL == "" {
+		return nil, errors.New("API base URL must not be blank")
+	}
 	// Guard before constructing the URL. Otherwise the appended endpoint
 	// becomes data on a different route and url.Error can echo the query.
 	if strings.ContainsAny(a.BaseURL, "?#") {

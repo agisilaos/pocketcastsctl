@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"pocketcastsctl/internal/config"
 	"pocketcastsctl/internal/retryafter"
 	"pocketcastsctl/internal/upnextcache"
 )
@@ -35,16 +36,12 @@ type Client struct {
 }
 
 func New(opts Options) *Client {
-	baseURL := strings.TrimRight(strings.TrimSpace(opts.BaseURL), "/")
-	if baseURL == "" {
-		baseURL = "https://play.pocketcasts.com"
-	}
 	hc := opts.HTTP
 	if hc == nil {
 		hc = &http.Client{Timeout: 15 * time.Second}
 	}
 	return &Client{
-		baseURL:     baseURL,
+		baseURL:     config.RequestBaseURL(opts.BaseURL),
 		headers:     cloneHeaderMap(opts.Headers),
 		http:        hc,
 		tokenSource: opts.TokenSource,
@@ -52,6 +49,9 @@ func New(opts Options) *Client {
 }
 
 func (c *Client) baseRequest(ctx context.Context, method, path string, body io.Reader) (*http.Request, error) {
+	if c.baseURL == "" {
+		return nil, errors.New("API base URL must not be blank")
+	}
 	// Appending the endpoint inside a query or fragment can misroute a POST.
 	if strings.ContainsAny(c.baseURL, "?#") {
 		return nil, errors.New("API base URL must not contain a query or fragment")
