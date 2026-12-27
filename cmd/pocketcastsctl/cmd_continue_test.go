@@ -185,16 +185,9 @@ func TestContinueRefreshChangedQueue(t *testing.T) {
 		{"conflicting", strings.Replace(continueOne, `"title"`, `"playedUpTo":2,"title"`, 1), 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			var calls atomic.Int32
-			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if calls.Add(1) == 1 {
-					fmt.Fprint(w, continueMany)
-				} else {
-					fmt.Fprint(w, tc.body)
-				}
-			}))
-			defer srv.Close()
-			client := pocketcasts.New(pocketcasts.Options{BaseURL: srv.URL})
+			cli := newInvocation("pocketcastsctl")
+			calls := cli.continueFixture(t, continueMany, tc.body)
+			client := pocketcasts.New(pocketcasts.Options{BaseURL: os.Getenv(config.EnvAPIBaseURL)})
 			rows, err := loadContinueCandidates(client)
 			if err != nil || len(rows) != 2 || rows[0].QueueIndex != 1 {
 				t.Fatal(rows, err)

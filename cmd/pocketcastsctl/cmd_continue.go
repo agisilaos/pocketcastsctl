@@ -13,7 +13,6 @@ import (
 	"pocketcastsctl/internal/authutil"
 	"pocketcastsctl/internal/config"
 	"pocketcastsctl/internal/pocketcasts"
-	"pocketcastsctl/internal/upnextcache"
 )
 
 type continueCandidate struct {
@@ -191,9 +190,7 @@ func continueByID(rows []continueCandidate, id string) (continueCandidate, bool)
 }
 
 func loadContinueCandidates(client *pocketcasts.Client) ([]continueCandidate, error) {
-	ctx, cancel := context.WithTimeout(upnextcache.Live(context.Background()), queueAPIOperationTimeout)
-	defer cancel()
-	snapshot, err := fetchUpNextWithRetry(ctx, client, "0")
+	snapshot, err := fetchUpNextWithRetry(context.Background(), client, "0")
 	if err != nil {
 		return nil, fmt.Errorf("failed to fetch queue: %w", err)
 	}
