@@ -1,6 +1,6 @@
 package browsercontrol
 
-import "fmt"
+import "encoding/json"
 
 // actionLabels is also the supported-action boundary. Toggle prefers Pause
 // before Play, using the same aliases as the explicit actions.
@@ -22,6 +22,7 @@ func actionLabels(action Action) []string {
 }
 
 func jsClickByAriaLabels(labels []string) string {
+	encoded, _ := json.Marshal(labels)
 	// Returns JSON string: {clicked, clickedLabel}
 	// Labels vary between Pocket Casts builds. Keep the lookup inside the
 	// persistent player controls so episode-card Play buttons are never clicked.
@@ -38,7 +39,7 @@ func jsClickByAriaLabels(labels []string) string {
     }
     return {clicked:false, clickedLabel:""};
   }
-  return JSON.stringify(clickByLabels(` + toJSArray(labels) + `));
+  return JSON.stringify(clickByLabels(` + string(encoded) + `));
 })()`
 }
 
@@ -168,17 +169,4 @@ func jsQueueList() string {
   }
   return JSON.stringify(items);
 })()`
-}
-
-func toJSArray(ss []string) string {
-	// safe enough for our fixed label strings
-	out := "["
-	for i, s := range ss {
-		if i > 0 {
-			out += ","
-		}
-		out += fmt.Sprintf("%q", s)
-	}
-	out += "]"
-	return out
 }

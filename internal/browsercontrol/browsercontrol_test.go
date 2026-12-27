@@ -72,13 +72,9 @@ func TestDiaUsesNativeAppleScriptDictionary(t *testing.T) {
 	}
 }
 
-func TestNormalizeAndToJSArray(t *testing.T) {
+func TestNormalize(t *testing.T) {
 	if got := normalize("Google-Chrome "); got != "googlechrome" {
 		t.Fatalf("normalize = %q, want googlechrome", got)
-	}
-	arr := toJSArray([]string{"Play", "Pause episode"})
-	if arr != "[\"Play\",\"Pause episode\"]" {
-		t.Fatalf("toJSArray = %q", arr)
 	}
 }
 
