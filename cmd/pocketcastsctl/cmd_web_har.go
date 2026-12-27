@@ -4,7 +4,6 @@ import (
 	"context"
 	"flag"
 	"fmt"
-	"strings"
 	"time"
 
 	"pocketcastsctl/internal/browsercontrol"
@@ -224,7 +223,7 @@ func (cli invocation) runHARReport(report string, args []string) int {
 
 	f := fs.Arg(0)
 	if report == "graphql" {
-		sum, err := har.GraphQLOpsFile(f, har.GraphQLOpsOptions{Host: strings.TrimSpace(*host)})
+		sum, err := har.GraphQLOpsFile(f, har.GraphQLOpsOptions{Host: *host})
 		if err != nil {
 			fmt.Fprintf(cli.stderr, "graphql failed: %v\n", err)
 			return 1
@@ -236,7 +235,7 @@ func (cli invocation) runHARReport(report string, args []string) int {
 		return 0
 	}
 
-	sum, err := har.SummarizeFile(f, har.SummarizeOptions{Host: strings.TrimSpace(*host)})
+	sum, err := har.SummarizeFile(f, har.SummarizeOptions{Host: *host})
 	if err != nil {
 		fmt.Fprintf(cli.stderr, "summarize failed: %v\n", err)
 		return 1
