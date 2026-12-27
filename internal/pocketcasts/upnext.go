@@ -108,17 +108,7 @@ func (c *Client) UpNextList(ctx context.Context, serverModified string) (UpNextS
 	if err != nil {
 		return UpNextSnapshot{}, failure(err)
 	}
-	defer resp.Body.Close()
-
-	body, err := io.ReadAll(resp.Body)
-	if resp.StatusCode >= 400 {
-		// A truncated diagnostic body must not turn a permanent rejection
-		// into a retryable transport error.
-		if err != nil {
-			body = nil
-		}
-		return UpNextSnapshot{}, failure(retryafter.Wrap(NewHTTPError(resp.StatusCode, string(body)), resp.Header))
-	}
+	body, err := readUpNextResponse(resp)
 	if err != nil {
 		return UpNextSnapshot{}, failure(err)
 	}
@@ -135,4 +125,15 @@ func (c *Client) UpNextList(ctx context.Context, serverModified string) (UpNextS
 		cached.Fill.Save(resp, body)
 	}
 	return snapshot, nil
+}
+
+// A rejection body may echo the request's credentials. Use only the status
+// and parsed retry hint, even if the body is truncated.
+func readUpNextResponse(resp *http.Response) ([]byte, error) {
+	defer resp.Body.Close()
+	if resp.StatusCode >= 400 {
+		_, _ = io.Copy(io.Discard, resp.Body)
+		return nil, retryafter.Wrap(NewHTTPError(resp.StatusCode, ""), resp.Header)
+	}
+	return io.ReadAll(resp.Body)
 }

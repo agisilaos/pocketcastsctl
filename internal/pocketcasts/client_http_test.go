@@ -9,6 +9,9 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
+
+	"pocketcastsctl/internal/retryafter"
 )
 
 type rotatingTokenSource struct {
@@ -196,5 +199,41 @@ func TestClientSurfacesRefreshFailureAfterUnauthorized(t *testing.T) {
 	var statusErr interface{ HTTPStatusCode() int }
 	if errors.As(err, &statusErr) {
 		t.Fatalf("refresh failure was incorrectly reported as HTTP %d", statusErr.HTTPStatusCode())
+	}
+}
+
+func TestUpNextErrorsDoNotEchoServerDiagnostics(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Retry-After", "3")
+		http.Error(w, "rejected "+r.Header.Get("Authorization")+"\nextra diagnostic", http.StatusForbidden)
+	}))
+	defer server.Close()
+	client := New(Options{BaseURL: server.URL, HTTP: server.Client(), Headers: map[string]string{"Authorization": "Bearer synthetic-marker"}})
+	for _, operation := range []string{"list", "add", "remove"} {
+		t.Run(operation, func(t *testing.T) {
+			var err error
+			switch operation {
+			case "list":
+				_, err = client.UpNextList(t.Context(), "0")
+			case "add":
+				_, err = client.UpNextPlayNext(t.Context(), UpNextEpisode{UUID: "fixture"}, "0")
+			case "remove":
+				_, err = client.UpNextRemove(t.Context(), []string{"fixture"}, "0")
+			}
+			rejection, ok := errors.AsType[*HTTPError](err)
+			if !ok || rejection.Status != http.StatusForbidden {
+				t.Fatal("expected a typed HTTP 403")
+			}
+			if rejection.Message != "" || err.Error() != "http 403: Forbidden" {
+				t.Error("server response body exposed in HTTP error")
+			}
+			if operation == "list" {
+				if delay, ok := retryafter.Delay(err, 0, time.Time{}); !ok || delay != 3*time.Second {
+					t.Error("lost retry delay")
+				}
+			}
+		})
 	}
 }

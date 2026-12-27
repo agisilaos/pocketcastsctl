@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"io"
 	"net/http"
 
 	"pocketcastsctl/internal/upnextcache"
@@ -49,16 +48,7 @@ func (c *Client) UpNextPlayNext(ctx context.Context, episode UpNextEpisode, serv
 	if err != nil {
 		return nil, err
 	}
-	defer resp.Body.Close()
-
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, err
-	}
-	if resp.StatusCode >= 400 {
-		return nil, NewHTTPError(resp.StatusCode, string(body))
-	}
-	return body, nil
+	return readUpNextResponse(resp)
 }
 
 type upNextRemoveRequest struct {
@@ -90,14 +80,5 @@ func (c *Client) UpNextRemove(ctx context.Context, uuids []string, serverModifie
 	if err != nil {
 		return nil, err
 	}
-	defer resp.Body.Close()
-
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, err
-	}
-	if resp.StatusCode >= 400 {
-		return nil, NewHTTPError(resp.StatusCode, string(body))
-	}
-	return body, nil
+	return readUpNextResponse(resp)
 }
