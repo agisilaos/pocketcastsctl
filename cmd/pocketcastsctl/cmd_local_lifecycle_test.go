@@ -41,28 +41,35 @@ func TestLocalStatusMigratesLegacyStateAndKeepsJSONContract(t *testing.T) {
 	}
 }
 
-func TestLocalStatusRetainsFutureStateAndFails(t *testing.T) {
-	configPath := filepath.Join(t.TempDir(), "config.json")
-	t.Setenv(config.EnvConfigPath, configPath)
-	statePath := config.StatePath()
-	if err := os.MkdirAll(filepath.Dir(statePath), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	data := []byte(`{"version":2,"process":{"pid":1,"birth_unix_micros":1}}`)
-	if err := os.WriteFile(statePath, data, 0o600); err != nil {
-		t.Fatal(err)
-	}
+func TestLocalStatusRetainsIncompatibleState(t *testing.T) {
+	for _, tc := range []struct {
+		name, data string
+	}{
+		{"incomplete v2", `{"version":2,"process":{"pid":1,"birth_unix_micros":1}}`},
+		{"future v3", `{"version":3,"process":{"pid":12,"birth_unix_micros":34},"player":"mpv","launched_at":"2025-01-01T00:00:00Z"}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv(config.EnvConfigPath, filepath.Join(t.TempDir(), "config.json"))
+			statePath := config.StatePath()
+			if err := os.MkdirAll(filepath.Dir(statePath), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(statePath, []byte(tc.data), 0o600); err != nil {
+				t.Fatal(err)
+			}
 
-	code, _, stderr := runForTest(t, []string{"local", "status", "--json"}, "")
-	if code != 1 || !strings.Contains(stderr, "incompatible local playback state") {
-		t.Fatalf("code=%d stderr=%q", code, stderr)
-	}
-	got, err := os.ReadFile(statePath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(got) != string(data) {
-		t.Fatalf("future state changed: %s", got)
+			code, stdout, stderr := runForTest(t, []string{"local", "status", "--json"}, "")
+			if code != 1 || stdout != "" || !strings.Contains(stderr, "incompatible local playback state") {
+				t.Fatalf("code=%d stdout=%q stderr=%q", code, stdout, stderr)
+			}
+			got, err := os.ReadFile(statePath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(got) != tc.data {
+				t.Fatalf("incompatible state changed: %s", got)
+			}
+		})
 	}
 }
 
