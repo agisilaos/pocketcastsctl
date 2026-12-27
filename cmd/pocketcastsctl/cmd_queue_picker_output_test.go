@@ -1,6 +1,7 @@
 package main
 
 import (
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -8,6 +9,52 @@ import (
 
 	"pocketcastsctl/internal/config"
 )
+
+func TestPickRequiresCompleteMenuAndPrompt(t *testing.T) {
+	reader, writer := io.Pipe()
+	reader.Close()
+	defer writer.Close()
+	for _, command := range []string{"queue api pick --no-play", "queue api pick", "local pick"} {
+		for _, tc := range []struct {
+			name     string
+			stderr   io.Writer
+			fzfFails bool
+		}{
+			{"closed stderr", writer, false},
+			{"short row", &shortWriter{limit: len(" 1. O")}, false},
+			{"short prompt after fzf failure", &shortWriter{limit: len(" 1. One  (aaaa1111)\nPick num")}, true},
+		} {
+			t.Run(command+"/"+tc.name, func(t *testing.T) {
+				cli := newInvocation("pc")
+				calls := cli.continueFixture(t, continueOne)
+				web := cli.installWebRuntimeProbe(t)
+				lookup := cli.lookPath
+				cli.lookPath = func(name string) (string, error) {
+					if name == "mpv" || name == "afplay" {
+						t.Errorf("unexpected player lookup: %s", name)
+					}
+					return lookup(name)
+				}
+				if tc.fzfFails {
+					installFakeFZF(t, "#!/bin/sh\nexit 2\n")
+				}
+				input := strings.NewReader("1\n")
+				var out strings.Builder
+				cli.stdin, cli.stdout, cli.stderr = input, &out, tc.stderr
+				code := cli.run(strings.Fields(command))
+				if short, ok := tc.stderr.(*shortWriter); ok {
+					if got := short.buf.String(); strings.Contains(got, "Pick number") || !strings.Contains(got, io.ErrShortWrite.Error()) {
+						t.Errorf("expected a short write diagnostic and no complete prompt, got %q", got)
+					}
+				}
+				if code != 1 || input.Len() != len("1\n") || out.Len() != 0 || calls.Load() != 1 ||
+					len(web.controllerOptions) != 0 || len(web.applicationNames) != 0 {
+					t.Fatalf("exit %d, unread %d, stdout %q, requests %d, browser %+v", code, input.Len(), out.String(), calls.Load(), web)
+				}
+			})
+		}
+	}
+}
 
 func TestQueuePickNoPlayPrintsOnlySelectedUUID(t *testing.T) {
 	t.Setenv(config.EnvAccessToken, "test-token")

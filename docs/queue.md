@@ -53,6 +53,10 @@ With `queue api pick --no-play`, stdout contains only the selected UUID.
 The fallback menu and prompt go to stderr. Both pickers keep
 each episode on one line even when its title contains line breaks.
 
+On `main`, if the numbered menu or prompt cannot be written in full,
+`queue api pick` and `local pick` stop before reading your choice.
+They print no UUID and start no playback.
+
 Time spent choosing an episode or confirming
 removal does not count against the [next operation’s time limit](#up-next-read-retries).
 

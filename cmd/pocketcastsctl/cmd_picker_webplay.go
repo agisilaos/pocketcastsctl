@@ -174,8 +174,12 @@ func writePickerRows(w io.Writer, candidates []queueOccurrence, separator string
 }
 
 func (cli commandHost) pickWithPrompt(candidates []queueOccurrence) (queueOccurrence, error) {
-	writePickerRows(cli.stderr, candidates, ". ")
-	fmt.Fprint(cli.stderr, "Pick number (or blank to cancel): ")
+	out := cli.checkedStderr()
+	writePickerRows(out, candidates, ". ")
+	fmt.Fprint(out, "Pick number (or blank to cancel): ")
+	if out.err != nil {
+		return queueOccurrence{}, fmt.Errorf("write picker: %w", out.err)
+	}
 	line, err := bufio.NewReader(cli.stdin).ReadString('\n')
 	if err != nil && !errors.Is(err, io.EOF) {
 		return queueOccurrence{}, fmt.Errorf("read selection: %w", err)
