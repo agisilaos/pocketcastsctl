@@ -272,44 +272,44 @@ Common tasks:
 Command reference:
   pocketcastsctl --version
   pocketcastsctl version
-  pocketcastsctl now [--watch] [--interactive] [--interval 5s] [--max-updates N] [--verify-auth] [--json|--plain]
-  pocketcastsctl doctor [--json|--plain] [--quick|--full] [--fix [--apply]]
-  pocketcastsctl doctor explain <code> [--json]
-  pocketcastsctl setup [run|check|auth|verify] [--json|--plain] [--no-input]
-  pocketcastsctl auth login [--email address] [--password-stdin] [--force] [--no-input] [--json|--plain]
-  pocketcastsctl auth import-browser --browser <chrome|dia|safari> [--profile name] [--force] [--no-input] [--json|--plain]
-  pocketcastsctl auth refresh [--json|--plain]
-  pocketcastsctl auth status [--json|--plain]
-  pocketcastsctl auth verify [--json|--plain]
-  pocketcastsctl auth logout [--json|--plain]
-  pocketcastsctl web login [--browser <name>] [--browser-app <app>] [--url url]
-  pocketcastsctl web tabs [--browser <name>] [--browser-app <app>] [--json|--plain]
+  `+usageText["now"]+`
+  `+usageText["doctor"]+`
+  `+usageText["doctor explain"]+`
+  `+usageText["setup"]+`
+  `+usageText["auth login"]+`
+  `+usageText["auth import-browser"]+`
+  `+usageText["auth refresh"]+`
+  `+usageText["auth status"]+`
+  `+usageText["auth verify"]+`
+  `+usageText["auth logout"]+`
+  `+usageText["web login"]+`
+  `+usageText["web tabs"]+`
   pocketcastsctl web <play|pause|toggle|next|prev> [--browser <name>] [--browser-app <app>] [--url-contains needle]
-  pocketcastsctl web status [--details] [--json|--plain] [--browser <name>] [--browser-app <app>] [--url-contains needle]
+  `+usageText["web status"]+`
   pocketcastsctl alias <bash|zsh|fish>   (print optional pc shell function)
-  pocketcastsctl queue [--limit N] [--search q] [--json|--plain|--raw]
-  pocketcastsctl continue [--local] [--dry-run] [--browser <name>] [--browser-app <app>] [--url-contains needle] [--web-base url]
+  `+usageText["queue"]+`
+  `+usageText["continue"]+`
   pocketcastsctl play|pause|status [--local] [options]  (Web Player by default)
   pocketcastsctl next|prev|toggle         (Web Player)
   pocketcastsctl resume|stop              (local)
-  pocketcastsctl queue ls [--json|--plain] [--search q] [--limit N] [--browser <name>] [--browser-app <app>] [--url-contains needle]
-  pocketcastsctl queue api ls [--limit N] [--search q] [--json|--plain|--raw]
-  pocketcastsctl queue api add (--uuid id --podcast id --title t --published rfc3339 --url audioUrl) | (--episode-json json) [--raw]
+  `+usageText["queue ls"]+`
+  `+usageText["queue api ls"]+`
+  `+usageText["queue api add"]+`
   `+usageText["queue api rm"]+`
-  pocketcastsctl queue api play <index|uuid|title> [--search q] [--dry-run] [--browser <name>] [--browser-app <app>] [--url-contains needle] [--web-base url]
-  pocketcastsctl queue api pick [--search q] [--limit N] [--recent] [--unplayed|--in-progress] [--no-play] [--browser <name>] [--browser-app <app>] [--url-contains needle] [--web-base url]
-  pocketcastsctl queue api bump <index|uuid> [--dry-run] [--json|--raw]
-  pocketcastsctl queue api move <index|uuid> <to-index> [--dry-run] [--json|--raw]
-  pocketcastsctl queue api dedupe [--dry-run] [--json|--raw]
-  pocketcastsctl local pick [--search q] [--limit N] [--recent] [--unplayed|--in-progress] [--from-start]
-  pocketcastsctl local play [--from-start] [--dry-run] <index|uuid|title>
+  `+usageText["queue api play"]+`
+  `+usageText["queue api pick"]+`
+  `+usageText["queue api bump"]+`
+  `+usageText["queue api move"]+`
+  `+usageText["queue api dedupe"]+`
+  `+usageText["local pick"]+`
+  `+usageText["local play"]+`
   pocketcastsctl local pause|resume|stop
-  pocketcastsctl local status [--json] [--plain]
+  `+usageText["local status"]+`
   pocketcastsctl har summarize [--host host] [--json] <file.har>   (use --host= to disable filtering)
   pocketcastsctl har graphql [--host host] [--json] <file.har>     (use --host= to disable filtering)
-  pocketcastsctl har redact <in.har> <out.har>
+  `+usageText["har redact"]+`
   pocketcastsctl config init|path|show|set
-  pocketcastsctl completion [zsh|bash|fish]
+  `+usageText["completion"]+`
   pocketcastsctl help [command ...]
 
 Deprecated shortcut:
@@ -365,7 +365,7 @@ Check the active session with pocketcastsctl auth verify --json.
 func (cli commandHost) printNowHelp() {
 	fmt.Fprint(cli.stdout, strings.TrimSpace(`
 Usage:
-  pocketcastsctl now [--watch] [--interactive] [--interval 5s] [--max-updates N] [--verify-auth] [--json|--plain]
+  `+usageText["now"]+`
 
 Examples:
   pocketcastsctl now
