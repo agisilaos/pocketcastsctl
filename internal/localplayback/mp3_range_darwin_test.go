@@ -104,10 +104,12 @@ func TestMP3RangeIdentity(t *testing.T) {
 }
 
 func TestMP3RangeFallbackPreservesOriginal(t *testing.T) {
+	t.Parallel()
 	body := append([]byte(largeID3), make([]byte, minID3Size+3*audioBlock)...)
 	copy(body[audioOffset:], "not an MP3")
 	for _, mode := range []string{"weak", "unsupported", "ignored", "redirect", "changed", "truncated", "bad frames", "stalled"} {
 		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
 			var calls atomic.Int32
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				calls.Add(1)

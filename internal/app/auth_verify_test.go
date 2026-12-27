@@ -4,9 +4,11 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 
 	"pocketcastsctl/internal/config"
+	"pocketcastsctl/internal/upnextretry"
 )
 
 func missingCredentialConfig(t *testing.T) config.Config {
@@ -78,7 +80,11 @@ func TestVerifyAuthUnauthorized(t *testing.T) {
 }
 
 func TestVerifyAuthTransient(t *testing.T) {
+	var calls atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		// Put the retry beyond the verification deadline so we classify the first 500.
+		w.Header().Set("Retry-After", "60")
 		w.WriteHeader(http.StatusInternalServerError)
 		_, _ = w.Write([]byte("boom"))
 	}))
@@ -89,6 +95,12 @@ func TestVerifyAuthTransient(t *testing.T) {
 		APIHeaders: map[string]string{"Authorization": "Bearer token"},
 	}
 	err := (Runtime{}).VerifyAuth(context.Background(), cfg)
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("verification made %d requests, want 1", got)
+	}
+	if status := upnextretry.Status(err); status != http.StatusInternalServerError {
+		t.Fatalf("HTTP status = %d, want 500 (err=%v)", status, err)
+	}
 	if KindOf(err) != KindTransient {
 		t.Fatalf("kind = %q, want %q (err=%v)", KindOf(err), KindTransient, err)
 	}

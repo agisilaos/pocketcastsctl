@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"pocketcastsctl/internal/authn"
@@ -91,25 +92,33 @@ func TestNowProbeRetryBudget(t *testing.T) {
 	for _, verify := range []bool{false, true} {
 		for _, recover := range []bool{false, true} {
 			t.Run(fmt.Sprintf("verify=%v/recover=%v", verify, recover), func(t *testing.T) {
-				calls := 0
-				httpClient := &http.Client{Transport: probeTransport(func(*http.Request) (*http.Response, error) {
-					calls++
-					if recover && calls == 2 {
-						return probeResponse(200, `{"episodes":[]}`), nil
+				synctest.Test(t, func(t *testing.T) {
+					start := time.Now()
+					calls := 0
+					httpClient := &http.Client{Transport: probeTransport(func(*http.Request) (*http.Response, error) {
+						calls++
+						if recover && calls == 2 {
+							return probeResponse(200, `{"episodes":[]}`), nil
+						}
+						return probeResponse(503, "unavailable"), nil
+					})}
+					auth, queue := collectNowAPIStatus(context.Background(), config.Config{}, NowOptions{VerifyAuth: verify}, authn.ManagerOptions{HTTP: httpClient})
+					wantCalls, wantAuth, wantQueue := 1, AuthConfigured, QueueUnavailable
+					wantElapsed := time.Duration(0)
+					if verify {
+						wantElapsed = 150 * time.Millisecond
+						wantCalls, wantAuth = 2, "unverified"
+						if recover {
+							wantAuth, wantQueue = "verified", "empty"
+						}
 					}
-					return probeResponse(503, "unavailable"), nil
-				})}
-				auth, queue := collectNowAPIStatus(context.Background(), config.Config{}, NowOptions{VerifyAuth: verify}, authn.ManagerOptions{HTTP: httpClient})
-				wantCalls, wantAuth, wantQueue := 1, AuthConfigured, QueueUnavailable
-				if verify {
-					wantCalls, wantAuth = 2, "unverified"
-					if recover {
-						wantAuth, wantQueue = "verified", "empty"
+					if calls != wantCalls || auth.Status != wantAuth || queue.Status != wantQueue {
+						t.Fatalf("calls=%d auth=%+v queue=%+v", calls, auth, queue)
 					}
-				}
-				if calls != wantCalls || auth.Status != wantAuth || queue.Status != wantQueue {
-					t.Fatalf("calls=%d auth=%+v queue=%+v", calls, auth, queue)
-				}
+					if elapsed := time.Since(start); elapsed != wantElapsed {
+						t.Fatalf("elapsed=%v, want %v", elapsed, wantElapsed)
+					}
+				})
 			})
 		}
 	}

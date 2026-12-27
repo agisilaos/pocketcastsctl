@@ -190,8 +190,9 @@ func (cli *invocation) runSetupTerminal(t *testing.T, args []string, answers str
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer master.Close()
+	// Close the master first so macOS need not drain unread terminal echo.
 	defer slave.Close()
+	defer master.Close()
 	// Close the terminal if a regression introduces an extra prompt.
 	timeout := time.AfterFunc(5*time.Second, func() { master.Close() })
 	defer timeout.Stop()

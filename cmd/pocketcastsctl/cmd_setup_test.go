@@ -131,19 +131,19 @@ func TestSetupReportOutcomes(t *testing.T) {
 		wantVerified bool
 		wantSteps    []string
 		wantNext     bool
-		wantRequests bool
+		wantRequests int
 	}{
-		{name: "all success", command: "run", apiStatus: 200, wantVerified: true, wantStatus: "ok", wantSteps: []string{"check:ok", "auth:ok", "verify:ok", "ready:ok"}, wantNext: true, wantRequests: true},
-		{name: "warning survives ready", command: "run", warning: true, apiStatus: 200, wantVerified: true, wantStatus: "warn", wantSteps: []string{"check:warn", "auth:ok", "verify:ok", "ready:ok"}, wantNext: true, wantRequests: true},
-		{name: "verify accepted", command: "verify", apiStatus: 200, wantVerified: true, wantStatus: "ok", wantSteps: []string{"verify:ok"}, wantRequests: true},
+		{name: "all success", command: "run", apiStatus: 200, wantVerified: true, wantStatus: "ok", wantSteps: []string{"check:ok", "auth:ok", "verify:ok", "ready:ok"}, wantNext: true, wantRequests: 1},
+		{name: "warning survives ready", command: "run", warning: true, apiStatus: 200, wantVerified: true, wantStatus: "warn", wantSteps: []string{"check:warn", "auth:ok", "verify:ok", "ready:ok"}, wantNext: true, wantRequests: 1},
+		{name: "verify accepted", command: "verify", apiStatus: 200, wantVerified: true, wantStatus: "ok", wantSteps: []string{"verify:ok"}, wantRequests: 1},
 		{name: "warning only check", command: "check", warning: true, wantStatus: "warn", wantSteps: []string{"check:warn"}},
 		{name: "missing auth run", command: "run", missingAuth: true, wantStatus: "warn", wantSteps: []string{"check:warn", "auth:skip"}, wantNext: true},
 		{name: "skipped auth", command: "auth", missingAuth: true, wantStatus: "warn", wantSteps: []string{"auth:skip"}, wantNext: true},
-		{name: "missing osascript", command: "run", blocking: true, apiStatus: 200, wantVerified: true, wantStatus: "warn", wantSteps: []string{"check:warn", "auth:ok", "verify:ok", "ready:ok"}, wantNext: true, wantRequests: true},
+		{name: "missing osascript", command: "run", blocking: true, apiStatus: 200, wantVerified: true, wantStatus: "warn", wantSteps: []string{"check:warn", "auth:ok", "verify:ok", "ready:ok"}, wantNext: true, wantRequests: 1},
 		{name: "blocking check", command: "check", blocking: true, wantCode: 1, wantStatus: "fail", wantSteps: []string{"check:fail"}},
-		{name: "verify rejected after warning", command: "run", warning: true, apiStatus: 401, wantCode: 1, wantStatus: "fail", wantSteps: []string{"check:warn", "auth:ok", "verify:fail"}, wantRequests: true},
+		{name: "verify rejected after warning", command: "run", warning: true, apiStatus: 401, wantCode: 1, wantStatus: "fail", wantSteps: []string{"check:warn", "auth:ok", "verify:fail"}, wantRequests: 1},
 		{name: "verify missing auth", command: "verify", missingAuth: true, wantCode: 1, wantStatus: "fail", wantSteps: []string{"verify:fail"}},
-		{name: "verify transient", command: "verify", apiStatus: 503, wantCode: 1, wantStatus: "fail", wantSteps: []string{"verify:fail"}, wantRequests: true},
+		{name: "verify transient", command: "verify", apiStatus: 503, wantCode: 1, wantStatus: "fail", wantSteps: []string{"verify:fail"}, wantRequests: 1},
 		{name: "reload failure", command: "run", reloadError: true, wantCode: 1, wantStatus: "fail", wantSteps: []string{"check:ok", "auth:ok", "config:fail"}},
 		{name: "auth disappears on reload", command: "run", lostAuth: true, wantStatus: "warn", wantSteps: []string{"check:warn", "auth:ok", "config:warn"}},
 	}
@@ -164,7 +164,7 @@ func TestSetupReportOutcomes(t *testing.T) {
 					if status == 0 {
 						status = http.StatusOK
 					}
-					w.WriteHeader(status)
+					writeVerificationStatus(w, status)
 					_, _ = w.Write([]byte(`{"episodes":[]}`))
 				}))
 				defer server.Close()
@@ -198,7 +198,7 @@ func TestSetupReportOutcomes(t *testing.T) {
 				code, stdout, stderr := cli.runForTestWithRunner(t, args, "", func(cli invocation, args []string) int {
 					return cli.runSetup(args, cfg, loader)
 				})
-				if code != tt.wantCode || (requests > 0) != tt.wantRequests {
+				if code != tt.wantCode || requests != tt.wantRequests {
 					t.Fatalf("code=%d requests=%d stdout=%q stderr=%q", code, requests, stdout, stderr)
 				}
 				if (loadCalls == 1) != (tt.command == "run") {

@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"testing/synctest"
 )
 
 func TestSafariAppleScriptsCompile(t *testing.T) {
@@ -45,8 +46,10 @@ type appleScriptCompileCase struct {
 
 func testAppleScriptsCompile(t *testing.T, appName string, tests []appleScriptCompileCase) {
 	t.Helper()
+	t.Parallel()
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			compiled := filepath.Join(t.TempDir(), "script.scpt")
 			output, err := exec.Command("/usr/bin/osacompile", "-o", compiled, "-e", tt.script).CombinedOutput()
 			if err != nil {
@@ -614,18 +617,20 @@ esac
 			t.Setenv("DIA_LABEL", tt.label)
 			c := testController()
 			c.browser = browser{kind: kindDia, appName: "Dia"}
-			result, err := c.Do(context.Background(), tt.action)
-			if result != (ActionResult{Action: tt.action, Label: tt.label}) {
-				t.Fatalf("action result = %+v", result)
-			}
-			if tt.ignored {
-				var ignored *ActionNotAppliedError
-				if !errors.As(err, &ignored) || ignored.Application != "Dia" || ignored.Label != tt.label || ignored.State != tt.after {
-					t.Fatalf("error = %v, want typed action-not-applied failure", err)
+			synctest.Test(t, func(t *testing.T) {
+				result, err := c.Do(context.Background(), tt.action)
+				if result != (ActionResult{Action: tt.action, Label: tt.label}) {
+					t.Fatalf("action result = %+v", result)
 				}
-			} else if err != nil {
-				t.Fatalf("applied action failed: %v", err)
-			}
+				if tt.ignored {
+					var ignored *ActionNotAppliedError
+					if !errors.As(err, &ignored) || ignored.Application != "Dia" || ignored.Label != tt.label || ignored.State != tt.after {
+						t.Fatalf("error = %v, want typed action-not-applied failure", err)
+					}
+				} else if err != nil {
+					t.Fatalf("applied action failed: %v", err)
+				}
+			})
 			got, readErr := os.ReadFile(calls)
 			reads := strings.Count(string(got), "after\n")
 
