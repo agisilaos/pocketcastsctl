@@ -43,7 +43,7 @@ func TestSessionReplacementPreflightUsesResolvedSession(t *testing.T) {
 		if current.AccountID != "resolved-account" || current.Email != "resolved@example.com" {
 			t.Fatalf("resolved account = (%q, %q)", current.AccountID, current.Email)
 		}
-		if err := systemHost().confirmSessionReplacement(current, authn.Session{AccountID: "resolved-account"}, false, false); err != nil {
+		if _, err := systemHost().confirmSessionReplacement(current, authn.Session{AccountID: "resolved-account"}, false, false); err != nil {
 			t.Fatalf("same resolved account requires confirmation: %v", err)
 		}
 		if store.loads != 1 {
@@ -64,7 +64,7 @@ func TestSessionReplacementPreflightUsesResolvedSession(t *testing.T) {
 		if current.AccountID != "account-1" || current.Email != "person@example.com" {
 			t.Fatalf("resolved legacy account = (%q, %q)", current.AccountID, current.Email)
 		}
-		if err := systemHost().confirmSessionReplacement(current, authn.Session{AccountID: "account-1"}, false, false); err != nil {
+		if _, err := systemHost().confirmSessionReplacement(current, authn.Session{AccountID: "account-1"}, false, false); err != nil {
 			t.Fatalf("same legacy account requires confirmation: %v", err)
 		}
 	})
@@ -128,7 +128,7 @@ func TestConfirmSessionReplacementUsesResolvedAccount(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := systemHost().confirmSessionReplacement(tt.current, tt.candidate, tt.force, false)
+			_, err := systemHost().confirmSessionReplacement(tt.current, tt.candidate, tt.force, false)
 			if (err != nil) != tt.wantError {
 				t.Fatalf("error = %v, wantError = %v", err, tt.wantError)
 			}

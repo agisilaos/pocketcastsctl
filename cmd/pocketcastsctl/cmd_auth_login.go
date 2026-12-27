@@ -79,7 +79,8 @@ func (cli invocation) runAuthLogin(args []string, cfg config.Config) int {
 		return cli.renderAuthCommandError("auth login", "auth.input.password_empty", errors.New("password cannot be empty"), mode, 2)
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	const timeout = 20 * time.Second
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	api := authn.NewAPI(cfg.APIBaseURL, nil)
 	candidate, err := api.Login(ctx, loginEmail, password)
@@ -90,8 +91,14 @@ func (cli invocation) runAuthLogin(args []string, cfg config.Config) int {
 		}
 		return cli.renderAuthCommandError("auth login", "auth.login.failed", err, mode, 1)
 	}
-	if err := cli.confirmSessionReplacement(current, candidate, *force, interactive); err != nil {
+	prompted, err := cli.confirmSessionReplacement(current, candidate, *force, interactive)
+	if err != nil {
 		return cli.renderAuthCommandError("auth login", "auth.account.replace_required", err, mode, 2)
+	}
+	if prompted {
+		cancel()
+		ctx, cancel = context.WithTimeout(context.Background(), timeout)
+		defer cancel()
 	}
 	installed, err := cli.installSession(ctx, cfg, api, candidate)
 	if err != nil {

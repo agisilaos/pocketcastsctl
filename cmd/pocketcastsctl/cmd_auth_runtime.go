@@ -145,26 +145,26 @@ func (cli commandHost) renderSessionReplacementPreflightError(command string, er
 	return cli.renderAuthCommandError(command, "auth.session.resolve_failed", err, mode, 1)
 }
 
-func (cli commandHost) confirmSessionReplacement(current authn.ResolvedSession, candidate authn.Session, force, interactive bool) error {
+func (cli commandHost) confirmSessionReplacement(current authn.ResolvedSession, candidate authn.Session, force, interactive bool) (prompted bool, err error) {
 	if current.Source == authn.SourceNone || current.Source == "" || !authn.NeedsAccountConfirmation(current.AccountID, current.Email, candidate) {
-		return nil
+		return false, nil
 	}
 	if force {
-		return nil
+		return false, nil
 	}
 	if !interactive || !cli.stdinIsTTY() {
-		return fmt.Errorf("replacing an API session with a different or unknown account requires --force in non-interactive mode")
+		return false, fmt.Errorf("replacing an API session with a different or unknown account requires --force in non-interactive mode")
 	}
 	fmt.Fprint(cli.stderr, "Replace the active Pocket Casts account session? [y/N]: ")
 	line, err := bufio.NewReader(cli.stdin).ReadString('\n')
 	if err != nil {
-		return err
+		return true, err
 	}
 	answer := strings.ToLower(strings.TrimSpace(line))
 	if answer != "y" && answer != "yes" {
-		return errors.New("API session replacement canceled")
+		return true, errors.New("API session replacement canceled")
 	}
-	return nil
+	return true, nil
 }
 
 func (cli commandHost) renderAuthCommandError(command, code string, err error, mode authOutputMode, exitCode int) int {

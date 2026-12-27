@@ -89,7 +89,8 @@ func (cli invocation) runAuthImportBrowserWithOptions(cfg config.Config, options
 		return browserImportOutcome{exitCode: cli.renderSessionReplacementPreflightError("auth import-browser", preflightErr, options.outputMode)}
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	const timeout = 30 * time.Second
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	api := authn.NewAPI(cfg.APIBaseURL, nil)
 	candidates, warnings, err := authn.BrowserCandidates(ctx, cli.browserReaderFactory(), browserName, options.profile, time.Now())
@@ -118,8 +119,14 @@ func (cli invocation) runAuthImportBrowserWithOptions(cfg config.Config, options
 	if err != nil {
 		return fail("auth.browser.profile_required", err, 2)
 	}
-	if err := cli.confirmSessionReplacement(current, selected.Session, options.force, interactive); err != nil {
+	prompted, err := cli.confirmSessionReplacement(current, selected.Session, options.force, interactive)
+	if err != nil {
 		return fail("auth.account.replace_required", err, 2)
+	}
+	if prompted || len(valid) > 1 {
+		cancel()
+		ctx, cancel = context.WithTimeout(context.Background(), timeout)
+		defer cancel()
 	}
 	installed, err := cli.installSession(ctx, cfg, api, selected.Session)
 	if err != nil {
