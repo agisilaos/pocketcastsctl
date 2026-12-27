@@ -271,11 +271,12 @@ func TestManagerProactivelyRefreshesAndPersistsRotation(t *testing.T) {
 		AccessToken:  "old-access",
 		RefreshToken: "old-refresh",
 	}
+	now := time.Unix(1_750_000_000, 0)
 	cfg := config.Default()
 	cfg.APIBaseURL = server.URL
-	cfg.Auth = config.AuthConfig{SessionKey: "active", Scope: ScopeWebPlayer, ExpiresAt: time.Now().Add(30 * time.Second).Unix()}
+	cfg.Auth = config.AuthConfig{SessionKey: "active", Scope: ScopeWebPlayer, ExpiresAt: now.Add(30 * time.Second).Unix()}
 	writeSavedAuthConfig(t, configPath, server.URL, cfg.Auth, map[string]string{})
-	manager := NewManager(cfg, ManagerOptions{Store: store, HTTP: server.Client()})
+	manager := NewManager(cfg, ManagerOptions{Store: store, HTTP: server.Client(), Now: func() time.Time { return now }})
 
 	token, err := manager.AccessToken(context.Background())
 	if err != nil {
@@ -287,8 +288,15 @@ func TestManagerProactivelyRefreshesAndPersistsRotation(t *testing.T) {
 	if got := store.credentials["active"].RefreshToken; got != "new-refresh" {
 		t.Fatal("rotated refresh token was not stored")
 	}
-	if _, err := os.Stat(configPath); err != nil {
-		t.Fatalf("refreshed metadata was not saved: %v", err)
+	saved, err := config.LoadSaved()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if saved.Auth == nil || saved.Auth.SessionKey != "active" {
+		t.Fatal("refresh did not preserve the active session key")
+	}
+	if want := now.Add(time.Hour).Unix(); saved.Auth.ExpiresAt != want {
+		t.Fatalf("saved expiry = %d, want %d", saved.Auth.ExpiresAt, want)
 	}
 }
 
