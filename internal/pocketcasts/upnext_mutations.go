@@ -30,24 +30,7 @@ func (c *Client) UpNextPlayNext(ctx context.Context, episode UpNextEpisode, serv
 		Version:        2,
 		ServerModified: serverModified,
 	}
-	b, err := json.Marshal(reqBody)
-	if err != nil {
-		return nil, err
-	}
-	httpReq, err := c.newRequest(ctx, "/up_next/play_next", bytes.NewReader(b))
-	if err != nil {
-		return nil, err
-	}
-	httpReq.Header.Set("Content-Type", "application/json")
-	httpReq.Header.Set("Accept", "application/json")
-
-	upnextcache.Invalidate()
-	defer upnextcache.Invalidate()
-	resp, _, err := c.do(httpReq)
-	if err != nil {
-		return nil, err
-	}
-	return readUpNextResponse(resp)
+	return c.writeUpNext(ctx, "/up_next/play_next", reqBody)
 }
 
 type upNextRemoveRequest struct {
@@ -62,11 +45,15 @@ func (c *Client) UpNextRemove(ctx context.Context, uuids []string, serverModifie
 		Version:        2,
 		ServerModified: serverModified,
 	}
-	b, err := json.Marshal(reqBody)
+	return c.writeUpNext(ctx, "/up_next/remove", reqBody)
+}
+
+func (c *Client) writeUpNext(ctx context.Context, path string, payload any) ([]byte, error) {
+	b, err := json.Marshal(payload)
 	if err != nil {
 		return nil, err
 	}
-	httpReq, err := c.newRequest(ctx, "/up_next/remove", bytes.NewReader(b))
+	httpReq, err := c.newRequest(ctx, path, bytes.NewReader(b))
 	if err != nil {
 		return nil, err
 	}
