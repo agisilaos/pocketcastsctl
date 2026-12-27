@@ -146,6 +146,13 @@ func (t browserTarget) failure(err error) (string, string) {
 		raw = strings.TrimSpace(err.Error())
 	}
 	lower := strings.ToLower(raw)
+	// Script and dashboard errors lose the native type. Their URL filter
+	// can contain arbitrary launch or permission diagnostics.
+	var miss interface{ TabMissing() bool }
+	tabMiss := "no tab found in " + strings.ToLower(appName) + " with url containing: "
+	if (errors.As(err, &miss) && miss.TabMissing()) || strings.Contains(lower, tabMiss) {
+		return t.missingTabFailure()
+	}
 	if strings.Contains(lower, diaJavaScriptLaunchFlag) {
 		return "Dia is running without AppleScript JavaScript support",
 			"quit Dia, then " + loginHint(t.loginCommand())
@@ -168,11 +175,7 @@ func (t browserTarget) failure(err error) (string, string) {
 	}
 
 	if strings.Contains(lower, "no tab found") {
-		needle := t.urlContains
-		if needle == "" {
-			needle = "pocketcasts.com"
-		}
-		return fmt.Sprintf("no Pocket Casts Web Player tab matching %q was found in %s", needle, appName), loginHint(t.loginCommand()) + " to open the Web Player and sign in"
+		return t.missingTabFailure()
 	}
 
 	if strings.Contains(lower, "can’t make |tabs|") || strings.Contains(lower, "can't make |tabs|") || strings.Contains(lower, "(-1700)") {
@@ -195,6 +198,14 @@ func (t browserTarget) failure(err error) (string, string) {
 	}
 
 	return raw, ""
+}
+
+func (t browserTarget) missingTabFailure() (string, string) {
+	needle := t.urlContains
+	if needle == "" {
+		needle = "pocketcasts.com"
+	}
+	return fmt.Sprintf("no Pocket Casts Web Player tab matching %q was found in %s", needle, t.AppName), loginHint(t.loginCommand()) + " to open the Web Player and sign in"
 }
 
 func loginHint(command string) string {

@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -43,6 +44,13 @@ func TestBrowserAutomationFailureExplainsRecovery(t *testing.T) {
 			browser:     "safari",
 			wantMessage: "Safari blocked Web Player automation",
 			wantHint:    "Safari Settings > Developer",
+		},
+		{
+			name:        "unstructured missing tab",
+			err:         errors.New("browser reported no tab found"),
+			browser:     "chrome",
+			wantMessage: "no Pocket Casts Web Player tab",
+			wantHint:    "web login --browser chrome",
 		},
 		{
 			name:        "missing tab",
@@ -168,6 +176,43 @@ func TestRunWebLoginHumanizesDiaLaunchFlagError(t *testing.T) {
 	} {
 		if !strings.Contains(stderr, want) {
 			t.Fatalf("stderr missing %q: %q", want, stderr)
+		}
+	}
+}
+
+type nativeTabMiss struct{ error }
+
+func (nativeTabMiss) TabMissing() bool { return true }
+
+func TestMissingTabRecoveryIgnoresFilterText(t *testing.T) {
+	cli := newInvocation("pc")
+	cli.applicationAvailable = func(string) bool { return true }
+	for _, tc := range []struct {
+		name, filter string
+		err          error
+	}{
+		{"wrapped native", "--enable-applescript-javascript", fmt.Errorf("after 3 attempt(s): %w", nativeTabMiss{errors.New("missing: --enable-applescript-javascript")})},
+		{"script", "is not installed", errors.New("after 3 attempt(s): 7:11: execution error: No tab found in Google Chrome with URL containing: is not installed (-2700)")},
+		{"dashboard", "Allow JavaScript from Apple Events", errors.New("No tab found in Google Chrome with URL containing: Allow JavaScript from Apple Events")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			message, hint := cli.newBrowserTarget("chrome", "", tc.filter).failure(tc.err)
+			want := fmt.Sprintf("no Pocket Casts Web Player tab matching %q was found in Google Chrome", tc.filter)
+			if message != want || !strings.Contains(hint, "web login --browser chrome") {
+				t.Errorf("message %q, hint %q", message, hint)
+			}
+		})
+	}
+}
+
+func TestMissingApplicationNameResemblingTabMiss(t *testing.T) {
+	cli := newInvocation("pc")
+	cli.applicationAvailable = func(name string) bool { return name == "Safari" }
+	for _, name := range []string{"Beta: No tab found", "No tab found in Chrome with URL containing: x"} {
+		target := cli.newBrowserTarget("chrome", name, "anything")
+		message, hint := target.failure(target.applicationError())
+		if !strings.Contains(message, "is not installed") || !strings.Contains(hint, "config set browser safari") {
+			t.Errorf("app %q: message %q, hint %q", name, message, hint)
 		}
 	}
 }
