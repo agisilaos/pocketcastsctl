@@ -197,9 +197,11 @@ func tailServer(t *testing.T, data []byte, end int, mode string, calls *atomic.I
 }
 
 func TestTailMovieExactFallback(t *testing.T) {
+	t.Parallel()
 	data, end := tailFixture()
 	for _, mode := range []string{"weak", "changed", "wrong range", "ignored", "redirect", "short", "stall", "decoder rejection"} {
 		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
 			var calls atomic.Int32
 			srv := tailServer(t, data, end, mode, &calls)
 			ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
