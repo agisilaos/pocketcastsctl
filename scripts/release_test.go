@@ -11,18 +11,11 @@ import (
 
 // Keep real Git for the repository and tag checks. A failed status can
 // produce the same empty stdout as a clean worktree.
-func failGitStatus(t *testing.T, afterBuild bool) {
+func writeStatusFailingGit(t *testing.T, bin string) string {
 	t.Helper()
 	git, err := exec.LookPath("git")
 	if err != nil {
 		t.Fatal(err)
-	}
-	bin := t.TempDir()
-	t.Setenv("REAL_GIT", git)
-	if afterBuild {
-		t.Setenv("FAIL_STATUS", "late")
-	} else {
-		t.Setenv("FAIL_STATUS", "early")
 	}
 	mustWriteFile(t, filepath.Join(bin, "git"), `#!/bin/sh
 if [ "$1" = status ] && { [ "$FAIL_STATUS" = early ] || [ -f dist/SHA256SUMS ]; }; then
@@ -30,7 +23,7 @@ if [ "$1" = status ] && { [ "$FAIL_STATUS" = early ] || [ -f dist/SHA256SUMS ]; 
 fi
 exec "$REAL_GIT" "$@"
 `)
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	return git
 }
 
 func TestReleaseStartup(t *testing.T) {
@@ -56,7 +49,10 @@ func TestReleaseStartup(t *testing.T) {
 			mustRun(t, repo, "git", "checkout", "--orphan", "unborn")
 		}, "repository has no commits yet"},
 		{"status failed", "v0.1.1", func(t *testing.T, repo string) {
-			failGitStatus(t, false)
+			bin := t.TempDir()
+			t.Setenv("REAL_GIT", writeStatusFailingGit(t, bin))
+			t.Setenv("FAIL_STATUS", "early")
+			t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 		}, "cannot determine working tree status"},
 		{"untracked file", "v0.1.1", func(t *testing.T, repo string) {
 			mustWriteFile(t, filepath.Join(repo, "unexpected.txt"), "untracked\n")
@@ -200,6 +196,13 @@ func TestReleaseExecution(t *testing.T) {
 }
 
 func TestReleasePublishesToConfiguredTapBranch(t *testing.T) {
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("GIT_AUTHOR_NAME", "Release Fixture")
+	t.Setenv("GIT_AUTHOR_EMAIL", "release@example.invalid")
+	t.Setenv("GIT_COMMITTER_NAME", "Release Fixture")
+	t.Setenv("GIT_COMMITTER_EMAIL", "release@example.invalid")
+
 	for _, tc := range []struct {
 		name                  string
 		divergent, failStatus bool
@@ -209,12 +212,7 @@ func TestReleasePublishesToConfiguredTapBranch(t *testing.T) {
 		{name: "status failed before tagging", failStatus: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
-			t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
-			t.Setenv("GIT_AUTHOR_NAME", "Release Fixture")
-			t.Setenv("GIT_AUTHOR_EMAIL", "release@example.invalid")
-			t.Setenv("GIT_COMMITTER_NAME", "Release Fixture")
-			t.Setenv("GIT_COMMITTER_EMAIL", "release@example.invalid")
+			t.Parallel()
 
 			repo := setupReleaseCheckRepo(t)
 			mustRun(t, repo, "git", "checkout", "-B", "main")
@@ -257,17 +255,25 @@ func TestReleasePublishesToConfiguredTapBranch(t *testing.T) {
 
 			bin := t.TempDir()
 			mustWriteFile(t, filepath.Join(bin, "gh"), "#!/bin/sh\nexit 0\n")
-			t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-			t.Setenv("GITHUB_REPO", "example/release-fixture")
-			t.Setenv("HOMEBREW_TAP_URL", tapRemote)
-			t.Setenv("HOMEBREW_TAP_BRANCH", "stable")
-			t.Setenv("HOMEBREW_FORMULA_PATH", "Formula/pocketcastsctl.rb")
-
+			cmd := exec.Command("bash", "scripts/release.sh", "v0.1.1")
+			cmd.Dir = repo
+			cmd.Env = append(cmd.Environ(),
+				"PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
+				"GITHUB_REPO=example/release-fixture",
+				"HOMEBREW_TAP_URL="+tapRemote,
+				"HOMEBREW_TAP_BRANCH=stable",
+				"HOMEBREW_FORMULA_PATH=Formula/pocketcastsctl.rb",
+			)
 			if tc.failStatus {
-				t.Setenv("TMPDIR", t.TempDir())
-				failGitStatus(t, true)
-				out, err := runCmd(repo, "bash", "scripts/release.sh", "v0.1.1")
-				if err == nil || !strings.Contains(out, "cannot determine working tree status") {
+				cmd.Env = append(cmd.Env,
+					"TMPDIR="+t.TempDir(),
+					"REAL_GIT="+writeStatusFailingGit(t, bin),
+					"FAIL_STATUS=late",
+				)
+			}
+			out, err := cmd.CombinedOutput()
+			if tc.failStatus {
+				if err == nil || !strings.Contains(string(out), "cannot determine working tree status") {
 					t.Errorf("expected final status failure: %v\n%s", err, out)
 				}
 				if tags, err := runCmd(repo, "git", "tag", "--list", "v0.1.1"); err != nil || tags != "" {
@@ -275,7 +281,7 @@ func TestReleasePublishesToConfiguredTapBranch(t *testing.T) {
 				}
 				return
 			}
-			if out, err := runCmd(repo, "bash", "scripts/release.sh", "v0.1.1"); err != nil {
+			if err != nil {
 				t.Fatalf("release to configured tap branch failed: %v\n%s", err, out)
 			}
 			if parent, err := runCmd(tapRemote, "git", "rev-parse", "stable^"); err != nil || parent != stableBefore {
