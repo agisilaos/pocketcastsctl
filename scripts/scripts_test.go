@@ -91,6 +91,7 @@ func TestReleaseDefaultsToHTTPSHomebrewTapRemote(t *testing.T) {
 
 func TestHelpSnapshots(t *testing.T) {
 	t.Run("wrapper rejects symlinks", func(t *testing.T) {
+		t.Parallel()
 		repo := setupHelpSnapshotsRepo(t)
 		mustCopyFile(t, repoRootPath(t, "scripts/check-help.sh"), filepath.Join(repo, "scripts/check-help.sh"))
 		root := filepath.Join(repo, "docs/help/root.txt")
@@ -108,6 +109,7 @@ func TestHelpSnapshots(t *testing.T) {
 	})
 
 	t.Run("check and deterministic update", func(t *testing.T) {
+		t.Parallel()
 		repo := setupHelpSnapshotsRepo(t)
 		mustRun(t, repo, "bash", "scripts/update-help.sh", "--check")
 		for i := 0; i < 2; i++ {
@@ -123,6 +125,7 @@ func TestHelpSnapshots(t *testing.T) {
 
 	for _, file := range []string{"root.txt", "setup.txt"} {
 		t.Run("stale "+file, func(t *testing.T) {
+			t.Parallel()
 			repo := setupHelpSnapshotsRepo(t)
 			path := filepath.Join(repo, "docs/help", file)
 			mustWriteFile(t, path, "OLD HELP\n")
@@ -137,6 +140,7 @@ func TestHelpSnapshots(t *testing.T) {
 			mustRun(t, repo, "bash", "scripts/update-help.sh", "--check")
 		})
 		t.Run("missing "+file, func(t *testing.T) {
+			t.Parallel()
 			repo := setupHelpSnapshotsRepo(t)
 			path := filepath.Join(repo, "docs/help", file)
 			if err := os.Remove(path); err != nil {
@@ -155,6 +159,7 @@ func TestHelpSnapshots(t *testing.T) {
 	}
 
 	t.Run("registry owns new commands", func(t *testing.T) {
+		t.Parallel()
 		repo := setupHelpSnapshotsRepo(t)
 		registry := filepath.Join(repo, "scripts/help-snapshots.txt")
 		mustWriteFile(t, registry, mustReadFile(t, registry)+"extra.txt\thelp extra\n")
@@ -166,6 +171,7 @@ func TestHelpSnapshots(t *testing.T) {
 	})
 
 	t.Run("registered symlink", func(t *testing.T) {
+		t.Parallel()
 		repo := setupHelpSnapshotsRepo(t)
 		scratch := filepath.Join(repo, "snapshots")
 		target := filepath.Join(repo, "notes.txt")
@@ -192,6 +198,7 @@ func TestHelpSnapshots(t *testing.T) {
 
 	for _, file := range []string{"extra.txt", ".hidden"} {
 		t.Run("unregistered "+file, func(t *testing.T) {
+			t.Parallel()
 			repo := setupHelpSnapshotsRepo(t)
 			path := filepath.Join(repo, "docs/help", file)
 			mustWriteFile(t, path, "EXTRA\n")
@@ -215,6 +222,7 @@ func TestHelpSnapshots(t *testing.T) {
 		"duplicate filename": "root.txt\thelp\nroot.txt\thelp setup\n",
 	} {
 		t.Run("invalid registry "+name, func(t *testing.T) {
+			t.Parallel()
 			repo := setupHelpSnapshotsRepo(t)
 			mustWriteFile(t, filepath.Join(repo, "scripts/help-snapshots.txt"), registry)
 			for _, args := range [][]string{{"--check"}, {}} {
@@ -230,6 +238,7 @@ func TestHelpSnapshots(t *testing.T) {
 	}
 
 	t.Run("failed generation preserves snapshots", func(t *testing.T) {
+		t.Parallel()
 		repo := setupHelpSnapshotsRepo(t)
 		mustWriteFile(t, filepath.Join(repo, "scripts/help-snapshots.txt"), "root.txt\thelp\nsetup.txt\tinvalid\n")
 		mustWriteFile(t, filepath.Join(repo, "docs/help/root.txt"), "OLD HELP\n")
@@ -242,6 +251,7 @@ func TestHelpSnapshots(t *testing.T) {
 	})
 
 	t.Run("scratch output directory", func(t *testing.T) {
+		t.Parallel()
 		repo := setupHelpSnapshotsRepo(t)
 		mustRun(t, repo, "bash", "scripts/update-help.sh", "--out-dir", "scratch help")
 		mustRun(t, repo, "bash", "scripts/update-help.sh", "--check", "--out-dir", "scratch help")
