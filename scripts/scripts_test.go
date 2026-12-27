@@ -407,12 +407,13 @@ func runCmd(dir string, name string, args ...string) (string, error) {
 	return scriptspkg.RunCommand(dir, name, args...)
 }
 
-func mustRun(t *testing.T, dir string, name string, args ...string) {
+func mustRun(t *testing.T, dir string, name string, args ...string) string {
 	t.Helper()
 	out, err := runCmd(dir, name, args...)
 	if err != nil {
 		t.Fatalf("%s %v failed: %v\n%s", name, args, err, out)
 	}
+	return out
 }
 
 func mustCopyFile(t *testing.T, src, dst string) {

@@ -118,11 +118,7 @@ test-race-local bench-local-ci:
 
 func sessionOutput(t *testing.T, dir string, command string, args ...string) string {
 	t.Helper()
-	out, err := runCmd(dir, command, args...)
-	if err != nil {
-		t.Fatalf("%s %v failed: %v\n%s", command, args, err, out)
-	}
-	return strings.TrimSpace(out)
+	return strings.TrimSpace(mustRun(t, dir, command, args...))
 }
 
 func requireSessionRefusal(t *testing.T, dir, diagnostic string, args ...string) {
