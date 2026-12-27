@@ -302,6 +302,17 @@ func TestRedactFileRejectsMalformedHARWithoutReplacingOutput(t *testing.T) {
 		{"log.entries", `{"log":{"entries":"not-an-array-with-secret"}}`},
 		{"log.pages", `{"log":{"entries":[],"pages":{"title":"private"}}}`},
 		{"log.pages[1]", `{"log":{"entries":[],"pages":[{"title":"private"},"invalid"]}}`},
+		{"log", `{"log":{"entries":[]},"Log":{"pages":[{"title":"PRIVATE"}]}}`},
+		{"entries", `{"log":{"entries":[],"Entries":[{"request":{"url":"https://example.invalid/?x=PRIVATE"}}]}}`},
+		{"pages", `{"log":{"entries":[],"Pages":[{"title":"PRIVATE"}]}}`},
+		{"title", `{"log":{"entries":[],"pages":[{"Title":"PRIVATE"}]}}`},
+		{"request", `{"log":{"entries":[{"request":{},"Request":{"url":"https://example.invalid/?x=PRIVATE"},"response":{}}]}}`},
+		{"url", `{"log":{"entries":[{"request":{"URL":"https://example.invalid/?x=PRIVATE"},"response":{}}]}}`},
+		{"value", `{"log":{"entries":[{"request":{"headers":[{"name":"Authorization","value":"ok","Value":"PRIVATE"}]},"response":{}}]}}`},
+		{"headers", `{"log":{"entries":[{"request":{},"response":{"Headerſ":[{"value":"PRIVATE"}]}}]}}`},
+		{"params", `{"log":{"entries":[{"request":{"postData":{"Params":[{"value":"PRIVATE"}]}},"response":{}}]}}`},
+		{"text", `{"log":{"entries":[{"request":{},"response":{"content":{"Text":"PRIVATE"}}}]}}`},
+		{"redirectURL", `{"log":{"entries":[{"request":{},"response":{"redirectUrl":"https://example.invalid/?x=PRIVATE"}}]}}`},
 	} {
 		t.Run(tc.field, func(t *testing.T) {
 			if err := os.WriteFile(inPath, []byte(tc.input), 0o600); err != nil {

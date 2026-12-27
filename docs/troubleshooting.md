@@ -96,7 +96,9 @@ v0.3.0 and v0.4.0.
 `har redact` preserves endpoint metadata such as request method, origin/path,
 response status and timings. Page IDs and request references stay intact. It removes request and response header, cookie, query,
 form, and body values, along with browser-specific HAR extension fields.
-Malformed captures fail without replacing an existing output file, and successful
-outputs are written atomically with owner-only (`0600`) permissions.
+Malformed captures fail without replacing an existing output file. This includes
+incorrect capitalization of protected fields, such as `URL` in place of `url`,
+even if both spellings appear. Successful outputs are written atomically with
+owner-only (`0600`) permissions.
 
 [All guides](../README.md#docs) · [Quick start](../README.md#quick-start)

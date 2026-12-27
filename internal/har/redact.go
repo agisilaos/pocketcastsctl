@@ -101,14 +101,33 @@ func writeRedactedFile(path string, data []byte) error {
 	return os.Rename(tmpPath, path)
 }
 
+// encoding/json accepts case aliases when reading structs, but map lookups
+// below are exact. Reject aliases even when the canonical key is also present.
+func rejectCaseAliases(m map[string]any, keys ...string) error {
+	for actual := range m {
+		for _, key := range keys {
+			if actual != key && strings.EqualFold(actual, key) {
+				return fmt.Errorf("%s has noncanonical casing", key)
+			}
+		}
+	}
+	return nil
+}
+
 func redactHAR(root any, replacement string) error {
 	m, ok := root.(map[string]any)
 	if !ok {
 		return fmt.Errorf("root is %T, want object", root)
 	}
+	if err := rejectCaseAliases(m, "log"); err != nil {
+		return err
+	}
 	log, ok := m["log"].(map[string]any)
 	if !ok {
 		return fmt.Errorf("log is %T, want object", m["log"])
+	}
+	if err := rejectCaseAliases(log, "entries"); err != nil {
+		return fmt.Errorf("log.%w", err)
 	}
 	entries, ok := log["entries"].([]any)
 	if !ok {
@@ -125,6 +144,9 @@ func redactHAR(root any, replacement string) error {
 		em, ok := entry.(map[string]any)
 		if !ok {
 			return fmt.Errorf("log.entries[%d] is %T, want object", i, entry)
+		}
+		if err := rejectCaseAliases(em, "request", "response"); err != nil {
+			return fmt.Errorf("log.entries[%d].%w", i, err)
 		}
 		request, ok := em["request"].(map[string]any)
 		if !ok {
@@ -163,6 +185,9 @@ func redactRequest(request map[string]any, replacement string) error {
 		}
 	}
 
+	if err := rejectCaseAliases(request, "postData"); err != nil {
+		return err
+	}
 	postDataValue, exists := request["postData"]
 	if !exists || postDataValue == nil {
 		return nil
@@ -171,7 +196,9 @@ func redactRequest(request map[string]any, replacement string) error {
 	if !ok {
 		return fmt.Errorf("postData is %T, want object", postDataValue)
 	}
-	redactText(postData, replacement)
+	if err := redactValue(postData, "text", replacement); err != nil {
+		return fmt.Errorf("postData.%w", err)
+	}
 	return redactArrayField(postData, "params", "value", replacement)
 }
 
@@ -184,6 +211,9 @@ func redactResponse(response map[string]any, replacement string) error {
 			return err
 		}
 	}
+	if err := rejectCaseAliases(response, "content"); err != nil {
+		return err
+	}
 	contentValue, exists := response["content"]
 	if !exists || contentValue == nil {
 		return nil
@@ -192,11 +222,16 @@ func redactResponse(response map[string]any, replacement string) error {
 	if !ok {
 		return fmt.Errorf("content is %T, want object", contentValue)
 	}
-	redactText(content, replacement)
+	if err := redactValue(content, "text", replacement); err != nil {
+		return fmt.Errorf("content.%w", err)
+	}
 	return nil
 }
 
 func redactURLField(m map[string]any, key, replacement string) error {
+	if err := rejectCaseAliases(m, key); err != nil {
+		return err
+	}
 	value, exists := m[key]
 	if !exists || value == nil {
 		return nil
@@ -225,6 +260,9 @@ func redactURLField(m map[string]any, key, replacement string) error {
 }
 
 func redactArrayField(m map[string]any, key, field, replacement string) error {
+	if err := rejectCaseAliases(m, key); err != nil {
+		return err
+	}
 	value, exists := m[key]
 	if !exists || value == nil {
 		return nil
@@ -238,15 +276,19 @@ func redactArrayField(m map[string]any, key, field, replacement string) error {
 		if !ok {
 			return fmt.Errorf("%s[%d] is %T, want object", key, i, item)
 		}
-		if _, ok := entry[field]; ok {
-			entry[field] = replacement
+		if err := redactValue(entry, field, replacement); err != nil {
+			return fmt.Errorf("%s[%d].%w", key, i, err)
 		}
 	}
 	return nil
 }
 
-func redactText(m map[string]any, replacement string) {
-	if _, ok := m["text"]; ok {
-		m["text"] = replacement
+func redactValue(m map[string]any, field, replacement string) error {
+	if err := rejectCaseAliases(m, field); err != nil {
+		return err
 	}
+	if _, ok := m[field]; ok {
+		m[field] = replacement
+	}
+	return nil
 }
