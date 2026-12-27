@@ -11,7 +11,7 @@
 - For scripting:
   - Prefer `--json` where available for structured output.
   - Prefer `--plain` for stable tab/line-oriented output. In `auth`, `setup` and `doctor`, embedded tabs and line breaks in a field collapse to a space. Use `--json` to preserve them.
-- `--json` and `--plain` are mutually exclusive for API-authentication commands.
+- Choose one output mode. API authentication commands reject `--json` and `--plain` together. For `local status`, `--json` takes precedence.
 - Destructive safety checks (for example `queue api rm` without `--force` in non-interactive mode) fail with a non-zero exit code and error text on `stderr`.
 
 When redirecting `alias` or `completion` output to a file, check the exit code
@@ -75,7 +75,7 @@ A loaded session has `auth.status` set to `configured` until verification
 reports `verified`, `unauthorized` or `unverified` (inconclusive).
 
 - On v0.3.0, `missing` can also mean a lookup failed. Check `auth.error` before asking someone to sign in again.
-- On v0.4.0, `missing` means no credential is configured. A failed or interrupted lookup returns `unavailable`.
+- Since v0.4.0, `missing` means no credential is configured. A failed or interrupted lookup returns `unavailable`.
 
 `auth status --json` can exit 0 even if a credential lookup fails. Check
 `authorization_present`, `source` and any `error`. If `POCKETCASTS_ACCESS_TOKEN`
@@ -88,7 +88,7 @@ case-insensitive.
 ### Partial changes to a saved session
 
 An auth command can exit 1 after changing saved credentials. Check `auth status`
-before retrying. In v0.4.0, JSON and plain `auth` error reports include
+before retrying. Since v0.4.0, JSON and plain `auth` error reports include
 `persistence_outcome` for the cases below. v0.3.0 omits this field.
 
 | Outcome | What happened |
@@ -134,7 +134,7 @@ pocketcastsctl queue api ls --json |
 
 ## Arguments and exit codes
 
-In v0.4.0, if stdout returns an error or a short write for JSON
+Since v0.4.0, if stdout returns an error or a short write for JSON
 or a raw queue response, the CLI reports the failure on stderr and exits 1.
 An auth usage error keeps exit status 2. If a downstream program closes a
 pipe, `SIGPIPE` can terminate the CLI before it prints a diagnostic.

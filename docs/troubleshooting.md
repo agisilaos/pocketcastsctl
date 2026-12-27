@@ -79,7 +79,7 @@ pocketcastsctl har redact capture.har capture.redacted.har
 Both match the parsed hostname (case-insensitively), including its subdomains;
 hostnames appearing only in a URL's path or query do not match. Use `--host=` to
 include all hosts, or `--host pocketcasts.com` for that domain and its subdomains.
-Add `--json` before the file argument for machine-readable output. In both views,
+Add `--json` for machine-readable output. In both views,
 `total` counts all HAR entries and `matched` counts valid URLs with a hostname
 that pass the filter, including requests without GraphQL bodies.
 

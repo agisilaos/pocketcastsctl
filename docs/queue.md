@@ -106,6 +106,8 @@ reliable positions. If a response contains only episode metadata, the CLI
 cannot infer queue order.
 The CLI exits 1 in these cases before printing positions or starting playback.
 
+### Saved playback positions
+
 Local playback and picker filters match episode IDs regardless of case and
 ignore records with conflicting IDs. They distinguish three cases.
 

@@ -14,7 +14,7 @@ Install `mpv` to start at a saved Pocket Casts position (`playedUpTo`).
 brew install mpv
 ```
 
-If `local play` or `local pick` finds [one consistent saved position](queue.md#queue-safety)
+If `local play` or `local pick` finds [one consistent saved position](queue.md#saved-playback-positions)
 and `mpv` is missing, the command exits 1 and leaves playback unchanged.
 Add `--from-start` to start over deliberately. In v0.3.0 a fallback player
 could start from the beginning even when `--dry-run` showed a saved position.
