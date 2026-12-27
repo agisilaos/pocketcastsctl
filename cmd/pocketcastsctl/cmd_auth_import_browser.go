@@ -32,17 +32,9 @@ func (cli invocation) runAuthImportBrowser(args []string, cfg config.Config) int
 	profile := fs.String("profile", "", "browser profile directory name (for example, Profile 1)")
 	force := fs.Bool("force", false, sessionReplacementForceHelp)
 	noInput := fs.Bool("no-input", false, "disable prompts")
-	var outputFlags authOutputFlags
-	outputFlags.register(fs)
-	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
+	mode, ok, code := cli.parseAuthFlags(fs, args)
+	if !ok {
 		return code
-	}
-	mode, code := outputFlags.resolveOrReport(cli.commandHost, "auth import-browser")
-	if code != 0 {
-		return code
-	}
-	if fs.NArg() != 0 {
-		return cli.renderAuthCommandError("auth import-browser", "auth.usage", errors.New("usage: pocketcastsctl auth import-browser --browser <chrome|dia|safari> [--profile name] [--force] [--no-input] [--json|--plain]"), mode, 2)
 	}
 	outcome := cli.runAuthImportBrowserWithOptions(cfg, authImportBrowserOptions{
 		browser:    *browser,

@@ -51,27 +51,29 @@ const (
 	authOutputJSON
 )
 
-type authOutputFlags struct {
-	json  bool
-	plain bool
-}
-
-func (output *authOutputFlags) register(fs *flag.FlagSet) {
-	fs.BoolVar(&output.json, "json", false, "output JSON")
-	fs.BoolVar(&output.plain, "plain", false, "plain line-oriented output")
-}
-
-func (output authOutputFlags) resolveOrReport(cli commandHost, command string) (authOutputMode, int) {
-	if output.json && output.plain {
-		return authOutputHuman, cli.renderAuthCommandError(command, "auth.usage.output", errors.New("use only one of --json or --plain"), authOutputHuman, 2)
+func (cli invocation) parseAuthFlags(fs *flag.FlagSet, args []string) (mode authOutputMode, ok bool, code int) {
+	jsonOutput := fs.Bool("json", false, "output JSON")
+	plain := fs.Bool("plain", false, "plain line-oriented output")
+	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
+		return authOutputHuman, false, code
 	}
-	if output.json {
-		return authOutputJSON, 0
+	switch {
+	case *jsonOutput && *plain:
+		return authOutputHuman, false, cli.renderAuthCommandError(fs.Name(), "auth.usage.output", errors.New("use only one of --json or --plain"), authOutputHuman, 2)
+	case *jsonOutput:
+		mode = authOutputJSON
+	case *plain:
+		mode = authOutputPlain
 	}
-	if output.plain {
-		return authOutputPlain, 0
+	if fs.NArg() != 0 {
+		usage := "usage: " + usageText[fs.Name()]
+		if fs.Name() == "auth status" || fs.Name() == "auth verify" {
+			cli.errln(usage)
+			return mode, false, 2
+		}
+		return mode, false, cli.renderAuthCommandError(fs.Name(), "auth.usage", errors.New(usage), mode, 2)
 	}
-	return authOutputHuman, 0
+	return mode, true, 0
 }
 
 func (cli invocation) newAuthenticatedClient(cfg config.Config) (*pocketcasts.Client, *authn.Manager) {

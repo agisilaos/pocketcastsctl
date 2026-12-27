@@ -16,16 +16,8 @@ import (
 func (cli invocation) runAuthStatus(args []string, cfg config.Config) int {
 	fs := flag.NewFlagSet("auth status", flag.ContinueOnError)
 	fs.SetOutput(cli.stderr)
-	var outputFlags authOutputFlags
-	outputFlags.register(fs)
-	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
-		return code
-	}
-	mode, code := outputFlags.resolveOrReport(cli.commandHost, "auth status")
-	if code != 0 {
-		return code
-	}
-	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 0, "usage: pocketcastsctl auth status [--json|--plain]"); !ok {
+	mode, ok, code := cli.parseAuthFlags(fs, args)
+	if !ok {
 		return code
 	}
 
@@ -152,16 +144,8 @@ func (cli invocation) runAuthStatus(args []string, cfg config.Config) int {
 func (cli invocation) runAuthVerify(args []string, cfg config.Config) int {
 	fs := flag.NewFlagSet("auth verify", flag.ContinueOnError)
 	fs.SetOutput(cli.stderr)
-	var outputFlags authOutputFlags
-	outputFlags.register(fs)
-	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
-		return code
-	}
-	mode, code := outputFlags.resolveOrReport(cli.commandHost, "auth verify")
-	if code != 0 {
-		return code
-	}
-	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 0, "usage: pocketcastsctl auth verify [--json|--plain]"); !ok {
+	mode, ok, code := cli.parseAuthFlags(fs, args)
+	if !ok {
 		return code
 	}
 	cli.warnLegacyCredential(cfg)

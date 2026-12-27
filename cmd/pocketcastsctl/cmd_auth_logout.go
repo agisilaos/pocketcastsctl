@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"flag"
 	"fmt"
 	"time"
@@ -14,17 +13,9 @@ import (
 func (cli invocation) runAuthLogout(args []string, cfg config.Config) int {
 	fs := flag.NewFlagSet("auth logout", flag.ContinueOnError)
 	fs.SetOutput(cli.stderr)
-	var outputFlags authOutputFlags
-	outputFlags.register(fs)
-	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
+	mode, ok, code := cli.parseAuthFlags(fs, args)
+	if !ok {
 		return code
-	}
-	mode, code := outputFlags.resolveOrReport(cli.commandHost, "auth logout")
-	if code != 0 {
-		return code
-	}
-	if fs.NArg() != 0 {
-		return cli.renderAuthCommandError("auth logout", "auth.usage", errors.New("usage: pocketcastsctl auth logout [--json|--plain]"), mode, 2)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()

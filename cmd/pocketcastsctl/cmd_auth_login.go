@@ -26,17 +26,9 @@ func (cli invocation) runAuthLogin(args []string, cfg config.Config) int {
 	passwordStdin := fs.Bool("password-stdin", false, "read the password from stdin")
 	force := fs.Bool("force", false, sessionReplacementForceHelp)
 	noInput := fs.Bool("no-input", false, "disable prompts")
-	var outputFlags authOutputFlags
-	outputFlags.register(fs)
-	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
+	mode, ok, code := cli.parseAuthFlags(fs, args)
+	if !ok {
 		return code
-	}
-	mode, code := outputFlags.resolveOrReport(cli.commandHost, "auth login")
-	if code != 0 {
-		return code
-	}
-	if fs.NArg() != 0 {
-		return cli.renderAuthCommandError("auth login", "auth.usage", errors.New("usage: pocketcastsctl auth login [--email address] [--password-stdin] [--force] [--no-input] [--json|--plain]"), mode, 2)
 	}
 	interactive := !*noInput && mode == authOutputHuman && cli.stdinIsTTY()
 	loginEmail := strings.ToLower(strings.TrimSpace(*email))
