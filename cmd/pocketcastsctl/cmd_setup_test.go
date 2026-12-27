@@ -198,8 +198,12 @@ func TestSetupReportOutcomes(t *testing.T) {
 				if code != tt.wantCode || requests != tt.wantRequests {
 					t.Fatalf("code=%d requests=%d stdout=%q stderr=%q", code, requests, stdout, stderr)
 				}
-				if (loadCalls == 1) != (tt.command == "run") {
-					t.Fatalf("reload calls=%d", loadCalls)
+				wantReloads := 0
+				if tt.command == "run" {
+					wantReloads = 1
+				}
+				if loadCalls != wantReloads {
+					t.Fatalf("reloads=%d, want %d", loadCalls, wantReloads)
 				}
 				if mode == "human" {
 					if tt.wantVerified && (!strings.Contains(stdout, "API session verified.") || strings.Contains(stdout, "play 1")) {
