@@ -119,7 +119,7 @@ func (cli invocation) runContinue(args []string, cfg config.Config) int {
 		return 0
 	}
 	// Human selection time must not consume the browser operation budget.
-	playback, stop := context.WithTimeout(context.Background(), queueAPIOperationTimeout)
+	playback, stop := cli.queueOperationContext(context.Background())
 	defer stop()
 	if !interactive {
 		return cli.playEpisodeInWebPlayer(playback, web, *base, chosen.Episode)

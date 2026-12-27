@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"net/http"
@@ -228,8 +229,20 @@ func TestContinueTerminalSuccess(t *testing.T) {
 
 	t.Setenv("NO_COLOR", "1")
 	calls := cli.continueFixture(t, continueMany, strings.Replace(continueOne, "95", "180", 1))
+	startOperation := cli.queueOperationContext
+	starts := 0
+	cli.queueOperationContext = func(parent context.Context) (context.Context, context.CancelFunc) {
+		starts++
+		if n := calls.Load(); n != 2 {
+			t.Errorf("browser deadline started after %d queue reads, want 2", n)
+		}
+		return startOperation(parent)
+	}
 	cli.setupWebActionFakeOsa(t, `{"clicked":true,"clickedLabel":"Play"}`)
 	code, out := cli.terminalCommand(t, 80, "2\n", "continue")
+	if starts != 1 {
+		t.Fatalf("browser deadline started %d times, want 1", starts)
+	}
 	if code != 0 || calls.Load() != 2 || !strings.HasSuffix(out, "\nContinuing One · Web Player\n30% played · 7m left\n") || strings.Contains(out, "playing:") {
 		t.Fatalf("%d %q", code, out)
 	}
