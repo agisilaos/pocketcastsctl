@@ -33,9 +33,9 @@ func TestRequirePositionalArgsHelpers(t *testing.T) {
 	fs := flag.NewFlagSet("x", flag.ContinueOnError)
 	_ = fs.Parse([]string{"a"})
 
-	ok, code := systemHost().requireNoPositionalArgsOrExit(fs, "usage")
+	ok, code := systemHost().requireExactPositionalArgsOrExit(fs, 0, "usage")
 	if ok || code != 2 {
-		t.Fatalf("requireNoPositionalArgsOrExit ok=%v code=%d, want false/2", ok, code)
+		t.Fatalf("requireExactPositionalArgsOrExit(0) ok=%v code=%d, want false/2", ok, code)
 	}
 
 	ok, code = systemHost().requireExactPositionalArgsOrExit(fs, 1, "usage")

@@ -131,7 +131,7 @@ func (cli invocation) runQueueAPIDedupe(args []string, cfg config.Config, ctx co
 	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
 		return code
 	}
-	if ok, code := cli.requireNoPositionalArgsOrExit(fs, "usage: "+usageText[fs.Name()]); !ok {
+	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 0, "usage: "+usageText[fs.Name()]); !ok {
 		return code
 	}
 	if *jsonOut && *raw {

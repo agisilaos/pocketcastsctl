@@ -25,7 +25,7 @@ func (cli invocation) runQueueAPIAdd(args []string, cfg config.Config, ctx conte
 	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
 		return code
 	}
-	if ok, code := cli.requireNoPositionalArgsOrExit(fs, "usage: "+usageText["queue api add"]); !ok {
+	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 0, "usage: "+usageText["queue api add"]); !ok {
 		return code
 	}
 

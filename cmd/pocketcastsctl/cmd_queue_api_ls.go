@@ -28,7 +28,7 @@ func (cli invocation) runQueueAPILS(args []string, cfg config.Config, ctx contex
 	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
 		return code
 	}
-	if ok, code := cli.requireNoPositionalArgsOrExit(fs, "usage: "+usageText["queue api ls"]); !ok {
+	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 0, "usage: "+usageText["queue api ls"]); !ok {
 		return code
 	}
 	outputModes := 0

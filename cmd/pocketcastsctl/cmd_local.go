@@ -44,7 +44,7 @@ func (cli invocation) runLocalLifecycle(action string, args []string) int {
 	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
 		return code
 	}
-	if ok, code := cli.requireNoPositionalArgsOrExit(fs, "usage: pocketcastsctl local "+action); !ok {
+	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 0, "usage: pocketcastsctl local "+action); !ok {
 		return code
 	}
 	switch action {
@@ -73,7 +73,7 @@ func (cli invocation) runLocalPick(args []string, cfg config.Config) int {
 		fmt.Fprintf(cli.stderr, "failed to parse flags: %v\n", err)
 		return 2
 	}
-	if ok, code := cli.requireNoPositionalArgsOrExit(fs, "usage: "+usageText["local pick"]); !ok {
+	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 0, "usage: "+usageText["local pick"]); !ok {
 		return code
 	}
 	if *unplayed && *inProgress {

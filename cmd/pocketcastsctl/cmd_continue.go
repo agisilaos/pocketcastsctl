@@ -34,7 +34,7 @@ func (cli invocation) runContinue(args []string, cfg config.Config) int {
 	if ok, code := cli.parseWebFlagsOrExit(fs, args, &web.browserApp); !ok {
 		return code
 	}
-	if ok, code := cli.requireNoPositionalArgsOrExit(fs, "usage: "+usageText["continue"]); !ok {
+	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 0, "usage: "+usageText["continue"]); !ok {
 		return code
 	}
 	if *local {

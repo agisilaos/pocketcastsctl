@@ -71,12 +71,8 @@ func (cli invocation) runSetup(args []string, cfg config.Config, loadConfig conf
 	jsonOut := fs.Bool("json", false, "output JSON onboarding report")
 	plainOut := fs.Bool("plain", false, "plain key/value output")
 	noInput := fs.Bool("no-input", false, "disable interactive prompts")
-	if err := cli.parseCommandFlags(fs, args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		fmt.Fprintf(cli.stderr, "failed to parse flags: %v\n", err)
-		return 2
+	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
+		return code
 	}
 	if fs.NArg() != 0 {
 		fmt.Fprintln(cli.stderr, "usage: pocketcastsctl setup [run|check|auth|verify] [--json|--plain] [--no-input]")

@@ -97,7 +97,7 @@ func (cli invocation) runWebPlaybackAction(action browsercontrol.Action, args []
 	if ok, code := cli.parseWebFlagsOrExit(fs, args, &controlFlags.browserApp); !ok {
 		return code
 	}
-	if ok, code := cli.requireNoPositionalArgsOrExit(fs, "usage: "+usageText[command]); !ok {
+	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 0, "usage: "+usageText[command]); !ok {
 		return code
 	}
 
@@ -130,7 +130,7 @@ func (cli invocation) runWebStatus(args []string, cfg config.Config) int {
 	if ok, code := cli.parseWebFlagsOrExit(fs, args, &controlFlags.browserApp); !ok {
 		return code
 	}
-	if ok, code := cli.requireNoPositionalArgsOrExit(fs, "usage: "+usageText[command]); !ok {
+	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 0, "usage: "+usageText[command]); !ok {
 		return code
 	}
 	if *jsonOut && *plain {

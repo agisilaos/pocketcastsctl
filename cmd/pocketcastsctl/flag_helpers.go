@@ -72,14 +72,6 @@ func (cli invocation) parseFlagsOrExit(fs *flag.FlagSet, args []string) (bool, i
 	return true, 0
 }
 
-func (cli commandHost) requireNoPositionalArgsOrExit(fs *flag.FlagSet, usage string) (bool, int) {
-	if fs.NArg() != 0 {
-		cli.errln(usage)
-		return false, 2
-	}
-	return true, 0
-}
-
 func (cli commandHost) requireExactPositionalArgsOrExit(fs *flag.FlagSet, n int, usage string) (bool, int) {
 	if fs.NArg() != n {
 		cli.errln(usage)

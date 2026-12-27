@@ -70,12 +70,8 @@ func (cli invocation) runConfigShow(args []string) int {
 	jsonOut := fs.Bool("json", false, "output JSON")
 	reveal := fs.Bool("reveal-secrets", false, "show raw api_base_url and api_headers values")
 	saved := fs.Bool("saved", false, "show persisted values without defaults or environment settings")
-	if err := cli.parseCommandFlags(fs, args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		fmt.Fprintf(cli.stderr, "failed to parse flags: %v\n", err)
-		return 2
+	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
+		return code
 	}
 	if fs.NArg() != 0 {
 		fmt.Fprintln(cli.stderr, "usage: pocketcastsctl config show [--saved] [--json] [--reveal-secrets]")

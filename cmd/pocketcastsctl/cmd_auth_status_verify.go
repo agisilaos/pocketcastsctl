@@ -25,7 +25,7 @@ func (cli invocation) runAuthStatus(args []string, cfg config.Config) int {
 	if code != 0 {
 		return code
 	}
-	if ok, code := cli.requireNoPositionalArgsOrExit(fs, "usage: pocketcastsctl auth status [--json|--plain]"); !ok {
+	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 0, "usage: pocketcastsctl auth status [--json|--plain]"); !ok {
 		return code
 	}
 
@@ -171,7 +171,7 @@ func (cli invocation) runAuthVerify(args []string, cfg config.Config) int {
 	if code != 0 {
 		return code
 	}
-	if ok, code := cli.requireNoPositionalArgsOrExit(fs, "usage: pocketcastsctl auth verify [--json|--plain]"); !ok {
+	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 0, "usage: pocketcastsctl auth verify [--json|--plain]"); !ok {
 		return code
 	}
 	cli.warnLegacyCredential(cfg)

@@ -20,7 +20,7 @@ func (cli invocation) runWebTabs(args []string, cfg config.Config) int {
 	if ok, code := cli.parseWebFlagsOrExit(fs, args, browserApp); !ok {
 		return code
 	}
-	if ok, code := cli.requireNoPositionalArgsOrExit(fs, "usage: "+usageText["web tabs"]); !ok {
+	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 0, "usage: "+usageText["web tabs"]); !ok {
 		return code
 	}
 	if *jsonOut && *plain {
