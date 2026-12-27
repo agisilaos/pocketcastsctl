@@ -189,6 +189,22 @@ func TestDownloadAudioUsesPrivateOwnedFilesAndUserAgent(t *testing.T) {
 	}
 }
 
+func TestDownloadAudioHidesPrivateURLs(t *testing.T) {
+	server := httptest.NewServer(http.NotFoundHandler())
+	server.Close()
+	for _, url := range []string{server.URL + "/audio?token=DEMO_MARKER", "http://[invalid/audio?token=DEMO_MARKER"} {
+		if _, err := downloadAudio(t.Context(), url, t.TempDir(), ""); err == nil || strings.Contains(err.Error(), "DEMO_MARKER") {
+			t.Error("expected a download error without the private query")
+		}
+	}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := downloadAudio(ctx, server.URL, t.TempDir(), ""); !errors.Is(err, context.Canceled) {
+		t.Error("expected cancellation to remain detectable")
+	}
+}
+
 func TestDownloadAudioRejectsHTTPFailureWithoutLeavingCacheFile(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
 		http.Error(writer, "denied", http.StatusUnauthorized)

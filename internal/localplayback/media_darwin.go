@@ -51,7 +51,7 @@ func (status httpFailure) Error() string { return fmt.Sprintf("download failed: 
 func openAudio(ctx context.Context, urlString, userAgent string) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, urlString, nil)
 	if err != nil {
-		return nil, err
+		return nil, errors.New("invalid audio URL")
 	}
 	if userAgent = strings.TrimSpace(userAgent); userAgent != "" {
 		req.Header.Set("User-Agent", userAgent)
@@ -59,7 +59,11 @@ func openAudio(ctx context.Context, urlString, userAgent string) (*http.Response
 	client := &http.Client{}
 	response, err := client.Do(req)
 	if err != nil {
-		return nil, err
+		// net/http errors can include the full signed media URL.
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return nil, errors.New("audio download failed")
 	}
 	if response.StatusCode != http.StatusOK || len(response.Header.Values("Content-Range")) != 0 {
 		response.Body.Close()
