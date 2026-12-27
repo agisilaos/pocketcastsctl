@@ -141,6 +141,9 @@ func TestQueueInteractiveCommandsRespectParentCancellation(t *testing.T) {
 			if code != 1 || stdout != "" || !strings.Contains(stderr, "context canceled") {
 				t.Fatalf("parent cancellation lost: code=%d stdout=%q stderr=%q", code, stdout, stderr)
 			}
+			if command == "pick" && !strings.Contains(stderr, "after 0 attempt(s): context canceled") {
+				t.Errorf("expected zero queue attempts, got %q", stderr)
+			}
 		})
 	}
 }

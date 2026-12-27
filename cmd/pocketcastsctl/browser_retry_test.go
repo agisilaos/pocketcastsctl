@@ -64,6 +64,18 @@ func TestBrowserReadConfirmation(t *testing.T) {
 	}
 }
 
+func TestBrowserReadCanceledBeforeFirstAttempt(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	err := retryBrowserRead(ctx, func() error {
+		t.Fatal("canceled read called the browser")
+		return nil
+	})
+	if !errors.Is(err, context.Canceled) || !strings.Contains(err.Error(), "after 0 attempt(s)") {
+		t.Fatalf("expected cancellation with zero browser attempts, got %v", err)
+	}
+}
+
 func TestBrowserReadCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

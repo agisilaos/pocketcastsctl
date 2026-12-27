@@ -72,7 +72,7 @@ func (p retryPolicy) run(ctx context.Context, fn func() error) error {
 		}
 		delay *= 2
 	}
-	return fmt.Errorf("after %d attempt(s): %w", max(1, calls), err)
+	return fmt.Errorf("after %d attempt(s): %w", calls, err)
 }
 
 func waitRetry(ctx context.Context, delay time.Duration) error {
