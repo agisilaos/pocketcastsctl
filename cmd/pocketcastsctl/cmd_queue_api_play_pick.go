@@ -7,6 +7,7 @@ import (
 
 	"pocketcastsctl/internal/authutil"
 	"pocketcastsctl/internal/config"
+	"pocketcastsctl/internal/pocketcasts"
 )
 
 func (cli invocation) runQueueAPIPlay(args []string, cfg config.Config, ctx context.Context) int {
@@ -26,17 +27,8 @@ func (cli invocation) runQueueAPIPlay(args []string, cfg config.Config, ctx cont
 
 	opCtx, cancel := cli.queueOperationContext(ctx)
 	defer cancel()
-	client, _ := cli.newAuthenticatedClient(cfg)
-	snapshot, err := fetchUpNextWithRetry(opCtx, client, "0")
-	if err != nil {
-		fmt.Fprintf(cli.stderr, "queue api play: failed to fetch queue: %v\n", err)
-		if authutil.IsUnauthorizedError(err) {
-			cli.printAuthRecoveryHint()
-		}
-		return 1
-	}
-	if err := snapshot.RequireCompleteQueue(); err != nil {
-		fmt.Fprintf(cli.stderr, "queue api play: failed to parse queue: %v\n", err)
+	snapshot, ok := cli.loadWebPlaybackQueue(opCtx, cfg, fs.Name())
+	if !ok {
 		return 1
 	}
 	queue := playbackOccurrences(snapshot.Episodes)
@@ -88,19 +80,8 @@ func (cli invocation) runQueueAPIPick(args []string, cfg config.Config, ctx cont
 		return 2
 	}
 
-	fetchCtx, fetchCancel := cli.queueOperationContext(ctx)
-	client, _ := cli.newAuthenticatedClient(cfg)
-	snapshot, err := fetchUpNextWithRetry(fetchCtx, client, "0")
-	fetchCancel()
-	if err != nil {
-		fmt.Fprintf(cli.stderr, "queue api pick: failed to fetch queue: %v\n", err)
-		if authutil.IsUnauthorizedError(err) {
-			cli.printAuthRecoveryHint()
-		}
-		return 1
-	}
-	if err := snapshot.RequireCompleteQueue(); err != nil {
-		fmt.Fprintf(cli.stderr, "queue api pick: failed to parse queue: %v\n", err)
+	snapshot, ok := cli.loadWebPlaybackQueue(ctx, cfg, fs.Name())
+	if !ok {
 		return 1
 	}
 	chosen, err := cli.pickQueueEpisode(snapshot, *search, *limit, *recent, *unplayed, *inProgress)
@@ -114,4 +95,21 @@ func (cli invocation) runQueueAPIPick(args []string, cfg config.Config, ctx cont
 	playCtx, playCancel := cli.queueOperationContext(ctx)
 	defer playCancel()
 	return cli.playEpisodeInWebPlayer(playCtx, web, *webBase, chosen.Episode)
+}
+
+func (cli invocation) loadWebPlaybackQueue(ctx context.Context, cfg config.Config, command string) (pocketcasts.UpNextSnapshot, bool) {
+	client, _ := cli.newAuthenticatedClient(cfg)
+	snapshot, err := fetchUpNextWithRetry(ctx, client, "0")
+	if err != nil {
+		fmt.Fprintf(cli.stderr, "%s: failed to fetch queue: %v\n", command, err)
+		if authutil.IsUnauthorizedError(err) {
+			cli.printAuthRecoveryHint()
+		}
+		return pocketcasts.UpNextSnapshot{}, false
+	}
+	if err := snapshot.RequireCompleteQueue(); err != nil {
+		fmt.Fprintf(cli.stderr, "%s: failed to parse queue: %v\n", command, err)
+		return pocketcasts.UpNextSnapshot{}, false
+	}
+	return snapshot, true
 }
