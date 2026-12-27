@@ -341,6 +341,7 @@ func TestAtomicWritePermissionsFailureAndDirectorySync(t *testing.T) {
 	})
 
 	t.Run("sync failure reports applied update", func(t *testing.T) {
+		t.Setenv(EnvBrowser, "")
 		path := filepath.Join(t.TempDir(), "config.json")
 		t.Setenv(EnvConfigPath, path)
 		writeRawConfig(t, `{"browser":"safari"}`)
