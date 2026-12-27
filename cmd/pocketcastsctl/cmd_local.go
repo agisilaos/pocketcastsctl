@@ -60,11 +60,8 @@ func (cli invocation) runLocalLifecycle(action string, args []string) int {
 func (cli invocation) runLocalPick(args []string, cfg config.Config) int {
 	fs := flag.NewFlagSet("local pick", flag.ContinueOnError)
 	fs.SetOutput(cli.stderr)
-	search := fs.String("search", "", "filter by substring in title before showing picker")
-	limit := fs.Int("limit", 0, "limit items in picker (0 = no limit)")
-	recent := fs.Bool("recent", false, "sort candidate episodes by published date (newest first)")
-	unplayed := fs.Bool("unplayed", false, "show only episodes with no saved progress")
-	inProgress := fs.Bool("in-progress", false, "show only episodes with saved progress")
+	var filters pickerFilters
+	filters.register(fs)
 	fromStart := fs.Bool("from-start", false, "start from the beginning even with saved progress (continuing requires mpv)")
 	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
 		return code
@@ -72,7 +69,7 @@ func (cli invocation) runLocalPick(args []string, cfg config.Config) int {
 	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 0, "usage: "+usageText["local pick"]); !ok {
 		return code
 	}
-	if *unplayed && *inProgress {
+	if filters.conflict() {
 		fmt.Fprintln(cli.stderr, "local pick: use only one of --unplayed or --in-progress")
 		return 2
 	}
@@ -87,7 +84,7 @@ func (cli invocation) runLocalPick(args []string, cfg config.Config) int {
 		fmt.Fprintf(cli.stderr, "local pick: failed to parse queue: %v\n", err)
 		return 1
 	}
-	chosen, err := cli.pickQueueEpisode(snapshot, *search, *limit, *recent, *unplayed, *inProgress)
+	chosen, err := cli.pickQueueEpisode(snapshot, filters)
 	if err != nil {
 		fmt.Fprintf(cli.stderr, "local pick: %v\n", err)
 		return 1

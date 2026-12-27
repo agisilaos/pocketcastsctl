@@ -63,11 +63,8 @@ func (cli invocation) runQueueAPIPick(args []string, cfg config.Config, ctx cont
 	web := newWebControlFlags(cfg)
 	web.register(fs)
 	webBase := fs.String("web-base", "https://play.pocketcasts.com", "web player base URL")
-	search := fs.String("search", "", "filter by substring in title before showing picker")
-	limit := fs.Int("limit", 0, "limit items in picker (0 = no limit)")
-	recent := fs.Bool("recent", false, "sort candidate episodes by published date (newest first)")
-	unplayed := fs.Bool("unplayed", false, "show only episodes with no saved progress")
-	inProgress := fs.Bool("in-progress", false, "show only episodes with saved progress")
+	var filters pickerFilters
+	filters.register(fs)
 	noPlay := fs.Bool("no-play", false, "only print selected UUID (do not start playback)")
 	if ok, code := cli.parseWebFlagsOrExit(fs, args, &web.browserApp); !ok {
 		return code
@@ -75,7 +72,7 @@ func (cli invocation) runQueueAPIPick(args []string, cfg config.Config, ctx cont
 	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 0, "usage: "+usageText["queue api pick"]); !ok {
 		return code
 	}
-	if *unplayed && *inProgress {
+	if filters.conflict() {
 		fmt.Fprintln(cli.stderr, "queue api pick: use only one of --unplayed or --in-progress")
 		return 2
 	}
@@ -84,7 +81,7 @@ func (cli invocation) runQueueAPIPick(args []string, cfg config.Config, ctx cont
 	if !ok {
 		return 1
 	}
-	chosen, err := cli.pickQueueEpisode(snapshot, *search, *limit, *recent, *unplayed, *inProgress)
+	chosen, err := cli.pickQueueEpisode(snapshot, filters)
 	if err != nil {
 		fmt.Fprintf(cli.stderr, "queue api pick: %v\n", err)
 		return 1

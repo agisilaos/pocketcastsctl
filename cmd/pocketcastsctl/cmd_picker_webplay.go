@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"os/exec"
@@ -88,11 +89,28 @@ func retryPlaybackStart(ctx context.Context, play func(context.Context) error) e
 	}
 }
 
-func (cli commandHost) pickQueueEpisode(snapshot pocketcasts.UpNextSnapshot, search string, limit int, recent, unplayed, inProgress bool) (queueOccurrence, error) {
-	candidates := applyQueueOccurrenceFilters(playbackOccurrences(snapshot.Episodes), snapshot.Progress, search, recent, unplayed, inProgress)
-	if limit > 0 && limit < len(candidates) {
-		candidates = candidates[:limit]
-	}
+type pickerFilters struct {
+	search     string
+	limit      int
+	recent     bool
+	unplayed   bool
+	inProgress bool
+}
+
+func (f *pickerFilters) register(fs *flag.FlagSet) {
+	fs.StringVar(&f.search, "search", "", "filter by substring in title before showing picker")
+	fs.IntVar(&f.limit, "limit", 0, "limit items in picker (0 = no limit)")
+	fs.BoolVar(&f.recent, "recent", false, "sort candidate episodes by published date (newest first)")
+	fs.BoolVar(&f.unplayed, "unplayed", false, "show only episodes with no saved progress")
+	fs.BoolVar(&f.inProgress, "in-progress", false, "show only episodes with saved progress")
+}
+
+func (f pickerFilters) conflict() bool {
+	return f.unplayed && f.inProgress
+}
+
+func (cli commandHost) pickQueueEpisode(snapshot pocketcasts.UpNextSnapshot, filters pickerFilters) (queueOccurrence, error) {
+	candidates := applyQueueOccurrenceFilters(playbackOccurrences(snapshot.Episodes), snapshot.Progress, filters)
 	if len(candidates) == 0 {
 		return queueOccurrence{}, errors.New("no episodes matched")
 	}

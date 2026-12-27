@@ -89,28 +89,28 @@ func filterQueueOccurrences(occurrences []queueOccurrence, search string) []queu
 func applyQueueOccurrenceFilters(
 	occurrences []queueOccurrence,
 	progress map[string]pocketcasts.EpisodeProgress,
-	search string,
-	recent bool,
-	unplayed bool,
-	inProgress bool,
+	filters pickerFilters,
 ) []queueOccurrence {
-	occurrences = filterQueueOccurrences(occurrences, search)
-	if unplayed || inProgress {
+	occurrences = filterQueueOccurrences(occurrences, filters.search)
+	if filters.unplayed || filters.inProgress {
 		filtered := make([]queueOccurrence, 0, len(occurrences))
 		for _, occurrence := range occurrences {
 			state := progress[occurrence.Episode.EpisodeKey()].State
-			if unplayed && state != pocketcasts.ProgressMissing {
+			if filters.unplayed && state != pocketcasts.ProgressMissing {
 				continue
 			}
-			if inProgress && state != pocketcasts.ProgressSaved {
+			if filters.inProgress && state != pocketcasts.ProgressSaved {
 				continue
 			}
 			filtered = append(filtered, occurrence)
 		}
 		occurrences = filtered
 	}
-	if recent {
+	if filters.recent {
 		occurrences = sortQueueOccurrencesByPublishedRecent(occurrences)
+	}
+	if filters.limit > 0 && filters.limit < len(occurrences) {
+		occurrences = occurrences[:filters.limit]
 	}
 	return occurrences
 }
