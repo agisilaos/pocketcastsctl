@@ -65,9 +65,7 @@ func (lock *darwinFileLock) Acquire(ctx context.Context) (func() error, error) {
 		timer := time.NewTimer(interval)
 		select {
 		case <-ctx.Done():
-			if !timer.Stop() {
-				<-timer.C
-			}
+			timer.Stop()
 			_ = file.Close()
 			return nil, errors.Join(ErrLockTimeout, ctx.Err())
 		case <-timer.C:
