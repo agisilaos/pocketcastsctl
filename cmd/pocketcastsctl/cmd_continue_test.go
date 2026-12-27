@@ -140,12 +140,21 @@ func TestContinueValidatesBeforeFetching(t *testing.T) {
 }
 
 func TestContinueNoProgress(t *testing.T) {
-	cli := newInvocation("pocketcastsctl")
-
-	cli.continueFixture(t, strings.Replace(continueOne, "95", "600", 1))
-	code, out, stderr := cli.runForTest(t, []string{"continue"}, "")
-	if code != 1 || out != "" || !strings.Contains(stderr, "no unfinished") {
-		t.Fatal(code, out, stderr)
+	for _, tc := range []struct{ offset, want string }{
+		{"600", "no unfinished"},
+		{"0", "no unfinished"},
+		{"-1", "invalid saved position"},
+	} {
+		t.Run(tc.offset, func(t *testing.T) {
+			cli := newInvocation("pocketcastsctl")
+			cli.continueFixture(t, strings.Replace(continueOne, "95", tc.offset, 1))
+			for _, args := range [][]string{{"continue"}, {"continue", "--local"}} {
+				code, out, stderr := cli.runForTest(t, args, "")
+				if code != 1 || out != "" || !strings.Contains(stderr, tc.want) {
+					t.Fatalf("%v: %d %q %q", args, code, out, stderr)
+				}
+			}
+		})
 	}
 }
 

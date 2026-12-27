@@ -96,7 +96,7 @@ func (cli invocation) runLocalPick(args []string, cfg config.Config) int {
 	if !*fromStart {
 		startAt = snapshot.Progress[chosen.Episode.EpisodeKey()].ResumeSeconds()
 	}
-	return cli.startLocalPlayback(chosen.Episode, startAt)
+	return cli.playLocalEpisode(chosen.Episode, startAt)
 }
 
 func (cli invocation) runLocalPlay(args []string, cfg config.Config) int {
@@ -143,15 +143,11 @@ func (cli invocation) runLocalPlay(args []string, cfg config.Config) int {
 		}
 		return cli.plainStatus("local play", cli.writeLine(line))
 	}
-	return cli.startLocalPlayback(target.Episode, startAt)
+	return cli.playLocalEpisode(target.Episode, startAt)
 }
 
-func (cli invocation) startLocalPlayback(ep pocketcasts.UpNextEpisode, startAt int) int {
-	return cli.playLocalEpisode(ep, startAt, startAt > 0)
-}
-
-func (cli invocation) playLocalEpisode(ep pocketcasts.UpNextEpisode, startAt int, requireOffset bool) int {
-	snapshot, code := cli.launchLocalEpisode(ep, startAt, requireOffset)
+func (cli invocation) playLocalEpisode(ep pocketcasts.UpNextEpisode, startAt int) int {
+	snapshot, code := cli.launchLocalEpisode(ep, startAt)
 	if code != 0 {
 		return code
 	}
@@ -164,7 +160,7 @@ func (cli invocation) playLocalEpisode(ep pocketcasts.UpNextEpisode, startAt int
 	return 0
 }
 
-func (cli invocation) launchLocalEpisode(ep pocketcasts.UpNextEpisode, startAt int, requireOffset bool) (localplayback.Snapshot, int) {
+func (cli invocation) launchLocalEpisode(ep pocketcasts.UpNextEpisode, startAt int) (localplayback.Snapshot, int) {
 	audioURL := strings.TrimSpace(ep.URL)
 	if audioURL == "" {
 		fmt.Fprintln(cli.stderr, "local playback needs an audio URL but none was found in the Up Next response")
@@ -186,11 +182,10 @@ func (cli invocation) launchLocalEpisode(ep pocketcasts.UpNextEpisode, startAt i
 	ctx, cancel := context.WithTimeout(interrupt, 2*time.Minute)
 	defer cancel()
 	snapshot, err := controller.Start(ctx, localplayback.StartRequest{
-		URL:                audioURL,
-		EpisodeUUID:        ep.UUID,
-		Title:              ep.Title,
-		StartAt:            startAt,
-		RequireStartOffset: requireOffset,
+		URL:         audioURL,
+		EpisodeUUID: ep.UUID,
+		Title:       ep.Title,
+		StartAt:     startAt,
 	})
 	cli.printWarnings("local play", snapshot.Warnings)
 	if errors.Is(err, localplayback.ErrResumeRequiresMPV) {

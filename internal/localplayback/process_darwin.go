@@ -30,9 +30,6 @@ func (darwinProcessBackend) Prepare(ctx context.Context, request StartRequest, r
 		return preparedPlayback{}, errors.New("missing audio URL")
 	}
 
-	if request.RequireStartOffset && request.StartAt <= 0 {
-		return preparedPlayback{}, errors.New("continuing requires positive saved progress")
-	}
 	lookPath := runtime.LookPath
 	if lookPath == nil {
 		lookPath = exec.LookPath
@@ -51,7 +48,7 @@ func (darwinProcessBackend) Prepare(ctx context.Context, request StartRequest, r
 		}, nil
 	}
 
-	if request.RequireStartOffset {
+	if request.StartAt > 0 {
 		return preparedPlayback{}, ErrResumeRequiresMPV
 	}
 	executable, err := lookPath("afplay")

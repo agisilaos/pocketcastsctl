@@ -393,9 +393,12 @@ func startTerminationChild(t *testing.T, child *exec.Cmd) processIdentity {
 func TestContinueRequiresSeekingBeforeFallback(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("PATH", dir)
-	request := StartRequest{URL: "https://example.invalid/audio", StartAt: 4250, RequireStartOffset: true}
+	request := StartRequest{URL: "https://example.invalid/audio", StartAt: 4250}
 	prepare := func() (preparedPlayback, error) {
 		return (darwinProcessBackend{}).Prepare(context.Background(), request, Options{})
+	}
+	if _, err := prepare(); !errors.Is(err, ErrResumeRequiresMPV) {
+		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "afplay"), []byte("#!/bin/sh\nexit 1\n"), 0700); err != nil {
 		t.Fatal(err)
@@ -406,13 +409,6 @@ func TestContinueRequiresSeekingBeforeFallback(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "mpv"), []byte("#!/bin/sh\nexit 1\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	for _, n := range []int{0, -1} {
-		request.StartAt = n
-		if _, err := prepare(); err == nil {
-			t.Fatalf("accepted saved progress %d", n)
-		}
-	}
-	request.StartAt = 4250
 	p, err := prepare()
 	if err != nil || !p.startOffsetApplied || p.player != "mpv" || !strings.Contains(strings.Join(p.args, " "), "--start=4250 -- https://example.invalid/audio") {
 		t.Fatal(p, err)

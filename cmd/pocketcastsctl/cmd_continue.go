@@ -105,11 +105,14 @@ func (cli invocation) runContinue(args []string, cfg config.Config) int {
 			fmt.Fprintln(cli.stderr, "continue: missing audio URL. Use the Web Player with pocketcastsctl continue.")
 			return 1
 		}
-		p := chosen.progress
-		if !interactive {
-			return cli.playLocalEpisode(chosen.Episode, p.WholeSeconds(), true)
+		startAt := chosen.progress.WholeSeconds()
+		if startAt <= 0 {
+			return cli.emptyContinue()
 		}
-		if _, code := cli.launchLocalEpisode(chosen.Episode, p.WholeSeconds(), true); code != 0 {
+		if !interactive {
+			return cli.playLocalEpisode(chosen.Episode, startAt)
+		}
+		if _, code := cli.launchLocalEpisode(chosen.Episode, startAt); code != 0 {
 			return code
 		}
 		view.success(chosen, picked)
