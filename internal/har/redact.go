@@ -9,17 +9,9 @@ import (
 	"strings"
 )
 
-const defaultReplacement = "<redacted>"
+const redactionMarker = "<redacted>"
 
-type RedactOptions struct {
-	Replacement string
-}
-
-func DefaultRedactOptions() RedactOptions {
-	return RedactOptions{Replacement: defaultReplacement}
-}
-
-func RedactFile(inPath, outPath string, opts RedactOptions) error {
+func RedactFile(inPath, outPath string) error {
 	b, err := os.ReadFile(inPath)
 	if err != nil {
 		return err
@@ -35,12 +27,8 @@ func RedactFile(inPath, outPath string, opts RedactOptions) error {
 		return fmt.Errorf("parse HAR: %w", err)
 	}
 
-	replacement := opts.Replacement
-	if replacement == "" {
-		replacement = defaultReplacement
-	}
 	dropExtensionFields(root)
-	if err := redactHAR(root, replacement); err != nil {
+	if err := redactHAR(root); err != nil {
 		return fmt.Errorf("redact HAR: %w", err)
 	}
 
@@ -114,7 +102,7 @@ func rejectCaseAliases(m map[string]any, keys ...string) error {
 	return nil
 }
 
-func redactHAR(root any, replacement string) error {
+func redactHAR(root any) error {
 	m, ok := root.(map[string]any)
 	if !ok {
 		return fmt.Errorf("root is %T, want object", root)
@@ -136,7 +124,7 @@ func redactHAR(root any, replacement string) error {
 
 	// Page titles can contain a full URL or arbitrary private text. Keep page
 	// IDs and timings so entries still point to the original page.
-	if err := redactArrayField(log, "pages", "title", replacement); err != nil {
+	if err := redactArrayField(log, "pages", "title"); err != nil {
 		return fmt.Errorf("log.%w", err)
 	}
 
@@ -155,7 +143,7 @@ func redactHAR(root any, replacement string) error {
 		if value, present := request["method"]; present && value == nil {
 			return fmt.Errorf("log.entries[%d].request.method cannot be null", i)
 		}
-		if err := redactRequest(request, replacement); err != nil {
+		if err := redactRequest(request); err != nil {
 			return fmt.Errorf("log.entries[%d].request: %w", i, err)
 		}
 		response, ok := em["response"].(map[string]any)
@@ -165,22 +153,22 @@ func redactHAR(root any, replacement string) error {
 		if value, present := response["status"]; present && value == nil {
 			return fmt.Errorf("log.entries[%d].response.status cannot be null", i)
 		}
-		if err := redactResponse(response, replacement); err != nil {
+		if err := redactResponse(response); err != nil {
 			return fmt.Errorf("log.entries[%d].response: %w", i, err)
 		}
 	}
 	return nil
 }
 
-func redactRequest(request map[string]any, replacement string) error {
+func redactRequest(request map[string]any) error {
 	// HARs duplicate sensitive values across raw URLs, structured fields, and
 	// bodies. Redact every value at those boundaries instead of classifying
 	// token names, which is easy to bypass with aliases such as refresh_token.
-	if err := redactURLField(request, "url", replacement); err != nil {
+	if err := redactURLField(request, "url"); err != nil {
 		return err
 	}
 	for _, key := range []string{"headers", "cookies", "queryString"} {
-		if err := redactArrayField(request, key, "value", replacement); err != nil {
+		if err := redactArrayField(request, key, "value"); err != nil {
 			return err
 		}
 	}
@@ -196,18 +184,18 @@ func redactRequest(request map[string]any, replacement string) error {
 	if !ok {
 		return fmt.Errorf("postData is %T, want object", postDataValue)
 	}
-	if err := redactValue(postData, "text", replacement); err != nil {
+	if err := redactValue(postData, "text"); err != nil {
 		return fmt.Errorf("postData.%w", err)
 	}
-	return redactArrayField(postData, "params", "value", replacement)
+	return redactArrayField(postData, "params", "value")
 }
 
-func redactResponse(response map[string]any, replacement string) error {
-	if err := redactURLField(response, "redirectURL", replacement); err != nil {
+func redactResponse(response map[string]any) error {
+	if err := redactURLField(response, "redirectURL"); err != nil {
 		return err
 	}
 	for _, key := range []string{"headers", "cookies"} {
-		if err := redactArrayField(response, key, "value", replacement); err != nil {
+		if err := redactArrayField(response, key, "value"); err != nil {
 			return err
 		}
 	}
@@ -222,13 +210,13 @@ func redactResponse(response map[string]any, replacement string) error {
 	if !ok {
 		return fmt.Errorf("content is %T, want object", contentValue)
 	}
-	if err := redactValue(content, "text", replacement); err != nil {
+	if err := redactValue(content, "text"); err != nil {
 		return fmt.Errorf("content.%w", err)
 	}
 	return nil
 }
 
-func redactURLField(m map[string]any, key, replacement string) error {
+func redactURLField(m map[string]any, key string) error {
 	if err := rejectCaseAliases(m, key); err != nil {
 		return err
 	}
@@ -245,7 +233,7 @@ func redactURLField(m map[string]any, key, replacement string) error {
 	}
 	u, err := url.Parse(raw)
 	if err != nil || (!strings.EqualFold(u.Scheme, "http") && !strings.EqualFold(u.Scheme, "https")) || u.Host == "" {
-		m[key] = replacement
+		m[key] = redactionMarker
 		return nil
 	}
 	// Parameter names remain available in queryString; the raw URL only needs
@@ -259,7 +247,7 @@ func redactURLField(m map[string]any, key, replacement string) error {
 	return nil
 }
 
-func redactArrayField(m map[string]any, key, field, replacement string) error {
+func redactArrayField(m map[string]any, key, field string) error {
 	if err := rejectCaseAliases(m, key); err != nil {
 		return err
 	}
@@ -276,19 +264,19 @@ func redactArrayField(m map[string]any, key, field, replacement string) error {
 		if !ok {
 			return fmt.Errorf("%s[%d] is %T, want object", key, i, item)
 		}
-		if err := redactValue(entry, field, replacement); err != nil {
+		if err := redactValue(entry, field); err != nil {
 			return fmt.Errorf("%s[%d].%w", key, i, err)
 		}
 	}
 	return nil
 }
 
-func redactValue(m map[string]any, field, replacement string) error {
+func redactValue(m map[string]any, field string) error {
 	if err := rejectCaseAliases(m, field); err != nil {
 		return err
 	}
 	if _, ok := m[field]; ok {
-		m[field] = replacement
+		m[field] = redactionMarker
 	}
 	return nil
 }

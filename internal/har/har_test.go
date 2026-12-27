@@ -114,7 +114,7 @@ func TestRedactFile(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := RedactFile(inPath, outPath, DefaultRedactOptions()); err != nil {
+	if err := RedactFile(inPath, outPath); err != nil {
 		t.Fatal(err)
 	}
 
@@ -173,35 +173,33 @@ func TestRedactFileRemovesPageTitlesAndPreservesPageReferences(t *testing.T) {
 	if err := os.WriteFile(inPath, []byte(input), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	for _, opts := range []RedactOptions{DefaultRedactOptions(), {Replacement: "hidden"}} {
-		if err := RedactFile(inPath, outPath, opts); err != nil {
-			t.Fatal(err)
-		}
-		out, err := os.ReadFile(outPath)
-		if err != nil {
-			t.Fatal(err)
-		}
-		assertSecretsAbsent(t, out, []string{"DEMO_MARKER", "PRIVATE_NAME"})
-		var got struct {
-			Log struct {
-				Pages []struct {
-					ID, Title   string
-					PageTimings struct{ OnLoad int }
-				}
-				Entries []struct{ PageRef string }
+	if err := RedactFile(inPath, outPath); err != nil {
+		t.Fatal(err)
+	}
+	out, err := os.ReadFile(outPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertSecretsAbsent(t, out, []string{"DEMO_MARKER", "PRIVATE_NAME"})
+	var got struct {
+		Log struct {
+			Pages []struct {
+				ID, Title   string
+				PageTimings struct{ OnLoad int }
 			}
+			Entries []struct{ PageRef string }
 		}
-		if err := json.Unmarshal(out, &got); err != nil {
-			t.Fatal(err)
-		}
-		pages, entries := got.Log.Pages, got.Log.Entries
-		if len(pages) != 2 || pages[0].Title != opts.Replacement || pages[1].Title != opts.Replacement {
-			t.Fatalf("expected both page titles to use %q", opts.Replacement)
-		}
-		if len(entries) != 1 || entries[0].PageRef != "page_1" || pages[0].ID != entries[0].PageRef ||
-			pages[1].ID != "page_2" || pages[0].PageTimings.OnLoad != 42 {
-			t.Fatal("redaction changed page references or timings")
-		}
+	}
+	if err := json.Unmarshal(out, &got); err != nil {
+		t.Fatal(err)
+	}
+	pages, entries := got.Log.Pages, got.Log.Entries
+	if len(pages) != 2 || pages[0].Title != "<redacted>" || pages[1].Title != "<redacted>" {
+		t.Fatalf("expected both page titles to use %q", "<redacted>")
+	}
+	if len(entries) != 1 || entries[0].PageRef != "page_1" || pages[0].ID != entries[0].PageRef ||
+		pages[1].ID != "page_2" || pages[0].PageTimings.OnLoad != 42 {
+		t.Fatal("redaction changed page references or timings")
 	}
 }
 
@@ -234,7 +232,7 @@ func TestRedactFileFailsClosedForOpaqueBodiesAndInvalidURLs(t *testing.T) {
 		},
 	}
 	writeHARFixture(t, inPath, input)
-	if err := RedactFile(inPath, outPath, RedactOptions{}); err != nil {
+	if err := RedactFile(inPath, outPath); err != nil {
 		t.Fatal(err)
 	}
 
@@ -252,8 +250,8 @@ func TestRedactFileFailsClosedForOpaqueBodiesAndInvalidURLs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := redacted.Log.Entries[0].Request.URL; got != defaultReplacement {
-		t.Fatalf("non-HTTP URL = %q, want %q", got, defaultReplacement)
+	if got := redacted.Log.Entries[0].Request.URL; got != "<redacted>" {
+		t.Fatalf("non-HTTP URL = %q, want %q", got, "<redacted>")
 	}
 }
 
@@ -290,7 +288,7 @@ func TestRedactFileRejectsMalformedHARWithoutReplacingOutput(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			err := RedactFile(inPath, outPath, DefaultRedactOptions())
+			err := RedactFile(inPath, outPath)
 			if err == nil || !strings.Contains(err.Error(), tc.field) {
 				t.Errorf("error = %v, want malformed %s error", err, tc.field)
 			}

@@ -260,7 +260,7 @@ func (cli invocation) runHARRedact(args []string) int {
 	}
 
 	inPath, outPath := fs.Arg(0), fs.Arg(1)
-	if err := har.RedactFile(inPath, outPath, har.DefaultRedactOptions()); err != nil {
+	if err := har.RedactFile(inPath, outPath); err != nil {
 		fmt.Fprintf(cli.stderr, "redact failed: %v\n", err)
 		return 1
 	}
