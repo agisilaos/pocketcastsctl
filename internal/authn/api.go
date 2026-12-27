@@ -15,6 +15,7 @@ import (
 	"pocketcastsctl/internal/authutil"
 	"pocketcastsctl/internal/config"
 	"pocketcastsctl/internal/pocketcasts"
+	"pocketcastsctl/internal/retryafter"
 	"pocketcastsctl/internal/upnextcache"
 )
 
@@ -110,13 +111,13 @@ func (a *API) verify(ctx context.Context, session Session) error {
 	_, err = client.UpNextList(upnextcache.Live(ctx), "0")
 	var failure *pocketcasts.HTTPError
 	if errors.As(err, &failure) {
-		return pocketcasts.NewHTTPError(failure.Status, "")
+		return retryafter.Preserve(err, pocketcasts.NewHTTPError(failure.Status, ""))
 	}
 	return err
 }
 
 // Validate verifies a candidate and uses its refresh token once when the
-// access token is stale or rejected. The returned session contains any token
+// access token is stale or rejected without Retry-After. The returned session contains any token
 // rotation and is the only value callers should persist.
 func (a *API) Validate(ctx context.Context, session Session) (Session, error) {
 	return a.validate(ctx, session.normalized())
@@ -130,7 +131,7 @@ func (a *API) validate(ctx context.Context, s Session) (Session, error) {
 		if err == nil {
 			return s, nil
 		}
-		if s.RefreshToken == "" || !authutil.IsUnauthorizedError(err) {
+		if s.RefreshToken == "" || !authutil.IsUnauthorizedError(err) || retryafter.Present(err) {
 			return Session{}, err
 		}
 	}

@@ -45,6 +45,12 @@ func Wrap(err error, header http.Header) error {
 	return h
 }
 
+// Present reports whether the response carried Retry-After, even if malformed.
+func Present(err error) bool {
+	_, ok := errors.AsType[*hint](err)
+	return ok
+}
+
 // Preserve carries the server delay across a change of error cause, e.g.
 // when a deadline expires while reading the response body.
 func Preserve(original, cause error) error {

@@ -47,7 +47,7 @@ pocketcastsctl auth refresh  # forces refresh-token exchange
 pocketcastsctl auth logout
 ```
 
-With a saved refresh token, the CLI refreshes access near expiry and retries once after a `401`. A `401` with `Retry-After` stops the request without refreshing. A process-only `POCKETCASTS_ACCESS_TOKEN` overrides Keychain and legacy credentials; it is never stored or refreshed. While that override is present, terminal login and browser import refuse to save a replacement—even with `--force`—because the replacement could not become active; unset the variable first. The dormant saved session and legacy credential remain unchanged on refusal. If the configured Keychain session is unavailable, the command fails explicitly instead of silently falling back to a plaintext legacy token.
+With a saved refresh token, the CLI refreshes access near expiry and retries once after a `401`. A `401` with `Retry-After` stops the request without refreshing, including when validating a new login or browser import. A process-only `POCKETCASTS_ACCESS_TOKEN` overrides Keychain and legacy credentials; it is never stored or refreshed. While that override is present, terminal login and browser import refuse to save a replacement—even with `--force`—because the replacement could not become active; unset the variable first. The dormant saved session and legacy credential remain unchanged on refusal. If the configured Keychain session is unavailable, the command fails explicitly instead of silently falling back to a plaintext legacy token.
 
 Concurrent authentication commands serialize credential and session-metadata
 writes. Refresh checks both stored tokens before exchange and again before
