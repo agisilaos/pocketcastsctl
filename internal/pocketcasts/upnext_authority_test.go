@@ -14,12 +14,17 @@ func TestUpNextListRecognizedQueueIsAuthoritative(t *testing.T) {
 	const metadata = `,"episodeSync":[{"uuid":"b2222222-2222-2222-2222-222222222222","title":"Previously queued B"},{"uuid":"c3333333-3333-3333-3333-333333333333","title":"Previously queued C"}]`
 	const episode = `{"uuid":"` + a + `","title":"Queued A"}`
 	for _, tt := range []struct {
-		name, queue string
-		invalid     bool
+		name, queue     string
+		invalid         bool
+		wantCompleteErr error
 	}{
 		{name: "top level", queue: `"episodes":[` + episode + `]`},
 		{name: "nested", queue: `"up_next":{"episodes":[` + episode + `]}`},
-		{name: "nested wins over other episodes", queue: `"up_next":{"episodes":[` + episode + `]},"episodes":[]`},
+		{
+			name:            "nested rows recovered but competing queues make positions ambiguous",
+			queue:           `"up_next":{"episodes":[` + episode + `]},"episodes":[]`,
+			wantCompleteErr: ErrUnknownUpNextShape,
+		},
 		{name: "null queue", queue: `"episodes":null`, invalid: true},
 		{name: "invalid queue type", queue: `"episodes":{}`, invalid: true},
 		{name: "invalid nested queue", queue: `"up_next":{"episodes":null}`, invalid: true},
@@ -49,6 +54,9 @@ func TestUpNextListRecognizedQueueIsAuthoritative(t *testing.T) {
 			want := []UpNextEpisode{{UUID: a, Title: "Queued A"}}
 			if snapshot.ParseError != nil || !reflect.DeepEqual(snapshot.Episodes, want) {
 				t.Fatalf("episodes=%+v parse error=%v; want only actual queued A", snapshot.Episodes, snapshot.ParseError)
+			}
+			if err := snapshot.RequireCompleteQueue(); !errors.Is(err, tt.wantCompleteErr) {
+				t.Fatalf("RequireCompleteQueue() = %v, want %v", err, tt.wantCompleteErr)
 			}
 		})
 	}
