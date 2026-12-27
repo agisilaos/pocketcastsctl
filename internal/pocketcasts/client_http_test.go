@@ -12,7 +12,10 @@ import (
 	"time"
 
 	"pocketcastsctl/internal/retryafter"
+	"pocketcastsctl/internal/testenv"
 )
+
+func TestMain(m *testing.M) { testenv.RunWithPrivateCache(m) }
 
 type rotatingTokenSource struct {
 	accessToken string

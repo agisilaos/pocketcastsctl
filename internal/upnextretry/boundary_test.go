@@ -12,7 +12,10 @@ import (
 	"time"
 
 	"pocketcastsctl/internal/pocketcasts"
+	"pocketcastsctl/internal/testenv"
 )
+
+func TestMain(m *testing.M) { testenv.RunWithPrivateCache(m) }
 
 func TestNoRedirectedQueuePOST(t *testing.T) {
 	for _, op := range []string{"list", "add", "remove"} {

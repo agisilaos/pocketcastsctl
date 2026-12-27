@@ -11,6 +11,7 @@ import (
 	"pocketcastsctl/internal/authn"
 	"pocketcastsctl/internal/config"
 	"pocketcastsctl/internal/localplayback"
+	"pocketcastsctl/internal/testenv"
 )
 
 func TestMain(m *testing.M) {
@@ -18,7 +19,7 @@ func TestMain(m *testing.M) {
 	if err := os.Unsetenv(config.EnvAccessToken); err != nil {
 		panic(err)
 	}
-	m.Run()
+	testenv.RunWithPrivateCache(m)
 }
 
 func TestWrapAndKindOf(t *testing.T) {

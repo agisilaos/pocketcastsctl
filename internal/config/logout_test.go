@@ -10,7 +10,10 @@ import (
 
 	"pocketcastsctl/internal/authn"
 	"pocketcastsctl/internal/config"
+	"pocketcastsctl/internal/testenv"
 )
+
+func TestMain(m *testing.M) { testenv.RunWithPrivateCache(m) }
 
 func TestBrowserUpdateCannotRestoreLoggedOutSession(t *testing.T) {
 	t.Setenv(config.EnvConfigPath, filepath.Join(t.TempDir(), "config.json"))

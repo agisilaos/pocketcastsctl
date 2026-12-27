@@ -12,6 +12,16 @@ import (
 	"time"
 )
 
+var liveBrowserHome = os.Getenv("HOME")
+
+// Use the original browser profile only for cookie discovery. Restore the
+// test home before verification can invalidate display caches.
+func liveBrowserCandidates(t *testing.T, ctx context.Context, browser string) ([]BrowserCandidate, []string, error) {
+	defer t.Setenv("HOME", os.Getenv("HOME"))
+	t.Setenv("HOME", liveBrowserHome)
+	return BrowserCandidates(ctx, NewSweetCookieReader(), browser, "", time.Now())
+}
+
 // TestLiveBrowserSession is an opt-in, non-persisting smoke test. It decrypts
 // only Pocket Casts' auth cookie, validates it, and never prints token material.
 //
@@ -29,7 +39,7 @@ func TestLiveBrowserSession(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	candidates, warnings, err := BrowserCandidates(ctx, NewSweetCookieReader(), browser, "", time.Now())
+	candidates, warnings, err := liveBrowserCandidates(t, ctx, browser)
 	if err != nil {
 		t.Fatalf("read %s Pocket Casts session: %v", browser, err)
 	}
@@ -59,7 +69,7 @@ func TestLiveWebPlayerScopeMatrix(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	candidates, _, err := BrowserCandidates(ctx, NewSweetCookieReader(), browser, "", time.Now())
+	candidates, _, err := liveBrowserCandidates(t, ctx, browser)
 	if err != nil || len(candidates) == 0 {
 		t.Fatalf("read %s Pocket Casts session: candidates=%d error=%v", browser, len(candidates), err)
 	}
@@ -102,9 +112,8 @@ func probeAuthenticatedRoute(ctx context.Context, route, accessToken string) (in
 }
 
 func redactLivePath(message string) string {
-	home, err := os.UserHomeDir()
-	if err != nil || home == "" {
+	if liveBrowserHome == "" {
 		return message
 	}
-	return strings.ReplaceAll(message, home, "~")
+	return strings.ReplaceAll(message, liveBrowserHome, "~")
 }

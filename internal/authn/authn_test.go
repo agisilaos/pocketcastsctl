@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -19,6 +20,7 @@ import (
 
 	"pocketcastsctl/internal/config"
 	"pocketcastsctl/internal/pocketcasts"
+	"pocketcastsctl/internal/testenv"
 )
 
 func TestMain(m *testing.M) {
@@ -27,7 +29,7 @@ func TestMain(m *testing.M) {
 			panic(err)
 		}
 	}
-	m.Run()
+	testenv.RunWithPrivateCache(m)
 }
 
 type memoryStore struct {
@@ -100,6 +102,41 @@ func (s *memoryStore) Delete(_ context.Context, key string) error {
 	delete(s.credentials, key)
 	s.deletes = append(s.deletes, key)
 	return nil
+}
+
+func TestUnauthorizedFixturePreservesCallerCache(t *testing.T) {
+	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
+		t.Skip("display cache invalidation is disabled on this platform")
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CACHE_HOME", home)
+	root, err := os.UserCacheDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rel, err := filepath.Rel(home, root); err != nil || !filepath.IsLocal(rel) {
+		t.Fatal("refusing to seed a cache root outside the test home")
+	}
+	dir := filepath.Join(root, "pocketcastsctl-upnext-v1")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, slot := range []string{"list", "now"} {
+		if err := os.WriteFile(filepath.Join(dir, slot), []byte("caller"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.v",
+		"-test.run=^TestSavedAccessOnlyRejectionRetainsUnauthorizedStatus$")
+	if out, err := cmd.CombinedOutput(); err != nil || !bytes.Contains(out, []byte("--- PASS: TestSavedAccessOnly")) {
+		t.Fatalf("unauthorized fixture failed: %v", err)
+	}
+	for _, slot := range []string{"list", "now"} {
+		if data, err := os.ReadFile(filepath.Join(dir, slot)); err != nil || string(data) != "caller" {
+			t.Errorf("unauthorized fixture changed caller cache slot %s", slot)
+		}
+	}
 }
 
 func TestManagerFixturesIgnoreInheritedToken(t *testing.T) {
