@@ -183,7 +183,7 @@ func (cli commandHost) renderAuthCommandError(command, code string, err error, m
 		fmt.Fprintln(out, "status\terror")
 		fmt.Fprintf(out, "command\t%s\n", command)
 		fmt.Fprintf(out, "code\t%s\n", code)
-		fmt.Fprintf(out, "error\t%s\n", message)
+		fmt.Fprintf(out, "error\t%s\n", plainQueueField(message))
 		if applied {
 			fmt.Fprintf(out, "persistence_outcome\t%s\n", partial.Outcome)
 		}
@@ -237,13 +237,13 @@ func (cli commandHost) renderAuthSuccess(command string, session authn.SessionMe
 		out := cli.checkedStdout()
 		fmt.Fprintln(out, "status\tok")
 		fmt.Fprintf(out, "command\t%s\n", command)
-		fmt.Fprintf(out, "method\t%s\n", session.Method)
-		fmt.Fprintf(out, "scope\t%s\n", session.Scope)
+		fmt.Fprintf(out, "method\t%s\n", plainQueueField(session.Method))
+		fmt.Fprintf(out, "scope\t%s\n", plainQueueField(session.Scope))
 		if source != "" {
-			fmt.Fprintf(out, "browser\t%s\n", source)
+			fmt.Fprintf(out, "browser\t%s\n", plainQueueField(source))
 		}
 		if profile != "" {
-			fmt.Fprintf(out, "profile\t%s\n", profile)
+			fmt.Fprintf(out, "profile\t%s\n", plainQueueField(profile))
 		}
 		return cli.authSuccessStatus(command, mode, out.err)
 	default:

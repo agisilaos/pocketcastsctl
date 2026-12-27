@@ -431,16 +431,16 @@ func (cli commandHost) printSetupPlain(report setupReport) error {
 	for i, step := range report.Steps {
 		fmt.Fprintf(out, "step_%d_id\t%s\n", i+1, step.ID)
 		fmt.Fprintf(out, "step_%d_status\t%s\n", i+1, step.Status)
-		fmt.Fprintf(out, "step_%d_message\t%s\n", i+1, step.Message)
+		fmt.Fprintf(out, "step_%d_message\t%s\n", i+1, plainQueueField(step.Message))
 		if strings.TrimSpace(step.Hint) != "" {
-			fmt.Fprintf(out, "step_%d_hint\t%s\n", i+1, step.Hint)
+			fmt.Fprintf(out, "step_%d_hint\t%s\n", i+1, plainQueueField(step.Hint))
 		}
 	}
 	if strings.TrimSpace(report.Error) != "" {
-		fmt.Fprintf(out, "error\t%s\n", report.Error)
+		fmt.Fprintf(out, "error\t%s\n", plainQueueField(report.Error))
 	}
 	for i, n := range report.Next {
-		fmt.Fprintf(out, "next_%d\t%s\n", i+1, n)
+		fmt.Fprintf(out, "next_%d\t%s\n", i+1, plainQueueField(n))
 	}
 	return out.err
 }

@@ -2,10 +2,13 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"pocketcastsctl/internal/authn"
+	"pocketcastsctl/internal/config"
 )
 
 func TestAuthOutputModeMatrix(t *testing.T) {
@@ -187,5 +190,41 @@ func TestAuthOutputConflictTakesValidationPrecedence(t *testing.T) {
 				t.Fatalf("stderr contains lower-priority validation %q: %q", tt.notContain, stderr)
 			}
 		})
+	}
+}
+
+func TestAuthPlainFieldBoundaries(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+	cli.setupEnvironmentForTest(t, false, false)
+	const raw = "prefix\nsource\tfixture\rend"
+	const normalized = "prefix source fixture end"
+	t.Setenv(config.EnvURLContains, raw)
+	code, plain, stderr := cli.runForTest(t, []string{"auth", "status", "--plain"}, "")
+	if code != 0 || strings.Count(plain, "\nsource\t") != 1 || !strings.Contains(plain, "url_contains\t"+normalized+"\n") {
+		t.Errorf("status exit=%d, stdout=%q stderr=%q", code, plain, stderr)
+	}
+	code, out, stderr := cli.runForTest(t, []string{"auth", "status", "--json"}, "")
+	var result map[string]any
+	if code != 0 || json.Unmarshal([]byte(out), &result) != nil || result["url_contains"] != raw {
+		t.Errorf("status JSON lost original value: exit=%d stdout=%q stderr=%q", code, out, stderr)
+	}
+	t.Setenv(config.EnvConfigPath, filepath.Join(t.TempDir(), raw+".json"))
+	writeEffectiveConfigForTest(t, config.Default())
+	_, doctor, _ := cli.runForTest(t, []string{"doctor", "--quick", "--plain"}, "")
+	if !strings.Contains(doctor, normalized+".json\n") {
+		t.Errorf("doctor config path split a row: %q", doctor)
+	}
+	var rendered strings.Builder
+	cli.stdout = &rendered
+	cli.renderAuthCommandError("auth login", "auth.login.failed", errors.New(raw), authOutputPlain, 1)
+	cli.renderAuthSuccess("auth import-browser", authn.SessionMetadata{Method: raw, Scope: raw}, "chrome", raw, authOutputPlain)
+	cli.renderSetupOutput(setupReport{Steps: []setupStep{{Message: raw, Hint: raw}}, Error: raw, Next: []string{raw}}, setupOptions{plainOut: true}, 1)
+	for _, key := range []string{"error", "method", "scope", "profile", "step_1_message", "step_1_hint", "next_1"} {
+		if !strings.Contains(rendered.String(), key+"\t"+normalized+"\n") {
+			t.Errorf("missing normalized field %q", key)
+		}
+	}
+	if strings.Contains(rendered.String(), raw) {
+		t.Errorf("plain output contains a split field: %q", rendered.String())
 	}
 }

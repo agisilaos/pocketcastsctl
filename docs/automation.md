@@ -10,7 +10,7 @@
 - Diagnostics, warnings, prompts, and errors are written to `stderr`.
 - For scripting:
   - Prefer `--json` where available for structured output.
-  - Prefer `--plain` for stable tab/line-oriented output.
+  - Prefer `--plain` for stable tab/line-oriented output. In `auth`, `setup` and `doctor`, embedded tabs and line breaks in a field collapse to a space. Use `--json` to preserve them.
 - `--json` and `--plain` are mutually exclusive for API-authentication commands.
 - Destructive safety checks (for example `queue api rm` without `--force` in non-interactive mode) fail with a non-zero exit code and error text on `stderr`.
 

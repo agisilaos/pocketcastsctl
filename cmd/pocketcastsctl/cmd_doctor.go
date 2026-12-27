@@ -97,10 +97,10 @@ func (cli invocation) runDoctor(args []string, cfg config.Config) int {
 	} else if *plain {
 		out := cli.checkedStdout()
 		for _, c := range checks {
-			fmt.Fprintf(out, "%s\t%s\t%s\t%s\n", c.Status, c.ID, c.Code, c.Message)
+			fmt.Fprintf(out, "%s\t%s\t%s\t%s\n", c.Status, c.ID, c.Code, plainQueueField(c.Message))
 		}
 		for _, fx := range appliedFixes {
-			fmt.Fprintf(out, "%s\tdoctor_fix\t%s\t%s\n", fx.Status, fx.Action, fx.Message)
+			fmt.Fprintf(out, "%s\tdoctor_fix\t%s\t%s\n", fx.Status, plainQueueField(fx.Action), plainQueueField(fx.Message))
 		}
 		writeErr = out.err
 	}

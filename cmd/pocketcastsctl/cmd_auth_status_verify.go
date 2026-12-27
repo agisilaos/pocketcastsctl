@@ -105,11 +105,11 @@ func (cli invocation) runAuthStatus(args []string, cfg config.Config) int {
 			"url_contains",
 		}
 		for _, k := range keys {
-			fmt.Fprintf(out, "%s\t%v\n", k, status[k])
+			fmt.Fprintf(out, "%s\t%s\n", k, plainQueueField(fmt.Sprint(status[k])))
 		}
 		for _, key := range []string{"account_id", "email", "method", "scope", "error"} {
 			if value, ok := status[key]; ok {
-				fmt.Fprintf(out, "%s\t%v\n", key, value)
+				fmt.Fprintf(out, "%s\t%s\n", key, plainQueueField(fmt.Sprint(value)))
 			}
 		}
 		if exp, ok := status["token_expiry_unix"]; ok {
@@ -210,7 +210,7 @@ func (cli invocation) runAuthVerify(args []string, cfg config.Config) int {
 			fmt.Fprintf(out, "verified\t%v\n", status["verified"])
 			fmt.Fprintf(out, "status\t%v\n", status["status"])
 			if e, ok := status["error"]; ok {
-				fmt.Fprintf(out, "error\t%v\n", e)
+				fmt.Fprintf(out, "error\t%s\n", plainQueueField(fmt.Sprint(e)))
 			}
 			if outcome, ok := status["persistence_outcome"]; ok {
 				fmt.Fprintf(out, "persistence_outcome\t%s\n", outcome)
