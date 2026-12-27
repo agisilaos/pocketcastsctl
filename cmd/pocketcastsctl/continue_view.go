@@ -62,7 +62,7 @@ func (v continueView) list(w io.Writer, rows []continueCandidate, dry bool) {
 		title := queueFit(queueText(ep.Title, "(untitled)"), room)
 		fmt.Fprintf(w, "\n%s\n%s\n", v.bold(prefix+title), v.details(ep, p, indent))
 		if dry {
-			fmt.Fprintf(w, "%sSaved at %s\n", indent, formatHMS(p.WholeSeconds()))
+			fmt.Fprintf(w, "%sSaved at %s\n", indent, formatHMS(int64(p.WholeSeconds())))
 		}
 	}
 }

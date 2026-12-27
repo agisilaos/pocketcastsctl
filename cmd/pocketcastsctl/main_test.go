@@ -601,6 +601,16 @@ func TestRedactUserPath(t *testing.T) {
 	}
 }
 
+func TestPlaybackTimeBounds(t *testing.T) {
+	negative, large := int64(-1), int64(1)<<32
+	if playbackTime(nil) != "unknown" || playbackTime(&negative) != "unknown" || formatHMS(negative) != "0:00" {
+		t.Fatal("missing or negative playback time lost its display convention")
+	}
+	if got := playbackTime(&large); got != "1193046:28:16" {
+		t.Fatalf("large playback time = %q", got)
+	}
+}
+
 func TestFormatHMS(t *testing.T) {
 	if got := formatHMS(1805); got != "30:05" {
 		t.Fatalf("formatHMS(1805) = %q, want 30:05", got)

@@ -47,14 +47,7 @@ func playbackTime(value *int64) string {
 	if value == nil || *value < 0 {
 		return "unknown"
 	}
-	seconds := *value
-	hours := seconds / 3600
-	minutes := (seconds % 3600) / 60
-	remainingSeconds := seconds % 60
-	if hours > 0 {
-		return fmt.Sprintf("%d:%02d:%02d", hours, minutes, remainingSeconds)
-	}
-	return fmt.Sprintf("%d:%02d", minutes, remainingSeconds)
+	return formatHMS(*value)
 }
 
 func playbackPercent(value *float64) string {

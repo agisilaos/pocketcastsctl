@@ -139,7 +139,7 @@ func (cli invocation) runLocalPlay(args []string, cfg config.Config) int {
 	if *dryRun {
 		line := fmt.Sprintf("dry-run: would play local audio: %s (%s)", safeEpisodeTitle(target.Episode), target.Episode.UUID)
 		if startAt > 0 {
-			line += " [from " + formatHMS(startAt) + "] (requires mpv)"
+			line += " [from " + formatHMS(int64(startAt)) + "] (requires mpv)"
 		}
 		return cli.plainStatus("local play", cli.writeLine(line))
 	}
@@ -153,7 +153,7 @@ func (cli invocation) playLocalEpisode(ep pocketcasts.UpNextEpisode, startAt int
 	}
 	title := safeEpisodeTitle(ep)
 	if snapshot.StartOffsetApplied {
-		fmt.Fprintf(cli.stdout, "playing (local): %s [mpv start requested at %s]\n", title, formatHMS(startAt))
+		fmt.Fprintf(cli.stdout, "playing (local): %s [mpv start requested at %s]\n", title, formatHMS(int64(startAt)))
 		return 0
 	}
 	fmt.Fprintf(cli.stdout, "playing (local): %s\n", title)
@@ -189,7 +189,7 @@ func (cli invocation) launchLocalEpisode(ep pocketcasts.UpNextEpisode, startAt i
 	})
 	cli.printWarnings("local play", snapshot.Warnings)
 	if errors.Is(err, localplayback.ErrResumeRequiresMPV) {
-		fmt.Fprintf(cli.stderr, "local playback unchanged: continuing from %s requires mpv.\n", formatHMS(startAt))
+		fmt.Fprintf(cli.stderr, "local playback unchanged: continuing from %s requires mpv.\n", formatHMS(int64(startAt)))
 		fmt.Fprintln(cli.stderr, "Install mpv with `brew install mpv`, or use --from-start with local play or local pick to play from the beginning.")
 		return localplayback.Snapshot{}, 1
 	}

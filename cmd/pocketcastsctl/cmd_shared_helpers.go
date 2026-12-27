@@ -37,7 +37,7 @@ func (cli browserEnvironment) cliCommand(args string) string {
 	return command + " " + args
 }
 
-func formatHMS(total int) string {
+func formatHMS(total int64) string {
 	if total < 0 {
 		total = 0
 	}

@@ -223,7 +223,7 @@ func continueCandidates(snapshot pocketcasts.UpNextSnapshot) ([]continueCandidat
 
 func printContinueRows(out io.Writer, rows []continueCandidate) {
 	for _, row := range rows {
-		fmt.Fprintf(out, "%2d. %q  [saved %s]\n", row.queueNumber(), row.Episode.Title, formatHMS(row.progress.WholeSeconds()))
+		fmt.Fprintf(out, "%2d. %q  [saved %s]\n", row.queueNumber(), row.Episode.Title, formatHMS(int64(row.progress.WholeSeconds())))
 	}
 }
 
