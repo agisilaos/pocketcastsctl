@@ -142,8 +142,7 @@ func keychainWrite(ctx context.Context, service, key, value string) error {
 	}
 	cmd := exec.CommandContext(ctx, "/usr/bin/security", "-i")
 	cmd.Stdin = strings.NewReader(command)
-	if output, err := cmd.CombinedOutput(); err != nil {
-		_ = output // Never include helper output; it may contain sensitive context.
+	if err := cmd.Run(); err != nil {
 		return keychainCommandError(ctx, err)
 	}
 	return nil
