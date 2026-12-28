@@ -3,14 +3,19 @@ package upnextretry
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"testing/synctest"
 	"time"
 
+	"pocketcastsctl/internal/authn"
 	"pocketcastsctl/internal/pocketcasts"
 	"pocketcastsctl/internal/retryafter"
 )
@@ -160,6 +165,32 @@ func TestRetryAfterSurvivesFailedRead(t *testing.T) {
 			delay, ok := retryafter.Delay(err, 0, time.Time{})
 			if calls != 1 || !ok || delay != 15*time.Second || (code != 307 && !errors.Is(err, context.DeadlineExceeded)) {
 				t.Fatalf("status=%d calls=%d err=%v delay=%v ok=%t", code, calls, err, delay, ok)
+			}
+		})
+	}
+}
+
+func TestUpNextRetryUsesStructuredErrors(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{"nil", nil, false},
+		{"cancelled", context.Canceled, false},
+		{"missing credential", fmt.Errorf("load: %w", authn.ErrNotConfigured), false},
+		{"unavailable credential", authn.ErrCredentialUnavailable, false},
+		{"EOF", fmt.Errorf("read: %w", io.EOF), true},
+		{"unexpected EOF", io.ErrUnexpectedEOF, true},
+		{"refused", &net.OpError{Op: "dial", Err: syscall.ECONNREFUSED}, true},
+		{"broken pipe", syscall.EPIPE, true},
+		{"request timeout", &url.Error{Op: "Post", Err: context.DeadlineExceeded}, true},
+		{"temporary DNS", &net.DNSError{IsTemporary: true}, true},
+		{"text", errors.New("timeout temporarily unavailable EOF connection refused"), false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if got := Retryable(test.err); got != test.want {
+				t.Fatalf("retryable(%v)=%v, want %v", test.err, got, test.want)
 			}
 		})
 	}

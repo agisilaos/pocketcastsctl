@@ -8,7 +8,6 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -93,32 +92,6 @@ func TestUpNextProbeClassificationAndRetries(t *testing.T) {
 				if configured := result.authStatus(false); configured.Status != "configured" || configured.Error != "" {
 					t.Fatalf("verification disabled changed credential status: %+v", configured)
 				}
-			}
-		})
-	}
-}
-
-func TestUpNextRetryUsesStructuredErrors(t *testing.T) {
-	for _, test := range []struct {
-		name string
-		err  error
-		want bool
-	}{
-		{"nil", nil, false},
-		{"cancelled", context.Canceled, false},
-		{"missing credential", fmt.Errorf("load: %w", authn.ErrNotConfigured), false},
-		{"unavailable credential", authn.ErrCredentialUnavailable, false},
-		{"EOF", fmt.Errorf("read: %w", io.EOF), true},
-		{"unexpected EOF", io.ErrUnexpectedEOF, true},
-		{"refused", &net.OpError{Op: "dial", Err: syscall.ECONNREFUSED}, true},
-		{"broken pipe", syscall.EPIPE, true},
-		{"request timeout", &url.Error{Op: "Post", Err: context.DeadlineExceeded}, true},
-		{"temporary DNS", &net.DNSError{IsTemporary: true}, true},
-		{"text", errors.New("timeout temporarily unavailable EOF connection refused"), false},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			if got := upnextretry.Retryable(test.err); got != test.want {
-				t.Fatalf("retryable(%v)=%v, want %v", test.err, got, test.want)
 			}
 		})
 	}
