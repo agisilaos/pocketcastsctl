@@ -83,8 +83,9 @@ func (cli invocation) runQueueAPIRemove(args []string, cfg config.Config, ctx co
 		return code
 	}
 	client := cli.newAuthenticatedClient(cfg)
-	if ok, code := cli.requireMinPositionalArgsOrExit(fs, 1, "usage: pocketcastsctl queue api rm <episode-uuid> [more-uuids...]"); !ok {
-		return code
+	if fs.NArg() == 0 {
+		cli.errln("usage: pocketcastsctl queue api rm <episode-uuid> [more-uuids...]")
+		return 2
 	}
 	uuids := make([]string, 0, fs.NArg())
 	for i := 0; i < fs.NArg(); i++ {

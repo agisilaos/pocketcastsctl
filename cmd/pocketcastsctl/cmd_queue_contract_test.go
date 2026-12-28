@@ -133,6 +133,10 @@ func TestQueueRemoveMatchesPreview(t *testing.T) {
 	if n := requests.Load(); n != 0 || code != 0 || out != strings.Join(want, "\n")+"\n" || stderr != "" {
 		t.Fatalf("preview: requests=%d code=%d stdout=%q stderr=%q", n, code, out, stderr)
 	}
+	code, out, stderr = runForTest(t, []string{"queue", "api", "rm", "--force"}, "")
+	if n := requests.Load(); n != 0 || code != 2 || out != "" || stderr != "usage: pocketcastsctl queue api rm <episode-uuid> [more-uuids...]\n" {
+		t.Fatalf("missing IDs: requests=%d code=%d stdout=%q stderr=%q", n, code, out, stderr)
+	}
 	code, out, stderr = runForTest(t, []string{"queue", "api", "rm", "--force", "  "}, "")
 	if n := requests.Load(); n != 0 || code != 2 || out != "" || !strings.Contains(stderr, "no uuids provided") {
 		t.Fatalf("blank IDs: requests=%d code=%d stdout=%q stderr=%q", n, code, out, stderr)

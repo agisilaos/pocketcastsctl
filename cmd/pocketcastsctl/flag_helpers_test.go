@@ -29,7 +29,7 @@ func TestParseFlagsOrExit(t *testing.T) {
 	})
 }
 
-func TestRequirePositionalArgsHelpers(t *testing.T) {
+func TestRequireExactPositionalArgsOrExit(t *testing.T) {
 	fs := flag.NewFlagSet("x", flag.ContinueOnError)
 	_ = fs.Parse([]string{"a"})
 
@@ -41,10 +41,5 @@ func TestRequirePositionalArgsHelpers(t *testing.T) {
 	ok, code = systemHost().requireExactPositionalArgsOrExit(fs, 1, "usage")
 	if !ok || code != 0 {
 		t.Fatalf("requireExactPositionalArgsOrExit ok=%v code=%d, want true/0", ok, code)
-	}
-
-	ok, code = systemHost().requireMinPositionalArgsOrExit(fs, 2, "usage")
-	if ok || code != 2 {
-		t.Fatalf("requireMinPositionalArgsOrExit ok=%v code=%d, want false/2", ok, code)
 	}
 }

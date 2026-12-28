@@ -79,11 +79,3 @@ func (cli commandHost) requireExactPositionalArgsOrExit(fs *flag.FlagSet, n int,
 	}
 	return true, 0
 }
-
-func (cli commandHost) requireMinPositionalArgsOrExit(fs *flag.FlagSet, min int, usage string) (bool, int) {
-	if fs.NArg() < min {
-		cli.errln(usage)
-		return false, 2
-	}
-	return true, 0
-}
