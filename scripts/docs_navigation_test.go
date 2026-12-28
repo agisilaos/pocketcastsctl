@@ -1,6 +1,7 @@
 package scripts_test
 
 import (
+	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -49,6 +50,20 @@ scripts/changelog-context.sh scripts/release-check.sh scripts/release.sh RELEASI
 [Guide](docs/guide.md#choose-an-episode)
 `
 	const guide = "# Choose an episode!\n## Play\n## Play\n[Second](#play-1) [Back](../README.md#queue-safety)\n"
+	for _, file := range []string{"README.md", "CHANGELOG.md", "RELEASING.md"} {
+		t.Run("missing "+file, func(t *testing.T) {
+			repo := setupDocsNavigationRepo(t)
+			mustWriteFile(t, filepath.Join(repo, "README.md"), readme)
+			mustWriteFile(t, filepath.Join(repo, "docs/guide.md"), guide)
+			if err := os.Remove(filepath.Join(repo, file)); err != nil {
+				t.Fatal(err)
+			}
+			out, err := runCmd(repo, "bash", "scripts/docs-check.sh")
+			if err == nil || !strings.Contains(out, file+" not found") {
+				t.Fatalf("missing %s: got %v\n%s", file, err, out)
+			}
+		})
+	}
 	for _, tc := range []struct{ name, extra, want string }{
 		{"valid", "[remote](https://example.invalid/#absent)\n`[sample](#absent)`\n~~~\n[example](#absent)\n~~~\n", ""},
 		{"deleted guide", "[missing](deleted.md)", "deleted.md"},
