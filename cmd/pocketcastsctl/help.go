@@ -46,7 +46,7 @@ var usageText = map[string]string{
 	"har graphql":         "pocketcastsctl har graphql [--host host] [--json] <file.har>",
 	"har redact":          "pocketcastsctl har redact <in.har> <out.har>",
 	"doctor explain":      "pocketcastsctl doctor explain <code> [--json]",
-	"setup":               "pocketcastsctl setup [run|check|auth|verify] [--json|--plain] [--no-input]",
+	"setup":               setupUsage,
 	"setup run":           "pocketcastsctl setup run [--json|--plain] [--no-input]",
 	"setup check":         "pocketcastsctl setup check [--json|--plain] [--no-input]",
 	"setup auth":          "pocketcastsctl setup auth [--json|--plain] [--no-input]",
@@ -321,8 +321,10 @@ func (cli commandHost) printSetupHelp() {
 	fmt.Fprint(cli.stdout, setupHelpText)
 }
 
+const setupUsage = "pocketcastsctl setup [run|check|auth|verify] [--json|--plain] [--no-input]"
+
 const setupHelpText = `Usage:
-  pocketcastsctl setup [run|check|auth|verify] [--json|--plain] [--no-input]
+  ` + setupUsage + `
 
 Recommended first-run flow:
   1. pocketcastsctl setup          Sign in or import a session in a terminal.
