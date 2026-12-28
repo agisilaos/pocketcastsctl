@@ -60,10 +60,6 @@ func (f webControlFlags) controllerOptions() browsercontrol.Options {
 	}
 }
 
-func (cli invocation) webTarget(f webControlFlags) browserTarget {
-	return cli.newBrowserTarget(f.browser, f.browserApp, f.urlContains)
-}
-
 func (cli invocation) parseWebFlagsOrExit(fs *flag.FlagSet, args []string, app *string) (bool, int) {
 	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
 		return false, code
@@ -93,7 +89,7 @@ func (cli invocation) prepareWebController(flags webControlFlags, operation stri
 		fmt.Fprintf(cli.stderr, "invalid browser options: %v\n", err)
 		return nil, browserTarget{}, 2
 	}
-	target := cli.webTarget(flags)
+	target := cli.newBrowserTarget(flags.browser, flags.browserApp, flags.urlContains)
 	if err := target.applicationError(); err != nil {
 		target.printFailure(cli.stderr, operation, err)
 		return nil, browserTarget{}, 1
