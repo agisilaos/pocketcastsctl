@@ -307,7 +307,11 @@ func TestRejectedEnvironmentTokenRecovery(t *testing.T) {
 	}))
 	defer server.Close()
 	configureAPIBaseURLForTest(t, server.URL)
-	for _, command := range []string{"setup", "setup --json", "setup verify --plain", "auth verify", "queue api ls", "doctor --full --fix"} {
+	for _, command := range []string{
+		"setup", "setup --json", "setup verify --plain", "auth verify", "doctor --full --fix",
+		"queue api ls", "queue api play --dry-run 1", "queue api pick --no-play",
+		"queue api bump --dry-run 1", "queue api move --dry-run 1 2", "queue api dedupe --dry-run",
+	} {
 		t.Run(command, func(t *testing.T) {
 			code, stdout, stderr := cli.runForTest(t, strings.Fields(command), "")
 			output := stdout + stderr

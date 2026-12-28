@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"pocketcastsctl/internal/authutil"
 	"pocketcastsctl/internal/config"
 	"pocketcastsctl/internal/pocketcasts"
 	"pocketcastsctl/internal/upnextretry"
@@ -27,4 +28,11 @@ func (cli invocation) loadCompleteQueue(ctx context.Context, cfg config.Config) 
 		return pocketcasts.UpNextSnapshot{}, fmt.Errorf("failed to parse queue: %w", err)
 	}
 	return snapshot, nil
+}
+
+func (cli commandHost) printQueueReadError(command string, err error) {
+	cli.errf("%s: %v\n", command, err)
+	if authutil.IsUnauthorizedError(err) {
+		cli.printAuthRecoveryHint()
+	}
 }

@@ -8,7 +8,6 @@ import (
 	"strconv"
 	"strings"
 
-	"pocketcastsctl/internal/authutil"
 	"pocketcastsctl/internal/config"
 	"pocketcastsctl/internal/pocketcasts"
 )
@@ -43,10 +42,7 @@ func (cli invocation) runQueueAPIReorder(action string, args []string, cfg confi
 
 	snapshot, err := cli.loadCompleteQueue(ctx, cfg)
 	if err != nil {
-		cli.errf("%s: %v\n", topic, err)
-		if authutil.IsUnauthorizedError(err) {
-			cli.printAuthRecoveryHint()
-		}
+		cli.printQueueReadError(topic, err)
 		return 1
 	}
 	eps := snapshot.Episodes

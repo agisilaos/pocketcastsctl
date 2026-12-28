@@ -5,7 +5,6 @@ import (
 	"flag"
 	"fmt"
 
-	"pocketcastsctl/internal/authutil"
 	"pocketcastsctl/internal/config"
 	"pocketcastsctl/internal/pocketcasts"
 )
@@ -97,10 +96,7 @@ func (cli invocation) runQueueAPIPick(args []string, cfg config.Config, ctx cont
 func (cli invocation) loadWebPlaybackQueue(ctx context.Context, cfg config.Config, command string) (pocketcasts.UpNextSnapshot, bool) {
 	snapshot, err := cli.loadCompleteQueue(ctx, cfg)
 	if err != nil {
-		fmt.Fprintf(cli.stderr, "%s: %v\n", command, err)
-		if authutil.IsUnauthorizedError(err) {
-			cli.printAuthRecoveryHint()
-		}
+		cli.printQueueReadError(command, err)
 		return pocketcasts.UpNextSnapshot{}, false
 	}
 	return snapshot, true
