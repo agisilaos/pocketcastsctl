@@ -296,7 +296,7 @@ _pocketcastsctl_candidates() {
 `)
 	walkCompletion(tree, "", func(node completionCommand, path string) {
 		for _, option := range node.options {
-			if option.takesValue {
+			if len(option.values) > 0 {
 				fmt.Fprintf(&b, "      %s) choices=(%s) ;;\n", completionQuote(path+"|--"+option.name), completionWords(option.values, completionQuote))
 			}
 		}
@@ -426,7 +426,7 @@ func renderFishCompletion(tree completionCommand) string {
 `)
 	walkCompletion(tree, "", func(node completionCommand, path string) {
 		for _, option := range node.options {
-			if option.takesValue {
+			if len(option.values) > 0 {
 				fmt.Fprintf(&b, "            case %s\n                set choices %s\n", completionFishQuote(path+"|--"+option.name), completionWords(option.values, completionFishQuote))
 			}
 		}
