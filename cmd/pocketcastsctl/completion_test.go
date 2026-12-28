@@ -343,10 +343,15 @@ func TestCompletionValuesAndScope(t *testing.T) {
 func TestCompletionScriptsDeterministic(t *testing.T) {
 	cli := newInvocation("pocketcastsctl")
 
-	first := cli.completionScripts()
-	for i := 0; i < 5; i++ {
-		if !reflect.DeepEqual(first, cli.completionScripts()) {
-			t.Fatal("completion generation is not deterministic")
+	for _, shell := range []string{"bash", "zsh", "fish"} {
+		first, ok := cli.completionScript(shell)
+		if !ok || first == "" {
+			t.Fatalf("missing %s completion", shell)
+		}
+		for range 5 {
+			if got, ok := cli.completionScript(shell); !ok || got != first {
+				t.Fatalf("%s completion generation is not deterministic", shell)
+			}
 		}
 	}
 }

@@ -20,7 +20,7 @@ func (cli invocation) runCompletion(args []string) int {
 		return 2
 	}
 	shell := strings.ToLower(strings.TrimSpace(args[0]))
-	script, ok := cli.completionScripts()[shell]
+	script, ok := cli.completionScript(shell)
 	if !ok {
 		fmt.Fprintf(cli.stderr, "unknown shell: %s (supported: bash, zsh, fish)\n", shell)
 		return 2
@@ -452,11 +452,10 @@ complete -c pocketcastsctl -f -a '(__pocketcastsctl_candidates)'
 	return b.String()
 }
 
-func (cli invocation) completionScripts() map[string]string {
-	tree := cli.completionTree()
-	resolver := renderArrayCompletion(tree)
-	return map[string]string{
-		"bash": "#!/usr/bin/env bash\n" + resolver + `_pocketcastsctl_completions() {
+func (cli invocation) completionScript(shell string) (string, bool) {
+	switch shell {
+	case "bash":
+		return "#!/usr/bin/env bash\n" + renderArrayCompletion(cli.completionTree()) + `_pocketcastsctl_completions() {
   # Bash through 4.2 reports COMP_POINT in bytes. Newer Bash reports
   # characters, so leave the active locale in place for its string offsets.
   if (( BASH_VERSINFO[0] < 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] <= 2) )); then
@@ -518,8 +517,9 @@ func (cli invocation) completionScripts() map[string]string {
   )
 }
 complete -F _pocketcastsctl_completions pocketcastsctl
-`,
-		"zsh": "#compdef pocketcastsctl\n" + resolver + `_pocketcastsctl_completions() {
+`, true
+	case "zsh":
+		return "#compdef pocketcastsctl\n" + renderArrayCompletion(cli.completionTree()) + `_pocketcastsctl_completions() {
   local output unquoted cur="${(Q)words[CURRENT]}"
   local -a candidates prior
   if (( CURRENT > 2 )); then prior=("${(@Q)words[2,CURRENT-1]}"); fi
@@ -534,7 +534,10 @@ complete -F _pocketcastsctl_completions pocketcastsctl
   compadd -a candidates
 }
 _pocketcastsctl_completions "$@"
-`,
-		"fish": renderFishCompletion(tree),
+`, true
+	case "fish":
+		return renderFishCompletion(cli.completionTree()), true
+	default:
+		return "", false
 	}
 }
