@@ -57,6 +57,20 @@ func (cli invocation) runLocalLifecycle(action string, args []string) int {
 	}
 }
 
+func (cli invocation) loadLocalPlaybackQueue(cfg config.Config, command string) (pocketcasts.UpNextSnapshot, bool) {
+	client := cli.newAuthenticatedClient(cfg)
+	snapshot, _, err := upnextretry.LocalPlayback().Fetch(context.Background(), client, "0")
+	if err != nil {
+		fmt.Fprintf(cli.stderr, "%s: failed to fetch queue: %v\n", command, err)
+		return pocketcasts.UpNextSnapshot{}, false
+	}
+	if err := snapshot.RequireCompleteQueue(); err != nil {
+		fmt.Fprintf(cli.stderr, "%s: failed to parse queue: %v\n", command, err)
+		return pocketcasts.UpNextSnapshot{}, false
+	}
+	return snapshot, true
+}
+
 func (cli invocation) runLocalPick(args []string, cfg config.Config) int {
 	fs := flag.NewFlagSet("local pick", flag.ContinueOnError)
 	fs.SetOutput(cli.stderr)
@@ -74,14 +88,8 @@ func (cli invocation) runLocalPick(args []string, cfg config.Config) int {
 		return 2
 	}
 
-	client := cli.newAuthenticatedClient(cfg)
-	snapshot, _, err := upnextretry.LocalPlayback().Fetch(context.Background(), client, "0")
-	if err != nil {
-		fmt.Fprintf(cli.stderr, "local pick: failed to fetch queue: %v\n", err)
-		return 1
-	}
-	if err := snapshot.RequireCompleteQueue(); err != nil {
-		fmt.Fprintf(cli.stderr, "local pick: failed to parse queue: %v\n", err)
+	snapshot, ok := cli.loadLocalPlaybackQueue(cfg, fs.Name())
+	if !ok {
 		return 1
 	}
 	chosen, err := cli.pickQueueEpisode(snapshot, filters)
@@ -109,14 +117,8 @@ func (cli invocation) runLocalPlay(args []string, cfg config.Config) int {
 		return 2
 	}
 
-	client := cli.newAuthenticatedClient(cfg)
-	snapshot, _, err := upnextretry.LocalPlayback().Fetch(context.Background(), client, "0")
-	if err != nil {
-		fmt.Fprintf(cli.stderr, "local play: failed to fetch queue: %v\n", err)
-		return 1
-	}
-	if err := snapshot.RequireCompleteQueue(); err != nil {
-		fmt.Fprintf(cli.stderr, "local play: failed to parse queue: %v\n", err)
+	snapshot, ok := cli.loadLocalPlaybackQueue(cfg, fs.Name())
+	if !ok {
 		return 1
 	}
 	if len(snapshot.Episodes) == 0 {
