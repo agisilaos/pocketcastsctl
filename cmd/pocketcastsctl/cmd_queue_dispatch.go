@@ -54,12 +54,9 @@ func (cli invocation) runQueue(args []string, cfg config.Config) int {
 		cli.errln("queue ls: --offset must be nonnegative")
 		return 2
 	}
-	if table.enabled() {
-		if *jsonOut || *countOnly {
-			cli.errf("%s: use --columns and --header only with plain output\n", fs.Name())
-			return 2
-		}
-		*plain = true
+	if err := table.selectPlain(plain, *jsonOut || *countOnly); err != nil {
+		cli.errf("%s: %v\n", fs.Name(), err)
+		return 2
 	}
 	if *countOnly && (*plain || *jsonOut) {
 		cli.errln("queue ls: use --count without --plain or --json")

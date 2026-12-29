@@ -237,12 +237,9 @@ func (cli invocation) runHARReport(report string, args []string) int {
 		cli.errf("%s: start --path-prefix with /, for example /api\n", fs.Name())
 		return 2
 	}
-	if table.enabled() {
-		if *jsonOut {
-			cli.errf("%s: use --columns and --header only with plain output\n", fs.Name())
-			return 2
-		}
-		*plain = true
+	if err := table.selectPlain(plain, *jsonOut); err != nil {
+		cli.errf("%s: %v\n", fs.Name(), err)
+		return 2
 	}
 	if *jsonOut && *plain {
 		cli.errf("%s: use only one of --json or --plain\n", fs.Name())

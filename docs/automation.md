@@ -312,6 +312,11 @@ A missing date leaves the fourth field empty, including the tab before it. Withi
 
 If your script used the fallback payload, switch to `queue api ls --raw` to inspect the response. Human-readable and `--plain` listings can display malformed JSON or unknown payloads for inspection. They reject incomplete or conflicting queues.
 
+On main, adding `--columns` or `--header` disables the fallback even with
+`--plain`. An unreadable API queue exits 1 with empty stdout. A valid empty
+queue exits 0 and prints only the header if requested. Selected `uuid` and
+`podcast` values omit surrounding whitespace.
+
 Filtered `--plain` rows keep original queue positions and ambiguous short IDs expand to full UUIDs. Use `index:N` for a displayed position or `id:UUID` for a stable episode reference. See [selector migration](queue.md#select-an-episode-by-title-or-id) for filtered result numbers.
 
 In Bash or Zsh, enable `pipefail` so that a failed queue command also fails the pipeline.

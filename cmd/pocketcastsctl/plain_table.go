@@ -18,8 +18,8 @@ var plainTables = map[string]tableLayout{
 		{"title", "Display title with embedded tabs and line breaks collapsed."},
 		{"id", "Display ID, expanded for ambiguous prefixes. Select uuid for a full episode ID."},
 		{"date", "First ten characters of the trimmed publication value, or blank when missing."},
-		{"uuid", "Full episode UUID, suitable for an exact episode selector."},
-		{"podcast", "Full podcast ID for --show-id, blank when unavailable."},
+		{"uuid", "Full episode UUID with outer whitespace removed, suitable for an exact episode selector."},
+		{"podcast", "Trimmed podcast ID for --show-id, blank when unavailable."},
 		{"published", "Unshortened publication value, blank when unavailable."}}},
 	"queue ls": {3, []plainField{{"position", "Original one-based link position in the Web Player list."},
 		{"title", "Trimmed link title or (untitled) for an empty title."},
@@ -85,6 +85,17 @@ func registerTable(fs *flag.FlagSet) *tableOptions {
 }
 
 func (t *tableOptions) enabled() bool { return t.header || t.indices != nil }
+
+func (t *tableOptions) selectPlain(plain *bool, conflict bool) error {
+	if !t.enabled() {
+		return nil
+	}
+	if conflict {
+		return fmt.Errorf("use --columns and --header only with plain output")
+	}
+	*plain = true
+	return nil
+}
 
 func (t *tableOptions) writeHeader(out *checkedWriter) error {
 	if t.header {

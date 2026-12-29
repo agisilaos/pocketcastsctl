@@ -78,3 +78,21 @@ func TestPlainColumnValidation(t *testing.T) {
 		}
 	}
 }
+
+func TestSelectedQueueIDsTrimPadding(t *testing.T) {
+	queueFixture(t, `{"episodes":[{"uuid":" `+firstID+`\t","title":"sample","podcast":"\n example-id "}]}`, func(http.ResponseWriter, *http.Request) { t.Error("unexpected podcast lookup") })
+	code, out, diag := runForTest(t, []string{"queue", "--columns=uuid,podcast"}, "")
+	if code != 0 || out != firstID+"\texample-id\n" || diag != "" {
+		t.Fatalf("%d %q %q", code, out, diag)
+	}
+}
+
+func TestSelectedQueueColumnsRejectFallback(t *testing.T) {
+	queueFixture(t, "not JSON", func(http.ResponseWriter, *http.Request) { t.Error("unexpected podcast lookup") })
+	for _, flag := range []string{"--header", "--columns=uuid"} {
+		code, out, diag := runForTest(t, []string{"queue", "--plain", flag}, "")
+		if code != 1 || out != "" || diag == "" {
+			t.Errorf("%s: %d %q %q", flag, code, out, diag)
+		}
+	}
+}

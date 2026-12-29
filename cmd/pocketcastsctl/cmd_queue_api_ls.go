@@ -35,12 +35,9 @@ func (cli invocation) runQueueAPILS(args []string, cfg config.Config, ctx contex
 		cli.errf("%s: %v\n", fs.Name(), err)
 		return 2
 	}
-	if table.enabled() {
-		if *jsonOut || *raw || *countOnly {
-			cli.errf("%s: use --columns and --header only with plain output\n", fs.Name())
-			return 2
-		}
-		*plain = true
+	if err := table.selectPlain(plain, *jsonOut || *raw || *countOnly); err != nil {
+		cli.errf("%s: %v\n", fs.Name(), err)
+		return 2
 	}
 	if *countOnly && (*plain || *jsonOut || *raw) {
 		cli.errln("queue api ls: use --count without --plain, --json or --raw")
@@ -180,7 +177,9 @@ func (cli invocation) runQueueAPILS(args []string, cfg config.Config, ctx contex
 		title := safeEpisodeTitle(*ep)
 		published := queueDate(strings.TrimSpace(ep.Published))
 		if *plain {
-			table.writeRow(out, strconv.Itoa(pos+1), plainQueueField(title), plainQueueField(short), plainQueueField(published), plainQueueField(ep.UUID), plainQueueField(ep.Podcast), plainQueueField(ep.Published))
+			table.writeRow(out, strconv.Itoa(pos+1), plainQueueField(title),
+				plainQueueField(short), plainQueueField(published),
+				strings.TrimSpace(ep.UUID), plainQueueField(strings.TrimSpace(ep.Podcast)), plainQueueField(ep.Published))
 			if out.err != nil {
 				return cli.plainStatus("queue api ls", out.err)
 			}
