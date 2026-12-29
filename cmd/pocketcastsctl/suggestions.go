@@ -170,6 +170,10 @@ func flagValueHint(command, name string) string {
 		return "Use a direct episode audio URL, for example --url https://example.com/episode.mp3."
 	case "search":
 		return "Quote a multiword title fragment, for example --search 'weekly news'."
+	case "offset":
+		return "Use a nonnegative number such as --offset 10 to skip the first ten matches."
+	case "show-id":
+		return "Copy the full podcast field from pocketcastsctl queue --json, not the episode UUID."
 	case "limit":
 		return "Use a whole number such as --limit 10. Zero removes the limit."
 	case "interval":

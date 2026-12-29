@@ -135,7 +135,7 @@ func completionTreeFor(codes doctorCatalog) completionCommand {
 		add = append(add, value(name))
 	}
 	add = append(add, completionOption{name: "raw"})
-	listing := append(flags("json", "raw", "plain"), value("search"), value("limit"))
+	listing := append(flags("json", "raw", "plain", "count", "unplayed", "in-progress"), value("search"), value("limit"), value("offset"), value("show-id"))
 	tree := completionCommand{children: []completionCommand{
 		{name: "alias", values: shells},
 		helpCompletion(), {name: "version"},
@@ -161,7 +161,7 @@ func completionTreeFor(codes doctorCatalog) completionCommand {
 			leaf("status", slices.Concat(browser, flags("details", "json", "plain"))...),
 		}},
 		{name: "queue", options: listing, children: []completionCommand{
-			leaf("ls", slices.Concat(flags("json", "plain"), []completionOption{value("search"), value("limit")}, browser)...),
+			leaf("ls", slices.Concat(flags("json", "plain", "count"), []completionOption{value("search"), value("limit"), value("offset")}, browser)...),
 			{name: "api", children: []completionCommand{
 				leaf("ls", listing...),
 				leaf("add", add...),
@@ -293,13 +293,16 @@ func completionExclusions() []exclusion {
 		{"--web-base", []string{"--local"}},
 		{"--quick", []string{"--full"}},
 		{"--full", []string{"--quick"}},
-		{"--unplayed", []string{"--in-progress"}},
-		{"--in-progress", []string{"--unplayed"}},
+		{"--unplayed", []string{"--in-progress", "--raw"}},
+		{"--in-progress", []string{"--unplayed", "--raw"}},
 		{"--watch", []string{"--interactive", "--json", "--plain"}},
 		{"--interactive", []string{"--watch", "--json", "--plain"}},
-		{"--json", []string{"--plain", "--raw", "--watch", "--interactive"}},
-		{"--plain", []string{"--json", "--raw", "--watch", "--interactive"}},
-		{"--raw", []string{"--json", "--plain"}},
+		{"--json", []string{"--plain", "--raw", "--count", "--watch", "--interactive"}},
+		{"--plain", []string{"--json", "--raw", "--count", "--watch", "--interactive"}},
+		{"--raw", []string{"--json", "--plain", "--count", "--offset", "--show-id", "--unplayed", "--in-progress"}},
+		{"--count", []string{"--json", "--plain", "--raw"}},
+		{"--offset", []string{"--raw"}},
+		{"--show-id", []string{"--raw"}},
 	}...)
 }
 

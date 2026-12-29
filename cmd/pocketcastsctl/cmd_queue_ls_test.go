@@ -45,7 +45,7 @@ func TestWebQueueListHelp(t *testing.T) {
 		args []string
 		want string
 	}{
-		{[]string{"help", "queue", "ls"}, "[--json|--plain]"},
+		{[]string{"help", "queue", "ls"}, "[--json|--plain|--count]"},
 		{[]string{"queue", "ls", "--help"}, "cannot combine with --plain"},
 	} {
 		code, out, err := cli.runForTest(t, tt.args, "")
@@ -63,5 +63,20 @@ func TestWebQueueListSearch(t *testing.T) {
 	code, out, err := cli.runForTest(t, []string{"queue", "ls", "--browser", "safari", "--search", "Design", "--limit", "1", "--plain", "--json=false"}, "")
 	if code != 0 || out != "2\tDesign Notes\td\n" || err != "" {
 		t.Fatalf("exit=%d stdout=%q stderr=%q", code, out, err)
+	}
+}
+
+func TestWebQueuePaging(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+	cli.setupWebActionFakeOsa(t, `[{"title":"History","href":"h"},{"title":"Design Notes","href":"d"},{"title":"Design Talk","href":"t"}]`)
+	for _, tc := range []struct{ args, want string }{
+		{"--offset 1 --plain", "3\tDesign Talk\tt\n"},
+		{"--offset 2 --count", "0\n"},
+		{"--offset 1 --count", "1\n"},
+	} {
+		code, out, diag := cli.runForTest(t, strings.Fields("queue ls --browser safari --search Design "+tc.args), "")
+		if code != 0 || out != tc.want || diag != "" {
+			t.Errorf("%s: %d %q %q", tc.args, code, out, diag)
+		}
 	}
 }

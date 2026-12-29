@@ -322,3 +322,20 @@ func TestQueueRepeatingEpisodeKeepsPrefixAmbiguous(t *testing.T) {
 		t.Fatalf("code=%d stdout=%q stderr=%q", code, out, stderr)
 	}
 }
+
+func TestQueueListingPages(t *testing.T) {
+	queueFixture(t, `{"episodes":[{"uuid":"aaaaaaa0-abcd-4abc-8123-000000000001","title":"News A","podcast":"ABC"},{"uuid":"aaaaaaa1-abcd-4abc-8123-000000000001","title":"Other","podcast":"abc"},{"uuid":"aaaaaaa2-abcd-4abc-8123-000000000001","title":"News C","podcast":"abc"},{"uuid":"aaaaaaa3-abcd-4abc-8123-000000000001","title":"News D","podcast":"def"}],"episodeSync":[{"uuid":"aaaaaaa0-abcd-4abc-8123-000000000001","playedUpTo":8}]}`, func(http.ResponseWriter, *http.Request) { t.Error("unexpected podcast lookup") })
+	for _, tc := range []struct{ args, want string }{
+		{"queue --show-id ABC --search news --offset 1 --plain", "3\tNews C\taaaaaaa2\t\n"},
+		{"queue api ls --in-progress --count", "1\n"},
+		{"queue --unplayed --count", "3\n"},
+		{"queue --search News --offset 1 --limit 1 --count", "1\n"},
+		{"queue --offset 999 --json", "[]\n"},
+		{"queue --show-id AB --count", "0\n"},
+	} {
+		code, out, diag := runForTest(t, strings.Fields(tc.args), "")
+		if code != 0 || out != tc.want || diag != "" {
+			t.Errorf("%s: %d %q %q", tc.args, code, out, diag)
+		}
+	}
+}

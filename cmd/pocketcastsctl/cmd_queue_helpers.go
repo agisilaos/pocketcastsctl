@@ -2,7 +2,6 @@ package main
 
 import (
 	"cmp"
-	"iter"
 	"slices"
 	"strings"
 	"time"
@@ -144,7 +143,7 @@ func pickerCandidates(snapshot pocketcasts.UpNextSnapshot, filters pickerFilters
 		ep := &snapshot.Episodes[i]
 		if byProgress {
 			state := snapshot.Progress[ep.EpisodeKey()].State
-			if filters.unplayed && state != pocketcasts.ProgressMissing || filters.inProgress && state != pocketcasts.ProgressSaved {
+			if !matchesProgress(state, filters.unplayed, filters.inProgress) {
 				continue
 			}
 		}
@@ -225,24 +224,11 @@ func sortQueueOccurrencesByPublishedRecent(occurrences []queueOccurrence, limit 
 	return out
 }
 
-type webQueueRow struct {
-	browsercontrol.QueueItem
-	number int
-}
-
-// Keep original tab positions and let a failed write stop the search.
-func filterQueueItems(items []browsercontrol.QueueItem, search string, limit int) iter.Seq[webQueueRow] {
-	search = foldTitle(strings.TrimSpace(search))
-	return func(yield func(webQueueRow) bool) {
-		left := limitedCount(len(items), limit)
-		for i := range items {
-			if search != "" && !containsTitle(items[i].Title, search) {
-				continue
-			}
-			left--
-			if !yield(webQueueRow{QueueItem: items[i], number: i + 1}) || left == 0 {
-				return
-			}
-		}
+func webQueuePage(items []browsercontrol.QueueItem, search string, offset, limit int) queuePage {
+	title := foldTitle(strings.TrimSpace(search))
+	var match func(int) bool
+	if title != "" {
+		match = func(i int) bool { return containsTitle(items[i].Title, title) }
 	}
+	return newQueuePage(len(items), offset, limit, match)
 }

@@ -14,13 +14,13 @@ func TestFishCompletionUsesExactCommandFlags(t *testing.T) {
 		command string
 		want    string
 	}{
-		{"queue api ls", "--json --plain --raw --search --limit"},
+		{"queue api ls", "--json --plain --raw --search --limit --offset --show-id --unplayed --in-progress --count"},
 		{"queue api pick", "--search --limit --recent --unplayed --in-progress --no-play --browser --browser-app --url-contains --web-base"},
 		{"auth status", "--json --plain"},
 		{"auth refresh", "--json --plain"},
 		{"auth verify", "--json --plain"},
 		{"auth logout", "--json --plain"},
-		{"queue ls", "--json --plain --search --limit --browser --browser-app --url-contains"},
+		{"queue ls", "--json --plain --search --limit --offset --count --browser --browser-app --url-contains"},
 		{"local pick", "--search --limit --recent --unplayed --in-progress --from-start"},
 		{"local status", "--json --plain"},
 		{"har summarize", "--host --json --method --min-count --path-prefix --plain --stdin --top"},

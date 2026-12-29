@@ -8,6 +8,8 @@ import (
 
 const harReportUsage = " [--host host] [--method verb] [--path-prefix /path] [--min-count N] [--top N] [--json|--plain] (<file.har>|--stdin)"
 
+const queueListingUsage = " [--limit N] [--offset N] [--search q] [--show-id uuid] [--unplayed|--in-progress] [--json|--plain|--count|--raw]"
+
 var usageText = map[string]string{
 	"alias": "pocketcastsctl alias <bash|zsh|fish>",
 
@@ -29,8 +31,8 @@ var usageText = map[string]string{
 	"web next":            "pocketcastsctl web next [--browser <name>] [--browser-app <app>] [--url-contains needle]",
 	"web prev":            "pocketcastsctl web prev [--browser <name>] [--browser-app <app>] [--url-contains needle]",
 	"web status":          "pocketcastsctl web status [--details] [--json|--plain] [--browser <name>] [--browser-app <app>] [--url-contains needle]",
-	"queue ls":            "pocketcastsctl queue ls [--json|--plain] [--search q] [--limit N] [--browser <name>] [--browser-app <app>] [--url-contains needle]",
-	"queue api ls":        "pocketcastsctl queue api ls [--limit N] [--search q] [--json|--plain|--raw]",
+	"queue ls":            "pocketcastsctl queue ls [--json|--plain|--count] [--search q] [--offset N] [--limit N] [--browser <name>] [--browser-app <app>] [--url-contains needle]",
+	"queue api ls":        "pocketcastsctl queue api ls" + queueListingUsage,
 	"queue api add":       "pocketcastsctl queue api add (--uuid id [--podcast id] [--title t] [--published rfc3339] [--url audioUrl] | --episode-json json) [--raw]",
 	"queue api rm":        "pocketcastsctl queue api rm [--dry-run] [--force] [--no-input] [--raw] <episode-uuid...>\n    Non-interactive removal requires --force. Use --dry-run to preview without confirmation.",
 	"queue api play":      "pocketcastsctl queue api play <index|uuid|title> [--search q] [--dry-run] [--browser <name>] [--browser-app <app>] [--url-contains needle] [--web-base url]",
@@ -60,7 +62,7 @@ var usageText = map[string]string{
 	"auth":                "pocketcastsctl auth <login|import-browser|refresh|status|verify|logout>",
 	"config":              "pocketcastsctl config <init|path|show|set>",
 	"web":                 "pocketcastsctl web <login|tabs|play|pause|toggle|next|prev|status> [--browser <name>] [--browser-app <app>]",
-	"queue":               "pocketcastsctl queue [--limit N] [--search q] [--json|--plain|--raw]",
+	"queue":               "pocketcastsctl queue" + queueListingUsage,
 	"queue api":           "pocketcastsctl queue api <ls|add|rm|play|pick|bump|move|dedupe>",
 	"local":               "pocketcastsctl local <pick|play|pause|resume|stop|status>",
 	"har":                 "pocketcastsctl har <summarize|graphql|redact>",

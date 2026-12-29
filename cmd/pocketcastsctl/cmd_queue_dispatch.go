@@ -26,6 +26,8 @@ func (cli invocation) runQueue(args []string, cfg config.Config) int {
 	jsonOut := fs.Bool("json", false, "output JSON (cannot combine with --plain)")
 	plain := fs.Bool("plain", false, "tab-separated output (index, title, href), cannot combine with --json")
 	search := fs.String("search", "", "filter by substring in title")
+	offset := fs.Int("offset", 0, "skip this many matching links before applying the limit")
+	countOnly := fs.Bool("count", false, "print only the number of links after filtering and paging")
 	limit := fs.Int("limit", 0, "limit output items (0 = no limit)")
 	web := newWebControlFlags(cfg)
 	web.register(fs)
@@ -48,6 +50,14 @@ func (cli invocation) runQueue(args []string, cfg config.Config) int {
 		}
 		return 2
 	}
+	if *offset < 0 {
+		cli.errln("queue ls: --offset must be nonnegative")
+		return 2
+	}
+	if *countOnly && (*plain || *jsonOut) {
+		cli.errln("queue ls: use --count without --plain or --json")
+		return 2
+	}
 	if *jsonOut && *plain {
 		cli.errln("error: Choose either --json or --plain.")
 		return 2
@@ -63,15 +73,18 @@ func (cli invocation) runQueue(args []string, cfg config.Config) int {
 		target.printFailure(cli.stderr, "queue ls", err)
 		return 1
 	}
-	if *jsonOut && strings.TrimSpace(*search) == "" && len(items) > 0 {
-		return cli.renderJSON(fs.Name(), items[:limitedCount(len(items), *limit)])
+	page := webQueuePage(items, *search, *offset, *limit)
+	if *countOnly {
+		return cli.printPageCount(fs.Name(), page)
 	}
-	rows := filterQueueItems(items, *search, *limit)
+	if *jsonOut && page.match == nil && page.size > 0 {
+		return cli.renderJSON(fs.Name(), items[page.offset:page.offset+page.size])
+	}
 	if *jsonOut {
 		// Avoid reserving an entire tab's worth of links for a sparse match.
-		matches := make([]browsercontrol.QueueItem, 0, min(32, limitedCount(len(items), *limit)))
-		for row := range rows {
-			matches = append(matches, row.QueueItem)
+		matches := make([]browsercontrol.QueueItem, 0, page.capacity())
+		for i := range page.indices() {
+			matches = append(matches, items[i])
 		}
 		if len(matches) == 0 {
 			return cli.noWebQueueMatches()
@@ -80,7 +93,8 @@ func (cli invocation) runQueue(args []string, cfg config.Config) int {
 	}
 	out := cli.checkedStdout()
 	found := false
-	for it := range rows {
+	for i := range page.indices() {
+		it := &items[i]
 		found = true
 		title := it.Title
 		trimmed := strings.TrimSpace(title)
@@ -89,7 +103,7 @@ func (cli invocation) runQueue(args []string, cfg config.Config) int {
 			trimmed = title
 		}
 		if *plain {
-			fmt.Fprintf(out, "%d\t%s\t%s\n", it.number,
+			fmt.Fprintf(out, "%d\t%s\t%s\n", i+1,
 				plainQueueField(trimmed), plainQueueField(strings.TrimSpace(it.Href)))
 			if out.err != nil {
 				return cli.plainStatus("queue ls", out.err)
@@ -98,9 +112,9 @@ func (cli invocation) runQueue(args []string, cfg config.Config) int {
 		}
 		title = displayField(title)
 		if it.Href != "" {
-			fmt.Fprintf(out, "%2d. %s  %s\n", it.number, title, displayField(it.Href))
+			fmt.Fprintf(out, "%2d. %s  %s\n", i+1, title, displayField(it.Href))
 		} else {
-			fmt.Fprintf(out, "%2d. %s\n", it.number, title)
+			fmt.Fprintf(out, "%2d. %s\n", i+1, title)
 		}
 		if out.err != nil {
 			break

@@ -11,6 +11,9 @@ import (
 // The command synopsis determines where a flag is available. These notes
 // describe its effect, including exceptions to the common meaning.
 var flagNotes = map[string]string{
+	"--count":          "Print only the number of matches on this page, including zero.",
+	"--offset":         "Skip N matches before applying the limit. Numbered rows retain original positions.",
+	"--show-id":        "Match an exact podcast UUID, ignoring case. Read the podcast field from queue --json.",
 	"--apply":          "Make supported Doctor repairs. Requires --fix.",
 	"--browser":        "Choose the browser for Web Player automation.",
 	"--browser-app":    "Specify the macOS application name, quoting any spaces.",

@@ -28,13 +28,13 @@ func TestFilterQueueItems(t *testing.T) {
 		{Title: "Hello World"},
 		{Title: "Goodbye"},
 	}
-	got := slices.Collect(filterQueueItems(items, "bye", 0))
-	want := []webQueueRow{{QueueItem: items[1], number: 2}}
+	got := slices.Collect(webQueuePage(items, "bye", 0, 0).indices())
+	want := []int{1}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("filterQueueItems mismatch, got %+v want %+v", got, want)
 	}
 
-	encoded, err := json.Marshal(got)
+	encoded, err := json.Marshal([]browsercontrol.QueueItem{items[got[0]]})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,8 +49,8 @@ func TestFilterQueueItems(t *testing.T) {
 
 func TestWebQueueSearchCaseForms(t *testing.T) {
 	items := []browsercontrol.QueueItem{{Title: "Weather"}, {Title: "ΚΟΣΜΟΣ 1"}, {Title: "Κοσμος 2"}}
-	got := slices.Collect(filterQueueItems(items, "κοσμος", 0))
-	if len(got) != 2 || got[0].number != 2 || got[1].number != 3 {
+	got := slices.Collect(webQueuePage(items, "κοσμος", 0, 0).indices())
+	if len(got) != 2 || got[0] != 1 || got[1] != 2 {
 		t.Fatalf("filtered web rows: %+v", got)
 	}
 }
@@ -58,9 +58,9 @@ func TestWebQueueSearchCaseForms(t *testing.T) {
 func TestWebQueueIteration(t *testing.T) {
 	items := []browsercontrol.QueueItem{{Title: "skip"}, {Title: "News"}, {Title: "Other News"}}
 	for _, limit := range []int{-1, 0, 1, 2} {
-		rows := filterQueueItems(items, "news", limit)
+		rows := webQueuePage(items, "news", 0, limit).indices()
 		for row := range rows {
-			if row.number != 2 {
+			if row != 1 {
 				t.Fatal(row)
 			}
 			break
@@ -68,5 +68,18 @@ func TestWebQueueIteration(t *testing.T) {
 		if got := slices.Collect(rows); len(got) != limitedCount(2, limit) {
 			t.Fatalf("limit %d: %v", limit, got)
 		}
+	}
+}
+
+func TestPageSkipsMatches(t *testing.T) {
+	items := []browsercontrol.QueueItem{{Title: "News"}, {Title: "Other"}, {Title: "News B"}, {Title: "News C"}}
+	page := webQueuePage(items, "news", 1, 1)
+	for range 2 {
+		if !slices.Equal(slices.Collect(page.indices()), []int{2}) {
+			t.Fatal("filtered page lost original link position")
+		}
+	}
+	if got := slices.Collect(webQueuePage(items, "", 2, 0).indices()); !slices.Equal(got, []int{2, 3}) {
+		t.Fatal(got)
 	}
 }

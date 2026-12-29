@@ -229,6 +229,31 @@ Two listing details matter when switching commands.
 - `queue ls --json` reads visible Web Player links. With no matches it exits
   1 and leaves stdout empty. The API listing returns `[]` and exits 0.
 
+### Filter and page a queue
+
+On main, `queue` and `queue api ls` accept `--show-id` with a full podcast
+UUID from the `podcast` field of `queue --json`. The comparison ignores case.
+Add `--in-progress` for a saved position or `--unplayed` for no saved
+position. Conflicting positions are excluded from both. These filters use
+the same Up Next snapshot as the listing. Omit `--raw` when paging or
+filtering by podcast or progress.
+
+Both account listings and `queue ls` (visible Web Player links) apply
+filters first, skip `--offset` matches, then apply `--limit`. Numbered
+rows keep their original positions. Each invocation observes a snapshot,
+so edits between pages can cause gaps or repeats.
+
+```bash
+pocketcastsctl queue --in-progress --count
+pocketcastsctl queue --search news --offset 10 --limit 10 --json
+pocketcastsctl queue ls --search news --count
+```
+
+Use `--count` alone as the output mode to print the number of matches
+on the page. A successful empty result prints `0`, including for `queue ls`.
+An unreadable API queue exits 1 with no count. Omit both paging flags to
+count all matches.
+
 ### Interpret queue previews
 
 For a nonempty queue, check the number of repeated occurrences without
