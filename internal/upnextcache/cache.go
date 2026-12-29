@@ -235,7 +235,7 @@ func allowsReuse(h http.Header, started time.Time, window time.Duration) bool {
 		}
 	}
 	for _, line := range h.Values("Vary") {
-		for _, key := range strings.Split(line, ",") {
+		for key := range strings.SplitSeq(line, ",") {
 			if strings.TrimSpace(key) == "*" {
 				return false
 			}
@@ -243,7 +243,7 @@ func allowsReuse(h http.Header, started time.Time, window time.Duration) bool {
 	}
 	seenAge := false
 	for _, line := range h.Values("Cache-Control") {
-		for _, directive := range strings.Split(line, ",") {
+		for directive := range strings.SplitSeq(line, ",") {
 			key, value, _ := strings.Cut(strings.ToLower(strings.TrimSpace(directive)), "=")
 			switch strings.TrimSpace(key) {
 			case "private", "public", "must-revalidate", "no-transform":
