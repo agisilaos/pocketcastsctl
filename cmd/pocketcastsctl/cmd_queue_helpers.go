@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"iter"
 	"slices"
 	"strings"
 	"time"
@@ -206,16 +207,19 @@ type webQueueRow struct {
 	number int
 }
 
-func filterQueueItems(items []browsercontrol.QueueItem, search string, limit int) []webQueueRow {
+// Keep original tab positions and let a failed write stop the search.
+func filterQueueItems(items []browsercontrol.QueueItem, search string, limit int) iter.Seq[webQueueRow] {
 	search = foldTitle(strings.TrimSpace(search))
-	out := make([]webQueueRow, 0, limitedCount(len(items), limit))
-	for i, it := range items {
-		if search == "" || containsTitle(it.Title, search) {
-			out = append(out, webQueueRow{QueueItem: it, number: i + 1})
-			if len(out) == limit {
-				break
+	return func(yield func(webQueueRow) bool) {
+		left := limitedCount(len(items), limit)
+		for i := range items {
+			if search != "" && !containsTitle(items[i].Title, search) {
+				continue
+			}
+			left--
+			if !yield(webQueueRow{QueueItem: items[i], number: i + 1}) || left == 0 {
+				return
 			}
 		}
 	}
-	return out
 }

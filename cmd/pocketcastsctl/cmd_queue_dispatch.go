@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"pocketcastsctl/internal/browsercontrol"
 	"pocketcastsctl/internal/config"
 )
 
@@ -66,17 +67,21 @@ func (cli invocation) runQueue(args []string, cfg config.Config) int {
 		return cli.renderJSON(fs.Name(), items[:limitedCount(len(items), *limit)])
 	}
 	rows := filterQueueItems(items, *search, *limit)
-	if len(rows) == 0 {
-		fmt.Fprintln(cli.stderr, "queue ls: no items matched")
-		return 1
-	}
-
 	if *jsonOut {
-		return cli.renderJSON("queue ls", rows)
+		// Avoid reserving an entire tab's worth of links for a sparse match.
+		matches := make([]browsercontrol.QueueItem, 0, min(32, limitedCount(len(items), *limit)))
+		for row := range rows {
+			matches = append(matches, row.QueueItem)
+		}
+		if len(matches) == 0 {
+			return cli.noWebQueueMatches()
+		}
+		return cli.renderJSON(fs.Name(), matches)
 	}
-
 	out := cli.checkedStdout()
-	for _, it := range rows {
+	found := false
+	for it := range rows {
+		found = true
 		title := it.Title
 		trimmed := strings.TrimSpace(title)
 		if trimmed == "" {
@@ -101,7 +106,15 @@ func (cli invocation) runQueue(args []string, cfg config.Config) int {
 			break
 		}
 	}
+	if !found {
+		return cli.noWebQueueMatches()
+	}
 	return cli.outputStatus(fs.Name(), out.err)
+}
+
+func (cli commandHost) noWebQueueMatches() int {
+	cli.errln("queue ls: no items matched")
+	return 1
 }
 
 func (cli invocation) runQueueAPI(args []string, cfg config.Config) int {
