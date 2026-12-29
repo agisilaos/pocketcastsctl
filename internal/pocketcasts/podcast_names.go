@@ -125,13 +125,17 @@ func (c *Client) PodcastNames(ctx context.Context, episodes []UpNextEpisode) map
 	if len(resp.Trailer) == 0 {
 		cache.Merge(found, resp.Header)
 	}
+	if len(names) == 0 && found != nil {
+		return found
+	}
 	maps.Copy(names, found)
 	return names
 }
 
-func decodeEpisodeName(row []byte) (episodePair, string, bool) {
+// Borrow the last title field from the row. Normalize only requested pairs.
+func decodeEpisodeName(row []byte) (episodePair, []byte, bool) {
 	var p episodePair
-	var title string
+	var title []byte
 	ok := visitBytes(row, func(field protowire.Number, value []byte) bool {
 		switch field {
 		case episodeUUIDField:
@@ -139,7 +143,7 @@ func decodeEpisodeName(row []byte) (episodePair, string, bool) {
 		case podcastUUIDField:
 			p.show = uuidKey(string(value))
 		case podcastTitleField:
-			title = normalizePodcastName(string(value))
+			title = value
 		}
 		return true
 	})
@@ -153,11 +157,15 @@ func decodePodcastNames(data []byte, pairs map[episodePair]bool) map[string]stri
 		if field != responseEpisodes {
 			return true
 		}
-		p, title, valid := decodeEpisodeName(row)
+		p, rawTitle, valid := decodeEpisodeName(row)
 		if !valid {
 			return false
 		}
-		if !pairs[p] || title == "" || conflicted[p.show] {
+		if !pairs[p] || conflicted[p.show] {
+			return true
+		}
+		title := normalizePodcastName(string(rawTitle))
+		if title == "" {
 			return true
 		}
 		// Keep a conflict marked even if another row repeats the first title.
