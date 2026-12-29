@@ -17,12 +17,19 @@ const emptyUpNextMessage = "Up Next is empty. Add an episode in Pocket Casts, th
 
 func (cli invocation) runQueueAPILS(args []string, cfg config.Config, ctx context.Context, serverModified string) int {
 	fs := cli.commandFlags("queue api ls")
-	raw := fs.Bool("raw", false, "fetch the original live response (ignores --search and --limit)")
+	raw := fs.Bool("raw", false, "fetch the original live response (ignores --search and --limit, incompatible with show, progress or nonzero offset)")
 	jsonOut := fs.Bool("json", false, "print an episode array with full UUIDs, or [] for no matches")
 	plain := fs.Bool("plain", false, "print tab-separated position, title, ID and date (IDs expand when ambiguous)")
 	countOnly := fs.Bool("count", false, "print only the number of episodes after filtering and paging")
 	offset := fs.Int("offset", 0, "skip this many matches before applying the limit")
-	show := fs.String("show-id", "", "match the full podcast UUID, ignoring case")
+	var show string
+	fs.Func("show-id", "match the full podcast UUID, ignoring case", func(value string) error {
+		show = strings.TrimSpace(value)
+		if show == "" {
+			return fmt.Errorf("provide a nonempty podcast UUID")
+		}
+		return nil
+	})
 	unplayed := fs.Bool("unplayed", false, "only episodes without saved progress")
 	inProgress := fs.Bool("in-progress", false, "only episodes with saved progress")
 	limit := fs.Int("limit", 0, "limit matches after filtering (zero or negative means unlimited)")
@@ -45,7 +52,7 @@ func (cli invocation) runQueueAPILS(args []string, cfg config.Config, ctx contex
 		cli.errln("queue api ls: use --count without --plain, --json or --raw")
 		return 2
 	}
-	if *raw && (*offset != 0 || *show != "" || *unplayed || *inProgress) {
+	if *raw && (*offset != 0 || show != "" || *unplayed || *inProgress) {
 		cli.errln("queue api ls: remove --raw to filter by show, progress or offset")
 		return 2
 	}
@@ -101,20 +108,12 @@ func (cli invocation) runQueueAPILS(args []string, cfg config.Config, ctx contex
 	}
 
 	episodes := snapshot.Episodes
-	page := newQueuePage(len(episodes), *offset, *limit, episodeFilter(snapshot, *search, *show, *unplayed, *inProgress))
+	page := newQueuePage(len(episodes), *offset, *limit, episodeFilter(snapshot, *search, show, *unplayed, *inProgress))
 	if *countOnly {
 		return cli.printPageCount(fs.Name(), page)
 	}
 	if *jsonOut {
-		// Keep the original UUID spelling and encode an empty result as [].
-		if page.match == nil && episodes != nil {
-			return cli.renderJSON(fs.Name(), episodes[page.offset:page.offset+page.size])
-		}
-		matches := make([]pocketcasts.UpNextEpisode, 0, page.capacity())
-		for i := range page.indices() {
-			matches = append(matches, episodes[i])
-		}
-		return cli.renderJSON(fs.Name(), matches)
+		return cli.renderJSON(fs.Name(), pageValues(episodes, page))
 	}
 
 	// Numbered output needs only the matching positions. Episode records

@@ -52,6 +52,19 @@ func (p queuePage) capacity() int {
 	return min(p.size, 32)
 }
 
+// Borrow contiguous pages. Return a non-nil empty slice so JSON listings
+// can encode [] even when the source snapshot has no episode slice.
+func pageValues[T any](items []T, p queuePage) []T {
+	if p.match == nil && items != nil {
+		return items[p.offset : p.offset+p.size]
+	}
+	matches := make([]T, 0, p.capacity())
+	for i := range p.indices() {
+		matches = append(matches, items[i])
+	}
+	return matches
+}
+
 func (cli commandHost) printPageCount(command string, p queuePage) int {
 	count := p.size
 	if p.match != nil {

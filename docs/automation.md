@@ -253,6 +253,7 @@ Two listing details matter when switching commands.
 
 On main, `queue` and `queue api ls` accept `--show-id` with a full podcast
 UUID from the `podcast` field of `queue --json`. The comparison ignores case.
+Skip entries with an empty podcast ID. An explicitly blank `--show-id` exits 2.
 Add `--in-progress` for a saved position or `--unplayed` for no saved
 position. Conflicting positions are excluded from both. These filters use
 the same Up Next snapshot as the listing. Omit `--raw` when paging or

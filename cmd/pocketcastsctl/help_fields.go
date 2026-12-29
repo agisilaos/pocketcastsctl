@@ -79,7 +79,7 @@ var fieldGuide = []fieldSection{
 	{commands: []string{"auth status"}, fields: []jsonField{
 		{".account_id", "string?", "Account identifier when available. Keep it private."},
 		{".api_headers_count", "number", "Number of configured API header values that contain non-whitespace text."},
-		{".authorization_present", "boolean", "Whether the local session loaded successfully. This does not establish API access."},
+		{".authorization_present", "boolean", "Whether the CLI loaded an API credential. This does not establish API access."},
 		{".authorization_verified", "boolean", "Always false for offline status. Use auth verify to check API access."},
 		{".browser", "string", "Configured browser selection, independent of the API credential source."},
 		{".config_path", "string", "Configuration location with user path redaction applied."},

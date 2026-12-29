@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"pocketcastsctl/internal/browsercontrol"
 	"pocketcastsctl/internal/config"
 )
 
@@ -77,15 +76,8 @@ func (cli invocation) runQueue(args []string, cfg config.Config) int {
 	if *countOnly {
 		return cli.printPageCount(fs.Name(), page)
 	}
-	if *jsonOut && page.match == nil && page.size > 0 {
-		return cli.renderJSON(fs.Name(), items[page.offset:page.offset+page.size])
-	}
 	if *jsonOut {
-		// Avoid reserving an entire tab's worth of links for a sparse match.
-		matches := make([]browsercontrol.QueueItem, 0, page.capacity())
-		for i := range page.indices() {
-			matches = append(matches, items[i])
-		}
+		matches := pageValues(items, page)
 		if len(matches) == 0 {
 			return cli.noWebQueueMatches()
 		}

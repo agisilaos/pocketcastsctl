@@ -339,3 +339,13 @@ func TestQueueListingPages(t *testing.T) {
 		}
 	}
 }
+
+func TestQueueBlankShowID(t *testing.T) {
+	queueFixture(t, `{"episodes":[{"title":"Test","uuid":"`+firstID+`"}]}`, func(http.ResponseWriter, *http.Request) { t.Error("unexpected podcast lookup") })
+	for _, value := range []string{"", " \t "} {
+		code, out, diag := runForTest(t, []string{"queue", "--show-id", value, "--count"}, "")
+		if code != 2 || out != "" || !strings.Contains(diag, "show-id") {
+			t.Errorf("blank ID: %d %q %q", code, out, diag)
+		}
+	}
+}
