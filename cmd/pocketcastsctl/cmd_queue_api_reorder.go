@@ -50,9 +50,13 @@ func (cli invocation) runQueueAPIReorder(action string, args []string, cfg confi
 		return 1
 	}
 
+	plan := reorderPreview{Action: action, CurrentCount: len(eps), TargetCount: len(eps), DryRun: *dryRun}
 	if action == "dedupe" {
-		reordered, removed := dedupeEpisodes(eps)
-		return cli.finishQueueReorder(action, eps, reordered, queueReorderSummary{Removed: removed}, *dryRun, *jsonOut)
+		plan.RemovedUUIDs, plan.Changed = repeatedUUIDs(eps, plan.DryRun)
+		if plan.DryRun {
+			plan.TargetCount -= len(plan.RemovedUUIDs)
+		}
+		return cli.finishQueueReorder(plan, *jsonOut)
 	}
 
 	target, err := selectEpisode(queueOccurrences(eps), fs.Arg(0))
@@ -68,27 +72,15 @@ func (cli invocation) runQueueAPIReorder(action string, args []string, cfg confi
 			return 2
 		}
 	}
-	reordered := eps
-	if target.QueueIndex != toIndex-1 {
-		reordered = moveEpisodeToPosition(eps, target.QueueIndex, toIndex-1)
+	plan.Changed = moveChangesQueue(eps, target.QueueIndex, toIndex-1)
+	if plan.DryRun {
+		plan.Selector = fs.Arg(0)
+		plan.FromIndex = target.QueueIndex + 1
+		plan.ToIndex = toIndex
+		plan.UUID = strings.TrimSpace(target.Episode.UUID)
+		plan.Title = safeEpisodeTitle(target.Episode)
 	}
-	return cli.finishQueueReorder(action, eps, reordered, queueReorderSummary{
-		Selector: fs.Arg(0),
-		From:     target.QueueIndex + 1,
-		To:       toIndex,
-		UUID:     strings.TrimSpace(target.Episode.UUID),
-		Title:    safeEpisodeTitle(target.Episode),
-	}, *dryRun, *jsonOut)
-}
-
-type queueReorderSummary struct {
-	Selector string
-	From     int
-	To       int
-	UUID     string
-	Title    string
-	Changed  bool
-	Removed  []string
+	return cli.finishQueueReorder(plan, *jsonOut)
 }
 
 type reorderPreview struct {
@@ -105,31 +97,27 @@ type reorderPreview struct {
 	UUID         string   `json:"uuid"`
 }
 
-func (cli commandHost) printQueueReorderPlan(action string, current, target []pocketcasts.UpNextEpisode, summary queueReorderSummary, jsonOut bool) int {
+func (cli commandHost) printQueueReorderPlan(plan reorderPreview, jsonOut bool) int {
+	action := plan.Action
 	if jsonOut {
-		out := reorderPreview{
-			Action: action, Changed: summary.Changed, CurrentCount: len(current), DryRun: true,
-			FromIndex: summary.From, RemovedUUIDs: summary.Removed, Selector: summary.Selector,
-			TargetCount: len(target), Title: summary.Title, ToIndex: summary.To, UUID: summary.UUID,
-		}
-		return cli.renderJSON("queue api "+action, out)
+		return cli.renderJSON("queue api "+action, plan)
 	}
 
 	out := cli.checkedStdout()
 	fmt.Fprintf(out, "dry-run: queue api %s\n", action)
 	switch {
-	case !summary.Changed:
+	case !plan.Changed:
 		fmt.Fprintln(out, "queue already in the requested state")
 	case action == "dedupe":
-		fmt.Fprintf(out, "would remove %d repeated queue occurrence(s)\n", len(summary.Removed))
-		for _, id := range summary.Removed {
+		fmt.Fprintf(out, "would remove %d repeated queue occurrence(s)\n", len(plan.RemovedUUIDs))
+		for _, id := range plan.RemovedUUIDs {
 			if _, err := fmt.Fprintf(out, "  - %s\n", id); err != nil {
 				break
 			}
 		}
 	default:
-		fmt.Fprintf(out, "episode: %s (%s)\n", displayField(summary.Title), shortUUID(summary.UUID))
-		fmt.Fprintf(out, "from: %d -> to: %d\n", summary.From, summary.To)
+		fmt.Fprintf(out, "episode: %s (%s)\n", displayField(plan.Title), shortUUID(plan.UUID))
+		fmt.Fprintf(out, "from: %d -> to: %d\n", plan.FromIndex, plan.ToIndex)
 	}
 	return cli.plainStatus("queue api "+action, out.err)
 }
@@ -149,12 +137,12 @@ func (cli commandHost) printQueueReorderNoop(action string, jsonOut bool) int {
 	return cli.plainStatus(command, cli.writeLine(command+": no changes needed"))
 }
 
-func (cli commandHost) finishQueueReorder(action string, current, target []pocketcasts.UpNextEpisode, summary queueReorderSummary, dryRun, jsonOut bool) int {
-	summary.Changed = !slices.Equal(current, target)
-	if dryRun {
-		return cli.printQueueReorderPlan(action, current, target, summary, jsonOut)
+func (cli commandHost) finishQueueReorder(plan reorderPreview, jsonOut bool) int {
+	action := plan.Action
+	if plan.DryRun {
+		return cli.printQueueReorderPlan(plan, jsonOut)
 	}
-	if !summary.Changed {
+	if !plan.Changed {
 		return cli.printQueueReorderNoop(action, jsonOut)
 	}
 	// Clearing first loses entries on interruption. Replacement and individual
@@ -163,17 +151,11 @@ func (cli commandHost) finishQueueReorder(action string, current, target []pocke
 	return 1
 }
 
-func moveEpisodeToPosition(eps []pocketcasts.UpNextEpisode, from, to int) []pocketcasts.UpNextEpisode {
-	// Shift only the intervening rows. Delete and insert would each move
-	// the entire suffix, even for an adjacent swap near the front.
-	out := slices.Clone(eps)
-	if from < to {
-		copy(out[from:to], eps[from+1:to+1])
-	} else {
-		copy(out[to+1:from+1], eps[to:from])
-	}
-	out[to] = eps[from]
-	return out
+// Moving a row rotates the intervening range. The result is unchanged
+// exactly when every adjacent pair in that range is equal, including metadata.
+func moveChangesQueue(eps []pocketcasts.UpNextEpisode, from, to int) bool {
+	lo, hi := min(from, to), max(from, to)
+	return !slices.Equal(eps[lo:hi], eps[lo+1:hi+1])
 }
 
 func parseOneBasedIndex(v string, max int) (int, error) {
@@ -187,28 +169,25 @@ func parseOneBasedIndex(v string, max int) (int, error) {
 	return n, nil
 }
 
-// The planner only reads the result. Reuse the input until a duplicate
-// actually changes the queue.
-func dedupeEpisodes(eps []pocketcasts.UpNextEpisode) ([]pocketcasts.UpNextEpisode, []string) {
-	seen := make(map[string]bool, len(eps))
-	unique := eps
+// Outside previews the caller only needs to know whether any repeat exists.
+func repeatedUUIDs(eps []pocketcasts.UpNextEpisode, preview bool) ([]string, bool) {
 	removed := make([]string, 0)
-	for i, ep := range eps {
-		id := ep.EpisodeKey()
+	if len(eps) < 2 {
+		return removed, false
+	}
+	seen := make(map[string]bool, len(eps))
+	for i := range eps {
+		id := eps[i].EpisodeKey()
 		if seen[id] {
-			if len(removed) == 0 {
-				unique = make([]pocketcasts.UpNextEpisode, i, len(eps)-1)
-				copy(unique, eps[:i])
+			if !preview {
+				return nil, true
 			}
-			removed = append(removed, strings.TrimSpace(ep.UUID))
+			removed = append(removed, strings.TrimSpace(eps[i].UUID))
 			continue
 		}
 		seen[id] = true
-		if len(removed) > 0 {
-			unique = append(unique, ep)
-		}
 	}
-	return unique, removed
+	return removed, len(removed) > 0
 }
 
 func safeEpisodeTitle(ep pocketcasts.UpNextEpisode) string {

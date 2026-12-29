@@ -14,19 +14,6 @@ const (
 	testEpisodeB = "b2222222-2222-2222-2222-222222222222"
 )
 
-func TestMoveEpisodeToPosition(t *testing.T) {
-	eps := []pocketcasts.UpNextEpisode{
-		{UUID: "a"},
-		{UUID: "b"},
-		{UUID: "c"},
-		{UUID: "d"},
-	}
-	got := moveEpisodeToPosition(eps, 3, 1)
-	if got[0].UUID != "a" || got[1].UUID != "d" || got[2].UUID != "b" || got[3].UUID != "c" {
-		t.Fatalf("unexpected order after move: %#v", got)
-	}
-}
-
 func TestDedupeEpisodes(t *testing.T) {
 	eps := []pocketcasts.UpNextEpisode{
 		{UUID: "a", Title: "first a"},
@@ -35,15 +22,14 @@ func TestDedupeEpisodes(t *testing.T) {
 		{UUID: "c"},
 		{UUID: "b"},
 	}
-	unique, removed := dedupeEpisodes(eps)
-	if len(unique) != 3 {
-		t.Fatalf("unique len = %d, want 3", len(unique))
+	if got, changed := repeatedUUIDs(eps, true); !changed || !slices.Equal(got, []string{"a", "b"}) {
+		t.Fatalf("removed %v", got)
 	}
-	if len(removed) != 2 {
-		t.Fatalf("removed len = %d, want 2", len(removed))
+	if got, changed := repeatedUUIDs(eps, false); !changed || got != nil {
+		t.Fatalf("first repeat %v", got)
 	}
-	if unique[0].Title != "first a" {
-		t.Fatalf("dedupe kept %q, want first occurrence", unique[0].Title)
+	if got, changed := repeatedUUIDs(eps[:1], true); changed || got == nil || len(got) != 0 {
+		t.Fatalf("want empty array, got %#v", got)
 	}
 }
 
@@ -57,9 +43,8 @@ func TestReorderRepeatedEpisodeByNumericSelector(t *testing.T) {
 		t.Fatalf("selection = %+v, want second A at index 2", target)
 	}
 
-	reordered := moveEpisodeToPosition(eps, target.QueueIndex, 0)
-	if got := episodeTitles(reordered); got != "Second A,First A,B" {
-		t.Fatalf("titles = %q, want second occurrence moved", got)
+	if !moveChangesQueue(eps, target.QueueIndex, 0) {
+		t.Fatal("expected order to change")
 	}
 }
 
@@ -73,9 +58,8 @@ func TestReorderRepeatedEpisodeByUUIDSelector(t *testing.T) {
 		t.Fatalf("selection = %+v, want first A at index 0", target)
 	}
 
-	reordered := moveEpisodeToPosition(eps, target.QueueIndex, 2)
-	if got := episodeTitles(reordered); got != "B,Second A,First A" {
-		t.Fatalf("titles = %q, want first UUID occurrence moved", got)
+	if !moveChangesQueue(eps, target.QueueIndex, 2) {
+		t.Fatal("expected order to change")
 	}
 }
 
@@ -120,27 +104,15 @@ func repeatedEpisodeQueue() []pocketcasts.UpNextEpisode {
 	}
 }
 
-func episodeTitles(eps []pocketcasts.UpNextEpisode) string {
-	titles := make([]string, len(eps))
-	for i, ep := range eps {
-		titles[i] = ep.Title
-	}
-	return strings.Join(titles, ",")
-}
-
-func TestMovePreservesOtherOccurrences(t *testing.T) {
+func TestMoveChangesQueue(t *testing.T) {
 	input := repeatedEpisodeQueue()
-	input = append(input, input[0], pocketcasts.UpNextEpisode{UUID: "c"})
+	input = append(input, input[2], input[2], input[0])
 	for from := range input {
 		for to := range input {
-			original := slices.Clone(input)
-			got := moveEpisodeToPosition(original, from, to)
-			if !slices.Equal(original, input) || len(got) != len(input) || got[to] != input[from] {
-				t.Fatalf("move %d to %d: changed input, count or selected occurrence", from, to)
-			}
-			// Removing the moved row from either sequence must leave identical neighbors.
-			if !slices.Equal(slices.Delete(got, to, to+1), slices.Delete(original, from, from+1)) {
-				t.Fatalf("move %d to %d: changed relative order", from, to)
+			ref := slices.Delete(slices.Clone(input), from, from+1)
+			ref = slices.Insert(ref, to, input[from])
+			if moveChangesQueue(input, from, to) != !slices.Equal(input, ref) {
+				t.Fatalf("move %d to %d: unexpected change status", from, to)
 			}
 		}
 	}
@@ -151,7 +123,7 @@ func BenchmarkQueueMove(b *testing.B) {
 	eps[1].Title = "selected"
 	b.ReportAllocs()
 	for b.Loop() {
-		if moveEpisodeToPosition(eps, 1, 2)[2].Title != "selected" {
+		if !moveChangesQueue(eps, 1, 2) {
 			b.Fatal("lost selected row")
 		}
 	}
