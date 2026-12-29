@@ -288,6 +288,9 @@ func (cli invocation) setupStepAuth(cfg config.Config, opts setupOptions) setupO
 	}
 	outcome := cli.runAuthImportBrowserWithOptions(cfg, authImportBrowserOptions{browser: browser, setupReader: reader})
 	if outcome.exitCode != 0 {
+		if outcome.sessionSaved {
+			return setupConfirmationFailure()
+		}
 		retry := fmt.Sprintf("`pocketcastsctl auth import-browser --browser %s`", browser)
 		if outcome.offerEmailLogin && cli.offerEmailLogin(reader) {
 			return cli.setupEmailLogin(cfg, retry)
@@ -311,16 +314,24 @@ func (cli commandHost) offerEmailLogin(reader *bufio.Reader) bool {
 }
 
 func (cli invocation) setupEmailLogin(cfg config.Config, browserRetry string) setupOutcome {
-	if code := cli.runAuthLogin(nil, cfg); code != 0 {
+	outcome := cli.runAuthLogin(nil, cfg)
+	if outcome.exitCode != 0 {
+		if outcome.sessionSaved {
+			return setupConfirmationFailure()
+		}
 		hint := "run `pocketcastsctl auth login`"
 		if browserRetry != "" {
 			hint += " or retry " + browserRetry
 		}
 		return setupOutcome{step: setupStep{
 			ID: "auth", Status: "fail", Message: "terminal login failed", Hint: hint, errorPrinted: true,
-		}, exitCode: code}
+		}, exitCode: outcome.exitCode}
 	}
 	return setupOutcome{step: setupStep{ID: "auth", Status: "ok", Message: "terminal login complete"}}
+}
+
+func setupConfirmationFailure() setupOutcome {
+	return setupOutcome{step: setupStep{ID: "auth", Status: "fail", Message: "session saved but confirmation could not be written", errorPrinted: true}, exitCode: 1}
 }
 
 func (cli invocation) setupAuthStatus(cfg config.Config) error {

@@ -4,6 +4,7 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -184,7 +185,42 @@ func TestSetupBrowserProfileRetry(t *testing.T) {
 	}
 }
 
+func TestSetupLostSignInConfirmation(t *testing.T) {
+	for _, tc := range []struct{ name, answers string }{
+		{"login", "1\nperson@example.invalid\ntest-password\n"},
+		{"import", "2\nchrome\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cli := newInvocation("pc")
+			store := cli.setupSignedOutForTest(t)
+			const session = `{"accessToken":"test-session","expiresIn":3600,"tokenType":"Bearer"}`
+			cli.useCommandBrowserReader(t, commandBrowserReader{profiles: []string{"Default"}, values: map[string][]string{"Default": {session}}})
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/user/login_pocket_casts":
+					fmt.Fprint(w, session)
+				case "/up_next/list":
+					fmt.Fprint(w, `{"episodes":[]}`)
+				default:
+					t.Errorf("unexpected path %s", r.URL.Path)
+				}
+			}))
+			defer server.Close()
+			configureAPIBaseURLForTest(t, server.URL)
+			code, _, diag := cli.runSetupTerminalWithOutput(t, []string{"setup", "auth"}, tc.answers, &shortWriter{limit: 1})
+			if code != 1 || store.saves != 1 || !strings.Contains(diag, "succeeded") || strings.Contains(diag, "next: run") || strings.Contains(diag, "import failed") || strings.Contains(diag, "test-session") {
+				t.Fatalf("exit %d, saves %d, stderr %q", code, store.saves, diag)
+			}
+		})
+	}
+}
+
 func (cli *invocation) runSetupTerminal(t *testing.T, args []string, answers string) (int, string, string) {
+	t.Helper()
+	return cli.runSetupTerminalWithOutput(t, args, answers, nil)
+}
+
+func (cli *invocation) runSetupTerminalWithOutput(t *testing.T, args []string, answers string, out io.Writer) (int, string, string) {
 	t.Helper()
 	master, slave, err := pty.Open()
 	if err != nil {
@@ -201,6 +237,9 @@ func (cli *invocation) runSetupTerminal(t *testing.T, args []string, answers str
 	}
 	return cli.runForTestWithRunner(t, args, "", func(cli invocation, args []string) int {
 		cli.stdin = slave
+		if out != nil {
+			cli.stdout = out
+		}
 		return cli.run(args)
 	})
 }

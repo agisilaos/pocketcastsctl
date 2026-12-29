@@ -43,6 +43,14 @@ func environmentTokenActive() bool {
 	return authutil.ConfiguredSource(config.Config{}) == authutil.SourceEnvironment
 }
 
+// Guided setup must distinguish failed sign-in from lost confirmation
+// after the session is already installed.
+type signInOutcome struct {
+	exitCode        int
+	sessionSaved    bool
+	offerEmailLogin bool
+}
+
 type authOutputMode uint8
 
 const (

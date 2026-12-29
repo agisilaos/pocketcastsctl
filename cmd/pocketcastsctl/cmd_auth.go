@@ -13,7 +13,7 @@ func (cli invocation) runAuth(args []string, cfg config.Config) int {
 
 	switch args[0] {
 	case "login":
-		return cli.runAuthLogin(args[1:], cfg)
+		return cli.runAuthLogin(args[1:], cfg).exitCode
 	case "import-browser":
 		return cli.runAuthImportBrowser(args[1:], cfg)
 	case "refresh":

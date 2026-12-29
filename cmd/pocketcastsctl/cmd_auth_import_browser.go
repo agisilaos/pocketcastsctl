@@ -44,18 +44,13 @@ func (cli invocation) runAuthImportBrowser(args []string, cfg config.Config) int
 	return outcome.exitCode
 }
 
-type browserImportOutcome struct {
-	exitCode        int
-	offerEmailLogin bool
-}
-
 // Both sign-in methods need the API and session store. Only offer a
 // switch when the browser session itself is missing, unreadable or rejected.
-func (cli invocation) runAuthImportBrowserWithOptions(cfg config.Config, options authImportBrowserOptions) browserImportOutcome {
-	fail := func(code string, err error, exitCode int) browserImportOutcome {
-		return browserImportOutcome{exitCode: cli.renderAuthCommandError("auth import-browser", code, err, options.outputMode, exitCode)}
+func (cli invocation) runAuthImportBrowserWithOptions(cfg config.Config, options authImportBrowserOptions) signInOutcome {
+	fail := func(code string, err error, exitCode int) signInOutcome {
+		return signInOutcome{exitCode: cli.renderAuthCommandError("auth import-browser", code, err, options.outputMode, exitCode)}
 	}
-	browserFailure := func(code string, err error) browserImportOutcome {
+	browserFailure := func(code string, err error) signInOutcome {
 		outcome := fail(code, err, 1)
 		outcome.offerEmailLogin = true
 		return outcome
@@ -76,7 +71,7 @@ func (cli invocation) runAuthImportBrowserWithOptions(cfg config.Config, options
 	interactive := !options.noInput && options.outputMode == authOutputHuman && cli.stdinIsTTY()
 	current, preflightErr := cli.sessionReplacementPreflight(cfg)
 	if preflightErr != nil {
-		return browserImportOutcome{exitCode: cli.renderSessionReplacementPreflightError("auth import-browser", preflightErr, options.outputMode)}
+		return signInOutcome{exitCode: cli.renderSessionReplacementPreflightError("auth import-browser", preflightErr, options.outputMode)}
 	}
 
 	const timeout = 30 * time.Second
@@ -122,7 +117,7 @@ func (cli invocation) runAuthImportBrowserWithOptions(cfg config.Config, options
 	if err != nil {
 		return fail("auth.session.install_failed", err, 1)
 	}
-	return browserImportOutcome{exitCode: cli.renderAuthSuccess("auth import-browser", installed, selected.Browser, authn.BrowserProfileName(selected.Profile), options.outputMode)}
+	return signInOutcome{sessionSaved: true, exitCode: cli.renderAuthSuccess("auth import-browser", installed, selected.Browser, authn.BrowserProfileName(selected.Profile), options.outputMode)}
 }
 
 func (cli commandHost) selectBrowserCandidate(candidates []authn.BrowserCandidate, interactive bool, setupReader *bufio.Reader) (authn.BrowserCandidate, error) {

@@ -14,7 +14,7 @@ import (
 	"pocketcastsctl/internal/config"
 )
 
-func (cli invocation) runAuthLogin(args []string, cfg config.Config) int {
+func (cli invocation) runAuthLogin(args []string, cfg config.Config) signInOutcome {
 	fs := cli.commandFlags("auth login")
 	fs.Usage = func() {
 		fmt.Fprintln(fs.Output(), authLoginHelpText())
@@ -26,30 +26,33 @@ func (cli invocation) runAuthLogin(args []string, cfg config.Config) int {
 	noInput := fs.Bool("no-input", false, "disable prompts")
 	mode, ok, code := cli.parseAuthFlags(fs, args)
 	if !ok {
-		return code
+		return signInOutcome{exitCode: code}
+	}
+	fail := func(code string, err error, exitCode int) signInOutcome {
+		return signInOutcome{exitCode: cli.renderAuthCommandError("auth login", code, err, mode, exitCode)}
 	}
 	interactive := !*noInput && mode == authOutputHuman && cli.stdinIsTTY()
 	loginEmail := strings.ToLower(strings.TrimSpace(*email))
 	if loginEmail == "" && !interactive {
-		return cli.renderAuthCommandError("auth login", "auth.input.email_missing", errors.New("email is required; pass --email in non-interactive mode"), mode, 2)
+		return fail("auth.input.email_missing", errors.New("email is required; pass --email in non-interactive mode"), 2)
 	}
 	if !*passwordStdin && !interactive {
-		return cli.renderAuthCommandError("auth login", "auth.input.password_missing", errors.New("password is required; pipe it with --password-stdin in non-interactive mode"), mode, 2)
+		return fail("auth.input.password_missing", errors.New("password is required; pipe it with --password-stdin in non-interactive mode"), 2)
 	}
 	if err := config.ValidateAuthUpdate(cfg.APIBaseURL); err != nil {
-		return cli.renderAuthCommandError("auth login", "auth.session.persist_blocked", err, mode, 1)
+		return fail("auth.session.persist_blocked", err, 1)
 	}
 
 	current, preflightErr := cli.sessionReplacementPreflight(cfg)
 	if preflightErr != nil {
-		return cli.renderSessionReplacementPreflightError("auth login", preflightErr, mode)
+		return signInOutcome{exitCode: cli.renderSessionReplacementPreflightError("auth login", preflightErr, mode)}
 	}
 
 	if loginEmail == "" {
 		var ok bool
 		loginEmail, ok = cli.promptLoginEmail()
 		if !ok {
-			return cli.renderAuthCommandError("auth login", "auth.input.email_missing", errors.New("sign-in canceled"), mode, 2)
+			return fail("auth.input.email_missing", errors.New("sign-in canceled"), 2)
 		}
 	}
 
@@ -63,10 +66,10 @@ func (cli invocation) runAuthLogin(args []string, cfg config.Config) int {
 		password, err = cli.promptSecret("Pocket Casts password (hidden): ")
 	}
 	if err != nil {
-		return cli.renderAuthCommandError("auth login", "auth.input.password_read", err, mode, 1)
+		return fail("auth.input.password_read", err, 1)
 	}
 	if password == "" {
-		return cli.renderAuthCommandError("auth login", "auth.input.password_empty", errors.New("password cannot be empty"), mode, 2)
+		return fail("auth.input.password_empty", errors.New("password cannot be empty"), 2)
 	}
 
 	const timeout = 20 * time.Second
@@ -78,11 +81,11 @@ func (cli invocation) runAuthLogin(args []string, cfg config.Config) int {
 		if interactive && authutil.IsUnauthorizedError(err) {
 			err = errors.New("Pocket Casts rejected the email or password (HTTP 401).")
 		}
-		return cli.renderAuthCommandError("auth login", "auth.login.failed", err, mode, 1)
+		return fail("auth.login.failed", err, 1)
 	}
 	prompted, err := cli.confirmSessionReplacement(current, candidate, *force, interactive)
 	if err != nil {
-		return cli.renderAuthCommandError("auth login", "auth.account.replace_required", err, mode, 2)
+		return fail("auth.account.replace_required", err, 2)
 	}
 	if prompted {
 		cancel()
@@ -91,9 +94,9 @@ func (cli invocation) runAuthLogin(args []string, cfg config.Config) int {
 	}
 	installed, err := cli.installSession(ctx, cfg, api, candidate)
 	if err != nil {
-		return cli.renderAuthCommandError("auth login", "auth.session.install_failed", err, mode, 1)
+		return fail("auth.session.install_failed", err, 1)
 	}
-	return cli.renderAuthSuccess("auth login", installed, "", "", mode)
+	return signInOutcome{exitCode: cli.renderAuthSuccess("auth login", installed, "", "", mode), sessionSaved: true}
 }
 
 func (cli commandHost) promptLoginEmail() (string, bool) {
