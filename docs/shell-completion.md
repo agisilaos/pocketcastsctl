@@ -13,7 +13,7 @@ For offline searches, type `pocketcastsctl help --` and press Tab to see
 the output modes. After `help --list `, complete a command name or start
 typing a flag like `--brow` to search across commands. Completion offers
 the first term. Add more terms by hand to narrow the results.
-After `help --examples `, Tab offers only commands and flags used in the
+After `help --examples ` or `help --json-examples `, Tab offers only commands and flags used in the
 examples. Try `help --examples --dr` for preview commands.
 
 After `help --fields ` or `help --json-fields `, Tab suggests covered command words, field names and

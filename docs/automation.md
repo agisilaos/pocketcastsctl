@@ -43,6 +43,23 @@ text, and flags must appear in the example itself. Help never executes
 the commands. Replace example titles, queue positions and file paths with
 your own before running one.
 
+For scripts, `help --json-flags` and `help --json-examples` accept the
+same searches as their text versions. Both return arrays and use `[]`
+for no matches. Each flag row includes `flag`, `description`, matching
+`commands` and `takes_value`. Value options also include `value_hint`.
+The hint is prose. Use the boolean to decide whether to prompt for a value.
+
+Each example has a `task` and an `args` array of literal arguments,
+excluding the executable. Values like `capture.har` are examples.
+Inspect and adapt the arguments before running a command.
+
+```bash
+pocketcastsctl help --json-flags queue |
+  jq -r '.[] | select(.takes_value) | [.flag, .value_hint] | @tsv'
+pocketcastsctl help --json-examples --dry-run |
+  jq -r '.[] | [.task, (.args | @sh)] | @tsv'
+```
+
 ### Look up JSON fields offline
 
 `pocketcastsctl help --fields` lists jq paths for account and browser queues,

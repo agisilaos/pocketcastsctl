@@ -86,7 +86,7 @@ func helpAliases() map[string][]string {
 	return aliases
 }
 
-var helpListModes = []string{"--list", "--plain", "--json", "--examples", "--flags", "--fields", "--json-fields"}
+var helpListModes = []string{"--list", "--plain", "--json", "--examples", "--flags", "--fields", "--json-fields", "--json-flags", "--json-examples"}
 
 func synopsisTokens(usage string) []string {
 	synopsis, _, _ := strings.Cut(usage, "\n")
@@ -144,11 +144,11 @@ func (cli commandHost) listHelp(mode string, args []string) int {
 	if mode == "--fields" {
 		return cli.printFieldGuide(words)
 	}
-	if mode == "--flags" {
-		return cli.printFlagGuide(words)
+	if mode == "--flags" || mode == "--json-flags" {
+		return cli.printFlagGuide(words, mode == "--json-flags")
 	}
-	if mode == "--examples" {
-		return cli.printExamples(words)
+	if mode == "--examples" || mode == "--json-examples" {
+		return cli.printExamples(words, mode == "--json-examples")
 	}
 	aliases := helpAliases()
 	entries := make([]helpEntry, 0, len(commandSummaries))

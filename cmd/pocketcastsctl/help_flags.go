@@ -99,7 +99,15 @@ func flagNote(command, flag string) string {
 
 type flagTopic struct{ flag, note string }
 
-func (cli commandHost) printFlagGuide(words []string) int {
+type flagDescription struct {
+	Flag        string   `json:"flag"`
+	Description string   `json:"description"`
+	Commands    []string `json:"commands"`
+	TakesValue  bool     `json:"takes_value"`
+	ValueHint   string   `json:"value_hint,omitempty"`
+}
+
+func (cli commandHost) printFlagGuide(words []string, export bool) int {
 	// Match before grouping so a command term narrows the displayed scope.
 	topics := make(map[flagTopic][]string)
 	for _, command := range slices.Sorted(maps.Keys(commandSummaries)) {
@@ -114,16 +122,26 @@ func (cli commandHost) printFlagGuide(words []string) int {
 			}
 		}
 	}
+	rows := make([]flagDescription, 0)
 	out := cli.checkedStdout()
-	if len(topics) == 0 {
+	if !export && len(topics) == 0 {
 		fmt.Fprintln(out, "No flags matched. Try fewer words or run pocketcastsctl help --flags.")
 	}
 	for _, topic := range slices.SortedFunc(maps.Keys(topics), func(a, b flagTopic) int {
 		return cmp.Or(cmp.Compare(a.flag, b.flag), cmp.Compare(a.note, b.note))
 	}) {
+		if export {
+			commands := topics[topic]
+			hint := flagValueHint(commands[0], strings.TrimPrefix(topic.flag, "--"))
+			rows = append(rows, flagDescription{Flag: topic.flag, Description: topic.note, Commands: commands, TakesValue: hint != "", ValueHint: hint})
+			continue
+		}
 		if _, err := fmt.Fprintf(out, "%s  %s\n  %s\n", topic.flag, topic.note, strings.Join(topics[topic], ", ")); err != nil {
 			break
 		}
+	}
+	if export {
+		return cli.renderJSON("help", rows)
 	}
 	return cli.outputStatus("help", out.err)
 }

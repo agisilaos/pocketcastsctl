@@ -45,6 +45,44 @@ func TestHelpDirectory(t *testing.T) {
 	if query("--json-fields", "--raw") != "[]\n" {
 		t.Fatal("empty field export")
 	}
+	var flags []flagDescription
+	if err := json.Unmarshal([]byte(query("--json-flags")), &flags); err != nil {
+		t.Fatal(err)
+	}
+	byCommand := map[string]flagDescription{}
+	for _, row := range flags {
+		for _, command := range row.Commands {
+			key := command + " " + row.Flag
+			if byCommand[key].Flag != "" || row.Description != flagNote(command, row.Flag) || row.ValueHint != flagValueHint(command, strings.TrimPrefix(row.Flag, "--")) {
+				t.Error(key)
+			}
+			byCommand[key] = row
+		}
+	}
+	walkCompletion(cli.completionTree(), "", func(node completionCommand, path string) {
+		for _, option := range node.options {
+			if row, ok := byCommand[path+" --"+option.name]; ok && row.TakesValue != option.takesValue {
+				t.Errorf("%s %s value", path, option.name)
+			}
+		}
+	})
+	if err := json.Unmarshal([]byte(query("--json-flags", "web", "--url")), &flags); err != nil || len(flags) != 1 || !slices.Equal(flags[0].Commands, []string{"web login"}) || !strings.Contains(flags[0].ValueHint, "page") {
+		t.Errorf("%v %+v", err, flags)
+	}
+	var examples []exampleDescription
+	if err := json.Unmarshal([]byte(query("--json-examples")), &examples); err != nil || len(examples) != len(helpExamples) {
+		t.Fatalf("%v %d", err, len(examples))
+	}
+	for i, row := range examples {
+		if row.Task != helpExamples[i].task || strings.Join(row.Args, " ") != helpExamples[i].args {
+			t.Error(row)
+		}
+	}
+	for _, mode := range []string{"--json-examples", "--json-flags"} {
+		if query(mode, "--missing") != "[]\n" {
+			t.Error(mode)
+		}
+	}
 	guide := query("--flags")
 	for _, flag := range []string{"--browser", "--browser-app"} {
 		if got := query("--flags", "web", "login", flag); !strings.Contains(got, "save") {
@@ -58,7 +96,7 @@ func TestHelpDirectory(t *testing.T) {
 	}
 	for name := range commandSummaries {
 		for _, flag := range synopsisTokens(usageText[name]) {
-			if strings.HasPrefix(flag, "--") && flagNote(name, flag) == "" {
+			if strings.HasPrefix(flag, "--") && (flagNote(name, flag) == "" || byCommand[name+" "+flag].Flag == "") {
 				t.Errorf("%s missing %s", name, flag)
 			}
 		}

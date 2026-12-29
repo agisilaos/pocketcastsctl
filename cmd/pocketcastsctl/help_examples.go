@@ -35,17 +35,30 @@ var helpExamples = []struct{ task, args string }{
 	{"Watch three dashboard updates at a five-second interval.", "now --watch --interval 5s --max-updates 3"},
 }
 
-func (cli commandHost) printExamples(words []string) int {
+type exampleDescription struct {
+	Task string   `json:"task"`
+	Args []string `json:"args"`
+}
+
+func (cli commandHost) printExamples(words []string, export bool) int {
+	rows := make([]exampleDescription, 0)
 	out := cli.checkedStdout()
 	found := false
 	for _, example := range helpExamples {
 		if !matchesHelp(words, example.task+" "+example.args, example.args) {
 			continue
 		}
+		if export {
+			rows = append(rows, exampleDescription{Task: example.task, Args: strings.Fields(example.args)})
+			continue
+		}
 		found = true
 		if _, err := fmt.Fprintf(out, "%s\n  pocketcastsctl %s\n", example.task, example.args); err != nil {
 			break
 		}
+	}
+	if export {
+		return cli.renderJSON("help", rows)
 	}
 	if !found {
 		fmt.Fprintln(out, "No examples matched. Try fewer words or run pocketcastsctl help --examples.")
