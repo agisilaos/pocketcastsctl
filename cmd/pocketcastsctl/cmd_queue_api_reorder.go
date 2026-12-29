@@ -122,7 +122,7 @@ func (cli commandHost) printQueueReorderPlan(action string, current, target []po
 			}
 		}
 	default:
-		fmt.Fprintf(out, "episode: %s (%s)\n", summary.Title, shortUUID(summary.UUID))
+		fmt.Fprintf(out, "episode: %s (%s)\n", displayField(summary.Title), shortUUID(summary.UUID))
 		fmt.Fprintf(out, "from: %d -> to: %d\n", summary.From, summary.To)
 	}
 	return cli.plainStatus("queue api "+action, out.err)

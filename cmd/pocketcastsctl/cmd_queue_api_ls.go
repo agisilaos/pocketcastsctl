@@ -165,6 +165,8 @@ func (cli invocation) runQueueAPILS(args []string, cfg config.Config, ctx contex
 			}
 			continue
 		}
+		title = displayField(title)
+		published = displayField(published)
 		if published != "" {
 			fmt.Fprintf(out, "%2d. %s  (%s)  %s\n", occurrence.QueueIndex+1, title, short, published)
 		} else {

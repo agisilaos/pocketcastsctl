@@ -44,6 +44,8 @@ func (cli invocation) runWebTabs(args []string, cfg config.Config) int {
 	for _, u := range urls {
 		if *plain {
 			u = plainQueueField(u)
+		} else {
+			u = displayField(u)
 		}
 		if err := cli.writeLine(u); err != nil {
 			return cli.plainStatus("web tabs", err)

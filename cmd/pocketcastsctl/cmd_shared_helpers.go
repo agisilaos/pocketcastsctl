@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 )
 
 type doctorCheck struct {
@@ -35,6 +36,15 @@ func (cli browserEnvironment) cliCommand(args string) string {
 		command = "pocketcastsctl"
 	}
 	return command + " " + args
+}
+
+// Keep externally supplied values on one human-readable terminal row.
+// Machine formats have separate escaping and delimiter rules.
+func displayField(s string) string {
+	if printableASCII(s) {
+		return s
+	}
+	return collapseFields(s, func(r rune) bool { return unicode.IsControl(r) || r == '\u2028' || r == '\u2029' })
 }
 
 // Join fields with one space. Keep the original substring for already

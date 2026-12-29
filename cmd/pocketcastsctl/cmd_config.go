@@ -141,20 +141,20 @@ func (cli invocation) runConfigSet(args []string) int {
 		fmt.Fprintln(cli.stderr, "warning: Safari, Chrome, and Dia are the supported automation targets; other browsers are best effort")
 	}
 	if override := strings.TrimSpace(cli.getenv(config.EnvBrowser)); override != "" {
-		fmt.Fprintf(cli.stderr, "warning: %s=%s overrides the saved browser in this shell\n", config.EnvBrowser, override)
+		fmt.Fprintf(cli.stderr, "warning: %s=%s overrides the saved browser in this shell\n", config.EnvBrowser, displayField(override))
 	}
 	if override := strings.TrimSpace(cli.getenv(config.EnvBrowserApp)); override != "" {
-		fmt.Fprintf(cli.stderr, "warning: %s=%s overrides the saved browser application in this shell\n", config.EnvBrowserApp, override)
+		fmt.Fprintf(cli.stderr, "warning: %s=%s overrides the saved browser application in this shell\n", config.EnvBrowserApp, displayField(override))
 	}
 	fmt.Fprintln(out, "next:", cli.cliCommand("doctor --quick"))
 	return cli.savedConfigStatus("config set", out.err)
 }
 
 func (cli commandHost) printEffectiveConfig(cfg config.Config) {
-	fmt.Fprintln(cli.stdout, "browser:", cfg.Browser)
-	fmt.Fprintln(cli.stdout, "browser_app:", cfg.BrowserApp)
-	fmt.Fprintln(cli.stdout, "url_contains:", cfg.URLContains)
-	fmt.Fprintln(cli.stdout, "api_base_url:", cfg.APIBaseURL)
+	fmt.Fprintln(cli.stdout, "browser:", displayField(cfg.Browser))
+	fmt.Fprintln(cli.stdout, "browser_app:", displayField(cfg.BrowserApp))
+	fmt.Fprintln(cli.stdout, "url_contains:", displayField(cfg.URLContains))
+	fmt.Fprintln(cli.stdout, "api_base_url:", displayField(cfg.APIBaseURL))
 	cli.printAPIHeaders(cfg.APIHeaders)
 }
 
@@ -175,7 +175,7 @@ func (cli commandHost) printSavedString(name string, value *string) {
 		fmt.Fprintf(cli.stdout, "%s: (absent)\n", name)
 		return
 	}
-	fmt.Fprintf(cli.stdout, "%s: %s\n", name, *value)
+	fmt.Fprintf(cli.stdout, "%s: %s\n", name, displayField(*value))
 }
 
 func (cli commandHost) printAPIHeaders(headers map[string]string) {
@@ -190,7 +190,7 @@ func (cli commandHost) printAPIHeaders(headers map[string]string) {
 		return
 	}
 	for _, key := range keys {
-		fmt.Fprintf(cli.stdout, "  %s: %s\n", key, headers[key])
+		fmt.Fprintf(cli.stdout, "  %s: %s\n", displayField(key), displayField(headers[key]))
 	}
 }
 

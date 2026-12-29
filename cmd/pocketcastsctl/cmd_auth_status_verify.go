@@ -96,15 +96,15 @@ func (cli invocation) runAuthStatus(args []string, cfg config.Config) int {
 		fmt.Fprintln(out, "[OK] authorization: configured")
 		fmt.Fprintf(out, "[OK] credential_source: %s\n", session.Source)
 		if session.Method != "" {
-			fmt.Fprintf(out, "[OK] method: %s\n", session.Method)
+			fmt.Fprintf(out, "[OK] method: %s\n", displayField(session.Method))
 		}
 		if session.Scope != "" {
-			fmt.Fprintf(out, "[OK] scope: %s\n", session.Scope)
+			fmt.Fprintf(out, "[OK] scope: %s\n", displayField(session.Scope))
 		}
 		if session.Email != "" {
-			fmt.Fprintf(out, "[OK] account: %s\n", session.Email)
+			fmt.Fprintf(out, "[OK] account: %s\n", displayField(session.Email))
 		} else if session.AccountID != "" {
-			fmt.Fprintf(out, "[OK] account: %s\n", session.AccountID)
+			fmt.Fprintf(out, "[OK] account: %s\n", displayField(session.AccountID))
 		}
 		fmt.Fprintln(out, "[WARN] authorization validity: not verified (run `pocketcastsctl doctor`)")
 		if tokenExpiryText != "" {
@@ -122,9 +122,9 @@ func (cli invocation) runAuthStatus(args []string, cfg config.Config) int {
 		fmt.Fprintln(out, "      next:", credentialRecoveryHint(loadErr, credentialRetryHint))
 	}
 	fmt.Fprintf(out, "[OK] api_headers_count: %v\n", count)
-	fmt.Fprintf(out, "[OK] browser: %v\n", cfg.Browser)
-	fmt.Fprintf(out, "[OK] url_contains: %v\n", cfg.URLContains)
-	fmt.Fprintf(out, "[OK] config_path: %v\n", path)
+	fmt.Fprintf(out, "[OK] browser: %v\n", displayField(cfg.Browser))
+	fmt.Fprintf(out, "[OK] url_contains: %v\n", displayField(cfg.URLContains))
+	fmt.Fprintf(out, "[OK] config_path: %v\n", displayField(path))
 	return cli.outputStatus(fs.Name(), out.err)
 }
 

@@ -132,7 +132,7 @@ func (cli invocation) runLocalPlay(args []string, cfg config.Config) int {
 	}
 	startAt := localStartOffset(snapshot, target.Episode, *fromStart)
 	if *dryRun {
-		line := fmt.Sprintf("dry-run: would play local audio: %s (%s)", safeEpisodeTitle(target.Episode), target.Episode.UUID)
+		line := fmt.Sprintf("dry-run: would play local audio: %s (%s)", displayField(safeEpisodeTitle(target.Episode)), target.Episode.UUID)
 		if startAt > 0 {
 			line += " [from " + formatHMS(int64(startAt)) + "] (requires mpv)"
 		}
@@ -146,7 +146,7 @@ func (cli invocation) playLocalEpisode(ep pocketcasts.UpNextEpisode, startAt int
 	if code != 0 {
 		return code
 	}
-	line := "playing (local): " + safeEpisodeTitle(ep)
+	line := "playing (local): " + displayField(safeEpisodeTitle(ep))
 	if snapshot.StartOffsetApplied {
 		line += " [mpv start requested at " + formatHMS(int64(startAt)) + "]"
 	}
@@ -290,7 +290,7 @@ func (cli invocation) runLocalStatus(args []string) int {
 		return cli.outputStatus(fs.Name(), cli.writeLine("stopped"))
 	}
 	out := cli.checkedStdout()
-	fmt.Fprintf(out, "%s: %s (%s)\n", snapshot.Status, title, snapshot.Player)
+	fmt.Fprintf(out, "%s: %s (%s)\n", snapshot.Status, displayField(title), snapshot.Player)
 	return cli.outputStatus(fs.Name(), out.err)
 }
 
@@ -305,6 +305,6 @@ func (cli invocation) newLocalPlaybackController() (*localplayback.Controller, e
 
 func (cli commandHost) printWarnings(operation string, warnings []string) {
 	for _, warning := range warnings {
-		fmt.Fprintf(cli.stderr, "%s: warning: %s\n", operation, warning)
+		fmt.Fprintf(cli.stderr, "%s: warning: %s\n", operation, displayField(warning))
 	}
 }

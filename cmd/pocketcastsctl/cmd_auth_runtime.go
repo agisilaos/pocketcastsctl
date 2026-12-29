@@ -276,7 +276,7 @@ func (cli commandHost) renderAuthSuccess(command string, session authn.SessionMe
 	default:
 		out := cli.checkedStdout()
 		fmt.Fprintf(out, "%s: OK\n", command)
-		fmt.Fprintf(out, "session: %s (%s)\n", session.Method, session.Scope)
+		fmt.Fprintf(out, "session: %s (%s)\n", displayField(session.Method), displayField(session.Scope))
 		return cli.authSuccessStatus(command, mode, out.err)
 	}
 }

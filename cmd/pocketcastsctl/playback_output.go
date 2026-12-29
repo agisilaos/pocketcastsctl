@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
-	"unicode"
 
 	"pocketcastsctl/internal/browsercontrol"
 )
@@ -42,10 +41,7 @@ func playbackText(value *string) string {
 	if value == nil {
 		return "unknown"
 	}
-	if text := collapseFields(*value, unicode.IsSpace); text != "" {
-		return text
-	}
-	return "unknown"
+	return queueText(*value, "unknown")
 }
 
 func playbackTime(value *int64) string {

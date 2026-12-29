@@ -108,7 +108,7 @@ func (cli invocation) runDoctor(args []string, cfg config.Config) int {
 		fmt.Fprintln(out, "doctor mode:", strings.ToUpper(mode))
 		fmt.Fprintf(out, "checks: %d ok, %d warn, %d fail\n", okCount, warnCount, failCount)
 		for _, c := range checks {
-			fmt.Fprintf(out, "[%s] %s: %s\n", strings.ToUpper(c.Status), c.ID, c.Message)
+			fmt.Fprintf(out, "[%s] %s: %s\n", strings.ToUpper(c.Status), c.ID, displayField(c.Message))
 			if strings.TrimSpace(c.Hint) != "" {
 				fmt.Fprintf(out, "      next: %s\n", c.Hint)
 			}
@@ -128,7 +128,7 @@ func (cli invocation) runDoctor(args []string, cfg config.Config) int {
 				} else {
 					fmt.Fprintln(out, "applied fixes:")
 					for _, fx := range appliedFixes {
-						fmt.Fprintf(out, "  [%s] %s - %s\n", strings.ToUpper(fx.Status), fx.Command, fx.Message)
+						fmt.Fprintf(out, "  [%s] %s - %s\n", strings.ToUpper(fx.Status), fx.Command, displayField(fx.Message))
 					}
 				}
 			}

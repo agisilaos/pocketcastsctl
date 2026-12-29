@@ -91,8 +91,9 @@ func (cli invocation) runQueue(args []string, cfg config.Config) int {
 			}
 			continue
 		}
+		title = displayField(title)
 		if it.Href != "" {
-			fmt.Fprintf(out, "%2d. %s  %s\n", it.number, title, it.Href)
+			fmt.Fprintf(out, "%2d. %s  %s\n", it.number, title, displayField(it.Href))
 		} else {
 			fmt.Fprintf(out, "%2d. %s\n", it.number, title)
 		}

@@ -41,7 +41,7 @@ func (cli invocation) runQueueAPIPlay(args []string, cfg config.Config, ctx cont
 		return 2
 	}
 	if *dryRun {
-		line := fmt.Sprintf("dry-run: would play in web player: %s (%s)", safeEpisodeTitle(target.Episode), target.Episode.UUID)
+		line := fmt.Sprintf("dry-run: would play in web player: %s (%s)", displayField(safeEpisodeTitle(target.Episode)), target.Episode.UUID)
 		return cli.plainStatus("queue api play", cli.writeLine(line))
 	}
 

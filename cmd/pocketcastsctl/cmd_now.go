@@ -246,12 +246,12 @@ func (cli invocation) printNowHuman(s app.NowSnapshot, cfg config.Config) {
 	}
 	fmt.Fprintf(cli.stdout, "Web    : %s%s\n", strings.ToUpper(string(s.Web.State)), formatInlineErr(webError))
 	if webHint != "" {
-		fmt.Fprintln(cli.stdout, "         next:", webHint)
+		fmt.Fprintln(cli.stdout, "         next:", displayField(webHint))
 	}
 	cli.printPlaybackDetailsHuman(s.Web.PlaybackDetails)
 	local := strings.ToUpper(string(s.Local.Status))
 	if title := strings.TrimSpace(s.Local.Title); title != "" {
-		local += " - " + title
+		local += " - " + displayField(title)
 	}
 	fmt.Fprintf(cli.stdout, "Local  : %s%s\n", local, formatInlineErr(s.Local.Error))
 	queue := strings.ToUpper(string(s.Queue.Status))
@@ -262,7 +262,7 @@ func (cli invocation) printNowHuman(s app.NowSnapshot, cfg config.Config) {
 		}
 		queue += ")"
 		if title := strings.TrimSpace(s.Queue.NextTitle); title != "" {
-			queue += " | next: " + title
+			queue += " | next: " + displayField(title)
 		}
 	}
 	fmt.Fprintf(cli.stdout, "Queue  : %s%s\n", queue, formatInlineErr(s.Queue.Error))
@@ -315,5 +315,5 @@ func formatInlineErr(s string) string {
 	if s == "" {
 		return ""
 	}
-	return " (" + s + ")"
+	return " (" + displayField(s) + ")"
 }

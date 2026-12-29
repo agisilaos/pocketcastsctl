@@ -421,10 +421,10 @@ func (cli commandHost) printSetupHuman(report setupReport, exitCode int) {
 	} else {
 		last := report.Steps[len(report.Steps)-1]
 		if !last.errorPrinted {
-			fmt.Fprintf(cli.stderr, "setup: %s\n", strings.TrimSpace(report.Error))
+			fmt.Fprintf(cli.stderr, "setup: %s\n", displayField(strings.TrimSpace(report.Error)))
 		}
 		if strings.TrimSpace(last.Hint) != "" {
-			fmt.Fprintln(cli.stderr, "next:", last.Hint)
+			fmt.Fprintln(cli.stderr, "next:", displayField(last.Hint))
 		}
 	}
 }

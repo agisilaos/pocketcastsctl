@@ -23,7 +23,7 @@ func (cli invocation) playEpisodeInWebPlayer(ctx context.Context, web webControl
 	if code := cli.startWebEpisode(ctx, web, webBase, ep); code != 0 {
 		return code
 	}
-	return cli.webPlaybackConfirmation("playback", cli.writeLine("playing: "+strings.TrimSpace(ep.Title)))
+	return cli.webPlaybackConfirmation("playback", cli.writeLine("playing: "+displayField(strings.TrimSpace(ep.Title))))
 }
 
 func (cli commandHost) webPlaybackConfirmation(command string, err error) int {
