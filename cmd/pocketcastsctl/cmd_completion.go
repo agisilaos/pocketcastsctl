@@ -107,6 +107,11 @@ func (cli invocation) completionTree() completionCommand {
 
 	remove := flags("dry-run", "force", "no-input", "raw")
 	report := []completionOption{value("host"), {name: "json"}}
+	add := []completionOption{value("episode-json")}
+	for _, name := range episodeFieldFlags {
+		add = append(add, value(name))
+	}
+	add = append(add, completionOption{name: "raw"})
 	listing := append(flags("json", "raw", "plain"), value("search"), value("limit"))
 	tree := completionCommand{children: []completionCommand{
 		{name: "alias", values: shells},
@@ -136,7 +141,7 @@ func (cli invocation) completionTree() completionCommand {
 			leaf("ls", slices.Concat(flags("json", "plain"), []completionOption{value("search"), value("limit")}, browser)...),
 			{name: "api", children: []completionCommand{
 				leaf("ls", listing...),
-				leaf("add", value("episode-json"), value("uuid"), value("podcast"), value("title"), value("published"), value("url"), completionOption{name: "raw"}),
+				leaf("add", add...),
 				withOperands("rm", remove...), withOperands("remove", remove...),
 				withOperands("play", slices.Concat([]completionOption{value("search"), value("web-base")}, flags("dry-run"), browser)...),
 				leaf("pick", slices.Concat(picker, flags("no-play"), browser, []completionOption{value("web-base")})...),
@@ -243,30 +248,36 @@ func completionWords(words []string, quote func(string) string) string {
 
 // Local status accepts both formats with JSON taking precedence. Only
 // parsed options activate a conflict, never a free-form option value.
-var completionExclusions = []struct {
+type exclusion struct {
 	option string
 	hides  []string
-}{
-	{"--episode-json", []string{"--uuid", "--podcast", "--title", "--published", "--url"}},
-	{"--uuid", []string{"--episode-json"}},
-	{"--podcast", []string{"--episode-json"}},
-	{"--title", []string{"--episode-json"}},
-	{"--published", []string{"--episode-json"}},
-	{"--url", []string{"--episode-json"}},
-	{"--local", []string{"--browser", "--browser-app", "--url-contains", "--web-base"}},
-	{"--browser", []string{"--local"}},
-	{"--browser-app", []string{"--local"}},
-	{"--url-contains", []string{"--local"}},
-	{"--web-base", []string{"--local"}},
-	{"--quick", []string{"--full"}},
-	{"--full", []string{"--quick"}},
-	{"--unplayed", []string{"--in-progress"}},
-	{"--in-progress", []string{"--unplayed"}},
-	{"--watch", []string{"--interactive", "--json", "--plain"}},
-	{"--interactive", []string{"--watch", "--json", "--plain"}},
-	{"--json", []string{"--plain", "--raw", "--watch", "--interactive"}},
-	{"--plain", []string{"--json", "--raw", "--watch", "--interactive"}},
-	{"--raw", []string{"--json", "--plain"}},
+}
+
+func completionExclusions() []exclusion {
+	fields := make([]string, len(episodeFieldFlags))
+	for i, name := range episodeFieldFlags {
+		fields[i] = "--" + name
+	}
+	rules := []exclusion{{"--episode-json", fields}}
+	for _, flag := range fields {
+		rules = append(rules, exclusion{flag, []string{"--episode-json"}})
+	}
+	return append(rules, []exclusion{
+		{"--local", []string{"--browser", "--browser-app", "--url-contains", "--web-base"}},
+		{"--browser", []string{"--local"}},
+		{"--browser-app", []string{"--local"}},
+		{"--url-contains", []string{"--local"}},
+		{"--web-base", []string{"--local"}},
+		{"--quick", []string{"--full"}},
+		{"--full", []string{"--quick"}},
+		{"--unplayed", []string{"--in-progress"}},
+		{"--in-progress", []string{"--unplayed"}},
+		{"--watch", []string{"--interactive", "--json", "--plain"}},
+		{"--interactive", []string{"--watch", "--json", "--plain"}},
+		{"--json", []string{"--plain", "--raw", "--watch", "--interactive"}},
+		{"--plain", []string{"--json", "--raw", "--watch", "--interactive"}},
+		{"--raw", []string{"--json", "--plain"}},
+	}...)
 }
 
 // Both array-based shells use the same resolver. The small adapters below
@@ -358,23 +369,29 @@ _pocketcastsctl_candidates() {
   fi
   if [[ "$command_path" == 'local status' || "$command_path" == 'status --local' ]]; then active=' '; fi
 `)
-	for _, rule := range completionExclusions {
+	for _, rule := range completionExclusions() {
 		fmt.Fprintf(&b, "  if [[ \"$active\" == *' %s '* ]]; then excluded+=(%s); fi\n", rule.option, completionWords(rule.hides, completionQuote))
 	}
-	b.WriteString(`  choices=("${children[@]}" "${option_names[@]}" "${values[@]}")
-  if [[ -n "$pending" ]]; then
-    _pocketcastsctl_has_word "$pending" "${excluded[@]}" && return 0
-    choices=()
-    case "$command_path|$pending" in
+	b.WriteString(`  if [[ -n "$pending" ]]; then
+    if [[ -n "$prefix" ]] && _pocketcastsctl_has_word "$pending" "${option_names[@]}" && ! _pocketcastsctl_has_word "$pending" "${value_options[@]}"; then
+      choices=(false)
+      _pocketcastsctl_has_word "$pending" "${excluded[@]}" || choices+=(true)
+    else
+      _pocketcastsctl_has_word "$pending" "${excluded[@]}" && return 0
+      choices=()
+      case "$command_path|$pending" in
 `)
 	b.WriteString(choices.String())
-	b.WriteString(`    esac
+	b.WriteString(`      esac
+    fi
   elif [[ $end_options -eq 1 ]]; then
     choices=("${values[@]}")
   elif [[ $positional -eq 1 ]]; then
     choices=("${option_names[@]}")
   elif [[ $flags_started -eq 1 ]]; then
     choices=("${option_names[@]}" "${values[@]}")
+  else
+    choices=("${children[@]}" "${option_names[@]}" "${values[@]}")
   fi
   for candidate in "${choices[@]}"; do
     [[ "$candidate" == "$cur"* ]] || continue
@@ -491,28 +508,34 @@ func renderFishCompletion(tree completionCommand) string {
         set active
     end
 `)
-	for _, rule := range completionExclusions {
+	for _, rule := range completionExclusions() {
 		fmt.Fprintf(&b, "    contains -- %s $active; and set -a excluded %s\n", completionFishQuote(rule.option), completionWords(rule.hides, completionFishQuote))
 	}
-	b.WriteString(`    set -l choices $children $option_names $values
+	b.WriteString(`    set -l choices
     if test -n "$pending"
-        contains -- "$pending" $excluded; and return
-        set choices
-        switch "$command_path|$pending"
+        if test -n "$prefix"; and contains -- "$pending" $option_names; and not contains -- "$pending" $value_options
+            set choices false
+            contains -- "$pending" $excluded; or set -a choices true
+        else
+            contains -- "$pending" $excluded; and return
+            switch "$command_path|$pending"
 `)
 	b.WriteString(choices.String())
-	b.WriteString(`        end
+	b.WriteString(`            end
+        end
     else if test $end_options -eq 1
         set choices $values
     else if test $positional -eq 1
         set choices $option_names
     else if test $flags_started -eq 1
         set choices $option_names $values
+    else
+        set choices $children $option_names $values
     end
     set -l pattern (string escape --style=regex -- "$cur")
     for candidate in $choices
-        contains -- "$candidate" $excluded; and continue
         if string match -qr -- "^$pattern" "$candidate"
+            contains -- "$candidate" $excluded; and continue
             printf '%s\n' "$prefix$candidate"
         end
     end

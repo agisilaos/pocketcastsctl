@@ -235,6 +235,12 @@ func TestCompletionValuesAndScope(t *testing.T) {
 		cur   string
 		want  []string
 	}{
+		{"boolean choice", []string{"queue"}, "--plain=", []string{"--plain=false", "--plain=true"}},
+		{"partial negative", []string{"now", "--watch"}, "--watch=f", []string{"--watch=false"}},
+		{"single dash assignment", []string{"local", "play", "1"}, "-dry-run=t", []string{"-dry-run=true"}},
+		{"disable conflicting switch", []string{"doctor", "--full"}, "--quick=", []string{"--quick=false"}},
+		{"unknown option assignment", []string{"local", "play"}, "--wat=", nil},
+		{"free text assignment", []string{"queue"}, "--search=", nil},
 		{"json episode hides individual fields", []string{"queue", "api", "add", "--episode-json", "{}"}, "--", []string{"--episode-json", "--raw"}},
 		{"individual field hides JSON", []string{"queue", "api", "add", "--title", "hello"}, "--ep", nil},
 		{"explicit empty field still conflicts", []string{"queue", "api", "add", "--url="}, "--ep", nil},
@@ -340,8 +346,12 @@ func TestCompletionValuesAndScope(t *testing.T) {
 					want := tc.want
 					// Bash's COMP_WORDS can retain the full assignment even though
 					// readline replaces only the suffix after its '=' word break.
-					if shell == "bash" && strings.Contains(tc.name, "inline browser") {
-						want = []string{"chrome"}
+					if shell == "bash" && strings.HasPrefix(tc.cur, "-") && strings.Contains(tc.cur, "=") {
+						want = nil
+						for _, value := range tc.want {
+							_, suffix, _ := strings.Cut(value, "=")
+							want = append(want, suffix)
+						}
 					}
 					assertCandidates(t, query(t, tc.cur, tc.prior), want)
 				})

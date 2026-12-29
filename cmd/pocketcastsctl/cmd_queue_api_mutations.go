@@ -6,11 +6,14 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"slices"
 	"strings"
 
 	"pocketcastsctl/internal/config"
 	"pocketcastsctl/internal/pocketcasts"
 )
+
+var episodeFieldFlags = []string{"uuid", "podcast", "title", "published", "url"}
 
 func (cli invocation) runQueueAPIAdd(args []string, cfg config.Config, ctx context.Context, serverModified string) int {
 	fs := cli.commandFlags("queue api add")
@@ -30,10 +33,10 @@ func (cli invocation) runQueueAPIAdd(args []string, cfg config.Config, ctx conte
 
 	var hasJSON, hasFields bool
 	fs.Visit(func(f *flag.Flag) {
-		switch f.Name {
-		case "episode-json":
+		switch {
+		case f.Name == "episode-json":
 			hasJSON = true
-		case "uuid", "podcast", "title", "published", "url":
+		case slices.Contains(episodeFieldFlags, f.Name):
 			hasFields = true
 		}
 	})

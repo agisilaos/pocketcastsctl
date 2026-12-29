@@ -9,6 +9,11 @@ and press Tab for help topics. Keep going after `help queue api ` to see the
 operations for that group. Help completion stops at the last topic word.
 Use the command itself to complete flags.
 
+To turn off a switch, type `pocketcastsctl now --watch=f` and press Tab.
+An explicit `=` offers boolean values for switches. With `doctor --full`
+already set, `--quick=` offers only `false`. A space starts the next
+argument, so keep the value attached as in `--watch=false`.
+
 After upgrading, regenerate the script and reload your shell to pick up
 the new checks for incompatible flags.
 
