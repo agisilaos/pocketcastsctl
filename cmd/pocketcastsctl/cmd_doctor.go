@@ -16,6 +16,21 @@ import (
 	"pocketcastsctl/internal/upnextretry"
 )
 
+type doctorCounts struct {
+	Fail int `json:"fail"`
+	OK   int `json:"ok"`
+	Warn int `json:"warn"`
+}
+
+type doctorReport struct {
+	AppliedFixes   []doctorFixResult `json:"applied_fixes,omitempty"`
+	Checks         []doctorCheck     `json:"checks"`
+	Counts         doctorCounts      `json:"counts"`
+	Mode           string            `json:"mode"`
+	Status         string            `json:"status"`
+	SuggestedFixes []string          `json:"suggested_fixes"`
+}
+
 func (cli invocation) runDoctor(args []string, cfg config.Config) int {
 	if len(args) > 0 && args[0] == "explain" {
 		return cli.runDoctorExplain(args[1:])
@@ -78,19 +93,10 @@ func (cli invocation) runDoctor(args []string, cfg config.Config) int {
 
 	var writeErr error
 	if *jsonOut {
-		out := map[string]any{
-			"status": overall,
-			"mode":   mode,
-			"counts": map[string]int{
-				"ok":   okCount,
-				"warn": warnCount,
-				"fail": failCount,
-			},
-			"checks":          checks,
-			"suggested_fixes": fixes,
-		}
-		if len(appliedFixes) > 0 {
-			out["applied_fixes"] = appliedFixes
+		out := doctorReport{
+			AppliedFixes: appliedFixes, Checks: checks,
+			Counts: doctorCounts{Fail: failCount, OK: okCount, Warn: warnCount},
+			Mode:   mode, Status: overall, SuggestedFixes: fixes,
 		}
 		writeErr = cli.printJSON(out)
 	} else if *plain {
@@ -468,6 +474,13 @@ func planDoctorFixes(checks []doctorCheck, catalog doctorCatalog) []doctorFixAct
 	return actions
 }
 
+type doctorExplanation struct {
+	Code        string `json:"code"`
+	Description string `json:"description"`
+	Fix         string `json:"fix"`
+	Title       string `json:"title"`
+}
+
 func (cli invocation) runDoctorExplain(args []string) int {
 	fs := cli.commandFlags("doctor explain")
 	jsonOut := fs.Bool("json", false, "output JSON")
@@ -492,12 +505,7 @@ func (cli invocation) runDoctorExplain(args []string) int {
 		return 2
 	}
 	if *jsonOut {
-		out := map[string]string{
-			"code":        code,
-			"title":       entry.Title,
-			"description": entry.Description,
-			"fix":         entry.Hint,
-		}
+		out := doctorExplanation{Code: code, Description: entry.Description, Fix: entry.Hint, Title: entry.Title}
 		return cli.renderJSON("doctor explain", out)
 	}
 	out := cli.checkedStdout()

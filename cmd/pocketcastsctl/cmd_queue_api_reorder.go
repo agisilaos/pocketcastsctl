@@ -91,20 +91,26 @@ type queueReorderSummary struct {
 	Removed  []string
 }
 
+type reorderPreview struct {
+	Action       string   `json:"action"`
+	Changed      bool     `json:"changed"`
+	CurrentCount int      `json:"current_count"`
+	DryRun       bool     `json:"dry_run"`
+	FromIndex    int      `json:"from_index"`
+	RemovedUUIDs []string `json:"removed_uuids"`
+	Selector     string   `json:"selector"`
+	TargetCount  int      `json:"target_count"`
+	Title        string   `json:"title"`
+	ToIndex      int      `json:"to_index"`
+	UUID         string   `json:"uuid"`
+}
+
 func (cli commandHost) printQueueReorderPlan(action string, current, target []pocketcasts.UpNextEpisode, summary queueReorderSummary, jsonOut bool) int {
 	if jsonOut {
-		out := map[string]any{
-			"action":        action,
-			"dry_run":       true,
-			"changed":       summary.Changed,
-			"current_count": len(current),
-			"target_count":  len(target),
-			"selector":      summary.Selector,
-			"from_index":    summary.From,
-			"to_index":      summary.To,
-			"uuid":          summary.UUID,
-			"title":         summary.Title,
-			"removed_uuids": summary.Removed,
+		out := reorderPreview{
+			Action: action, Changed: summary.Changed, CurrentCount: len(current), DryRun: true,
+			FromIndex: summary.From, RemovedUUIDs: summary.Removed, Selector: summary.Selector,
+			TargetCount: len(target), Title: summary.Title, ToIndex: summary.To, UUID: summary.UUID,
 		}
 		return cli.renderJSON("queue api "+action, out)
 	}
@@ -128,14 +134,16 @@ func (cli commandHost) printQueueReorderPlan(action string, current, target []po
 	return cli.plainStatus("queue api "+action, out.err)
 }
 
+type reorderNoop struct {
+	Action  string `json:"action"`
+	Changed bool   `json:"changed"`
+	Status  string `json:"status"`
+}
+
 func (cli commandHost) printQueueReorderNoop(action string, jsonOut bool) int {
 	command := "queue api " + action
 	if jsonOut {
-		out := map[string]any{
-			"action":  action,
-			"changed": false,
-			"status":  "no-op",
-		}
+		out := reorderNoop{Action: action, Status: "no-op"}
 		return cli.renderJSON(command, out)
 	}
 	return cli.plainStatus(command, cli.writeLine(command+": no changes needed"))

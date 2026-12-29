@@ -244,6 +244,12 @@ func (cli invocation) runLocalStop() int {
 	return 0
 }
 
+type localStatusReport struct {
+	Player *string              `json:"player,omitempty"`
+	Status localplayback.Status `json:"status"`
+	Title  *string              `json:"title,omitempty"`
+}
+
 func (cli invocation) runLocalStatus(args []string) int {
 	fs := cli.commandFlags("local status")
 	jsonOut := fs.Bool("json", false, "output JSON")
@@ -270,10 +276,10 @@ func (cli invocation) runLocalStatus(args []string) int {
 	}
 	title := strings.TrimSpace(snapshot.Title)
 	if *jsonOut {
-		status := map[string]any{"status": string(snapshot.Status)}
+		status := localStatusReport{Status: snapshot.Status}
 		if snapshot.Status != localplayback.StatusStopped {
-			status["title"] = title
-			status["player"] = snapshot.Player
+			status.Player = &snapshot.Player
+			status.Title = &title
 		}
 		return cli.renderJSON("local status", status)
 	}
