@@ -106,7 +106,7 @@ func (cli invocation) parseFlagsOrExit(fs *flag.FlagSet, args []string) (bool, i
 			}
 			return false, 0
 		}
-		// ContinueOnError already printed the parse error and usage.
+		suggestFlag(fs, err)
 		return false, 2
 	}
 	return true, 0

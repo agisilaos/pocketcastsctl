@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"strings"
 	"time"
@@ -481,9 +482,13 @@ func (cli invocation) runDoctorExplain(args []string) int {
 	if code == "doctor.browser.app_missing" {
 		fallbackBrowser, _ = cli.browserFallback("")
 	}
-	entry, ok := cli.doctorCodeCatalog(fallbackBrowser)[code]
+	catalog := cli.doctorCodeCatalog(fallbackBrowser)
+	entry, ok := catalog[code]
 	if !ok {
 		fmt.Fprintf(cli.stderr, "doctor explain: unknown code %q\n", code)
+		if match := spellingHint(code, maps.Keys(catalog)); match != "" {
+			cli.errf("hint: Try pocketcastsctl doctor explain %s\n", match)
+		}
 		return 2
 	}
 	if *jsonOut {

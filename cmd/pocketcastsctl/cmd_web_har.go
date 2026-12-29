@@ -26,8 +26,7 @@ func (cli invocation) runWeb(args []string, cfg config.Config) int {
 	case "status":
 		return cli.runWebStatus(args[1:], cfg)
 	default:
-		fmt.Fprintf(cli.stderr, "unknown web subcommand: %s\n", args[0])
-		return 2
+		return cli.unknownSubcommand("web", args[0])
 	}
 }
 
@@ -192,8 +191,7 @@ func (cli invocation) runHAR(args []string) int {
 	case "redact":
 		return cli.runHARRedact(args[1:])
 	default:
-		fmt.Fprintf(cli.stderr, "unknown har subcommand: %s\n", args[0])
-		return 2
+		return cli.unknownSubcommand("har", args[0])
 	}
 }
 

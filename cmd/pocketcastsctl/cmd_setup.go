@@ -56,6 +56,7 @@ func (cli invocation) runSetup(args []string, cfg config.Config, loadConfig conf
 			args = args[1:]
 		default:
 			fmt.Fprintf(cli.stderr, "unknown setup subcommand: %s\n", args[0])
+			cli.suggestTopic("setup", args[0])
 			fmt.Fprintln(cli.stderr, "usage: "+usageText["setup"])
 			return 2
 		}

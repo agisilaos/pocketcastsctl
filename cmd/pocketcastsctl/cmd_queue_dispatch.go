@@ -18,8 +18,7 @@ func (cli invocation) runQueue(args []string, cfg config.Config) int {
 		return cli.runQueueAPI(args[1:], cfg)
 	}
 	if args[0] != "ls" {
-		fmt.Fprintf(cli.stderr, "unknown queue subcommand: %s\n", args[0])
-		return 2
+		return cli.unknownSubcommand("queue", args[0])
 	}
 
 	fs := cli.commandFlags("queue ls")
@@ -133,7 +132,6 @@ func (cli invocation) runQueueAPI(args []string, cfg config.Config) int {
 	case "pick":
 		return cli.runQueueAPIPick(args[1:], cfg, ctx)
 	default:
-		fmt.Fprintf(cli.stderr, "unknown queue api subcommand: %s\n", args[0])
-		return 2
+		return cli.unknownSubcommand("queue api", args[0])
 	}
 }

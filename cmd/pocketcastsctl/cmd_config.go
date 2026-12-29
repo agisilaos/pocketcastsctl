@@ -34,8 +34,7 @@ func (cli invocation) runConfig(args []string) int {
 	case "set":
 		return cli.runConfigSet(args[1:])
 	default:
-		fmt.Fprintf(cli.stderr, "unknown config subcommand: %s\n", args[0])
-		return 2
+		return cli.unknownSubcommand("config", args[0])
 	}
 }
 

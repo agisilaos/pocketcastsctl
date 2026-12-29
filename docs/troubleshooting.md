@@ -6,6 +6,13 @@ Start with `pocketcastsctl doctor --quick`. If the API works but playback fails,
 
 [Doctor](#doctor) · [Setup](#setup) · [Configuration errors](#configuration-errors) · [HAR diagnostics](#har-diagnostics)
 
+## Mistyped commands
+
+For a close match like `pocketcastsctl queue api pla`, the CLI suggests
+`pocketcastsctl help queue api play` on stderr and exits 2. It never runs the
+suggested command. If several names fit, use `pocketcastsctl help queue api`
+to list the choices. Flag suggestions use the current command's options.
+
 ## Doctor
 
 ```bash

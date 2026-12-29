@@ -49,6 +49,7 @@ func (cli invocation) runWithConfigLoader(args []string, loadConfig configLoader
 
 	if _, known := usageText[args[0]]; !known || strings.Contains(args[0], " ") {
 		fmt.Fprintf(cli.stderr, "unknown command: %s\n\n", args[0])
+		cli.suggestTopic("", args[0])
 		cli.printRootHelp()
 		return 2
 	}
@@ -109,6 +110,7 @@ func (cli invocation) dispatch(args []string, cfg config.Config, loadConfig conf
 		return cli.runCompletion(args[1:])
 	default:
 		fmt.Fprintf(cli.stderr, "unknown command: %s\n\n", args[0])
+		cli.suggestTopic("", args[0])
 		cli.printRootHelp()
 		return 2
 	}

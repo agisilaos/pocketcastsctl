@@ -31,8 +31,7 @@ func (cli invocation) runLocal(args []string, cfg config.Config) int {
 	case "status":
 		return cli.runLocalStatus(args[1:])
 	default:
-		fmt.Fprintf(cli.stderr, "unknown local subcommand: %s\n", args[0])
-		return 2
+		return cli.unknownSubcommand("local", args[0])
 	}
 }
 

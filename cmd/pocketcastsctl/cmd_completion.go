@@ -9,6 +9,8 @@ import (
 	"pocketcastsctl/internal/browsercontrol"
 )
 
+var shells = []string{"bash", "zsh", "fish"}
+
 func (cli invocation) runCompletion(args []string) int {
 	if len(args) == 0 || isHelpArg(args[0]) {
 		return cli.runHelp([]string{"completion"})
@@ -21,6 +23,9 @@ func (cli invocation) runCompletion(args []string) int {
 	script, ok := cli.completionScript(shell)
 	if !ok {
 		fmt.Fprintf(cli.stderr, "unknown shell: %s (supported: bash, zsh, fish)\n", shell)
+		if match := spellingHint(shell, slices.Values(shells)); match != "" {
+			cli.errf("hint: Did you mean %s?\n", match)
+		}
 		return 2
 	}
 	_, err := cli.checkedStdout().WriteString(script)
@@ -46,25 +51,7 @@ type completionOption struct {
 // Help accepts topic words, not the command's flags or operands. Only
 // branches need resolver entries. Leaves are final word suggestions.
 func helpCompletion() completionCommand {
-	children := make(map[string][]string)
-	add := func(topic string) {
-		parent, word := "", topic
-		if split := strings.LastIndexByte(topic, ' '); split >= 0 {
-			parent, word = topic[:split], topic[split+1:]
-		}
-		children[parent] = append(children[parent], word)
-	}
-	for topic := range usageText {
-		add(topic)
-	}
-	for shortcut := range playbackShortcuts {
-		add(shortcut)
-	}
-	for _, alias := range compatibilityAliases {
-		if !alias.deprecated {
-			add(strings.Join(alias.name, " "))
-		}
-	}
+	children := helpChildren()
 	var branch func(string, string) completionCommand
 	branch = func(path, name string) completionCommand {
 		node := completionCommand{name: name}
@@ -117,7 +104,7 @@ func (cli invocation) completionTree() completionCommand {
 	reorder := flags("dry-run", "json", "raw")
 	picker := []completionOption{value("search"), value("limit"), {name: "recent"}, {name: "unplayed"}, {name: "in-progress"}}
 	doctorCodes := slices.Sorted(maps.Keys(cli.doctorCodeCatalog("")))
-	shells := []string{"bash", "zsh", "fish"}
+
 	remove := flags("dry-run", "force", "no-input", "raw")
 	report := []completionOption{value("host"), {name: "json"}}
 	listing := append(flags("json", "raw", "plain"), value("search"), value("limit"))

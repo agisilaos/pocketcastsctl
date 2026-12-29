@@ -1,8 +1,6 @@
 package main
 
 import (
-	"fmt"
-
 	"pocketcastsctl/internal/config"
 )
 
@@ -25,7 +23,6 @@ func (cli invocation) runAuth(args []string, cfg config.Config) int {
 	case "logout":
 		return cli.runAuthLogout(args[1:], cfg)
 	default:
-		fmt.Fprintf(cli.stderr, "unknown auth subcommand: %s\n", args[0])
-		return 2
+		return cli.unknownSubcommand("auth", args[0])
 	}
 }

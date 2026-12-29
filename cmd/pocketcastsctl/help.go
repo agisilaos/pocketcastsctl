@@ -138,6 +138,9 @@ func (cli commandHost) runHelp(args []string) int {
 
 func (cli commandHost) unknownHelpTopic(args []string) int {
 	fmt.Fprintf(cli.stderr, "unknown help topic: %s\n\n", strings.Join(args, " "))
+	if len(args) > 0 {
+		cli.suggestTopic(strings.Join(args[:len(args)-1], " "), args[len(args)-1])
+	}
 	cli.printRootHelp()
 	return 2
 }
