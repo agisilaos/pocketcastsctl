@@ -31,39 +31,53 @@ func (cli invocation) runAuthStatus(args []string, cfg config.Config) int {
 	cancel()
 	authHeader := loadErr == nil
 
-	status := map[string]any{
-		"config_path":            redactUserPath(config.Path()),
-		"api_headers_count":      count,
-		"authorization_present":  authHeader,
-		"authorization_verified": false,
-		"token_expiry_known":     false,
-		"browser":                cfg.Browser,
-		"url_contains":           cfg.URLContains,
-		"source":                 string(session.Source),
-	}
-	if session.Method != "" {
-		status["method"] = session.Method
-	}
-	if session.Scope != "" {
-		status["scope"] = session.Scope
-	}
-	if session.Email != "" {
-		status["email"] = session.Email
-	}
-	if session.AccountID != "" {
-		status["account_id"] = session.AccountID
-	}
+	path := redactUserPath(config.Path())
 	missingOnly := errors.Is(loadErr, authn.ErrNotConfigured)
-	if loadErr != nil && !missingOnly {
-		status["error"] = loadErr.Error()
+	exp := session.ExpiresAt
+	var remaining int64
+	if exp > 0 {
+		remaining = exp - time.Now().Unix()
+	}
+
+	if mode != authOutputHuman {
+		status := map[string]any{
+			"config_path":            path,
+			"api_headers_count":      count,
+			"authorization_present":  authHeader,
+			"authorization_verified": false,
+			"token_expiry_known":     false,
+			"browser":                cfg.Browser,
+			"url_contains":           cfg.URLContains,
+			"source":                 string(session.Source),
+		}
+		if session.Method != "" {
+			status["method"] = session.Method
+		}
+		if session.Scope != "" {
+			status["scope"] = session.Scope
+		}
+		if session.Email != "" {
+			status["email"] = session.Email
+		}
+		if session.AccountID != "" {
+			status["account_id"] = session.AccountID
+		}
+		if loadErr != nil && !missingOnly {
+			status["error"] = loadErr.Error()
+		}
+		if exp > 0 {
+			status["token_expiry_known"] = true
+			status["token_expiry_unix"] = exp
+			status["token_seconds_remaining"] = remaining
+		}
+		if mode == authOutputJSON {
+			return cli.renderJSON("auth status", status)
+		}
+		return cli.plainAuthStatus(status)
 	}
 	var tokenExpiryText string
 	tokenExpiryLevel := "OK"
-	if exp := session.ExpiresAt; exp > 0 {
-		status["token_expiry_known"] = true
-		status["token_expiry_unix"] = exp
-		remaining := exp - time.Now().Unix()
-		status["token_seconds_remaining"] = remaining
+	if exp > 0 {
 		switch {
 		case remaining <= 0:
 			tokenExpiryLevel = "WARN"
@@ -73,32 +87,6 @@ func (cli invocation) runAuthStatus(args []string, cfg config.Config) int {
 		default:
 			tokenExpiryText = fmt.Sprintf("valid (~%dh remaining)", remaining/3600)
 		}
-	}
-
-	switch mode {
-	case authOutputJSON:
-		return cli.renderJSON("auth status", status)
-	case authOutputPlain:
-		out := cli.checkedStdout()
-		keys := []string{
-			"config_path",
-			"api_headers_count",
-			"authorization_present",
-			"authorization_verified",
-			"token_expiry_known",
-			"source",
-			"browser",
-			"url_contains",
-		}
-		for _, k := range keys {
-			fmt.Fprintf(out, "%s\t%s\n", k, plainQueueField(fmt.Sprint(status[k])))
-		}
-		for _, key := range []string{"account_id", "email", "method", "scope", "error", "token_expiry_unix", "token_seconds_remaining"} {
-			if value, ok := status[key]; ok {
-				fmt.Fprintf(out, "%s\t%s\n", key, plainQueueField(fmt.Sprint(value)))
-			}
-		}
-		return cli.plainStatus("auth status", out.err)
 	}
 
 	out := cli.checkedStdout()
@@ -133,11 +121,39 @@ func (cli invocation) runAuthStatus(args []string, cfg config.Config) int {
 		fmt.Fprintf(out, "[WARN] credential_source: %v\n", loadErr)
 		fmt.Fprintln(out, "      next:", credentialRecoveryHint(loadErr, credentialRetryHint))
 	}
-	fmt.Fprintf(out, "[OK] api_headers_count: %v\n", status["api_headers_count"])
-	fmt.Fprintf(out, "[OK] browser: %v\n", status["browser"])
-	fmt.Fprintf(out, "[OK] url_contains: %v\n", status["url_contains"])
-	fmt.Fprintf(out, "[OK] config_path: %v\n", status["config_path"])
+	fmt.Fprintf(out, "[OK] api_headers_count: %v\n", count)
+	fmt.Fprintf(out, "[OK] browser: %v\n", cfg.Browser)
+	fmt.Fprintf(out, "[OK] url_contains: %v\n", cfg.URLContains)
+	fmt.Fprintf(out, "[OK] config_path: %v\n", path)
 	return cli.outputStatus(fs.Name(), out.err)
+}
+
+func (cli commandHost) plainAuthStatus(status map[string]any) int {
+	out := cli.checkedStdout()
+	keys := []string{
+		"config_path",
+		"api_headers_count",
+		"authorization_present",
+		"authorization_verified",
+		"token_expiry_known",
+		"source",
+		"browser",
+		"url_contains",
+		"account_id", "email", "method", "scope", "error", "token_expiry_unix", "token_seconds_remaining",
+	}
+	for _, key := range keys {
+		value, ok := status[key]
+		if !ok {
+			continue
+		}
+		if text, ok := value.(string); ok {
+			value = plainQueueField(text)
+		}
+		if _, err := fmt.Fprintf(out, "%s\t%v\n", key, value); err != nil {
+			break
+		}
+	}
+	return cli.plainStatus("auth status", out.err)
 }
 
 func (cli invocation) runAuthVerify(args []string, cfg config.Config) int {
@@ -150,50 +166,20 @@ func (cli invocation) runAuthVerify(args []string, cfg config.Config) int {
 
 	err := cli.appRuntime().VerifyAuth(context.Background(), cfg)
 
-	status := map[string]any{
-		"verified": false,
-		"status":   "fail",
-	}
-	if partial, applied := errors.AsType[*authn.PartialPersistenceError](err); applied {
-		status["persistence_outcome"] = partial.Outcome
-	}
-	if err != nil {
-		status["error"] = strings.TrimSpace(err.Error())
-	}
-	switch app.KindOf(err) {
-	case "":
-		status["verified"] = true
-		status["status"] = "ok"
-	case app.KindUnauthorized:
-		status["status"] = "unauthorized"
-	case app.KindTransient:
-		status["status"] = "unverified"
-	}
-
+	partial, applied := errors.AsType[*authn.PartialPersistenceError](err)
 	var writeErr error
-	if mode == authOutputJSON {
-		writeErr = cli.printJSON(status)
-	} else if mode == authOutputPlain {
-		out := cli.checkedStdout()
-		fmt.Fprintf(out, "verified\t%v\n", status["verified"])
-		fmt.Fprintf(out, "status\t%v\n", status["status"])
-		if e, ok := status["error"]; ok {
-			fmt.Fprintf(out, "error\t%s\n", plainQueueField(fmt.Sprint(e)))
-		}
-		if outcome, ok := status["persistence_outcome"]; ok {
-			fmt.Fprintf(out, "persistence_outcome\t%s\n", outcome)
-		}
-		writeErr = out.err
-	} else {
+	if mode == authOutputHuman {
 		out := cli.checkedStdout()
 		cli.stdout = out
 		cli.printAuthVerification(err)
 		writeErr = out.err
+	} else {
+		writeErr = cli.writeVerificationReport(mode, err, partial)
 	}
 	if writeErr != nil {
 		format := mode.reportFormat()
-		if outcome, ok := status["persistence_outcome"]; ok {
-			cli.errf("auth verify: %s, failed to write %s: %v. %s\n", outcome, format, writeErr, authOutputRecoveryHint)
+		if applied {
+			cli.errf("auth verify: %s, failed to write %s: %v. %s\n", partial.Outcome, format, writeErr, authOutputRecoveryHint)
 		} else {
 			cli.errf("auth verify: failed to write %s: %v\n", format, writeErr)
 		}
@@ -203,6 +189,41 @@ func (cli invocation) runAuthVerify(args []string, cfg config.Config) int {
 		return 1
 	}
 	return 0
+}
+
+func (cli commandHost) writeVerificationReport(mode authOutputMode, err error, partial *authn.PartialPersistenceError) error {
+	result := "fail"
+	switch app.KindOf(err) {
+	case "":
+		result = "ok"
+	case app.KindUnauthorized:
+		result = "unauthorized"
+	case app.KindTransient:
+		result = "unverified"
+	}
+	var message string
+	if err != nil {
+		message = strings.TrimSpace(err.Error())
+	}
+	if mode == authOutputJSON {
+		status := map[string]any{"verified": result == "ok", "status": result}
+		if partial != nil {
+			status["persistence_outcome"] = partial.Outcome
+		}
+		if err != nil {
+			status["error"] = message
+		}
+		return cli.printJSON(status)
+	}
+	out := cli.checkedStdout()
+	fmt.Fprintf(out, "verified\t%t\nstatus\t%s\n", result == "ok", result)
+	if err != nil {
+		fmt.Fprintf(out, "error\t%s\n", plainQueueField(message))
+	}
+	if partial != nil {
+		fmt.Fprintf(out, "persistence_outcome\t%s\n", partial.Outcome)
+	}
+	return out.err
 }
 
 func (cli commandHost) printAuthVerification(err error) {

@@ -46,6 +46,10 @@ func (cli invocation) runDoctor(args []string, cfg config.Config) int {
 		return code
 	}
 	includeAPIValidation := !*quick
+	mode := "full"
+	if *quick {
+		mode = "quick"
+	}
 	if !*jsonOut && !*plain {
 		if includeAPIValidation {
 			fmt.Fprintln(cli.stderr, "doctor: running full checks (includes API auth validation; this may take a few seconds)")
@@ -62,7 +66,10 @@ func (cli invocation) runDoctor(args []string, cfg config.Config) int {
 	} else if warnCount > 0 {
 		overall = "warn"
 	}
-	fixes := doctorSuggestedFixes(checks, catalog)
+	var fixes []string
+	if *jsonOut || (*fix && !*plain) {
+		fixes = doctorSuggestedFixes(checks, catalog)
+	}
 	appliedFixes := []doctorFixResult{}
 	if *fix && *apply {
 		appliedFixes = applyDoctorFixes(checks, catalog)
@@ -72,7 +79,7 @@ func (cli invocation) runDoctor(args []string, cfg config.Config) int {
 	if *jsonOut {
 		out := map[string]any{
 			"status": overall,
-			"mode":   map[bool]string{true: "full", false: "quick"}[includeAPIValidation],
+			"mode":   mode,
 			"counts": map[string]int{
 				"ok":   okCount,
 				"warn": warnCount,
@@ -97,11 +104,7 @@ func (cli invocation) runDoctor(args []string, cfg config.Config) int {
 	} else {
 		out := cli.checkedStdout()
 		fmt.Fprintln(out, "doctor status:", strings.ToUpper(overall))
-		if includeAPIValidation {
-			fmt.Fprintln(out, "doctor mode: FULL")
-		} else {
-			fmt.Fprintln(out, "doctor mode: QUICK")
-		}
+		fmt.Fprintln(out, "doctor mode:", strings.ToUpper(mode))
 		fmt.Fprintf(out, "checks: %d ok, %d warn, %d fail\n", okCount, warnCount, failCount)
 		for _, c := range checks {
 			fmt.Fprintf(out, "[%s] %s: %s\n", strings.ToUpper(c.Status), c.ID, c.Message)
@@ -282,7 +285,8 @@ func (cli invocation) collectDoctorChecks(cfg config.Config, includeAPIValidatio
 		}
 	}
 
-	if _, err := os.Stat(config.Path()); err != nil {
+	path := config.Path()
+	if _, err := os.Stat(path); err != nil {
 		checks = append(checks, doctorCheck{
 			ID:      "config_file",
 			Status:  "warn",
@@ -293,7 +297,7 @@ func (cli invocation) collectDoctorChecks(cfg config.Config, includeAPIValidatio
 		checks = append(checks, doctorCheck{
 			ID:      "config_file",
 			Status:  "ok",
-			Message: redactUserPath(config.Path()),
+			Message: redactUserPath(path),
 		})
 	}
 
@@ -395,9 +399,16 @@ func (cli invocation) collectDoctorChecks(cfg config.Config, includeAPIValidatio
 		})
 	}
 
-	catalog := cli.doctorCodeCatalogForBrowser(fallbackBrowser, target)
+	var catalog doctorCatalog
 	for i := range checks {
-		checks[i].Hint = catalog[checks[i].Code].Hint
+		code := checks[i].Code
+		if code == "" {
+			continue
+		}
+		if catalog == nil {
+			catalog = cli.doctorCodeCatalogForBrowser(fallbackBrowser, target)
+		}
+		checks[i].Hint = catalog[code].Hint
 	}
 	return checks, catalog
 }
@@ -524,8 +535,15 @@ func (cli invocation) doctorCodeCatalogForBrowser(fallbackBrowser string, target
 		browserCommands = []string{cli.cliCommand("config set browser " + fallbackBrowser)}
 		browserHint = fmt.Sprintf("run `%s`", browserCommands[0])
 	}
-	rejectedHint := fmt.Sprintf("run `%s` or import a fresh browser session", cli.cliCommand("auth login"))
-	rejectedCommands := []string{cli.cliCommand("auth login"), cli.cliCommand("auth import-browser --browser dia")}
+	login := cli.cliCommand("auth login")
+	importBrowser := cli.cliCommand("auth import-browser --browser dia")
+	signInCommands := []string{login, importBrowser}
+	signInHint := fmt.Sprintf("run `%s` or `%s`", login, importBrowser)
+	initConfig := cli.cliCommand("config init")
+	verify := cli.cliCommand("auth verify")
+	inspectQueue := cli.cliCommand("queue api ls --raw")
+	rejectedHint := fmt.Sprintf("run `%s` or import a fresh browser session", login)
+	rejectedCommands := signInCommands
 	if environmentTokenActive() {
 		rejectedHint = rejectedEnvironmentHint
 		rejectedCommands = []string{cli.cliCommand("auth verify --json")}
@@ -567,15 +585,15 @@ func (cli invocation) doctorCodeCatalogForBrowser(fallbackBrowser string, target
 		"doctor.config.missing": {
 			Title:       "Config file missing",
 			Description: "No config file was found at the expected location.",
-			Hint:        fmt.Sprintf("run `%s`", cli.cliCommand("config init")),
-			Commands:    []string{cli.cliCommand("config init")},
+			Hint:        fmt.Sprintf("run `%s`", initConfig),
+			Commands:    []string{initConfig},
 			Repair:      doctorRepairConfigInit,
 		},
 		"doctor.auth.session_missing": {
 			Title:       "API session missing",
 			Description: "No environment, Keychain, or legacy API credential is available.",
-			Hint:        fmt.Sprintf("run `%s` or `%s`", cli.cliCommand("auth login"), cli.cliCommand("auth import-browser --browser dia")),
-			Commands:    []string{cli.cliCommand("auth login"), cli.cliCommand("auth import-browser --browser dia")},
+			Hint:        signInHint,
+			Commands:    signInCommands,
 		},
 		"doctor.auth.lookup_interrupted": {
 			Title:       "Credential lookup interrupted",
@@ -595,8 +613,8 @@ func (cli invocation) doctorCodeCatalogForBrowser(fallbackBrowser string, target
 		"doctor.auth.legacy_config": {
 			Title:       "Legacy plaintext credential",
 			Description: "The CLI is using a deprecated Authorization header from the JSON config.",
-			Hint:        fmt.Sprintf("run `%s` or `%s`", cli.cliCommand("auth login"), cli.cliCommand("auth import-browser --browser dia")),
-			Commands:    []string{cli.cliCommand("auth login"), cli.cliCommand("auth import-browser --browser dia")},
+			Hint:        signInHint,
+			Commands:    signInCommands,
 		},
 		"doctor.auth.invalid": {
 			Title:       "API session rejected",
@@ -607,26 +625,26 @@ func (cli invocation) doctorCodeCatalogForBrowser(fallbackBrowser string, target
 		"doctor.auth.unverified": {
 			Title:       "Auth not verified",
 			Description: "Auth could not be validated due to transient/API issues right now.",
-			Hint:        fmt.Sprintf("retry `%s`", cli.cliCommand("auth verify")),
-			Commands:    []string{cli.cliCommand("auth verify")},
+			Hint:        fmt.Sprintf("retry `%s`", verify),
+			Commands:    []string{verify},
 		},
 		"doctor.auth.network.timeout": {
 			Title:       "Auth validation timeout",
 			Description: "API validation timed out before a response was received.",
-			Hint:        fmt.Sprintf("check connectivity/VPN and retry `%s`", cli.cliCommand("auth verify")),
-			Commands:    []string{cli.cliCommand("auth verify")},
+			Hint:        fmt.Sprintf("check connectivity/VPN and retry `%s`", verify),
+			Commands:    []string{verify},
 		},
 		"doctor.auth.network.unreachable": {
 			Title:       "Auth validation network issue",
 			Description: "API validation failed due to DNS/connectivity/network transport errors.",
-			Hint:        "check network access to Pocket Casts API and retry `" + cli.cliCommand("auth verify") + "`",
-			Commands:    []string{cli.cliCommand("auth verify")},
+			Hint:        "check network access to Pocket Casts API and retry `" + verify + "`",
+			Commands:    []string{verify},
 		},
 		"doctor.auth.api.unavailable": {
 			Title:       "Auth validation API unavailable",
 			Description: "Pocket Casts API returned transient server errors during auth validation.",
-			Hint:        fmt.Sprintf("retry later; if persistent, inspect with `%s`", cli.cliCommand("queue api ls --raw")),
-			Commands:    []string{cli.cliCommand("queue api ls --raw")},
+			Hint:        fmt.Sprintf("retry later; if persistent, inspect with `%s`", inspectQueue),
+			Commands:    []string{inspectQueue},
 		},
 		"doctor.local_player.missing": {
 			Title:       "No local player found",
