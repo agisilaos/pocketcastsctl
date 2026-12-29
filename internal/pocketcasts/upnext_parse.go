@@ -93,10 +93,7 @@ func (q *queueSearch) visit(value any) {
 	switch v := value.(type) {
 	case []any:
 		for _, child := range v {
-			switch child.(type) {
-			case []any, map[string]any:
-				q.visit(child)
-			}
+			q.visitChild(child)
 		}
 	case map[string]any:
 		q.recordEpisodeProgress(v)
@@ -104,11 +101,15 @@ func (q *queueSearch) visit(value any) {
 			q.hasMetadata = episodeField(v, "title", "episodeTitle", "episode_title") != ""
 		}
 		for _, child := range v {
-			switch child.(type) {
-			case []any, map[string]any:
-				q.visit(child)
-			}
+			q.visitChild(child)
 		}
+	}
+}
+
+func (q *queueSearch) visitChild(child any) {
+	switch child.(type) {
+	case []any, map[string]any:
+		q.visit(child)
 	}
 }
 

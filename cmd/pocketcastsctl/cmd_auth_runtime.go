@@ -51,6 +51,10 @@ const (
 	authOutputJSON
 )
 
+func (mode authOutputMode) reportFormat() string {
+	return reportFormat(mode == authOutputJSON, mode == authOutputPlain)
+}
+
 func (cli invocation) parseAuthFlags(fs *flag.FlagSet, args []string) (mode authOutputMode, ok bool, code int) {
 	jsonOutput := fs.Bool("json", false, "output JSON")
 	plain := fs.Bool("plain", false, "plain line-oriented output")
@@ -200,7 +204,7 @@ func (cli commandHost) renderAuthCommandError(command, code string, err error, m
 		return exitCode
 	}
 	if writeErr != nil {
-		format := reportFormat(mode == authOutputJSON, mode == authOutputPlain)
+		format := mode.reportFormat()
 		if applied {
 			cli.errf("%s: %s (%s), failed to write %s: %v. %s\n", command, code, partial.Outcome, format, writeErr, authOutputRecoveryHint)
 		} else {
@@ -212,7 +216,7 @@ func (cli commandHost) renderAuthCommandError(command, code string, err error, m
 
 func (cli commandHost) authSuccessStatus(command string, mode authOutputMode, err error) int {
 	if err != nil {
-		cli.errf("%s succeeded, but writing %s failed: %v. %s\n", command, reportFormat(mode == authOutputJSON, mode == authOutputPlain), err, authOutputRecoveryHint)
+		cli.errf("%s succeeded, but writing %s failed: %v. %s\n", command, mode.reportFormat(), err, authOutputRecoveryHint)
 		return 1
 	}
 	return 0

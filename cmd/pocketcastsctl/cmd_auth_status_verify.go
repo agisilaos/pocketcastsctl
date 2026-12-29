@@ -191,7 +191,7 @@ func (cli invocation) runAuthVerify(args []string, cfg config.Config) int {
 		writeErr = out.err
 	}
 	if writeErr != nil {
-		format := reportFormat(mode == authOutputJSON, mode == authOutputPlain)
+		format := mode.reportFormat()
 		if outcome, ok := status["persistence_outcome"]; ok {
 			cli.errf("auth verify: %s, failed to write %s: %v. %s\n", outcome, format, writeErr, authOutputRecoveryHint)
 		} else {
