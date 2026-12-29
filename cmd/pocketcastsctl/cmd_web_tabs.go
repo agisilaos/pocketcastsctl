@@ -10,8 +10,8 @@ func (cli invocation) runWebTabs(args []string, cfg config.Config) int {
 	fs := cli.commandFlags("web tabs")
 	web := newWebControlFlags(cfg)
 	web.registerBrowser(fs)
-	jsonOut := fs.Bool("json", false, "output JSON")
-	plain := fs.Bool("plain", false, "plain line-oriented output")
+	jsonOut := fs.Bool("json", false, "print an array of tab URLs across all sites, including potentially private URLs")
+	plain := fs.Bool("plain", false, "print one URL per line and no output for an empty tab list")
 	if ok, code := cli.parseWebFlagsOrExit(fs, args, &web.browserApp); !ok {
 		return code
 	}

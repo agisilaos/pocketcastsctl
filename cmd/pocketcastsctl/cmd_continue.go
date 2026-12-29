@@ -24,8 +24,8 @@ var errNoUnfinished = errors.New("no unfinished episodes")
 
 func (cli invocation) runContinue(args []string, cfg config.Config) int {
 	fs := cli.commandFlags("continue")
-	local := fs.Bool("local", false, "continue locally with mpv instead of the Web Player")
-	dry := fs.Bool("dry-run", false, "list unfinished episodes and saved positions without starting playback")
+	local := fs.Bool("local", false, "resume with mpv (incompatible with browser options)")
+	dry := fs.Bool("dry-run", false, "list unfinished episodes and saved positions without choosing a target or starting playback")
 	web := newWebControlFlags(cfg)
 	web.register(fs)
 	base := fs.String("web-base", "https://play.pocketcasts.com", "web player base URL")

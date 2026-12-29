@@ -17,12 +17,12 @@ var episodeFieldFlags = []string{"uuid", "podcast", "title", "published", "url"}
 
 func (cli invocation) runQueueAPIAdd(args []string, cfg config.Config, ctx context.Context, serverModified string) int {
 	fs := cli.commandFlags("queue api add")
-	episodeJSON := fs.String("episode-json", "", "raw JSON object for the episode")
-	uuid := fs.String("uuid", "", "episode UUID")
+	episodeJSON := fs.String("episode-json", "", "one episode object containing uuid, mutually exclusive with individual fields")
+	uuid := fs.String("uuid", "", "episode UUID (required unless using --episode-json)")
 	podcast := fs.String("podcast", "", "podcast UUID")
 	title := fs.String("title", "", "episode title")
 	published := fs.String("published", "", "episode published RFC3339 timestamp")
-	urlStr := fs.String("url", "", "episode audio URL")
+	urlStr := fs.String("url", "", "direct audio URL for the episode, separate from the Web Player page")
 	raw := fs.Bool("raw", false, "output raw JSON response")
 	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
 		return code
@@ -77,8 +77,8 @@ func (cli invocation) runQueueAPIAdd(args []string, cfg config.Config, ctx conte
 func (cli invocation) runQueueAPIRemove(args []string, cfg config.Config, ctx context.Context, serverModified string) int {
 	fs := cli.commandFlags("queue api rm")
 	raw := fs.Bool("raw", false, "output raw JSON response")
-	dryRun := fs.Bool("dry-run", false, "print the UUIDs that would be removed and exit")
-	force := fs.Bool("force", false, "skip interactive confirmation")
+	dryRun := fs.Bool("dry-run", false, "print trimmed UUIDs without prompting or sending a removal request")
+	force := fs.Bool("force", false, "remove without confirmation (required for non-interactive removal)")
 	noInput := fs.Bool("no-input", false, "disable prompts (requires --force unless --dry-run)")
 	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
 		return code

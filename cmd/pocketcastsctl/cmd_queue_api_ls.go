@@ -19,9 +19,9 @@ const emptyUpNextMessage = "Up Next is empty. Add an episode in Pocket Casts, th
 func (cli invocation) runQueueAPILS(args []string, cfg config.Config, ctx context.Context, serverModified string) int {
 	fs := cli.commandFlags("queue api ls")
 	raw := fs.Bool("raw", false, "fetch the original live response (ignores --search and --limit)")
-	jsonOut := fs.Bool("json", false, "output simplified JSON (episodes only)")
-	plain := fs.Bool("plain", false, "plain tab-separated output (index, title, uuid, published)")
-	limit := fs.Int("limit", 0, "limit output items (0 = no limit)")
+	jsonOut := fs.Bool("json", false, "print an episode array with full UUIDs, or [] for no matches")
+	plain := fs.Bool("plain", false, "print tab-separated position, title, ID and date (IDs expand when ambiguous)")
+	limit := fs.Int("limit", 0, "limit matches after filtering (zero or negative means unlimited)")
 	search := fs.String("search", "", "match a title substring, keeping original Up Next positions in numbered output")
 	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
 		return code

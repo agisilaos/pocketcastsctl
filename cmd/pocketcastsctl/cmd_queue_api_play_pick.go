@@ -14,7 +14,7 @@ func (cli invocation) runQueueAPIPlay(args []string, cfg config.Config, ctx cont
 	web.register(fs)
 	webBase := fs.String("web-base", "https://play.pocketcasts.com", "web player base URL")
 	search := fs.String("search", "", "filter by title (use index:N for a displayed position, bare result numbers must be unambiguous)")
-	dryRun := fs.Bool("dry-run", false, "resolve target episode and print planned action without starting playback")
+	dryRun := fs.Bool("dry-run", false, "read Up Next and print the matched title and UUID without opening the player")
 	if ok, code := cli.parseWebFlagsOrExit(fs, args, &web.browserApp); !ok {
 		return code
 	}
@@ -61,7 +61,7 @@ func (cli invocation) runQueueAPIPick(args []string, cfg config.Config, ctx cont
 	webBase := fs.String("web-base", "https://play.pocketcasts.com", "web player base URL")
 	var filters pickerFilters
 	filters.register(fs)
-	noPlay := fs.Bool("no-play", false, "only print selected UUID (do not start playback)")
+	noPlay := fs.Bool("no-play", false, "write only the selected UUID to stdout and skip Web Player playback")
 	if ok, code := cli.parseWebFlagsOrExit(fs, args, &web.browserApp); !ok {
 		return code
 	}
