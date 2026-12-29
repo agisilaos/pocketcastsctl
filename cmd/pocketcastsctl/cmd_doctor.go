@@ -513,6 +513,7 @@ func (cli invocation) runDoctorExplain(args []string) int {
 	fmt.Fprintf(out, "title: %s\n", entry.Title)
 	fmt.Fprintf(out, "description: %s\n", entry.Description)
 	fmt.Fprintf(out, "fix: %s\n", entry.Hint)
+	fmt.Fprintf(out, "check: %s\n", entry.Check)
 	return cli.outputStatus(fs.Name(), out.err)
 }
 
@@ -521,6 +522,7 @@ type doctorCodeEntry struct {
 	Title       string
 	Description string
 	Hint        string
+	Check       string
 	Commands    []string
 	Repair      doctorRepairKind
 }
@@ -566,39 +568,46 @@ func (cli invocation) doctorCodeCatalogForBrowser(fallbackBrowser string, target
 			Title:       "AppleScript unavailable",
 			Description: "The `osascript` executable is missing, so browser automation commands cannot run.",
 			Hint:        "run on macOS with AppleScript support",
+			Check:       "Run `command -v osascript` in this shell. If /usr/bin/osascript exists, check PATH.",
 		},
 		"doctor.browser.invalid_config": {
 			Title:       "Invalid browser configuration",
 			Description: "Configured browser or app name is not supported for automation.",
 			Hint:        "set a supported browser via --browser or POCKETCASTS_BROWSER",
+			Check:       "Compare `config show --saved` with `config show` for browser overrides.",
 		},
 		"doctor.browser.app_missing": {
 			Title:       "Browser application missing",
 			Description: "The configured browser name is valid, but the corresponding macOS application is not installed.",
 			Hint:        browserHint,
+			Check:       "Check the application name in `config show` against the installed .app name.",
 			Commands:    browserCommands,
 		},
 		"doctor.browser.dia_unknown": {
 			Title:       "Dia launch settings unavailable",
 			Description: "The running process list could not be read.",
 			Hint:        "check access to /bin/ps and retry the browser check",
+			Check:       "Try `/bin/ps -p $$` in the same terminal to check process access.",
 		},
 		"doctor.browser.dia_not_running": {
 			Title:       "Dia is not running",
 			Description: "Dia must be launched with AppleScript JavaScript support before Web Player automation can run.",
 			Hint:        loginHint(diaCommand) + " to launch Dia with AppleScript JavaScript support",
+			Check:       "After signing in, use `web status --browser dia` to confirm the player tab is accessible.",
 			Commands:    diaCommands,
 		},
 		"doctor.browser.dia_javascript_disabled": {
 			Title:       "Dia JavaScript automation disabled",
 			Description: "The running Dia process was not launched with --enable-applescript-javascript.",
 			Hint:        "quit Dia, then " + loginHint(diaCommand),
+			Check:       "Closing the last window can leave Dia running. Fully quit and relaunch it, then repeat `doctor --quick`.",
 			Commands:    diaCommands,
 		},
 		"doctor.config.missing": {
 			Title:       "Config file missing",
 			Description: "No config file was found at the expected location.",
 			Hint:        fmt.Sprintf("run `%s`", initConfig),
+			Check:       "Confirm the destination with `config path` before creating the file.",
 			Commands:    []string{initConfig},
 			Repair:      doctorRepairConfigInit,
 		},
@@ -606,69 +615,81 @@ func (cli invocation) doctorCodeCatalogForBrowser(fallbackBrowser string, target
 			Title:       "API session missing",
 			Description: "No environment, Keychain, or legacy API credential is available.",
 			Hint:        signInHint,
+			Check:       "After signing in, use `auth verify` to confirm the API accepts the session.",
 			Commands:    signInCommands,
 		},
 		"doctor.auth.lookup_interrupted": {
 			Title:       "Credential lookup interrupted",
 			Description: "The local credential check was cancelled or timed out.",
 			Hint:        credentialRetryHint,
+			Check:       "Retry `auth status` and let the local lookup finish before replacing credentials.",
 		},
 		"doctor.auth.session_unavailable": {
 			Title:       "API session unavailable",
 			Description: "The active credential could not be read.",
 			Hint:        keychainRecoveryHint,
+			Check:       "Unlock the login Keychain and retry `auth status` before removing the saved session.",
 		},
 		"doctor.auth.conflicting_headers": {
 			Title:       "Conflicting Authorization headers",
 			Description: "The legacy configuration contains different credentials for the same header.",
 			Hint:        headerConflictHint,
+			Check:       "Inspect header names with `config show --saved`. Look for multiple spellings of Authorization.",
 		},
 		"doctor.auth.legacy_config": {
 			Title:       "Legacy plaintext credential",
 			Description: "The CLI is using a deprecated Authorization header from the JSON config.",
 			Hint:        signInHint,
+			Check:       "After migration, check the source in `auth status` and confirm the plaintext header is gone from `config show --saved`.",
 			Commands:    signInCommands,
 		},
 		"doctor.auth.invalid": {
 			Title:       "API session rejected",
 			Description: "The API returned 401 after the active session was refreshed or could not be refreshed.",
 			Hint:        rejectedHint,
+			Check:       "Check `auth status` for an environment override. If active, replace or unset POCKETCASTS_ACCESS_TOKEN before signing in again.",
 			Commands:    rejectedCommands,
 		},
 		"doctor.auth.unverified": {
 			Title:       "Auth not verified",
 			Description: "Auth could not be validated due to transient/API issues right now.",
 			Hint:        fmt.Sprintf("retry `%s`", verify),
+			Check:       "Use `auth status` to check local availability while verification is inconclusive. Keep the saved session pending a definitive result.",
 			Commands:    []string{verify},
 		},
 		"doctor.auth.network.timeout": {
 			Title:       "Auth validation timeout",
 			Description: "API validation timed out before a response was received.",
 			Hint:        fmt.Sprintf("check connectivity/VPN and retry `%s`", verify),
+			Check:       "Run `doctor --quick` to isolate local checks from the stalled API request.",
 			Commands:    []string{verify},
 		},
 		"doctor.auth.network.unreachable": {
 			Title:       "Auth validation network issue",
 			Description: "API validation failed due to DNS/connectivity/network transport errors.",
 			Hint:        "check network access to Pocket Casts API and retry `" + verify + "`",
+			Check:       "Confirm the API hostname in `config show` before troubleshooting DNS or proxy settings.",
 			Commands:    []string{verify},
 		},
 		"doctor.auth.api.unavailable": {
 			Title:       "Auth validation API unavailable",
 			Description: "Pocket Casts API returned transient server errors during auth validation.",
 			Hint:        fmt.Sprintf("retry later; if persistent, inspect with `%s`", inspectQueue),
+			Check:       "Check for a retry delay before another request. Keep raw queue responses private.",
 			Commands:    []string{inspectQueue},
 		},
 		"doctor.local_player.missing": {
 			Title:       "No local player found",
 			Description: "Neither `mpv` nor `afplay` was found on PATH.",
 			Hint:        "install mpv for better local playback",
+			Check:       "Run `command -v mpv` or `command -v afplay` in the shell that starts the CLI.",
 			Commands:    []string{"brew install mpv"},
 		},
 		"doctor.picker.fzf_missing": {
 			Title:       "fzf not installed",
 			Description: "Interactive picker falls back to a basic prompt without `fzf`.",
 			Hint:        "install fzf for a faster picker UX",
+			Check:       "Try `queue api pick --no-play` to test selection without starting playback.",
 			Commands:    []string{"brew install fzf"},
 		},
 	}

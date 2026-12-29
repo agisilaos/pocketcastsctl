@@ -394,3 +394,15 @@ func TestDoctorHelpDistinguishesFixesFromRefresh(t *testing.T) {
 		t.Fatalf("doctor help does not distinguish suggested fixes and credential refresh: %s", help)
 	}
 }
+
+func TestDoctorHumanChecks(t *testing.T) {
+	cli := newInvocation("pc")
+	cli.applicationAvailable = func(string) bool { return false }
+	for code := range cli.doctorCodeCatalog("") {
+		exit, out, diag := cli.runForTest(t, []string{"doctor", "explain", code}, "")
+		_, check, found := strings.Cut(out, "\ncheck: ")
+		if exit != 0 || !found || strings.TrimSpace(check) == "" {
+			t.Errorf("%s: exit %d, output %q, diagnostic %q", code, exit, out, diag)
+		}
+	}
+}

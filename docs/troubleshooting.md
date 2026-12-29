@@ -30,6 +30,9 @@ pocketcastsctl doctor explain doctor.auth.invalid
 pocketcastsctl doctor explain doctor.auth.session_missing --json
 ```
 
+The human report includes a `check` line for isolating the cause or confirming a fix.
+Run those checks yourself. The explanation runs no repairs and the JSON fields stay the same.
+
 For transient API or network warnings, check connectivity and retry verification. If the API rejects an environment token, replace or unset `POCKETCASTS_ACCESS_TOKEN` before verifying again. For a rejected saved session, [sign in or import a fresh session](authentication.md#sign-in).
 
 `doctor --fix` suggests repairs. A full API check can refresh saved credentials. Adding `--apply` can create a missing default config with `config init`. It does not log in, import credentials, change browsers or install tools. Check statuses describe the state before repairs. A failed repair makes the command exit unsuccessfully. Rerun Doctor to check the resulting state.
