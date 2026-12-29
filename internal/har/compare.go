@@ -171,7 +171,7 @@ var comparisonChecks = map[string]string{
 	"head":                   "Compare the frequency of metadata probes before downloads.",
 	"post":                   "Compare post_data to see whether submissions include captured payload metadata.",
 	"put":                    "Check whether the mix of full and partial updates changed.",
-	"patch":                  "Compare PUT traffic for a shift toward partial updates.",
+	"patch":                  "Compare PATCH counts with PUT traffic for the same set of edits.",
 	"delete":                 "Check whether both recordings included the same removal actions.",
 	"options":                "Compare preflight counts to separate browser checks from other OPTIONS traffic.",
 	"missing_method":         "Check capture completeness before comparing the mix of HTTP verbs.",
