@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"flag"
 	"fmt"
 
 	"pocketcastsctl/internal/config"
@@ -10,8 +9,7 @@ import (
 )
 
 func (cli invocation) runQueueAPIPlay(args []string, cfg config.Config, ctx context.Context) int {
-	fs := flag.NewFlagSet("queue api play", flag.ContinueOnError)
-	fs.SetOutput(cli.stderr)
+	fs := cli.commandFlags("queue api play")
 	web := newWebControlFlags(cfg)
 	web.register(fs)
 	webBase := fs.String("web-base", "https://play.pocketcasts.com", "web player base URL")
@@ -20,7 +18,7 @@ func (cli invocation) runQueueAPIPlay(args []string, cfg config.Config, ctx cont
 	if ok, code := cli.parseWebFlagsOrExit(fs, args, &web.browserApp); !ok {
 		return code
 	}
-	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 1, "usage: "+usageText["queue api play"]); !ok {
+	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 1); !ok {
 		return code
 	}
 
@@ -57,8 +55,7 @@ func (cli invocation) runQueueAPIPlay(args []string, cfg config.Config, ctx cont
 }
 
 func (cli invocation) runQueueAPIPick(args []string, cfg config.Config, ctx context.Context) int {
-	fs := flag.NewFlagSet("queue api pick", flag.ContinueOnError)
-	fs.SetOutput(cli.stderr)
+	fs := cli.commandFlags("queue api pick")
 	web := newWebControlFlags(cfg)
 	web.register(fs)
 	webBase := fs.String("web-base", "https://play.pocketcasts.com", "web player base URL")
@@ -68,7 +65,7 @@ func (cli invocation) runQueueAPIPick(args []string, cfg config.Config, ctx cont
 	if ok, code := cli.parseWebFlagsOrExit(fs, args, &web.browserApp); !ok {
 		return code
 	}
-	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 0, "usage: "+usageText["queue api pick"]); !ok {
+	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 0); !ok {
 		return code
 	}
 	if filters.conflict() {

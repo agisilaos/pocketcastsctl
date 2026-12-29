@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"context"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"net/http/httptrace"
@@ -27,8 +26,7 @@ var errWatchConfig = errors.New("cannot reload watch configuration")
 
 func (cli invocation) runNow(args []string, cfg config.Config, loadConfig configLoader) int {
 	cli.warnLegacyCredential(cfg)
-	fs := flag.NewFlagSet("now", flag.ContinueOnError)
-	fs.SetOutput(cli.stderr)
+	fs := cli.commandFlags("now")
 	jsonOut := fs.Bool("json", false, "output JSON")
 	plain := fs.Bool("plain", false, "plain tab-separated output")
 	watch := fs.Bool("watch", false, "refresh continuously")
@@ -43,7 +41,7 @@ func (cli invocation) runNow(args []string, cfg config.Config, loadConfig config
 		fmt.Fprintln(cli.stderr, "now: use only one of --json or --plain")
 		return 2
 	}
-	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 0, "usage: "+usageText[fs.Name()]); !ok {
+	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 0); !ok {
 		return code
 	}
 	if *interval <= 0 {

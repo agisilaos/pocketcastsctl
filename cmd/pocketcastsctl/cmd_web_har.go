@@ -99,14 +99,13 @@ func (cli invocation) prepareWebController(flags webControlFlags, operation stri
 
 func (cli invocation) runWebPlaybackAction(action browsercontrol.Action, args []string, cfg config.Config) int {
 	command := "web " + string(action)
-	fs := flag.NewFlagSet(command, flag.ContinueOnError)
-	fs.SetOutput(cli.stderr)
+	fs := cli.commandFlags(command)
 	controlFlags := newWebControlFlags(cfg)
 	controlFlags.register(fs)
 	if ok, code := cli.parseWebFlagsOrExit(fs, args, &controlFlags.browserApp); !ok {
 		return code
 	}
-	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 0, "usage: "+usageText[command]); !ok {
+	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 0); !ok {
 		return code
 	}
 
@@ -123,8 +122,7 @@ func (cli invocation) runWebPlaybackAction(action browsercontrol.Action, args []
 
 func (cli invocation) runWebStatus(args []string, cfg config.Config) int {
 	const command = "web status"
-	fs := flag.NewFlagSet(command, flag.ContinueOnError)
-	fs.SetOutput(cli.stderr)
+	fs := cli.commandFlags(command)
 	controlFlags := newWebControlFlags(cfg)
 	controlFlags.register(fs)
 	jsonOut := fs.Bool("json", false, "output JSON")
@@ -133,7 +131,7 @@ func (cli invocation) runWebStatus(args []string, cfg config.Config) int {
 	if ok, code := cli.parseWebFlagsOrExit(fs, args, &controlFlags.browserApp); !ok {
 		return code
 	}
-	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 0, "usage: "+usageText[command]); !ok {
+	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 0); !ok {
 		return code
 	}
 	if *jsonOut && *plain {
@@ -206,14 +204,13 @@ func (cli invocation) runHAR(args []string) int {
 }
 
 func (cli invocation) runHARReport(report string, args []string) int {
-	fs := flag.NewFlagSet("har "+report, flag.ContinueOnError)
-	fs.SetOutput(cli.stderr)
+	fs := cli.commandFlags("har " + report)
 	host := fs.String("host", "api.pocketcasts.com", "filter requests by host (empty = no filter)")
 	jsonOut := fs.Bool("json", false, "output JSON")
 	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
 		return code
 	}
-	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 1, "usage: "+usageText[fs.Name()]); !ok {
+	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 1); !ok {
 		return code
 	}
 
@@ -245,14 +242,13 @@ func (cli invocation) runHARReport(report string, args []string) int {
 }
 
 func (cli invocation) runHARRedact(args []string) int {
-	fs := flag.NewFlagSet("har redact", flag.ContinueOnError)
-	fs.SetOutput(cli.stderr)
+	fs := cli.commandFlags("har redact")
 	usage := "usage: " + usageText[fs.Name()]
 	fs.Usage = func() { fmt.Fprintln(fs.Output(), usage) }
 	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
 		return code
 	}
-	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 2, usage); !ok {
+	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 2); !ok {
 		return code
 	}
 

@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"flag"
 	"fmt"
 	"time"
 
@@ -10,8 +9,7 @@ import (
 )
 
 func (cli invocation) runWebTabs(args []string, cfg config.Config) int {
-	fs := flag.NewFlagSet("web tabs", flag.ContinueOnError)
-	fs.SetOutput(cli.stderr)
+	fs := cli.commandFlags("web tabs")
 	browser := fs.String("browser", cfg.Browser, `browser name`)
 	browserApp := fs.String("browser-app", cfg.BrowserApp, `macOS application name (optional)`)
 	jsonOut := fs.Bool("json", false, "output JSON")
@@ -19,7 +17,7 @@ func (cli invocation) runWebTabs(args []string, cfg config.Config) int {
 	if ok, code := cli.parseWebFlagsOrExit(fs, args, browserApp); !ok {
 		return code
 	}
-	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 0, "usage: "+usageText["web tabs"]); !ok {
+	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 0); !ok {
 		return code
 	}
 	if *jsonOut && *plain {

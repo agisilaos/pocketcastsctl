@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 
 	"pocketcastsctl/internal/config"
@@ -47,23 +48,28 @@ func (cli invocation) runWithConfigLoader(args []string, loadConfig configLoader
 	}
 	args = rewriteAliases(args)
 
-	topic, argumentStart := commandTopic(args)
-	if topic == "" {
+	if _, known := usageText[args[0]]; !known || strings.Contains(args[0], " ") {
 		fmt.Fprintf(cli.stderr, "unknown command: %s\n\n", args[0])
 		cli.printRootHelp()
 		return 2
 	}
-	if !requiresConfig(args) || hasDirectGroupHelp(topic, args[argumentStart:]) {
+	if !requiresConfig(args) {
 		return cli.dispatch(args, config.Default(), loadConfig)
 	}
-	if help, ok := cli.probeDirectFlagHelp(args, topic, argumentStart); ok {
-		fmt.Fprint(cli.stderr, help)
-		if hasLocalVariant(shortcut) && args[0] != "local" {
-			fmt.Fprintf(cli.stderr, "\nFor local playback use pocketcastsctl %s --local. See pocketcastsctl help %s.\n", shortcut, shortcut)
+	if slices.ContainsFunc(args[1:], isHelpArg) {
+		topic, argumentStart := commandTopic(args)
+		if hasDirectGroupHelp(topic, args[argumentStart:]) {
+			return cli.dispatch(args, config.Default(), loadConfig)
 		}
-		return 0
-	}
+		if help, ok := cli.probeDirectFlagHelp(args, topic, argumentStart); ok {
+			fmt.Fprint(cli.stderr, help)
+			if hasLocalVariant(shortcut) && args[0] != "local" {
+				fmt.Fprintf(cli.stderr, "\nFor local playback use pocketcastsctl %s --local. See pocketcastsctl help %s.\n", shortcut, shortcut)
+			}
+			return 0
+		}
 
+	}
 	cfg, err := loadConfig()
 	if err != nil {
 		fmt.Fprintf(cli.stderr, "failed to load config: %v\n", err)
@@ -178,9 +184,6 @@ func (cli invocation) probeDirectFlagHelp(args []string, topic string, argumentS
 	if topic == "" || !strings.Contains(usageText[topic], "--") {
 		return "", false
 	}
-	if hasHelpSubtopics(topic) && topic != "doctor" && topic != "setup" {
-		return "", false
-	}
 	found := false
 	for _, arg := range args[argumentStart:] {
 		if arg == "-h" || arg == "--help" {
@@ -195,6 +198,9 @@ func (cli invocation) probeDirectFlagHelp(args []string, topic string, argumentS
 		return "", false
 	}
 
+	if hasHelpSubtopics(topic) && topic != "doctor" && topic != "setup" {
+		return "", false
+	}
 	probe := &flagHelpProbeState{}
 	// Only the copy doing this parse can write the probe.
 	cli.helpProbe = probe
@@ -203,5 +209,5 @@ func (cli invocation) probeDirectFlagHelp(args []string, topic string, argumentS
 }
 
 func formatVersion(version, commit, date string) string {
-	return fmt.Sprintf("pocketcastsctl %s (%s) %s", version, commit, date)
+	return "pocketcastsctl " + version + " (" + commit + ") " + date
 }

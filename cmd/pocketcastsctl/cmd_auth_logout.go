@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"flag"
 	"fmt"
 	"time"
 
@@ -11,8 +10,7 @@ import (
 )
 
 func (cli invocation) runAuthLogout(args []string, cfg config.Config) int {
-	fs := flag.NewFlagSet("auth logout", flag.ContinueOnError)
-	fs.SetOutput(cli.stderr)
+	fs := cli.commandFlags("auth logout")
 	mode, ok, code := cli.parseAuthFlags(fs, args)
 	if !ok {
 		return code

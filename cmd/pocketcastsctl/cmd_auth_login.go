@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"context"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"strings"
@@ -16,8 +15,7 @@ import (
 )
 
 func (cli invocation) runAuthLogin(args []string, cfg config.Config) int {
-	fs := flag.NewFlagSet("auth login", flag.ContinueOnError)
-	fs.SetOutput(cli.stderr)
+	fs := cli.commandFlags("auth login")
 	fs.Usage = func() {
 		fmt.Fprintln(fs.Output(), authLoginHelpText())
 		fs.PrintDefaults()

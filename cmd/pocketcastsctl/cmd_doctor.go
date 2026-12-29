@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"errors"
-	"flag"
 	"fmt"
 	"os"
 	"strings"
@@ -21,8 +20,7 @@ func (cli invocation) runDoctor(args []string, cfg config.Config) int {
 		return cli.runDoctorExplain(args[1:])
 	}
 
-	fs := flag.NewFlagSet("doctor", flag.ContinueOnError)
-	fs.SetOutput(cli.stderr)
+	fs := cli.commandFlags("doctor")
 	jsonOut := fs.Bool("json", false, "output JSON")
 	plain := fs.Bool("plain", false, "plain tab-separated output")
 	quick := fs.Bool("quick", false, "skip API validation checks")
@@ -44,9 +42,8 @@ func (cli invocation) runDoctor(args []string, cfg config.Config) int {
 		fmt.Fprintln(cli.stderr, "doctor: --apply requires --fix")
 		return 2
 	}
-	if fs.NArg() != 0 {
-		fmt.Fprintln(cli.stderr, "usage: "+usageText["doctor"])
-		return 2
+	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 0); !ok {
+		return code
 	}
 	includeAPIValidation := !*quick
 	if !*jsonOut && !*plain {
@@ -460,15 +457,13 @@ func planDoctorFixes(checks []doctorCheck, catalog doctorCatalog) []doctorFixAct
 }
 
 func (cli invocation) runDoctorExplain(args []string) int {
-	fs := flag.NewFlagSet("doctor explain", flag.ContinueOnError)
-	fs.SetOutput(cli.stderr)
+	fs := cli.commandFlags("doctor explain")
 	jsonOut := fs.Bool("json", false, "output JSON")
 	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
 		return code
 	}
-	if fs.NArg() != 1 {
-		fmt.Fprintln(cli.stderr, "usage: "+usageText["doctor explain"])
-		return 2
+	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 1); !ok {
+		return code
 	}
 	code := strings.TrimSpace(fs.Arg(0))
 	var fallbackBrowser string

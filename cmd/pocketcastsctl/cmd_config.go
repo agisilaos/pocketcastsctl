@@ -43,8 +43,7 @@ func (cli invocation) runConfig(args []string) int {
 }
 
 func (cli invocation) runConfigInit(args []string) int {
-	fs := flag.NewFlagSet("config init", flag.ContinueOnError)
-	fs.SetOutput(cli.stderr)
+	fs := cli.commandFlags("config init")
 	force := fs.Bool("force", false, "replace an existing config file")
 	if err := cli.parseCommandFlags(fs, args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -52,9 +51,8 @@ func (cli invocation) runConfigInit(args []string) int {
 		}
 		return 2
 	}
-	if fs.NArg() != 0 {
-		fmt.Fprintln(cli.stderr, "usage: "+usageText["config init"])
-		return 2
+	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 0); !ok {
+		return code
 	}
 	if err := config.Init(*force); err != nil {
 		fmt.Fprintf(cli.stderr, "failed to write config: %v\n", err)
@@ -65,17 +63,15 @@ func (cli invocation) runConfigInit(args []string) int {
 }
 
 func (cli invocation) runConfigShow(args []string) int {
-	fs := flag.NewFlagSet("config show", flag.ContinueOnError)
-	fs.SetOutput(cli.stderr)
+	fs := cli.commandFlags("config show")
 	jsonOut := fs.Bool("json", false, "output JSON")
 	reveal := fs.Bool("reveal-secrets", false, "show raw api_base_url and api_headers values")
 	saved := fs.Bool("saved", false, "show persisted values without defaults or environment settings")
 	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
 		return code
 	}
-	if fs.NArg() != 0 {
-		fmt.Fprintln(cli.stderr, "usage: "+usageText["config show"])
-		return 2
+	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 0); !ok {
+		return code
 	}
 
 	if *saved {

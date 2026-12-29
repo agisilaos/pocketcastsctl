@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"errors"
-	"flag"
 	"fmt"
 	"os"
 	"os/signal"
@@ -39,12 +38,11 @@ func (cli invocation) runLocal(args []string, cfg config.Config) int {
 }
 
 func (cli invocation) runLocalLifecycle(action string, args []string) int {
-	fs := flag.NewFlagSet("local "+action, flag.ContinueOnError)
-	fs.SetOutput(cli.stderr)
+	fs := cli.commandFlags("local " + action)
 	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
 		return code
 	}
-	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 0, "usage: pocketcastsctl local "+action); !ok {
+	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 0); !ok {
 		return code
 	}
 	switch action {
@@ -72,15 +70,14 @@ func (cli invocation) loadLocalPlaybackQueue(cfg config.Config, command string) 
 }
 
 func (cli invocation) runLocalPick(args []string, cfg config.Config) int {
-	fs := flag.NewFlagSet("local pick", flag.ContinueOnError)
-	fs.SetOutput(cli.stderr)
+	fs := cli.commandFlags("local pick")
 	var filters pickerFilters
 	filters.register(fs)
 	fromStart := fs.Bool("from-start", false, "start from the beginning even with saved progress (continuing requires mpv)")
 	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
 		return code
 	}
-	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 0, "usage: "+usageText["local pick"]); !ok {
+	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 0); !ok {
 		return code
 	}
 	if filters.conflict() {
@@ -105,16 +102,14 @@ func (cli invocation) runLocalPick(args []string, cfg config.Config) int {
 }
 
 func (cli invocation) runLocalPlay(args []string, cfg config.Config) int {
-	fs := flag.NewFlagSet("local play", flag.ContinueOnError)
-	fs.SetOutput(cli.stderr)
+	fs := cli.commandFlags("local play")
 	fromStart := fs.Bool("from-start", false, "start from the beginning even with saved progress (continuing requires mpv)")
 	dryRun := fs.Bool("dry-run", false, "resolve target episode and print planned action without starting playback")
 	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
 		return code
 	}
-	if fs.NArg() != 1 {
-		fmt.Fprintln(cli.stderr, "usage: "+usageText["local play"])
-		return 2
+	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 1); !ok {
+		return code
 	}
 
 	snapshot, ok := cli.loadLocalPlaybackQueue(cfg, fs.Name())
@@ -244,14 +239,13 @@ func (cli invocation) runLocalStop() int {
 }
 
 func (cli invocation) runLocalStatus(args []string) int {
-	fs := flag.NewFlagSet("local status", flag.ContinueOnError)
-	fs.SetOutput(cli.stderr)
+	fs := cli.commandFlags("local status")
 	jsonOut := fs.Bool("json", false, "output JSON")
 	plain := fs.Bool("plain", false, "plain line-oriented output")
 	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
 		return code
 	}
-	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 0, "usage: "+usageText[fs.Name()]); !ok {
+	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 0); !ok {
 		return code
 	}
 

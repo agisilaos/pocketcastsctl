@@ -2,15 +2,13 @@ package main
 
 import (
 	"context"
-	"flag"
 	"time"
 
 	"pocketcastsctl/internal/config"
 )
 
 func (cli invocation) runAuthRefresh(args []string, cfg config.Config) int {
-	fs := flag.NewFlagSet("auth refresh", flag.ContinueOnError)
-	fs.SetOutput(cli.stderr)
+	fs := cli.commandFlags("auth refresh")
 	mode, ok, code := cli.parseAuthFlags(fs, args)
 	if !ok {
 		return code

@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"context"
 	"errors"
-	"flag"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -26,8 +25,7 @@ type authImportBrowserOptions struct {
 }
 
 func (cli invocation) runAuthImportBrowser(args []string, cfg config.Config) int {
-	fs := flag.NewFlagSet("auth import-browser", flag.ContinueOnError)
-	fs.SetOutput(cli.stderr)
+	fs := cli.commandFlags("auth import-browser")
 	browser := fs.String("browser", "", "browser source: chrome, dia, or safari")
 	profile := fs.String("profile", "", "browser profile directory name (for example, Profile 1)")
 	force := fs.Bool("force", false, sessionReplacementForceHelp)

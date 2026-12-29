@@ -13,8 +13,7 @@ import (
 )
 
 func (cli invocation) runQueueAPIAdd(args []string, cfg config.Config, ctx context.Context, serverModified string) int {
-	fs := flag.NewFlagSet("queue api add", flag.ContinueOnError)
-	fs.SetOutput(cli.stderr)
+	fs := cli.commandFlags("queue api add")
 	episodeJSON := fs.String("episode-json", "", "raw JSON object for the episode")
 	uuid := fs.String("uuid", "", "episode UUID")
 	podcast := fs.String("podcast", "", "podcast UUID")
@@ -25,7 +24,7 @@ func (cli invocation) runQueueAPIAdd(args []string, cfg config.Config, ctx conte
 	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
 		return code
 	}
-	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 0, "usage: "+usageText["queue api add"]); !ok {
+	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 0); !ok {
 		return code
 	}
 
@@ -73,8 +72,7 @@ func (cli invocation) runQueueAPIAdd(args []string, cfg config.Config, ctx conte
 }
 
 func (cli invocation) runQueueAPIRemove(args []string, cfg config.Config, ctx context.Context, serverModified string) int {
-	fs := flag.NewFlagSet("queue api rm", flag.ContinueOnError)
-	fs.SetOutput(cli.stderr)
+	fs := cli.commandFlags("queue api rm")
 	raw := fs.Bool("raw", false, "output raw JSON response")
 	dryRun := fs.Bool("dry-run", false, "print the UUIDs that would be removed and exit")
 	force := fs.Bool("force", false, "skip interactive confirmation")

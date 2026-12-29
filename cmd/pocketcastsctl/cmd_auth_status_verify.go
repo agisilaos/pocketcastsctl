@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"errors"
-	"flag"
 	"fmt"
 	"strings"
 	"time"
@@ -14,8 +13,7 @@ import (
 )
 
 func (cli invocation) runAuthStatus(args []string, cfg config.Config) int {
-	fs := flag.NewFlagSet("auth status", flag.ContinueOnError)
-	fs.SetOutput(cli.stderr)
+	fs := cli.commandFlags("auth status")
 	mode, ok, code := cli.parseAuthFlags(fs, args)
 	if !ok {
 		return code
@@ -142,8 +140,7 @@ func (cli invocation) runAuthStatus(args []string, cfg config.Config) int {
 }
 
 func (cli invocation) runAuthVerify(args []string, cfg config.Config) int {
-	fs := flag.NewFlagSet("auth verify", flag.ContinueOnError)
-	fs.SetOutput(cli.stderr)
+	fs := cli.commandFlags("auth verify")
 	mode, ok, code := cli.parseAuthFlags(fs, args)
 	if !ok {
 		return code

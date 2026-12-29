@@ -3,8 +3,15 @@ package main
 import (
 	"errors"
 	"flag"
+	"slices"
 	"strings"
 )
+
+func (cli commandHost) commandFlags(name string) *flag.FlagSet {
+	fs := flag.NewFlagSet(name, flag.ContinueOnError)
+	fs.SetOutput(cli.stderr)
+	return fs
+}
 
 type flagHelpProbeState struct {
 	output    strings.Builder
@@ -25,18 +32,28 @@ func (cli invocation) parseCommandFlags(fs *flag.FlagSet, args []string) error {
 	return flag.ErrHelp
 }
 
+func looksLikeFlag(s string) bool { return len(s) > 1 && s[0] == '-' }
+
 // The CLI documents flags after selectors. Move flags ahead of operands before
 // using Go's parser, retaining flag values and an explicit -- boundary.
 func interspersedFlagArgs(fs *flag.FlagSet, args []string) []string {
-	flags := make([]string, 0, len(args))
-	operands := make([]string, 0, len(args))
+	// A flag following an operand must appear after the first argument.
+	if len(args) < 2 || !slices.ContainsFunc(args[1:], looksLikeFlag) {
+		return args
+	}
+	flags := make([]string, 0, len(args)+1)
+	var operands []string
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
 		if arg == "--" {
-			operands = append(operands, args[i+1:]...)
-			break
+			if len(operands) == 0 {
+				return args
+			}
+			flags = append(flags, "--")
+			flags = append(flags, operands...)
+			return append(flags, args[i+1:]...)
 		}
-		if len(arg) < 2 || arg[0] != '-' {
+		if !looksLikeFlag(arg) {
 			operands = append(operands, arg)
 			continue
 		}
@@ -58,6 +75,9 @@ func interspersedFlagArgs(fs *flag.FlagSet, args []string) []string {
 		i++
 		flags = append(flags, args[i])
 	}
+	if len(operands) == 0 {
+		return args
+	}
 	return append(append(flags, "--"), operands...)
 }
 
@@ -72,9 +92,9 @@ func (cli invocation) parseFlagsOrExit(fs *flag.FlagSet, args []string) (bool, i
 	return true, 0
 }
 
-func (cli commandHost) requireExactPositionalArgsOrExit(fs *flag.FlagSet, n int, usage string) (bool, int) {
+func (cli commandHost) requireExactPositionalArgsOrExit(fs *flag.FlagSet, n int) (bool, int) {
 	if fs.NArg() != n {
-		cli.errln(usage)
+		cli.errln("usage: " + usageText[fs.Name()])
 		return false, 2
 	}
 	return true, 0

@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"flag"
 	"fmt"
 	"strconv"
 	"strings"
@@ -26,8 +25,7 @@ func (cli invocation) runQueue(args []string, cfg config.Config) int {
 		return 2
 	}
 
-	fs := flag.NewFlagSet("queue ls", flag.ContinueOnError)
-	fs.SetOutput(cli.stderr)
+	fs := cli.commandFlags("queue ls")
 	jsonOut := fs.Bool("json", false, "output JSON (cannot combine with --plain)")
 	plain := fs.Bool("plain", false, "tab-separated output (index, title, href), cannot combine with --json")
 	search := fs.String("search", "", "filter by substring in title")

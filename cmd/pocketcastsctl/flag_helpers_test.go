@@ -33,12 +33,12 @@ func TestRequireExactPositionalArgsOrExit(t *testing.T) {
 	fs := flag.NewFlagSet("x", flag.ContinueOnError)
 	_ = fs.Parse([]string{"a"})
 
-	ok, code := systemHost().requireExactPositionalArgsOrExit(fs, 0, "usage")
+	ok, code := systemHost().requireExactPositionalArgsOrExit(fs, 0)
 	if ok || code != 2 {
 		t.Fatalf("requireExactPositionalArgsOrExit(0) ok=%v code=%d, want false/2", ok, code)
 	}
 
-	ok, code = systemHost().requireExactPositionalArgsOrExit(fs, 1, "usage")
+	ok, code = systemHost().requireExactPositionalArgsOrExit(fs, 1)
 	if !ok || code != 0 {
 		t.Fatalf("requireExactPositionalArgsOrExit ok=%v code=%d, want true/0", ok, code)
 	}

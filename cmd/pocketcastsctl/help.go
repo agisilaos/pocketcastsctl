@@ -211,12 +211,16 @@ func rewriteAliases(args []string) []string {
 	}
 	if target, ok := playbackShortcuts[args[0]]; ok {
 		if hasLocalVariant(args[0]) && len(args) > 1 && args[1] == "--local" {
-			return append([]string{"local", args[0]}, args[2:]...)
+			return slices.Concat([]string{"local", args[0]}, args[2:])
 		}
-		return append(strings.Fields(target), args[1:]...)
+		expanded := make([]string, 0, len(args)+2)
+		for word := range strings.FieldsSeq(target) {
+			expanded = append(expanded, word)
+		}
+		return append(expanded, args[1:]...)
 	}
 	if args[0] == "queue" && (len(args) == 1 || isQueueListingFlag(args[1])) {
-		return append([]string{"queue", "api", "ls"}, args[1:]...)
+		return slices.Concat([]string{"queue", "api", "ls"}, args[1:])
 	}
 	return args
 }

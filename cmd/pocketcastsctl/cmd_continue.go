@@ -23,8 +23,7 @@ type continueCandidate struct {
 var errNoUnfinished = errors.New("no unfinished episodes")
 
 func (cli invocation) runContinue(args []string, cfg config.Config) int {
-	fs := flag.NewFlagSet("continue", flag.ContinueOnError)
-	fs.SetOutput(cli.stderr)
+	fs := cli.commandFlags("continue")
 	local := fs.Bool("local", false, "continue locally with mpv instead of the Web Player")
 	dry := fs.Bool("dry-run", false, "list unfinished episodes and saved positions without starting playback")
 	web := newWebControlFlags(cfg)
@@ -33,7 +32,7 @@ func (cli invocation) runContinue(args []string, cfg config.Config) int {
 	if ok, code := cli.parseWebFlagsOrExit(fs, args, &web.browserApp); !ok {
 		return code
 	}
-	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 0, "usage: "+usageText["continue"]); !ok {
+	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 0); !ok {
 		return code
 	}
 	if *local {

@@ -13,8 +13,7 @@ import (
 )
 
 func (cli commandHost) newQueueReorderFlags(topic string) (fs *flag.FlagSet, dryRun, jsonOut, raw *bool) {
-	fs = flag.NewFlagSet(topic, flag.ContinueOnError)
-	fs.SetOutput(cli.stderr)
+	fs = cli.commandFlags(topic)
 	dryRun = fs.Bool("dry-run", false, "show what would change")
 	jsonOut = fs.Bool("json", false, "print the preview or no-change result as JSON")
 	raw = fs.Bool("raw", false, "accepted for compatibility (no effect on output)")
@@ -32,7 +31,7 @@ func (cli invocation) runQueueAPIReorder(action string, args []string, cfg confi
 	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
 		return code
 	}
-	if ok, code := cli.requireExactPositionalArgsOrExit(fs, arity, "usage: "+usageText[fs.Name()]); !ok {
+	if ok, code := cli.requireExactPositionalArgsOrExit(fs, arity); !ok {
 		return code
 	}
 	if *jsonOut && *raw {

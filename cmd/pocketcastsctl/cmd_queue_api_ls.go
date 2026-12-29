@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"flag"
 	"fmt"
 	"strconv"
 	"strings"
@@ -18,8 +17,7 @@ import (
 const emptyUpNextMessage = "Up Next is empty. Add an episode in Pocket Casts, then run pocketcastsctl queue api ls again."
 
 func (cli invocation) runQueueAPILS(args []string, cfg config.Config, ctx context.Context, serverModified string) int {
-	fs := flag.NewFlagSet("queue api ls", flag.ContinueOnError)
-	fs.SetOutput(cli.stderr)
+	fs := cli.commandFlags("queue api ls")
 	raw := fs.Bool("raw", false, "output raw JSON response")
 	jsonOut := fs.Bool("json", false, "output simplified JSON (episodes only)")
 	plain := fs.Bool("plain", false, "plain tab-separated output (index, title, uuid, published)")
@@ -28,7 +26,7 @@ func (cli invocation) runQueueAPILS(args []string, cfg config.Config, ctx contex
 	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
 		return code
 	}
-	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 0, "usage: "+usageText["queue api ls"]); !ok {
+	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 0); !ok {
 		return code
 	}
 	outputModes := 0

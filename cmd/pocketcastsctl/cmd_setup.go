@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"context"
 	"errors"
-	"flag"
 	"fmt"
 	"strings"
 	"time"
@@ -62,8 +61,7 @@ func (cli invocation) runSetup(args []string, cfg config.Config, loadConfig conf
 		}
 	}
 
-	fs := flag.NewFlagSet("setup", flag.ContinueOnError)
-	fs.SetOutput(cli.stderr)
+	fs := cli.commandFlags("setup")
 	fs.Usage = func() {
 		fmt.Fprintln(fs.Output(), setupHelpText+"\nFlags:")
 		fs.PrintDefaults()
@@ -74,9 +72,8 @@ func (cli invocation) runSetup(args []string, cfg config.Config, loadConfig conf
 	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
 		return code
 	}
-	if fs.NArg() != 0 {
-		fmt.Fprintln(cli.stderr, "usage: "+usageText["setup"])
-		return 2
+	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 0); !ok {
+		return code
 	}
 	if *jsonOut && *plainOut {
 		fmt.Fprintln(cli.stderr, "setup: use only one of --json or --plain")

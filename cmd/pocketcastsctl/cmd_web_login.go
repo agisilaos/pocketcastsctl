@@ -1,7 +1,6 @@
 package main
 
 import (
-	"flag"
 	"fmt"
 
 	"pocketcastsctl/internal/browsercontrol"
@@ -9,8 +8,7 @@ import (
 )
 
 func (cli invocation) runWebLogin(args []string, cfg config.Config) int {
-	fs := flag.NewFlagSet("web login", flag.ContinueOnError)
-	fs.SetOutput(cli.stderr)
+	fs := cli.commandFlags("web login")
 	browser := fs.String("browser", cfg.Browser, "browser name")
 	browserApp := fs.String("browser-app", cfg.BrowserApp, "macOS application name")
 	openURL := fs.String("url", defaultWebPlayerURL, "Pocket Casts URL to open")
