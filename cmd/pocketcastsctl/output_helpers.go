@@ -88,15 +88,16 @@ func (cli commandHost) renderJSON(command string, v any) int {
 }
 
 func (cli commandHost) printRawOrPrettyJSON(body []byte, raw bool) error {
-	if raw {
-		return cli.writeLine(string(body))
-	}
-	if len(body) == 0 {
+	if !raw && len(body) == 0 {
 		return cli.writeLine("ok")
 	}
 	var out bytes.Buffer
-	if err := json.Indent(&out, bytes.TrimRight(body, " \t\r\n"), "", "  "); err != nil {
-		return cli.writeLine(string(body))
+	if raw || json.Indent(&out, bytes.TrimRight(body, " \t\r\n"), "", "  ") != nil {
+		out.Reset()
+		out.Grow(len(body) + 1)
+		out.Write(body)
 	}
-	return cli.writeLine(out.String())
+	out.WriteByte('\n')
+	_, err := cli.checkedStdout().Write(out.Bytes())
+	return err
 }

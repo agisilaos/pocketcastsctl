@@ -117,7 +117,9 @@ func (cli commandHost) printQueueReorderPlan(action string, current, target []po
 	case action == "dedupe":
 		fmt.Fprintf(out, "would remove %d repeated queue occurrence(s)\n", len(summary.Removed))
 		for _, id := range summary.Removed {
-			fmt.Fprintf(out, "  - %s\n", id)
+			if _, err := fmt.Fprintf(out, "  - %s\n", id); err != nil {
+				break
+			}
 		}
 	default:
 		fmt.Fprintf(out, "episode: %s (%s)\n", summary.Title, shortUUID(summary.UUID))
@@ -177,18 +179,26 @@ func parseOneBasedIndex(v string, max int) (int, error) {
 	return n, nil
 }
 
+// The planner only reads the result. Reuse the input until a duplicate
+// actually changes the queue.
 func dedupeEpisodes(eps []pocketcasts.UpNextEpisode) ([]pocketcasts.UpNextEpisode, []string) {
-	seen := map[string]bool{}
-	unique := make([]pocketcasts.UpNextEpisode, 0, len(eps))
+	seen := make(map[string]bool, len(eps))
+	unique := eps
 	removed := make([]string, 0)
-	for _, ep := range eps {
+	for i, ep := range eps {
 		id := ep.EpisodeKey()
 		if seen[id] {
+			if len(removed) == 0 {
+				unique = make([]pocketcasts.UpNextEpisode, i, len(eps)-1)
+				copy(unique, eps[:i])
+			}
 			removed = append(removed, strings.TrimSpace(ep.UUID))
 			continue
 		}
 		seen[id] = true
-		unique = append(unique, ep)
+		if len(removed) > 0 {
+			unique = append(unique, ep)
+		}
 	}
 	return unique, removed
 }

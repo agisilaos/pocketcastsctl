@@ -68,11 +68,20 @@ func (cli invocation) loadLocalPlaybackQueue(cfg config.Config, command string) 
 	return snapshot, true
 }
 
+const fromStartHelp = "start from the beginning even with saved progress (continuing requires mpv)"
+
+func localStartOffset(snapshot pocketcasts.UpNextSnapshot, ep pocketcasts.UpNextEpisode, fromStart bool) int {
+	if fromStart || len(snapshot.Progress) == 0 {
+		return 0
+	}
+	return snapshot.Progress[ep.EpisodeKey()].ResumeSeconds()
+}
+
 func (cli invocation) runLocalPick(args []string, cfg config.Config) int {
 	fs := cli.commandFlags("local pick")
 	var filters pickerFilters
 	filters.register(fs)
-	fromStart := fs.Bool("from-start", false, "start from the beginning even with saved progress (continuing requires mpv)")
+	fromStart := fs.Bool("from-start", false, fromStartHelp)
 	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
 		return code
 	}
@@ -93,16 +102,13 @@ func (cli invocation) runLocalPick(args []string, cfg config.Config) int {
 		fmt.Fprintf(cli.stderr, "local pick: %v\n", err)
 		return 1
 	}
-	startAt := 0
-	if !*fromStart {
-		startAt = snapshot.Progress[chosen.Episode.EpisodeKey()].ResumeSeconds()
-	}
+	startAt := localStartOffset(snapshot, chosen.Episode, *fromStart)
 	return cli.playLocalEpisode(chosen.Episode, startAt)
 }
 
 func (cli invocation) runLocalPlay(args []string, cfg config.Config) int {
 	fs := cli.commandFlags("local play")
-	fromStart := fs.Bool("from-start", false, "start from the beginning even with saved progress (continuing requires mpv)")
+	fromStart := fs.Bool("from-start", false, fromStartHelp)
 	dryRun := fs.Bool("dry-run", false, "resolve target episode and print planned action without starting playback")
 	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
 		return code
@@ -125,10 +131,7 @@ func (cli invocation) runLocalPlay(args []string, cfg config.Config) int {
 		fmt.Fprintf(cli.stderr, "local play: %v\n", err)
 		return 2
 	}
-	startAt := 0
-	if !*fromStart {
-		startAt = snapshot.Progress[target.Episode.EpisodeKey()].ResumeSeconds()
-	}
+	startAt := localStartOffset(snapshot, target.Episode, *fromStart)
 	if *dryRun {
 		line := fmt.Sprintf("dry-run: would play local audio: %s (%s)", safeEpisodeTitle(target.Episode), target.Episode.UUID)
 		if startAt > 0 {

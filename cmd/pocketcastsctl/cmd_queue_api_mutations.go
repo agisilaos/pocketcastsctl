@@ -80,14 +80,14 @@ func (cli invocation) runQueueAPIRemove(args []string, cfg config.Config, ctx co
 	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
 		return code
 	}
-	client := cli.newAuthenticatedClient(cfg)
+	cli.warnLegacyCredential(cfg)
 	if fs.NArg() == 0 {
 		cli.errln("usage: pocketcastsctl queue api rm <episode-uuid> [more-uuids...]")
 		return 2
 	}
 	uuids := make([]string, 0, fs.NArg())
-	for i := 0; i < fs.NArg(); i++ {
-		u := strings.TrimSpace(fs.Arg(i))
+	for _, arg := range fs.Args() {
+		u := strings.TrimSpace(arg)
 		if u != "" {
 			uuids = append(uuids, u)
 		}
@@ -117,6 +117,7 @@ func (cli invocation) runQueueAPIRemove(args []string, cfg config.Config, ctx co
 		}
 	}
 
+	client := cli.newQueueClient(cfg)
 	mutationCtx, cancel := cli.queueOperationContext(ctx)
 	defer cancel()
 	body, err := client.UpNextRemove(mutationCtx, uuids, serverModified)
