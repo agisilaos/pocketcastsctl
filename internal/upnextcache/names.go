@@ -59,7 +59,10 @@ func (c NameCache) read(dir *os.File) (map[string]podcastName, error) {
 		decoded, _ := c.box.Open(nil, nil, data, nil)
 		return decoded
 	})
-	if err != nil && !errors.Is(err, unix.ENOENT) {
+	if errors.Is(err, unix.ENOENT) {
+		return make(map[string]podcastName), nil
+	}
+	if err != nil {
 		return nil, err
 	}
 	var entries map[string]podcastName
@@ -71,7 +74,7 @@ func (c NameCache) read(dir *os.File) (map[string]podcastName, error) {
 
 func (c NameCache) Lookup() map[string]string {
 	names := make(map[string]string)
-	if c.box == nil {
+	if c.box == nil || c.ctx.Err() != nil {
 		return names
 	}
 	dir := c.policy.root.directory(false)

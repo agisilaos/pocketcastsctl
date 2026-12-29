@@ -35,6 +35,14 @@ func (ep UpNextEpisode) PodcastKey() string { return uuidKey(ep.Podcast) }
 // Normalize before comparing titles or deciding whether a cached name is
 // usable. Preserve combining marks and joiners within visible names.
 func normalizePodcastName(title string) string {
+	// Single-spaced printable ASCII is already valid, visible display text.
+	title = strings.TrimSpace(title)
+	if title == "" {
+		return ""
+	}
+	if cleanPodcastTitle(title) {
+		return title
+	}
 	if !utf8.ValidString(title) {
 		return ""
 	}
@@ -44,7 +52,7 @@ func normalizePodcastName(title string) string {
 			return true
 		}
 		// Braille Pattern Blank is a graphic symbol but has no raised dots.
-		if r != '\u2800' && unicode.IsGraphic(r) && !unicode.IsMark(r) && !unicode.Is(unicode.Other_Default_Ignorable_Code_Point, r) {
+		if !visible && r != '\u2800' && unicode.IsGraphic(r) && !unicode.IsMark(r) && !unicode.Is(unicode.Other_Default_Ignorable_Code_Point, r) {
 			visible = true
 		}
 		return false
@@ -53,6 +61,15 @@ func normalizePodcastName(title string) string {
 		return ""
 	}
 	return strings.Join(words, " ")
+}
+
+func cleanPodcastTitle(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] < ' ' || s[i] > '~' || (s[i] == ' ' && i > 0 && s[i-1] == ' ') {
+			return false
+		}
+	}
+	return true
 }
 
 type episodePair struct{ show, episode string }
@@ -93,8 +110,12 @@ func (c *Client) PodcastNames(ctx context.Context, episodes []UpNextEpisode) map
 	pairs := make(map[episodePair]bool)
 	var shows, ids []byte
 	for _, ep := range episodes {
-		p := episodePair{ep.PodcastKey(), ep.EpisodeKey()}
-		if names[p.show] != "" || !validEpisodeUUID(p.show) || !validEpisodeUUID(p.episode) || pairs[p] {
+		show := ep.PodcastKey()
+		if names[show] != "" || !validEpisodeUUID(show) {
+			continue
+		}
+		p := episodePair{show, ep.EpisodeKey()}
+		if !validEpisodeUUID(p.episode) || pairs[p] {
 			continue
 		}
 		pairs[p] = true
@@ -105,27 +126,29 @@ func (c *Client) PodcastNames(ctx context.Context, episodes []UpNextEpisode) map
 	if len(pairs) == 0 {
 		return names
 	}
-	body := append(shows, ids...)
-	req.Body = io.NopCloser(bytes.NewReader(body))
-	req.ContentLength = int64(len(body))
+	req.Body = io.NopCloser(io.MultiReader(bytes.NewReader(shows), bytes.NewReader(ids)))
+	req.ContentLength = int64(len(shows) + len(ids))
 	resp, err := c.send(req)
 	if err != nil {
 		return names
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK || resp.Header.Get("Content-Range") != "" {
+	const limit = 4 << 20
+	if resp.StatusCode != http.StatusOK || len(resp.Header.Values("Content-Range")) != 0 || resp.ContentLength > limit {
 		return names
 	}
-	const limit = 4 << 20
 	data, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
-	if err != nil || len(data) > limit {
+	if err != nil || len(data) > limit || len(resp.Trailer.Values("Content-Range")) != 0 {
 		return names
 	}
 	found := decodePodcastNames(data, pairs)
+	if len(found) == 0 {
+		return names
+	}
 	if len(resp.Trailer) == 0 {
 		cache.Merge(found, resp.Header)
 	}
-	if len(names) == 0 && found != nil {
+	if len(names) == 0 {
 		return found
 	}
 	maps.Copy(names, found)
@@ -133,35 +156,47 @@ func (c *Client) PodcastNames(ctx context.Context, episodes []UpNextEpisode) map
 }
 
 // Borrow the last title field from the row. Normalize only requested pairs.
-func decodeEpisodeName(row []byte) (episodePair, []byte, bool) {
-	var p episodePair
-	var title []byte
+func decodeEpisodeName(row []byte, lastShow string) (episodePair, []byte, bool) {
+	var show, episode, title []byte
 	ok := visitBytes(row, func(field protowire.Number, value []byte) bool {
 		switch field {
 		case episodeUUIDField:
-			p.episode = uuidKey(string(value))
+			episode = value
 		case podcastUUIDField:
-			p.show = uuidKey(string(value))
+			show = value
 		case podcastTitleField:
 			title = value
 		}
 		return true
 	})
-	return p, title, ok
+	if !ok || len(title) == 0 || len(show) == 0 || len(episode) == 0 {
+		return episodePair{}, nil, ok
+	}
+	// Consecutive rows from the same podcast can share its normalized key.
+	if string(show) != lastShow {
+		lastShow = uuidKey(string(show))
+	}
+	return episodePair{lastShow, uuidKey(string(episode))}, title, true
 }
 
 func decodePodcastNames(data []byte, pairs map[episodePair]bool) map[string]string {
 	found := make(map[string]string)
 	conflicted := make(map[string]bool)
+	var lastShow string
 	ok := visitBytes(data, func(field protowire.Number, row []byte) bool {
 		if field != responseEpisodes {
 			return true
 		}
-		p, rawTitle, valid := decodeEpisodeName(row)
+		p, rawTitle, valid := decodeEpisodeName(row, lastShow)
+		lastShow = p.show
 		if !valid {
 			return false
 		}
-		if !pairs[p] || conflicted[p.show] {
+		if len(rawTitle) == 0 || !pairs[p] || conflicted[p.show] {
+			return true
+		}
+		prev, seen := found[p.show]
+		if seen && string(rawTitle) == prev {
 			return true
 		}
 		title := normalizePodcastName(string(rawTitle))
@@ -169,7 +204,7 @@ func decodePodcastNames(data []byte, pairs map[episodePair]bool) map[string]stri
 			return true
 		}
 		// Keep a conflict marked even if another row repeats the first title.
-		if prev, seen := found[p.show]; seen && prev != title {
+		if seen && prev != title {
 			conflicted[p.show] = true
 			delete(found, p.show)
 			return true

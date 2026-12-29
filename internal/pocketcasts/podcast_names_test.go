@@ -130,3 +130,37 @@ func BenchmarkPodcastNameBatchWithUnrelatedRows(b *testing.B) {
 		}
 	}
 }
+
+func TestPodcastNamesRejectIncompleteBatch(t *testing.T) {
+	const id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+	const show = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+	for _, tc := range []struct {
+		name    string
+		values  []string
+		trailer bool
+	}{
+		{"empty", []string{""}, false}, {"repeated", []string{"", "bytes 0-3/10"}, false}, {"trailer", []string{"bytes 0-3/10"}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				if tc.trailer {
+					w.Header().Set("Trailer", "Content-Range")
+					w.(http.Flusher).Flush()
+				}
+				for _, value := range tc.values {
+					if tc.trailer {
+						w.Header().Add(http.TrailerPrefix+"Content-Range", value)
+					} else {
+						w.Header().Add("Content-Range", value)
+					}
+				}
+				w.Write(nameRow(show, id, "Partial"))
+			}))
+			defer server.Close()
+			client := New(Options{BaseURL: server.URL})
+			if got := client.PodcastNames(t.Context(), []UpNextEpisode{{Podcast: show, UUID: id}}); len(got) != 0 {
+				t.Errorf("used names from incomplete response: %v", got)
+			}
+		})
+	}
+}
