@@ -2,7 +2,6 @@ package main
 
 import (
 	"errors"
-	"flag"
 	"fmt"
 	"net/url"
 	"os"
@@ -43,11 +42,8 @@ func (cli invocation) runConfig(args []string) int {
 func (cli invocation) runConfigInit(args []string) int {
 	fs := cli.commandFlags("config init")
 	force := fs.Bool("force", false, "replace an existing config file")
-	if err := cli.parseCommandFlags(fs, args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		return 2
+	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
+		return code
 	}
 	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 0); !ok {
 		return code

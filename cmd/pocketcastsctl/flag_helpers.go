@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"flag"
+	"fmt"
 	"slices"
 	"strings"
 )
@@ -10,26 +11,19 @@ import (
 func (cli commandHost) commandFlags(name string) *flag.FlagSet {
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	fs.SetOutput(cli.stderr)
+	fs.Usage = func() {
+		fmt.Fprintf(fs.Output(), "Usage of %s:\n", name)
+		if usage, ok := usageText[name]; ok {
+			fmt.Fprintf(fs.Output(), "  %s\n", usage)
+		}
+		fs.PrintDefaults()
+	}
 	return fs
 }
 
 type flagHelpProbeState struct {
 	output    strings.Builder
 	requested bool
-}
-
-func (cli invocation) parseCommandFlags(fs *flag.FlagSet, args []string) error {
-	args = interspersedFlagArgs(fs, args)
-	if cli.helpProbe == nil {
-		return fs.Parse(args)
-	}
-	fs.SetOutput(&cli.helpProbe.output)
-	err := fs.Parse(args)
-	cli.helpProbe.requested = errors.Is(err, flag.ErrHelp)
-	// Stop the leaf command after parsing, regardless of whether help was
-	// reached. The caller uses requested to distinguish help from invalid or
-	// positional input without executing the command against default config.
-	return flag.ErrHelp
 }
 
 func looksLikeFlag(s string) bool { return len(s) > 1 && s[0] == '-' }
@@ -41,8 +35,7 @@ func interspersedFlagArgs(fs *flag.FlagSet, args []string) []string {
 	if len(args) < 2 || !slices.ContainsFunc(args[1:], looksLikeFlag) {
 		return args
 	}
-	flags := make([]string, 0, len(args)+1)
-	var operands []string
+	var flags, operands []string
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
 		if arg == "--" {
@@ -54,10 +47,20 @@ func interspersedFlagArgs(fs *flag.FlagSet, args []string) []string {
 			return append(flags, args[i+1:]...)
 		}
 		if !looksLikeFlag(arg) {
+			if flags == nil {
+				// All preceding arguments were flags and their values.
+				if !slices.ContainsFunc(args[i+1:], looksLikeFlag) {
+					return args
+				}
+				flags = make([]string, i, len(args)+1)
+				copy(flags, args[:i])
+			}
 			operands = append(operands, arg)
 			continue
 		}
-		flags = append(flags, arg)
+		if flags != nil {
+			flags = append(flags, arg)
+		}
 		name := strings.TrimPrefix(strings.TrimPrefix(arg, "-"), "-")
 		if strings.Contains(name, "=") {
 			continue
@@ -70,10 +73,15 @@ func interspersedFlagArgs(fs *flag.FlagSet, args []string) []string {
 			continue
 		}
 		if i+1 == len(args) {
+			if flags == nil {
+				return args
+			}
 			return flags // Preserve Parse's missing-value error, not an operand as its value.
 		}
 		i++
-		flags = append(flags, args[i])
+		if flags != nil {
+			flags = append(flags, args[i])
+		}
 	}
 	if len(operands) == 0 {
 		return args
@@ -82,11 +90,23 @@ func interspersedFlagArgs(fs *flag.FlagSet, args []string) []string {
 }
 
 func (cli invocation) parseFlagsOrExit(fs *flag.FlagSet, args []string) (bool, int) {
-	if err := cli.parseCommandFlags(fs, args); err != nil {
+	args = interspersedFlagArgs(fs, args)
+	if probe := cli.helpProbe; probe != nil {
+		// Stop after parsing even if a flag consumed the help token as its value.
+		fs.SetOutput(&probe.output)
+		probe.requested = errors.Is(fs.Parse(args), flag.ErrHelp)
+		return false, 0
+	}
+	out := cli.checkedStderr()
+	fs.SetOutput(out)
+	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
+			if out.err != nil {
+				return false, 1
+			}
 			return false, 0
 		}
-		cli.errf("failed to parse flags: %v\n", err)
+		// ContinueOnError already printed the parse error and usage.
 		return false, 2
 	}
 	return true, 0
