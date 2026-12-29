@@ -71,7 +71,7 @@ var helpExamples = []struct{ task, args string }{
 	{"Rank the three most frequent response header indicators.", "har stats capture.har --section response --top 3 --min-count 1 --header"},
 	{"Export definitions for URL indicators without counts.", "har stats capture.har --section url --columns metric,description --jsonl"},
 	{"Find request indicators present on at least five entries.", "har stats capture.har --section request --min-count 5 --columns metric,count --header"},
-	{"Check the observed response classes and codes for one domain.", "har stats capture.har --host pocketcasts.com --section status --min-count 1"},
+	{"Check response classes and selected codes for one domain.", "har stats capture.har --host pocketcasts.com --section status --min-count 1"},
 	{"List body indicators for requests rejected with a client error.", "har stats capture.har --section body --status 4xx --columns count,metric --header"},
 	{"Inspect request headers associated with cache revalidation responses.", "har stats capture.har --status 304 --section request --min-count 1 --json"},
 	{"Export nonzero indicators across all sections for a dashboard.", "har stats capture.har --min-count 1 --columns section,metric,count --jsonl"},

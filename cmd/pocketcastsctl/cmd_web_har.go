@@ -278,60 +278,19 @@ func (cli invocation) runHARReport(report string, args []string) int {
 	if err := table.writeHeader(out); err != nil {
 		return cli.plainStatus(fs.Name(), err)
 	}
-	if report == "stats" {
-		sum := har.Stats(f, opts, section)
-		if *jsonOut {
-			return cli.renderJSON(fs.Name(), sum)
-		}
-		if *plain {
-			return cli.tableStatus(table, table.writeMetricRows(out, sum))
-		}
-		out.WriteString(har.FormatStatsText(sum))
-		return cli.outputStatus(fs.Name(), out.err)
+	dest := harOutput{cli: cli.commandHost, table: table, out: out, json: *jsonOut, plain: *plain}
+	switch report {
+	case "stats":
+		return renderHAR(dest, har.Stats(f, opts, section), table.writeMetricRows, har.FormatStatsText)
+	case "statuses":
+		return renderHAR(dest, har.Statuses(f, opts, group), table.writeStatusRows, har.FormatStatusesText)
+	case "hosts":
+		return renderHAR(dest, har.Hosts(f, opts), table.writeHostRows, har.FormatHostsText)
+	case "graphql":
+		return renderHAR(dest, har.GraphQLOps(f, opts), table.writeGraphQLRows, har.FormatGraphQLOpsText)
+	default:
+		return renderHAR(dest, har.Summarize(f, opts), table.writeEndpointRows, har.FormatSummaryText)
 	}
-	if report == "statuses" {
-		sum := har.Statuses(f, opts, group)
-		if *jsonOut {
-			return cli.renderJSON(fs.Name(), sum)
-		}
-		if *plain {
-			return cli.tableStatus(table, table.writeStatusRows(out, sum))
-		}
-		out.WriteString(har.FormatStatusesText(sum))
-		return cli.outputStatus(fs.Name(), out.err)
-	}
-	if report == "hosts" {
-		sum := har.Hosts(f, opts)
-		if *jsonOut {
-			return cli.renderJSON(fs.Name(), sum)
-		}
-		if *plain {
-			return cli.tableStatus(table, table.writeHostRows(out, sum))
-		}
-		out.WriteString(har.FormatHostsText(sum))
-		return cli.outputStatus(fs.Name(), out.err)
-	}
-	if report == "graphql" {
-		sum := har.GraphQLOps(f, opts)
-		if *jsonOut {
-			return cli.renderJSON("har graphql", sum)
-		}
-		if *plain {
-			return cli.tableStatus(table, table.writeGraphQLRows(out, sum))
-		}
-		out.WriteString(har.FormatGraphQLOpsText(sum))
-		return cli.outputStatus(fs.Name(), out.err)
-	}
-
-	sum := har.Summarize(f, opts)
-	if *jsonOut {
-		return cli.renderJSON("har summarize", sum)
-	}
-	if *plain {
-		return cli.tableStatus(table, table.writeEndpointRows(out, sum))
-	}
-	out.WriteString(har.FormatSummaryText(sum))
-	return cli.outputStatus(fs.Name(), out.err)
 }
 
 func (cli invocation) runHARRedact(args []string) int {

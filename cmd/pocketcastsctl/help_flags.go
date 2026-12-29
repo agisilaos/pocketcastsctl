@@ -6,12 +6,16 @@ import (
 	"maps"
 	"slices"
 	"strings"
+
+	"pocketcastsctl/internal/har"
 )
+
+var statsSectionNames = strings.Join(har.StatsSections(), ", ")
 
 // The command synopsis determines where a flag is available. These notes
 // describe its effect, including exceptions to the common meaning.
 var flagNotes = map[string]string{
-	"--section":   "Limit traffic metrics to url, method, status, body, request or response.",
+	"--section":   "Limit traffic metrics to one section: " + statsSectionNames + ".",
 	"--by-host":   "Split status groups by hostname. This includes hostnames in the output.",
 	"--by-method": "Split status groups by normalized HTTP method.",
 	"--jsonl":     "Write one JSON object per row. Use --columns to select keys and omit --header.",

@@ -183,7 +183,7 @@ func flagValueHint(command, name string) string {
 	case "columns":
 		return "Choose comma-separated names from " + strings.Join(plainTables[command].names(), ", ") + "."
 	case "section":
-		return "Choose url, method, status, body, request or response, for example --section status."
+		return "Choose a section from " + statsSectionNames + ". For example, --section status."
 	case "status":
 		return "Choose an HTTP code such as 404, a class such as 4xx or unknown."
 	case "method":

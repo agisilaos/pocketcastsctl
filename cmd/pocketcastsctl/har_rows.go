@@ -8,6 +8,24 @@ import (
 	"pocketcastsctl/internal/har"
 )
 
+type harOutput struct {
+	cli         commandHost
+	table       *tableOptions
+	out         *checkedWriter
+	json, plain bool
+}
+
+func renderHAR[T any](dest harOutput, report T, rows func(*checkedWriter, T) error, text func(T) string) int {
+	if dest.json {
+		return dest.cli.renderJSON(dest.table.command, report)
+	}
+	if dest.plain {
+		return dest.cli.tableStatus(dest.table, rows(dest.out, report))
+	}
+	dest.out.WriteString(text(report))
+	return dest.cli.outputStatus(dest.table.command, dest.out.err)
+}
+
 func (t *tableOptions) writeMetricRows(out *checkedWriter, sum har.StatsReport) error {
 	for _, r := range sum.Metrics {
 		if err := t.writeRow(out, r.Section, r.Name, strconv.Itoa(r.Count), r.Description); err != nil {

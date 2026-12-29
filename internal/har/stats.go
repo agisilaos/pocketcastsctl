@@ -51,7 +51,7 @@ var metricRules = []metricRule{
 	{"url", "explicit_port", "URLs with an explicit port, including default ports.", func(o *observation) bool { return o.port }},
 	{"url", "empty_path", "URLs without a path, distinct from a slash.", func(o *observation) bool { return o.path == "" }},
 	{"url", "root_path", "URLs whose escaped path is a single slash.", func(o *observation) bool { return o.path == "/" }},
-	{"url", "escaped_path", "Paths containing percent escapes.", func(o *observation) bool { return strings.Contains(o.path, "%") }},
+	{"url", "escaped_path", "Normalized paths containing percent escapes, including encoded non-ASCII text.", func(o *observation) bool { return strings.Contains(o.path, "%") }},
 	{"url", "query", "URLs with nonempty query text.", func(o *observation) bool { return o.query }},
 	{"url", "query_list", "Requests with at least one HAR queryString item.", func(o *observation) bool { return len(o.req.Query) > 0 }},
 	{"url", "query_mismatch", "Only one of URL query text and the HAR query list is nonempty.", func(o *observation) bool { return o.query != (len(o.req.Query) > 0) }},

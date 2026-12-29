@@ -150,7 +150,11 @@ host and method. Ranked ties use that order. `matched` counts requests
 before applying `--min-count` or `--top`.
 
 On main, use `har stats` for counts across all hosts without listing URLs,
-methods, header values or bodies. Successful reports also omit filter text.
+header values or bodies. Standard methods have fixed labels. Other nonempty
+methods share one count. Successful reports omit filter text. For every
+observed HTTP code use `har statuses`. The stats report covers classes and
+selected codes. The `escaped_path` metric uses the normalized escaped path,
+so literal non-ASCII characters can also contribute.
 Errors can include arguments or file paths. Keep the original capture private.
 
 ```bash
