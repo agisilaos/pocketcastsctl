@@ -14,6 +14,23 @@ type settledTabMissEvidence interface {
 	SameSettledTabs(error) bool
 }
 
+// Only idempotent observations share this deadline and retry budget.
+func readBrowser[T any](read func(context.Context) (T, error)) (T, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	var value T
+	err := retryBrowserRead(ctx, func() error {
+		var err error
+		value, err = read(ctx)
+		return err
+	})
+	if err != nil {
+		var zero T
+		return zero, err
+	}
+	return value, nil
+}
+
 func retryBrowserRead(ctx context.Context, read func() error) error {
 	var err error
 	var first settledTabMissEvidence
@@ -26,8 +43,8 @@ func retryBrowserRead(ctx context.Context, read func() error) error {
 		}
 		calls++
 		err = read()
-		if ctx.Err() != nil {
-			err = ctx.Err()
+		if cause := ctx.Err(); cause != nil {
+			err = cause
 			break
 		}
 		if err == nil {

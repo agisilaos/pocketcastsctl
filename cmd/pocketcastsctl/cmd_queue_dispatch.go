@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"pocketcastsctl/internal/browsercontrol"
 	"pocketcastsctl/internal/config"
 	"pocketcastsctl/internal/upnextcache"
 )
@@ -60,15 +59,7 @@ func (cli invocation) runQueue(args []string, cfg config.Config) int {
 		return code
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-
-	var items []browsercontrol.QueueItem
-	err := retryBrowserRead(ctx, func() error {
-		var listErr error
-		items, listErr = controller.QueueList(ctx)
-		return listErr
-	})
+	items, err := readBrowser(controller.QueueList)
 	if err != nil {
 		target.printFailure(cli.stderr, "queue ls", err)
 		return 1

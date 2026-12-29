@@ -45,9 +45,13 @@ func newWebControlFlags(cfg config.Config) webControlFlags {
 	}
 }
 
-func (f *webControlFlags) register(fs *flag.FlagSet) {
-	fs.StringVar(&f.browser, "browser", f.browser, `browser name`)
+func (f *webControlFlags) registerBrowser(fs *flag.FlagSet) {
+	fs.StringVar(&f.browser, "browser", f.browser, `browser name (overrides the configured application unless --browser-app is set)`)
 	fs.StringVar(&f.browserApp, "browser-app", f.browserApp, `macOS application name (optional)`)
+}
+
+func (f *webControlFlags) register(fs *flag.FlagSet) {
+	f.registerBrowser(fs)
 	fs.StringVar(&f.urlContains, "url-contains", f.urlContains, `substring to match the Pocket Casts tab URL`)
 }
 
@@ -143,15 +147,7 @@ func (cli invocation) runWebStatus(args []string, cfg config.Config) int {
 		return code
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-
-	var st browsercontrol.PlaybackSnapshot
-	err := retryBrowserRead(ctx, func() error {
-		var statusErr error
-		st, statusErr = controller.Status(ctx)
-		return statusErr
-	})
+	st, err := readBrowser(controller.Status)
 	if err != nil {
 		target.printFailure(cli.stderr, "status", err)
 		return 1

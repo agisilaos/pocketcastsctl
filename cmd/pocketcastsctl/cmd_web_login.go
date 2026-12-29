@@ -9,18 +9,17 @@ import (
 
 func (cli invocation) runWebLogin(args []string, cfg config.Config) int {
 	fs := cli.commandFlags("web login")
-	browser := fs.String("browser", cfg.Browser, "browser name")
-	browserApp := fs.String("browser-app", cfg.BrowserApp, "macOS application name")
-	openURL := fs.String("url", defaultWebPlayerURL, "Pocket Casts URL to open")
+	web := newWebControlFlags(cfg)
+	web.registerBrowser(fs)
+	openURL := fs.String("url", defaultWebPlayerURL, "URL to open once (explicit browser preferences are saved)")
 	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
 		return code
 	}
-	if fs.NArg() != 0 {
-		fmt.Fprintln(cli.stderr, "usage: pocketcastsctl web login [--browser name] [--browser-app app] [--url url]")
-		return 2
+	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 0); !ok {
+		return code
 	}
-	explicitBrowser, explicitBrowserApp := resolveBrowserFlags(fs, browserApp)
-	target := cli.newBrowserTarget(*browser, *browserApp, cfg.URLContains)
+	explicitBrowser, explicitBrowserApp := resolveBrowserFlags(fs, &web.browserApp)
+	target := cli.newBrowserTarget(web.browser, web.browserApp, web.urlContains)
 	if err := target.Validate(); err != nil {
 		fmt.Fprintln(cli.stderr, "web login:", err)
 		return 2
@@ -43,14 +42,14 @@ func (cli invocation) runWebLogin(args []string, cfg config.Config) int {
 		return 1
 	}
 	if explicitBrowser || explicitBrowserApp {
-		update := config.BrowserUpdate{BrowserApp: browserApp}
+		update := config.BrowserUpdate{BrowserApp: &web.browserApp}
 		if explicitBrowser {
 			// The app override may select a different scripting target.
-			name := browsercontrol.ResolveBrowser(*browser, "").Name
+			name := browsercontrol.ResolveBrowser(web.browser, "").Name
 			update.Browser = &name
 		}
 		if _, err := config.UpdateBrowser(update); err != nil {
-			fmt.Fprintf(cli.stderr, "web login: failed to save browser preference: %v\n", err)
+			fmt.Fprintf(cli.stderr, "web login: browser opened, but failed to save browser preference: %v. Check config show --saved before retrying.\n", err)
 			return 1
 		}
 	}

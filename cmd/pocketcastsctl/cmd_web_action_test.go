@@ -132,3 +132,25 @@ func TestMalformedBrowserReplyIsNotRetried(t *testing.T) {
 		t.Fatalf("code=%d diag=%q attempts=%q err=%v", code, diag, data, err)
 	}
 }
+
+func TestWebTabsPlainRows(t *testing.T) {
+	cli := newInvocation("pc")
+	cli.setupWebActionFakeOsa(t, `["one\n\rtwo","three\tfour"]`)
+	code, out, diag := cli.runForTest(t, []string{"web", "tabs", "--plain"}, "")
+	if code != 0 || out != "one two\nthree four\n" {
+		t.Fatalf("code=%d out=%q diag=%q", code, out, diag)
+	}
+}
+
+func TestWebLoginPartialSuccess(t *testing.T) {
+	cli := newInvocation("pc")
+	cli.isolateBrowserSettings(t)
+	cli.applicationAvailable = func(string) bool { return true }
+	cli.openWebLoginBrowser = func(string, string, ...string) error {
+		return os.Mkdir(os.Getenv(config.EnvConfigPath), 0700)
+	}
+	code, _, diag := cli.runForTest(t, []string{"web", "login", "--browser", "chrome"}, "")
+	if code != 1 || !strings.Contains(diag, "browser opened") || !strings.Contains(diag, "config show --saved") {
+		t.Fatalf("code=%d diag=%q", code, diag)
+	}
+}
