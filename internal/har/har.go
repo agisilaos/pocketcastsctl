@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -107,7 +108,7 @@ func Summarize(f File, opts SummarizeOptions) Summary {
 	}
 	groups := make(map[endpoint]*counts)
 	filter := strings.TrimSpace(opts.Host)
-	matched := scanRequests(f, filter, func(req *Request, target destination, body operation) {
+	matched := scanRequests(f, filter, bodyScanner{skipVariables: true}, func(req *Request, target destination, body operation) {
 		k := endpoint{strings.ToUpper(strings.TrimSpace(req.Method)), target.host, target.path}
 		group := groups[k]
 		if group == nil {
@@ -150,11 +151,34 @@ func FormatSummaryText(s Summary) string {
 	}
 	b.WriteString("\nEndpoints:\n")
 	for _, e := range s.Endpoints {
-		hints := ""
+		b.WriteString("- ")
+		b.WriteString(e.Host)
+		b.WriteByte(' ')
+		b.WriteString(e.Method)
+		b.WriteByte(' ')
+		b.WriteString(e.Path)
 		if len(e.Hints) > 0 {
-			hints = " [" + strings.Join(e.Hints, ",") + "]"
+			b.WriteString(" [")
+			writeCommaList(&b, e.Hints)
+			b.WriteByte(']')
 		}
-		fmt.Fprintf(&b, "- %s %s %s%s (%d)\n", e.Host, e.Method, e.Path, hints, e.Count)
+		writeCount(&b, e.Count)
+		b.WriteByte('\n')
 	}
 	return b.String()
+}
+
+func writeCommaList(b *strings.Builder, items []string) {
+	for i, item := range items {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		b.WriteString(item)
+	}
+}
+
+func writeCount(b *strings.Builder, count int) {
+	b.WriteString(" (")
+	b.WriteString(strconv.Itoa(count))
+	b.WriteByte(')')
 }

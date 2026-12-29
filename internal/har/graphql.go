@@ -2,7 +2,6 @@ package har
 
 import (
 	"cmp"
-	"fmt"
 	"slices"
 	"strings"
 )
@@ -47,7 +46,7 @@ func GraphQLOps(f File, opts GraphQLOpsOptions) GraphQLOpsSummary {
 	}
 	groups := make(map[key]*group)
 	unknown := make(map[string]bool)
-	matched := scanRequests(f, hostFilter, func(_ *Request, target destination, body operation) {
+	matched := scanRequests(f, hostFilter, bodyScanner{}, func(_ *Request, target destination, body operation) {
 		switch body.kind {
 		case notGraphQL:
 			return
@@ -118,16 +117,23 @@ func FormatGraphQLOpsText(s GraphQLOpsSummary) string {
 		b.WriteString("\nGraphQL operations:\n")
 	}
 	for _, op := range s.Ops {
-		varKeys := ""
+		b.WriteString("- ")
+		b.WriteString(op.Path)
+		b.WriteByte(' ')
+		b.WriteString(op.OperationName)
+		writeCount(&b, op.Count)
 		if len(op.VariableKeys) > 0 {
-			varKeys = " vars=" + strings.Join(op.VariableKeys, ",")
+			b.WriteString(" vars=")
+			writeCommaList(&b, op.VariableKeys)
 		}
-		fmt.Fprintf(&b, "- %s %s (%d)%s\n", op.Path, op.OperationName, op.Count, varKeys)
+		b.WriteByte('\n')
 	}
 	if len(s.Unknown) > 0 {
 		b.WriteString("\nGraphQL-like JSON without operationName:\n")
 		for _, u := range s.Unknown {
-			fmt.Fprintf(&b, "- %s\n", u.Path)
+			b.WriteString("- ")
+			b.WriteString(u.Path)
+			b.WriteByte('\n')
 		}
 	}
 	return b.String()

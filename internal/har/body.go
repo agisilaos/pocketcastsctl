@@ -35,14 +35,20 @@ func classify(name, query string, keys map[string]struct{}) operation {
 // A report owns its scanner. Consume each operation before scanning the next
 // body, since the scanner reuses its set of variable names.
 type bodyScanner struct {
-	buf   []byte
-	names map[string]struct{}
+	skipVariables bool
+	buf           []byte
+	names         map[string]struct{}
 }
 
 // For ordinary unescaped JSON, validate the entire document first, then
 // collect only the fields used by the reports. Leave escape decoding and
 // invalid UTF-8 replacement to encoding/json.
 func (b *bodyScanner) inspectBody(text string) operation {
+	// Only objects can carry operation metadata. Strip JSON whitespace only.
+	text = strings.TrimLeft(text, " \t\r\n")
+	if len(text) == 0 || text[0] != '{' {
+		return operation{}
+	}
 	if strings.Contains(text, "\\") || !utf8.ValidString(text) {
 		var body map[string]any
 		if json.Unmarshal([]byte(text), &body) != nil {
@@ -51,7 +57,7 @@ func (b *bodyScanner) inspectBody(text string) operation {
 		name, _ := body["operationName"].(string)
 		query, _ := body["query"].(string)
 		var keys map[string]struct{}
-		if vars, ok := body["variables"].(map[string]any); ok {
+		if vars, ok := body["variables"].(map[string]any); ok && !b.skipVariables && strings.TrimSpace(name) != "" {
 			keys = b.resetNames()
 			for k := range vars {
 				keys[k] = struct{}{}
@@ -61,10 +67,6 @@ func (b *bodyScanner) inspectBody(text string) operation {
 	}
 	b.buf = append(b.buf[:0], text...)
 	if !json.Valid(b.buf) {
-		return operation{}
-	}
-	text = skipSpace(text)
-	if text[0] != '{' {
 		return operation{}
 	}
 	return b.scanObject(text)
@@ -137,7 +139,7 @@ func (b *bodyScanner) scanObject(s string) operation {
 				}
 			case "variables":
 				keys = nil
-				inVariables = s[0] == '{'
+				inVariables = !b.skipVariables && s[0] == '{'
 				if inVariables {
 					keys = b.resetNames()
 				}
@@ -147,8 +149,11 @@ func (b *bodyScanner) scanObject(s string) operation {
 			// json.Valid permits numbers outside the float64 range accepted by
 			// json.Unmarshal into any, even in otherwise ignored fields.
 			end := strings.IndexAny(s, ",}] \r\n\t")
-			if _, err := strconv.ParseFloat(s[:end], 64); err != nil {
-				return operation{}
+			// With no exponent, at most 308 JSON bytes cannot overflow a float64.
+			if end > 308 || strings.ContainsAny(s[:end], "eE") {
+				if _, err := strconv.ParseFloat(s[:end], 64); err != nil {
+					return operation{}
+				}
 			}
 			s = s[end:]
 			continue
