@@ -270,6 +270,8 @@ func TestRedactFileRejectsMalformedHARWithoutReplacingOutput(t *testing.T) {
 		{"log", `{"log":{"entries":[]},"Log":{"pages":[{"title":"PRIVATE"}]}}`},
 		{"entries", `{"log":{"entries":[],"Entries":[{"request":{"url":"https://example.invalid/?x=PRIVATE"}}]}}`},
 		{"pages", `{"log":{"entries":[],"Pages":[{"title":"PRIVATE"}]}}`},
+		{"fileName", `{"log":{"entries":[],"Filename":"PRIVATE"}}`},
+		{"comment", `{"log":{"entries":[],"Comment":"PRIVATE"}}`},
 		{"title", `{"log":{"entries":[],"pages":[{"Title":"PRIVATE"}]}}`},
 		{"request", `{"log":{"entries":[{"request":{},"Request":{"url":"https://example.invalid/?x=PRIVATE"},"response":{}}]}}`},
 		{"url", `{"log":{"entries":[{"request":{"URL":"https://example.invalid/?x=PRIVATE"},"response":{}}]}}`},
@@ -320,6 +322,28 @@ func assertSecretsAbsent(t *testing.T, output []byte, secrets []string) {
 	for _, secret := range secrets {
 		if strings.Contains(s, secret) {
 			t.Errorf("secret %q was not redacted: %s", secret, s)
+		}
+	}
+}
+
+func TestRedactMetadata(t *testing.T) {
+	dir := t.TempDir()
+	input, output := filepath.Join(dir, "in"), filepath.Join(dir, "out")
+	data := `{"log":{"comment":"PRIVATE log","entries":[{"serverIPAddress":"PRIVATE host","time":0.01234567890123456789,"request":{"bodySize":9007199254740993,"postData":{"params":[{"name":"attachment","fileName":"PRIVATE path"}]}},"response":{"status":200,"content":{"comment":"PRIVATE note"}},"cache":{"beforeRequest":{"eTag":"PRIVATE identifier"}}}]}}`
+	if err := os.WriteFile(input, []byte(data), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := RedactFile(input, output); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertSecretsAbsent(t, b, []string{"PRIVATE log", "PRIVATE host", "PRIVATE path", "PRIVATE note", "PRIVATE identifier"})
+	for _, want := range []string{"9007199254740993", "0.01234567890123456789", "attachment"} {
+		if !strings.Contains(string(b), want) {
+			t.Errorf("missing %s", want)
 		}
 	}
 }

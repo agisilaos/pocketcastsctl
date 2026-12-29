@@ -1,6 +1,7 @@
 package har
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"net/url"
@@ -23,43 +24,63 @@ func RedactFile(inPath, outPath string) error {
 		return err
 	}
 	var root any
-	if err := json.Unmarshal(b, &root); err != nil {
+	// parseFile already rejected trailing data. Keep sizes and fractional
+	// timings in their original representation instead of rounding to float64.
+	decoder := json.NewDecoder(bytes.NewReader(b))
+	decoder.UseNumber()
+	if err := decoder.Decode(&root); err != nil {
 		return fmt.Errorf("parse HAR: %w", err)
 	}
 
-	dropExtensionFields(root)
+	if err := redactMetadata(root); err != nil {
+		return fmt.Errorf("redact HAR: %w", err)
+	}
 	if err := redactHAR(root); err != nil {
 		return fmt.Errorf("redact HAR: %w", err)
 	}
 
-	out, err := json.MarshalIndent(root, "", "  ")
-	if err != nil {
-		return err
-	}
-	out = append(out, '\n')
-	return writeRedactedFile(outPath, out)
+	return writeRedactedFile(outPath, root)
 }
 
-func dropExtensionFields(v any) {
+// Free-form comments can appear at any depth. Filenames, server addresses
+// and cache validators can also identify an upload, host or resource.
+func redactMetadata(v any) error {
 	switch value := v.(type) {
 	case map[string]any:
 		for key, child := range value {
-			// HAR reserves underscore-prefixed keys for browser extensions. Their
-			// schemas are not stable enough to redact safely, so omit them.
 			if strings.HasPrefix(key, "_") {
 				delete(value, key)
 				continue
 			}
-			dropExtensionFields(child)
+			sensitive := false
+			for _, name := range [...]string{"comment", "fileName", "serverIPAddress", "eTag"} {
+				if key == name {
+					sensitive = true
+					break
+				}
+				if strings.EqualFold(name, key) {
+					return fmt.Errorf("%s has noncanonical casing", name)
+				}
+			}
+			if sensitive {
+				value[key] = redactionMarker
+				continue
+			}
+			if err := redactMetadata(child); err != nil {
+				return err
+			}
 		}
 	case []any:
 		for _, child := range value {
-			dropExtensionFields(child)
+			if err := redactMetadata(child); err != nil {
+				return err
+			}
 		}
 	}
+	return nil
 }
 
-func writeRedactedFile(path string, data []byte) error {
+func writeRedactedFile(path string, root any) error {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
@@ -75,7 +96,9 @@ func writeRedactedFile(path string, data []byte) error {
 		_ = tmp.Close()
 		return err
 	}
-	if _, err := tmp.Write(data); err != nil {
+	encoder := json.NewEncoder(tmp)
+	encoder.SetIndent("", "  ")
+	if err := encoder.Encode(root); err != nil {
 		_ = tmp.Close()
 		return err
 	}
