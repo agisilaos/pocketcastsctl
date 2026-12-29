@@ -267,6 +267,11 @@ flags such as `queue api rm <episode-uuid> --dry-run`. Use `--` to end flag
 parsing when an argument begins with a dash. The shortcut selector `--local`
 must immediately follow `play`, `pause` or `status` to choose the playback source.
 
+If a flag is missing its value, check the example at the end of stderr.
+For example, `now --watch --interval 5` needs a unit such as `5s`.
+Use `--watch=false` to turn a switch off. A separate `false` is an operand.
+These hints do not retry the command. An invalid flag value still exits 2.
+
 Help and invalid arguments do not perform local playback actions.
 
 See [setup exit codes](troubleshooting.md#setup) and [queue safety](queue.md#queue-safety) for command-specific behavior.

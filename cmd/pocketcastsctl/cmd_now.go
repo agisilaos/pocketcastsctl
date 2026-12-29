@@ -45,11 +45,13 @@ func (cli invocation) runNow(args []string, cfg config.Config, loadConfig config
 		return code
 	}
 	if *interval <= 0 {
-		fmt.Fprintln(cli.stderr, "now: --interval must be > 0")
+		cli.errln("now: --interval must be > 0")
+		cli.errln("hint:", flagValueHint(fs.Name(), "interval"))
 		return 2
 	}
 	if *maxUpdates < 0 {
-		fmt.Fprintln(cli.stderr, "now: --max-updates must be >= 0")
+		cli.errln("now: --max-updates must be >= 0")
+		cli.errln("hint:", flagValueHint(fs.Name(), "max-updates"))
 		return 2
 	}
 	if *watch && (*jsonOut || *plain) {

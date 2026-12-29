@@ -73,6 +73,7 @@ func suggestFlag(fs *flag.FlagSet, err error) {
 	// Parse has already separated the option from any assigned value.
 	word, ok := strings.CutPrefix(err.Error(), "flag provided but not defined: -")
 	if !ok {
+		suggestFlagValue(fs, err.Error())
 		return
 	}
 	var names []string
@@ -103,4 +104,80 @@ func helpChildren() map[string][]string {
 		}
 	}
 	return children
+}
+
+// flag exposes parse errors as text. Only use the final, registered flag
+// name to choose a hint. Never interpolate a supplied value in a suggestion.
+func suggestFlagValue(fs *flag.FlagSet, message string) {
+	name, missing := strings.CutPrefix(message, "flag needs an argument: -")
+	boolean := strings.HasPrefix(message, "invalid boolean value ")
+	if !missing {
+		marker := " for flag -"
+		if boolean {
+			marker = " for -"
+		} else if !strings.HasPrefix(message, "invalid value ") {
+			return
+		}
+		pos := strings.LastIndex(message, marker)
+		if pos < 0 {
+			return
+		}
+		name, _, _ = strings.Cut(message[pos+len(marker):], ":")
+	}
+	if fs.Lookup(name) == nil {
+		return
+	}
+	if boolean {
+		fmt.Fprintf(fs.Output(), "hint: Use --%s to enable the switch or --%s=false to disable it.\n", name, name)
+		return
+	}
+	if hint := flagValueHint(fs.Name(), name); hint != "" {
+		fmt.Fprintln(fs.Output(), "hint:", hint)
+	}
+}
+
+func flagValueHint(command, name string) string {
+	if command == "auth import-browser" && name == "browser" {
+		return "Choose an import source with --browser chrome, --browser dia or --browser safari."
+	}
+	if command == "web login" && name == "url" {
+		return "Omit --url to open " + defaultWebPlayerURL + " or supply the page to open."
+	}
+	switch name {
+	case "browser":
+		return "Choose the Web Player browser, for example --browser chrome."
+	case "browser-app":
+		return "Quote application names with spaces, for example --browser-app 'Google Chrome'."
+	case "url-contains":
+		return "Use part of the target tab address, for example --url-contains pocketcasts.com."
+	case "web-base":
+		return "Supply the Web Player origin, for example --web-base https://play.pocketcasts.com."
+	case "profile":
+		return "Use the Chrome or Dia directory name, for example --profile 'Profile 1'. Omit this flag for Safari."
+	case "email":
+		return "Supply the sign-in address with --email person@example.com. Keep passwords out of command arguments."
+	case "episode-json":
+		return "Pass one quoted object like --episode-json '{\"uuid\":\"YOUR_EPISODE_UUID\"}' without individual fields."
+	case "uuid":
+		return "Copy the episode's uuid from pocketcastsctl queue api ls --json. A row number is not an episode ID."
+	case "podcast":
+		return "Use the show's podcast UUID from the episode data. Omit --podcast if unknown."
+	case "title":
+		return "Quote the full episode title, for example --title 'Morning Edition'."
+	case "published":
+		return "Include a time zone in the RFC3339 timestamp, for example --published 2026-01-02T15:04:05Z."
+	case "url":
+		return "Use a direct episode audio URL, for example --url https://example.com/episode.mp3."
+	case "search":
+		return "Quote a multiword title fragment, for example --search 'weekly news'."
+	case "limit":
+		return "Use a whole number such as --limit 10. Zero removes the limit."
+	case "interval":
+		return "Include a time unit and a positive duration, for example --interval 5s."
+	case "max-updates":
+		return "Choose a snapshot count such as --max-updates 3. Zero keeps watching."
+	case "host":
+		return "Use a hostname without a scheme, for example --host pocketcasts.com. Use --host= for all hosts."
+	}
+	return ""
 }

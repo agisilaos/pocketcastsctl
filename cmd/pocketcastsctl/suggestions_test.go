@@ -31,3 +31,45 @@ func TestNoGuessOnAmbiguity(t *testing.T) {
 		}
 	}
 }
+
+func TestFlagValueGuidance(t *testing.T) {
+	cli := newInvocation("pc")
+	cli.isolateBrowserSettings(t)
+	for _, cmd := range []string{
+		"web status --browser",
+		"auth import-browser --browser",
+		"web login --browser-app",
+		"queue api pick --url-contains",
+		"continue --web-base",
+		"auth import-browser --profile",
+		"auth login --email",
+		"queue api add --episode-json",
+		"queue api add --uuid",
+		"queue api add --podcast",
+		"queue api add --title",
+		"queue api add --published",
+		"queue api add --url",
+		"web login --url",
+		"queue api play 1 --search",
+		"queue --limit",
+		"now --interval",
+		"now --max-updates",
+		"har summarize file --host",
+		"now --interval 0s", "now --max-updates -1", "now --interval 3",
+		"queue --limit=three",
+		"now --max-updates abc",
+		"queue --json=maybe",
+	} {
+		code, out, diag := cli.runForTest(t, strings.Fields(cmd), "")
+		_, hint, ok := strings.Cut(diag, "hint: ")
+		if code != 2 || out != "" || !ok || strings.TrimSpace(hint) == "" {
+			t.Errorf("%s exit %d: missing hint", cmd, code)
+		}
+		if cmd == "web login --url" && !strings.Contains(hint, defaultWebPlayerURL) {
+			t.Error(hint)
+		}
+		if cmd == "queue --json=maybe" && !strings.Contains(hint, "--json=false") {
+			t.Error(hint)
+		}
+	}
+}
