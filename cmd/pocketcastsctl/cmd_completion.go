@@ -323,9 +323,8 @@ func completionExclusions() []exclusion {
 
 // Both array-based shells use the same resolver. The small adapters below
 // handle their different word indexing and candidate-registration APIs.
-func renderArrayCompletion(tree completionCommand, header, adapter string) string {
+func renderArrayCompletion(tree completionCommand, header, emit, adapter string) string {
 	var b, choices strings.Builder
-	// The generated scripts currently span 18–26 KiB.
 	b.Grow(18 << 10)
 	b.WriteString(header)
 	b.WriteString(`_pocketcastsctl_unquote() {
@@ -466,8 +465,9 @@ _pocketcastsctl_candidates() {
   for candidate in "${choices[@]}"; do
     [[ "$candidate" == "$cur"* ]] || continue
     _pocketcastsctl_has_word "$candidate" "${excluded[@]}" && continue
-    printf '%s\n' "$prefix$candidate"
-  done
+`)
+	b.WriteString(emit)
+	b.WriteString(`  done
   return 0
 }
 `)
@@ -631,11 +631,13 @@ func renderFishCompletion(tree completionCommand, codes doctorCatalog) string {
         end
     end
     set -l pattern (string escape --style=regex -- "$cur")
+    set -l context "$command_path"
+    test -n "$pending"; and set context "$command_path|$pending"
     for candidate in $choices
         if string match -qr -- "^$pattern" "$candidate"
             contains -- "$candidate" $excluded; and continue
             set -l description ''
-            switch "$command_path|$candidate"
+            switch "$context|$candidate"
 `)
 	b.WriteString(descriptions)
 	b.WriteString(`            end
@@ -655,7 +657,8 @@ complete -c pocketcastsctl -f -a '(__pocketcastsctl_candidates)'
 func (cli invocation) completionScript(shell string) (string, bool) {
 	switch shell {
 	case "bash":
-		return renderArrayCompletion(cli.completionTree(), "#!/usr/bin/env bash\n", `_pocketcastsctl_completions() {
+		return renderArrayCompletion(cli.completionTree(), "#!/usr/bin/env bash\n", `    printf '%s\n' "$prefix$candidate"
+`, `_pocketcastsctl_completions() {
   # Bash through 4.2 reports COMP_POINT in bytes. Newer Bash reports
   # characters, so leave the active locale in place for its string offsets.
   if (( BASH_VERSINFO[0] < 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] <= 2) )); then
@@ -722,19 +725,20 @@ func (cli invocation) completionScript(shell string) (string, bool) {
 complete -F _pocketcastsctl_completions pocketcastsctl
 `), true
 	case "zsh":
-		return renderArrayCompletion(cli.completionTree(), "#compdef pocketcastsctl\n", `_pocketcastsctl_completions() {
-  local output unquoted cur="${(Q)words[CURRENT]}"
-  local -a candidates prior
+		codes := cli.doctorCodeCatalog("")
+		tree := completionTreeFor(codes)
+		return renderArrayCompletion(tree, "#compdef pocketcastsctl\n", zshDescriptions(tree, codes), `_pocketcastsctl_completions() {
+  local description unquoted cur="${(Q)words[CURRENT]}"
+  local -a candidates displays prior
   if (( CURRENT > 2 )); then prior=("${(@Q)words[2,CURRENT-1]}"); fi
   # (Q) preserves incomplete quotes. Match the prefix inside them as well.
   if [[ "$cur" == "${words[CURRENT]}" ]]; then
     _pocketcastsctl_unquote "$cur"
     cur="$unquoted"
   fi
-  output="$(_pocketcastsctl_candidates "$cur" "${prior[@]}")"
-  [[ -n "$output" ]] || return 0
-  candidates=("${(@f)output}")
-  compadd -a candidates
+  _pocketcastsctl_candidates "$cur" "${prior[@]}"
+  (( ${#candidates[@]} )) || return 0
+  compadd -d displays -a candidates
 }
 _pocketcastsctl_completions "$@"
 `), true

@@ -48,7 +48,7 @@ func completionTopic(path string) string {
 
 // Embed static descriptions so pressing Tab never invokes pocketcastsctl.
 // Group identical text across commands and their help topics.
-func fishDescriptions(tree completionCommand, codes doctorCatalog) string {
+func completionDescriptions(tree completionCommand, codes doctorCatalog) map[string][]string {
 	groups := map[string][]string{}
 	walkCompletion(tree, "", func(node completionCommand, path string) {
 		add := func(word, note string) {
@@ -85,11 +85,40 @@ func fishDescriptions(tree completionCommand, codes doctorCatalog) string {
 		if command == "queue" {
 			command = "queue api ls"
 		}
+		for _, field := range plainTables[command].fields {
+			add("--columns|"+field.name, field.note)
+		}
 		for _, opt := range node.options {
 			flag := "--" + opt.name
 			add(flag, flagNote(command, flag))
 		}
 	})
+	return groups
+}
+
+func zshDescriptions(tree completionCommand, codes doctorCatalog) string {
+	groups := completionDescriptions(tree, codes)
+	var b strings.Builder
+	b.WriteString(`    description=''
+    case "$command_path|${pending:+$pending|}$candidate" in
+`)
+	for _, note := range slices.Sorted(maps.Keys(groups)) {
+		patterns := groups[note]
+		for i, key := range patterns {
+			patterns[i] = completionQuote(key)
+		}
+		fmt.Fprintf(&b, "      %s) description=%s ;;\n", strings.Join(patterns, "|"), completionQuote(note))
+	}
+	// The adapter owns both arrays. Keep display text out of inserted words.
+	b.WriteString(`    esac
+    candidates+=("$prefix$candidate")
+    displays+=("$prefix$candidate${description:+  --  $description}")
+`)
+	return b.String()
+}
+
+func fishDescriptions(tree completionCommand, codes doctorCatalog) string {
+	groups := completionDescriptions(tree, codes)
 	var b strings.Builder
 	for _, note := range slices.Sorted(maps.Keys(groups)) {
 		fmt.Fprintf(&b, "                case %s\n                    set description %s\n", completionWords(groups[note], completionFishQuote), completionFishQuote(note))

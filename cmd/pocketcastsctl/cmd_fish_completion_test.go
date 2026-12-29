@@ -43,6 +43,8 @@ func TestFishCompletionDescriptions(t *testing.T) {
 	cli := newInvocation("pocketcastsctl")
 	fish, script := cli.completionShell(t, "fish")
 	for _, tc := range []struct{ line, word, note string }{
+		{"queue --columns title,uu", "title,uuid", "Full episode UUID"},
+		{"queue ls --columns=ti", "--columns=title", "Trimmed link title"},
 		{"config init --fo", "--force", "Replace an existing"},
 		{"queue api remove --fo", "--force", "Remove without"},
 		{"queue --ra", "--raw", "Fetch the full"},

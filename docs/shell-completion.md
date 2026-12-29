@@ -27,8 +27,10 @@ nothing, check for a duplicate, empty or unknown name before the comma.
 After `help --fields ` or `help --json-fields `, Tab suggests covered command words, field names and
 report modes. Try `help --fields token_sec` to find the expiry countdown.
 
-Fish shows descriptions beside commands, help topics, diagnostic codes
-and flags. Compare `pocketcastsctl config init --fo` and
+Zsh and Fish show descriptions beside commands, help topics, diagnostic codes,
+flags and column names. Compare `queue --columns ` with `queue ls --columns `
+to see which title comes from the Web Player. Press Tab twice in Zsh if
+the first press only completes the common prefix. Compare `pocketcastsctl config init --fo` and
 `pocketcastsctl queue api rm --fo` with Tab to see what `--force`
 changes in each command. Descriptions are stored in the generated script.
 For the same comparison in any shell, run `pocketcastsctl help --flags --force`.

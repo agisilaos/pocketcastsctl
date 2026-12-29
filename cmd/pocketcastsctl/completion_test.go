@@ -111,10 +111,16 @@ done`, "_", script)
 		cmd = exec.Command(executable, "-f", "-c", readQuery+`
 compadd() {
   local candidate
-  local -a matches
-  matches=("${(@P)2}")
+  [[ "$1" == -d && "$3" == -a ]] || return 1
+  local -a matches labels
+  matches=("${(@P)4}")
+  labels=("${(@P)2}")
+  (( ${#matches} == ${#labels} )) || return 1
+  local i=1
   for candidate in "${matches[@]}"; do
+    [[ "$labels[i]" == "$candidate"* ]] || return 1
     [[ -n "$candidate" ]] || { print -u2 "empty completion match"; return 1; }
+    (( ++i ))
   done
   print -rl -- "${matches[@]}"
 }
@@ -506,5 +512,19 @@ func TestCompletionBashWithNounset(t *testing.T) {
 	output, err := exec.Command(executable, "--noprofile", "--norc", "-uc", `source "$1"; COMP_LINE="pocketcastsctl queue api rm one --d"; COMP_POINT=${#COMP_LINE}; COMP_WORDS=(pocketcastsctl queue api rm one --d); COMP_CWORD=5; _pocketcastsctl_completions; [[ $- == *u* ]] || exit 1; printf '%s\n' "${COMPREPLY[@]}"`, "_", script).CombinedOutput()
 	if err != nil || string(output) != "--dry-run\n" {
 		t.Fatalf("Bash completion with nounset: %v: %s", err, output)
+	}
+}
+
+func TestZshColumnDescriptions(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+	zsh, script := cli.completionShell(t, "zsh")
+	cmd := exec.Command(zsh, "-f", "-c", `
+compadd() { print -rl -- "${(@P)2}"; }
+words=(pocketcastsctl queue --columns title,uu)
+CURRENT=4
+source "$1"`, "_", script)
+	got, err := cmd.CombinedOutput()
+	if err != nil || !strings.HasPrefix(string(got), "title,uuid  --  Full episode UUID") {
+		t.Fatalf("Zsh column description: %v %q", err, got)
 	}
 }
