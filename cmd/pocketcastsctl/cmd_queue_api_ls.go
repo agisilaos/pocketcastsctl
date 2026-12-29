@@ -9,7 +9,6 @@ import (
 
 	"golang.org/x/term"
 
-	"pocketcastsctl/internal/authutil"
 	"pocketcastsctl/internal/config"
 	"pocketcastsctl/internal/pocketcasts"
 	"pocketcastsctl/internal/upnextcache"
@@ -47,14 +46,13 @@ func (cli invocation) runQueueAPILS(args []string, cfg config.Config, ctx contex
 
 	if *raw {
 		ctx = upnextcache.Live(ctx)
+	} else {
+		ctx = upnextcache.ReadOnly(ctx, cfg, cli.listing)
 	}
 	client := cli.newAuthenticatedClient(cfg)
 	snapshot, err := fetchUpNextWithRetry(ctx, client, serverModified)
 	if err != nil {
-		fmt.Fprintf(cli.stderr, "queue api ls failed: %v\n", err)
-		if authutil.IsUnauthorizedError(err) {
-			cli.printAuthRecoveryHint()
-		}
+		cli.printQueueError("queue api ls failed", err)
 		return 1
 	}
 
@@ -85,19 +83,24 @@ func (cli invocation) runQueueAPILS(args []string, cfg config.Config, ctx contex
 	episodes := snapshot.Episodes
 	searchTitle := foldTitle(strings.TrimSpace(*search))
 	count := limitedCount(len(episodes), *limit)
+	capacity := count
+	if searchTitle != "" {
+		// A sparse title search need not reserve space for the entire queue.
+		capacity = min(count, 32)
+	}
 	if *jsonOut {
 		// Keep the original UUID spelling and encode an empty result as [].
 		if searchTitle == "" && episodes != nil {
 			return cli.renderJSON(fs.Name(), episodes[:count])
 		}
-		matches := make([]pocketcasts.UpNextEpisode, 0, count)
+		matches := make([]pocketcasts.UpNextEpisode, 0, capacity)
 		for i := range matchingTitles(episodes, searchTitle, count) {
 			matches = append(matches, episodes[i])
 		}
 		return cli.renderJSON(fs.Name(), matches)
 	}
 
-	occurrences := make([]queueOccurrence, 0, count)
+	occurrences := make([]queueOccurrence, 0, capacity)
 	for i := range matchingTitles(episodes, searchTitle, count) {
 		occurrences = append(occurrences, queueOccurrence{Episode: episodes[i], QueueIndex: i})
 	}
@@ -145,7 +148,7 @@ func (cli invocation) runQueueAPILS(args []string, cfg config.Config, ctx contex
 		if len(short) > 0 && short[0] >= '0' && short[0] <= '9' && strings.Trim(short, "0123456789") == "" {
 			position, _ = strconv.Atoi(short)
 		}
-		if ids[strings.ToLower(short)].ambiguous || (position > 0 && position <= len(snapshot.Episodes)) {
+		if (position > 0 && position <= len(episodes)) || (ids != nil && ids[strings.ToLower(short)].ambiguous) {
 			short = ep.UUID
 		}
 		if width > 0 {
@@ -235,7 +238,8 @@ func displayedPrefixes(episodes []pocketcasts.UpNextEpisode, visible []queueOccu
 		}
 	}
 	remaining := len(ids)
-	for _, ep := range episodes {
+	for i := range episodes {
+		ep := &episodes[i]
 		prefix := strings.ToLower(shortUUID(ep.UUID))
 		match, seen := ids[prefix]
 		if (!seen && filtered) || match.ambiguous {

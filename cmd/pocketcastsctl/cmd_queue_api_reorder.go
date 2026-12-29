@@ -41,7 +41,7 @@ func (cli invocation) runQueueAPIReorder(action string, args []string, cfg confi
 
 	snapshot, err := cli.loadCompleteQueue(ctx, cfg)
 	if err != nil {
-		cli.printQueueReadError(topic, err)
+		cli.printQueueError(topic, err)
 		return 1
 	}
 	eps := snapshot.Episodes

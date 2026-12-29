@@ -65,7 +65,7 @@ func (cli invocation) runQueueAPIAdd(args []string, cfg config.Config, ctx conte
 	client := cli.newAuthenticatedClient(cfg)
 	body, err := client.UpNextPlayNext(ctx, ep, serverModified)
 	if err != nil {
-		fmt.Fprintf(cli.stderr, "queue api add failed: %v\n", err)
+		cli.printQueueError("queue api add failed", err)
 		return 1
 	}
 	return cli.renderQueueMutation("queue api add", body, *raw)
@@ -122,7 +122,7 @@ func (cli invocation) runQueueAPIRemove(args []string, cfg config.Config, ctx co
 	defer cancel()
 	body, err := client.UpNextRemove(mutationCtx, uuids, serverModified)
 	if err != nil {
-		fmt.Fprintf(cli.stderr, "queue api rm failed: %v\n", err)
+		cli.printQueueError("queue api rm failed", err)
 		return 1
 	}
 	return cli.renderQueueMutation("queue api rm", body, *raw)

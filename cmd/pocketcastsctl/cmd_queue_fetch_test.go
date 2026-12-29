@@ -66,3 +66,25 @@ func TestQueueAuthRecoveryRequiresRejection(t *testing.T) {
 		t.Fatalf("code=%d stdout=%q stderr=%q", code, out, stderr)
 	}
 }
+
+func TestQueueAuthRecoveryAcrossCommands(t *testing.T) {
+	t.Setenv(config.EnvAccessToken, "fixture")
+	for _, status := range []int{401, 403} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			http.Error(w, "rejected", status)
+		}))
+		defer srv.Close()
+		writeSmokeConfig(t, srv.URL)
+		t.Setenv(config.EnvAPIBaseURL, srv.URL)
+		for _, args := range [][]string{
+			{"local", "play", "--dry-run", "1"},
+			{"queue", "api", "add", "--uuid", "test"},
+			{"queue", "api", "rm", "--force", "test"},
+		} {
+			code, out, diag := runForTest(t, args, "")
+			if code != 1 || out != "" || strings.Contains(diag, rejectedEnvironmentHint) != (status == 401) {
+				t.Errorf("%d %v code=%d stdout=%q stderr=%q", status, args, code, out, diag)
+			}
+		}
+	}
+}

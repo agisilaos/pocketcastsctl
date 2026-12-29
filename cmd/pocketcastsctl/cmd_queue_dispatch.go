@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"pocketcastsctl/internal/config"
-	"pocketcastsctl/internal/upnextcache"
 )
 
 func (cli invocation) runQueue(args []string, cfg config.Config) int {
@@ -119,17 +118,16 @@ func (cli invocation) runQueueAPI(args []string, cfg config.Config) int {
 		defer cancel()
 	}
 
-	serverModified := strconv.FormatInt(time.Now().UnixMilli(), 10)
+	serverModified := func() string { return strconv.FormatInt(time.Now().UnixMilli(), 10) }
 	switch args[0] {
 	case "rm":
-		return cli.runQueueAPIRemove(args[1:], cfg, ctx, serverModified)
+		return cli.runQueueAPIRemove(args[1:], cfg, ctx, serverModified())
 	case "bump", "move", "dedupe":
 		return cli.runQueueAPIReorder(args[0], args[1:], cfg, ctx)
 	case "ls":
-		ctx = upnextcache.ReadOnly(ctx, cfg, cli.listing)
-		return cli.runQueueAPILS(args[1:], cfg, ctx, serverModified)
+		return cli.runQueueAPILS(args[1:], cfg, ctx, serverModified())
 	case "add":
-		return cli.runQueueAPIAdd(args[1:], cfg, ctx, serverModified)
+		return cli.runQueueAPIAdd(args[1:], cfg, ctx, serverModified())
 	case "play":
 		return cli.runQueueAPIPlay(args[1:], cfg, ctx)
 	case "pick":

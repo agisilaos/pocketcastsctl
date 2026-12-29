@@ -30,7 +30,7 @@ func (cli invocation) loadCompleteQueue(ctx context.Context, cfg config.Config) 
 	return snapshot, nil
 }
 
-func (cli commandHost) printQueueReadError(command string, err error) {
+func (cli commandHost) printQueueError(command string, err error) {
 	cli.errf("%s: %v\n", command, err)
 	if authutil.IsUnauthorizedError(err) {
 		cli.printAuthRecoveryHint()

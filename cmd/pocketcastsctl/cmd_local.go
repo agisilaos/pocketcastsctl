@@ -58,7 +58,7 @@ func (cli invocation) loadLocalPlaybackQueue(cfg config.Config, command string) 
 	client := cli.newAuthenticatedClient(cfg)
 	snapshot, _, err := upnextretry.LocalPlayback().Fetch(context.Background(), client, "0")
 	if err != nil {
-		fmt.Fprintf(cli.stderr, "%s: failed to fetch queue: %v\n", command, err)
+		cli.printQueueError(command+": failed to fetch queue", err)
 		return pocketcasts.UpNextSnapshot{}, false
 	}
 	if err := snapshot.RequireCompleteQueue(); err != nil {
