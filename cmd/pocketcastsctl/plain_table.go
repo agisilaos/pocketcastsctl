@@ -129,7 +129,10 @@ func (t *tableOptions) selectRows(rows *bool, conflict bool) error {
 		return nil
 	}
 	if conflict {
-		return fmt.Errorf("use --columns and --header only with plain output")
+		if t.header {
+			return fmt.Errorf("use --header only with plain output")
+		}
+		return fmt.Errorf("use --columns with --plain or --jsonl")
 	}
 	*rows = true
 	return nil

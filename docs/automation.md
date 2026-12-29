@@ -302,9 +302,10 @@ Fields without a position require `--columns`.
 ## Select tab-separated columns
 
 On main, `--columns` selects a comma-separated list in the requested
-order. `--header` adds the names as the first row. Either option selects
-plain output by default. Column selection also works with `--jsonl`. You can also specify `--plain`. Omit `--raw`, `--count` and
-`--json`. Names are case sensitive. Empty, unknown and duplicate names
+order. Use `--columns` with either `--plain` (the default for selected
+columns) or `--jsonl`. These modes are mutually exclusive. `--header`
+adds the names as the first row and requires plain output. Omit `--raw`,
+`--count` and `--json`. Names are case sensitive. Empty, unknown and duplicate names
 are errors. Run `pocketcastsctl help --flags --columns` to see the choices.
 
 ```bash
@@ -341,8 +342,8 @@ A missing date leaves the fourth field empty, including the tab before it. Withi
 
 If your script used the fallback payload, switch to `queue api ls --raw` to inspect the response. Human-readable and `--plain` listings can display malformed JSON or unknown payloads for inspection. They reject incomplete or conflicting queues.
 
-On main, adding `--columns`, `--jsonl` or `--header` disables the fallback even with
-`--plain`. An unreadable API queue exits 1 with empty stdout. A valid empty
+On main, JSON Lines always disables the fallback. For plain output,
+`--columns` or `--header` disables it too. An unreadable API queue exits 1 with empty stdout. A valid empty
 queue exits 0 and prints only the header if requested. Selected `uuid` and
 `podcast` values omit surrounding whitespace.
 

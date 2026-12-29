@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 )
 
@@ -67,6 +68,10 @@ func TestWebQueuePlainFields(t *testing.T) {
 }
 
 func TestPlainColumnValidation(t *testing.T) {
+	code, out, diag := runForTest(t, []string{"queue", "--columns=uuid", "--json"}, "")
+	if code != 2 || out != "" || !strings.Contains(diag, "--jsonl") {
+		t.Errorf("missing column mode advice: %d %q %q", code, out, diag)
+	}
 	for _, args := range [][]string{
 		{"queue", "--jsonl", "--raw"}, {"queue", "--jsonl", "--count"}, {"queue", "--jsonl", "--header"}, {"queue", "ls", "--jsonl", "--plain"}, {"queue", "--header", "--raw"}, {"queue", "--columns=uuid", "--count"}, {"queue", "--columns="}, {"queue", "--columns=title, title"},
 		{"queue", "ls", "--columns=uuid"}, {"queue", "ls", "--json", "--header"},

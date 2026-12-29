@@ -15,11 +15,20 @@ type fieldSection struct {
 	fields   []jsonField
 }
 
-func showJSONFields() []jsonField {
+// These two reports use the same field names for table cells and JSON.
+func groupedJSONFields(command, prefix string) []jsonField {
 	var fields []jsonField
-	for _, field := range plainTables["queue api shows"].fields {
-		kind := columnType("queue api shows", field.name)
-		fields = append(fields, jsonField{".[]." + field.name, kind, field.note})
+	for _, field := range plainTables[command].fields {
+		kind, note := columnType(command, field.name), field.note
+		if command == "har statuses" {
+			switch field.name {
+			case "host":
+				kind, note = "string?", "Hostname, omitted unless grouping with --by-host."
+			case "method":
+				kind, note = "string?", "Method, omitted when unavailable or grouping without --by-method."
+			}
+		}
+		fields = append(fields, jsonField{prefix + field.name, kind, note})
 	}
 	return fields
 }
@@ -27,7 +36,7 @@ func showJSONFields() []jsonField {
 // Shared fields appear once. Modifiers distinguish reports with different
 // shapes, such as a single Doctor explanation and a list of diagnostics.
 var fieldGuide = []fieldSection{
-	{commands: []string{"queue api shows"}, fields: showJSONFields()},
+	{commands: []string{"queue api shows"}, fields: groupedJSONFields("queue api shows", ".[].")},
 	{commands: []string{"help"}, modifier: "--json-layout", fields: []jsonField{
 		{".[].command", "string", "Canonical command path for the plain report."},
 		{".[].options", "array", "Output selectors for this layout. A command may also need operands."},
@@ -149,18 +158,11 @@ var fieldGuide = []fieldSection{
 		{".total", "number", "Number of capture entries before filtering, including unusable URLs."},
 		{".matched", "number", "Requests accepted by host, method, status and path before grouping. Includes non-GraphQL traffic."},
 	}},
-	{commands: []string{"har statuses"}, fields: []jsonField{
+	{commands: []string{"har statuses"}, fields: append([]jsonField{
 		{".byHost", "boolean", "True when each hostname forms a separate group per status."},
 		{".byMethod", "boolean", "True when each method forms a separate group per status."},
 		{".statuses", "array", "Status groups after threshold and ranking, with unknown sorting after numeric codes on ties."},
-		{".statuses[].status", "string", "Three-digit HTTP code as text or unknown for a missing or invalid code."},
-		{".statuses[].count", "number", "Matching entries in this status group."},
-		{".statuses[].hosts", "number", "Distinct lowercase hostnames without ports."},
-		{".statuses[].methods", "number", "Distinct nonempty methods after trimming and uppercasing."},
-		{".statuses[].paths", "number", "Distinct escaped paths, ignoring query, host and method. The empty path counts."},
-		{".statuses[].host", "string?", "Hostname for --by-host groups, otherwise blank in plain output."},
-		{".statuses[].method", "string?", "Method for --by-method groups, blank in plain output if missing or not grouped."},
-	}},
+	}, groupedJSONFields("har statuses", ".statuses[].")...)},
 	{commands: []string{"har hosts"}, fields: []jsonField{
 		{".hosts", "array", "Hosts left after minimum count and ranking, in hostname order unless ranked."},
 		{".hosts[].host", "string", "Lowercase hostname shared by all ports and schemes."},

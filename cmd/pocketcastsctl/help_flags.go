@@ -14,7 +14,7 @@ var flagNotes = map[string]string{
 	"--by-host":   "Split status groups by hostname. This includes hostnames in the output.",
 	"--by-method": "Split status groups by normalized HTTP method.",
 	"--jsonl":     "Write one JSON object per row. Use --columns to select keys and omit --header.",
-	"--header":    "Start plain output with column names. Omit JSON, raw and count modes.",
+	"--header":    "Start plain output with column names. Omit JSON, JSON Lines, raw and count modes.",
 
 	"--count":          "Print only the number of matches on this page, including zero.",
 	"--offset":         "Skip N matches before applying the limit. Numbered rows retain original positions.",
