@@ -1,8 +1,8 @@
 package main
 
 import (
-	"fmt"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -37,17 +37,55 @@ func (cli browserEnvironment) cliCommand(args string) string {
 	return command + " " + args
 }
 
+// Join fields with one space. Keep the original substring for already
+// normalized text and allocate only when an internal gap needs rewriting.
+func collapseFields(s string, separator func(rune) bool) string {
+	var b strings.Builder
+	start, gap := 0, -1
+	for i, r := range s {
+		if separator(r) {
+			if gap < 0 {
+				gap = i
+			}
+			continue
+		}
+		if gap < 0 {
+			continue
+		}
+		if gap == 0 {
+			start = i
+		} else if i != gap+1 || s[gap] != ' ' {
+			if b.Len() == 0 {
+				b.Grow(len(s))
+			}
+			b.WriteString(s[start:gap])
+			b.WriteByte(' ')
+			start = i
+		}
+		gap = -1
+	}
+	if gap >= 0 {
+		s = s[:gap]
+	}
+	if b.Len() == 0 {
+		return s[start:]
+	}
+	b.WriteString(s[start:])
+	return b.String()
+}
+
 func formatHMS(total int64) string {
-	if total < 0 {
-		total = 0
+	total = max(total, 0)
+	var buf [24]byte
+	hours, minutes, seconds := total/3600, total/60%60, total%60
+	out := buf[:0]
+	if hours > 0 {
+		out = strconv.AppendInt(out, hours, 10)
+		out = append(out, ':', byte(minutes/10)+'0', byte(minutes%10)+'0')
+	} else {
+		out = strconv.AppendInt(out, minutes, 10)
 	}
-	h := total / 3600
-	m := (total % 3600) / 60
-	s := total % 60
-	if h > 0 {
-		return fmt.Sprintf("%d:%02d:%02d", h, m, s)
-	}
-	return fmt.Sprintf("%d:%02d", m, s)
+	return string(append(out, ':', byte(seconds/10)+'0', byte(seconds%10)+'0'))
 }
 
 func formatRelativeExpiry(unix int64) string {
@@ -63,7 +101,7 @@ func formatRelativeExpiry(unix int64) string {
 	}
 	d = d.Round(time.Minute)
 	if d < time.Hour {
-		return fmt.Sprintf("in %dm", int(d.Minutes()))
+		return "in " + strconv.FormatInt(int64(d/time.Minute), 10) + "m"
 	}
-	return fmt.Sprintf("in %dh", int(d.Hours()))
+	return "in " + strconv.FormatInt(int64(d/time.Hour), 10) + "h"
 }

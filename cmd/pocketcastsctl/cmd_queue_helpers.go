@@ -26,10 +26,9 @@ func plainQueueField(s string) string {
 	if !strings.ContainsAny(s, "\t\r\n") {
 		return s
 	}
-	fields := strings.FieldsFunc(s, func(r rune) bool {
+	return collapseFields(s, func(r rune) bool {
 		return r == '\t' || r == '\r' || r == '\n'
 	})
-	return strings.Join(fields, " ")
 }
 
 type queueOccurrence struct {

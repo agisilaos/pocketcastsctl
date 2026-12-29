@@ -217,6 +217,9 @@ func matchingTitles(episodes []pocketcasts.UpNextEpisode, folded string, limit i
 
 // Keep at most ten characters even when the API returns a non-ISO date.
 func queueDate(value string) string {
+	if len(value) <= 10 {
+		return value
+	}
 	remaining := 10
 	for i := range value {
 		if remaining == 0 {

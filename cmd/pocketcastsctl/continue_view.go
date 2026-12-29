@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"strconv"
 	"strings"
 	"time"
 
@@ -114,7 +115,7 @@ func progressText(p pocketcasts.SavedProgress) string {
 		percent := 100 * elapsed / p.Duration
 		played = "<1% played"
 		if percent >= 1 {
-			played = fmt.Sprintf("%d%% played", min(99, int(math.Round(percent))))
+			played = strconv.Itoa(min(99, int(math.Round(percent)))) + "% played"
 		}
 	}
 	if !known {
@@ -130,11 +131,11 @@ func compactTime(seconds float64) string {
 	minutes := int(math.Round(seconds / 60))
 	switch {
 	case minutes < 60:
-		return fmt.Sprintf("%dm", minutes)
+		return strconv.Itoa(minutes) + "m"
 	case minutes%60 == 0:
-		return fmt.Sprintf("%dh", minutes/60)
+		return strconv.Itoa(minutes/60) + "h"
 	default:
-		return fmt.Sprintf("%dh %dm", minutes/60, minutes%60)
+		return strconv.Itoa(minutes/60) + "h " + strconv.Itoa(minutes%60) + "m"
 	}
 }
 

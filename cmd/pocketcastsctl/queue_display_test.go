@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"unicode"
 
 	"pocketcastsctl/internal/pocketcasts"
 )
@@ -86,4 +87,17 @@ func BenchmarkQueueColumn(b *testing.B) {
 			}
 		})
 	}
+}
+
+func FuzzDisplayFields(f *testing.F) {
+	for _, s := range []string{"", "  plain title ", "a\n\nb  c\t", "ειδήσεις\u00a0β", "a\x00\x02b", " \xff \n"} {
+		f.Add(s)
+	}
+	f.Fuzz(func(t *testing.T, s string) {
+		for _, sep := range []func(rune) bool{unicode.IsSpace, func(r rune) bool { return unicode.IsControl(r) || unicode.IsSpace(r) }, func(r rune) bool { return r == '\n' || r == '\r' || r == '\t' }} {
+			if got, want := collapseFields(s, sep), strings.Join(strings.FieldsFunc(s, sep), " "); got != want {
+				t.Fatalf("%q: got %q want %q", s, got, want)
+			}
+		}
+	})
 }

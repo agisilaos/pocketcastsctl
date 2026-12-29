@@ -24,12 +24,17 @@ func (cli commandHost) printTerminalQueue(rows []terminalQueueRow, names map[str
 	shows := make([]string, len(rows))
 	for i, row := range rows {
 		ep := row.Episode
-		shows[i] = cmp.Or(names[ep.PodcastKey()], "Unknown podcast")
-		showWidth = max(showWidth, uniseg.StringWidth(shows[i]))
+		if len(names) > 0 {
+			shows[i] = names[ep.PodcastKey()]
+		}
+		shows[i] = cmp.Or(shows[i], "Unknown podcast")
+		if i == 0 || shows[i] != shows[i-1] {
+			showWidth = max(showWidth, queueWidth(shows[i]))
+		}
 		if !wide {
 			continue
 		}
-		size := uniseg.StringWidth(row.id)
+		size := queueWidth(row.id)
 		if strings.TrimSpace(ep.Published) != "" {
 			size += 12
 		}
@@ -39,12 +44,21 @@ func (cli commandHost) printTerminalQueue(rows []terminalQueueRow, names map[str
 		// Leave at least 60% of the shared text area for episode titles.
 		showWidth = min(showWidth, (room-metaWidth-4)*2/5)
 	}
+	indent := strings.Repeat(" ", indexWidth+2)
 	for i, row := range rows {
 		ep := row.Episode
-		prefix := fmt.Sprintf("%*d. ", indexWidth, row.QueueIndex+1)
+		number := strconv.Itoa(row.queueNumber())
+		prefix := indent[:max(0, indexWidth-len(number))] + number + ". "
 		title := queueText(ep.Title, "(untitled)")
 		show := shows[i]
 		short := row.id
+		if !wide {
+			fmt.Fprintln(cli.stdout, prefix+queueFit(title, room))
+			if room < 10 {
+				fmt.Fprintln(cli.stdout, indent+queueFit(show, room))
+				continue
+			}
+		}
 		meta := short
 		if date := queueText(ep.Published, ""); date != "" {
 			meta += "  " + queueFit(queueDate(date), 10)
@@ -53,11 +67,10 @@ func (cli commandHost) printTerminalQueue(rows []terminalQueueRow, names map[str
 			fmt.Fprintln(cli.stdout, prefix+queueColumn(show, showWidth)+"  "+queueColumn(title, room-showWidth-4-metaWidth)+"  "+meta)
 			continue
 		}
-		fmt.Fprintln(cli.stdout, prefix+queueFit(title, room))
-		metaCells := uniseg.StringWidth(meta)
-		if room < metaCells+10 {
+		metaCells := queueWidth(meta)
+		if meta != short && room < metaCells+10 {
 			meta = short
-			metaCells = uniseg.StringWidth(short)
+			metaCells = queueWidth(short)
 		}
 		var line string
 		if meta == "" || room < metaCells+10 {
@@ -65,16 +78,32 @@ func (cli commandHost) printTerminalQueue(rows []terminalQueueRow, names map[str
 		} else {
 			line = queueColumn(show, min(showWidth, room-2-metaCells)) + "  " + meta
 		}
-		fmt.Fprintln(cli.stdout, strings.Repeat(" ", len(prefix))+line)
+		fmt.Fprintln(cli.stdout, indent+line)
 	}
 }
 
 func queueText(s, fallback string) string {
-	s = strings.Join(strings.FieldsFunc(s, func(r rune) bool { return unicode.IsControl(r) || unicode.IsSpace(r) }), " ")
+	s = collapseFields(s, func(r rune) bool { return unicode.IsControl(r) || unicode.IsSpace(r) })
 	if s == "" {
 		return fallback
 	}
 	return s
+}
+
+func printableASCII(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] < 0x20 || s[i] > 0x7e {
+			return false
+		}
+	}
+	return true
+}
+
+func queueWidth(s string) int {
+	if printableASCII(s) {
+		return len(s)
+	}
+	return uniseg.StringWidth(s)
 }
 
 func queueColumn(s string, width int) string {
@@ -92,6 +121,15 @@ func queueFit(s string, width int) string {
 func fitQueueCells(s string, width int) (string, int) {
 	if width <= 0 {
 		return "", 0
+	}
+	// Inspect at most one extra byte. If the next character is not
+	// ordinary ASCII it might extend the preceding grapheme.
+	if len(s) <= width {
+		if printableASCII(s) {
+			return s, len(s)
+		}
+	} else if printableASCII(s[:width+1]) {
+		return s[:width-1] + "…", width
 	}
 	end, kept, cells := 0, 0, 0
 	rest, state := s, -1

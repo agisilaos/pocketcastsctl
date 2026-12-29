@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"pocketcastsctl/internal/browsercontrol"
 )
@@ -38,10 +39,13 @@ func (cli commandHost) printPlaybackDetailsPlain(prefix string, details browserc
 }
 
 func playbackText(value *string) string {
-	if value == nil || strings.TrimSpace(*value) == "" {
+	if value == nil {
 		return "unknown"
 	}
-	return strings.Join(strings.Fields(*value), " ")
+	if text := collapseFields(*value, unicode.IsSpace); text != "" {
+		return text
+	}
+	return "unknown"
 }
 
 func playbackTime(value *int64) string {
