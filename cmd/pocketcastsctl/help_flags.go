@@ -122,6 +122,18 @@ func (cli commandHost) printFlagGuide(words []string, export bool) int {
 			}
 		}
 	}
+	// Use the same option metadata as shell completion for argument requirements.
+	// The wording or availability of a value hint is independent.
+	valueOptions := map[string]bool{}
+	if export {
+		walkCompletion(completionTreeFor(nil), "", func(node completionCommand, path string) {
+			for _, option := range node.options {
+				if option.takesValue {
+					valueOptions[path+" --"+option.name] = true
+				}
+			}
+		})
+	}
 	rows := make([]flagDescription, 0)
 	out := cli.checkedStdout()
 	if !export && len(topics) == 0 {
@@ -133,7 +145,7 @@ func (cli commandHost) printFlagGuide(words []string, export bool) int {
 		if export {
 			commands := topics[topic]
 			hint := flagValueHint(commands[0], strings.TrimPrefix(topic.flag, "--"))
-			rows = append(rows, flagDescription{Flag: topic.flag, Description: topic.note, Commands: commands, TakesValue: hint != "", ValueHint: hint})
+			rows = append(rows, flagDescription{Flag: topic.flag, Description: topic.note, Commands: commands, TakesValue: valueOptions[commands[0]+" "+topic.flag], ValueHint: hint})
 			continue
 		}
 		if _, err := fmt.Fprintf(out, "%s  %s\n  %s\n", topic.flag, topic.note, strings.Join(topics[topic], ", ")); err != nil {

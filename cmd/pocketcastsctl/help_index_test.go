@@ -35,6 +35,9 @@ func TestHelpDirectory(t *testing.T) {
 	if got := query("--fields", "now", "queue.in_progress_count"); !strings.Contains(got, "Distinct queued episode IDs") {
 		t.Error(got)
 	}
+	if got := query("--fields", "har", "endpoints[].count"); !strings.Contains(got, "host, method and path") {
+		t.Error(got)
+	}
 	var fields []fieldDescription
 	if err := json.Unmarshal([]byte(query("--json-fields", "--dry-run", "removed_uuids")), &fields); err != nil || len(fields) != 1 || fields[0].Path != ".removed_uuids" || fields[0].Type != "array" || !fields[0].Nullable || fields[0].Optional || !slices.Equal(fields[0].Options, []string{"--dry-run", "--json"}) {
 		t.Fatalf("preview fields: %v %+v", err, fields)
@@ -61,7 +64,7 @@ func TestHelpDirectory(t *testing.T) {
 	}
 	walkCompletion(cli.completionTree(), "", func(node completionCommand, path string) {
 		for _, option := range node.options {
-			if row, ok := byCommand[path+" --"+option.name]; ok && row.TakesValue != option.takesValue {
+			if row, ok := byCommand[path+" --"+option.name]; ok && (row.TakesValue != option.takesValue || row.TakesValue != (row.ValueHint != "")) {
 				t.Errorf("%s %s value", path, option.name)
 			}
 		}

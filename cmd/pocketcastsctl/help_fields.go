@@ -70,7 +70,7 @@ var fieldGuide = []fieldSection{
 		{".auth.account_id", "string?", "Stored account identifier, which can be personal information."},
 		{".auth.email", "string?", "Stored account address. Redaction of API headers does not hide this field."},
 		{".auth.method", "string?", "Method recorded when saving the session."},
-		{".auth.scope", "string?", "Stored scope, which can differ from the active environment session."},
+		{".auth.scope", "string?", "Stored scope, which can differ from the scope of an environment override."},
 		{".auth.expires_at", "number?", "Saved Unix expiry time in seconds, independent of the current credential source."},
 	}},
 
@@ -146,7 +146,7 @@ var fieldGuide = []fieldSection{
 		{".endpoints[].host", "string", "Lowercase hostname without the port."},
 		{".endpoints[].method", "string", "HTTP method normalized to uppercase."},
 		{".endpoints[].path", "string", "Escaped URL path without the query or fragment."},
-		{".endpoints[].count", "number", "Number of requests for this host, method, status and path."},
+		{".endpoints[].count", "number", "Requests for this host, method and path after filtering. Different statuses can share a count."},
 		{".endpoints[].hints", "array?", "Optional list of indicators observed across the group. No header values are included."},
 	}},
 	{commands: []string{"har graphql"}, fields: []jsonField{
