@@ -19,6 +19,32 @@ file. The interactive examples below use direct redirection, `eval` or
 In v0.5.0, both commands report failed or short writes on stderr and exit 1.
 In v0.4.0, they can exit 0 with a partial script.
 
+## Update an installed completion safely
+
+This Bash function checks the generated script with the target shell before
+replacing the file. It uses a temporary file in the same directory. Run it
+with `bash`, `zsh` or `fish`, then reload the shell as described below.
+
+```bash
+install_pocketcasts_completion() (
+  case "$1" in
+    bash) dest="$HOME/.local/share/pocketcastsctl/completion.bash" ;;
+    zsh)  dest="$HOME/.zsh/completions/_pocketcastsctl" ;;
+    fish) dest="$HOME/.config/fish/completions/pocketcastsctl.fish" ;;
+    *) exit 2 ;;
+  esac
+  mkdir -p "$(dirname "$dest")" || exit 1
+  test ! -d "$dest" || exit 1
+  tmp=$(mktemp "$dest.XXXXXX") || exit 1
+  trap 'rm -f "$tmp"' EXIT
+  pocketcastsctl completion "$1" >"$tmp" &&
+    test -s "$tmp" &&
+    "$1" -n "$tmp" &&
+    mv -f "$tmp" "$dest"
+)
+install_pocketcasts_completion bash
+```
+
 ## Bash
 
 This also works in the macOS system Bash.

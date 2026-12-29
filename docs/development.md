@@ -144,10 +144,23 @@ scripts/update-help.sh
 make check-help
 ```
 
-Checks fail for stale, missing, or unregistered files. Add new snapshot commands
-to the registry. Remove obsolete files from `docs/help` when removing an entry.
-Use `scripts/update-help.sh --help` for options, including `--out-dir <path>` to
-generate or check snapshots in a scratch directory.
+Each registry line pairs a unique `.txt` filename with a unique `help` topic,
+separated by one tab. Use `help` alone for the root. Filenames must be distinct
+even on case-insensitive volumes. Remove obsolete files from `docs/help` when
+removing an entry. The generator captures both output streams and rejects empty help.
+
+Preview the entire change without updating the checkout. A diff exits 1 when
+the generated files differ. Use a fresh directory because the generator
+rejects unrelated entries and linked output directories.
+
+```bash
+(
+  scratch=$(mktemp -d) || exit 1
+  trap 'rm -rf "$scratch"' EXIT
+  scripts/update-help.sh --out-dir "$scratch" &&
+    diff -ru docs/help "$scratch"
+)
+```
 
 ## Record the README demo
 

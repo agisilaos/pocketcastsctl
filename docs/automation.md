@@ -25,7 +25,7 @@ short write. In v0.4.0, they can exit 0 with a partial script.
 | `now` | dashboard with Web Player playback details | key/value lines | full snapshot object |
 | `setup` | guided onboarding | key/value step report | structured step report |
 | `doctor` | checklist | tab-separated checks | structured checks + counts |
-| `web tabs` | URL list | URL list | JSON array of URLs |
+| `web tabs` | URL list | one URL per row, embedded tabs and line breaks collapsed | JSON array preserving the original URLs |
 | `auth login` | guided terminal login | status fields | structured result/error |
 | `auth import-browser` | explicit session import | status fields | structured result/error |
 | `auth refresh` | refresh result | status fields | structured result/error |
@@ -70,6 +70,20 @@ For `now --json`, read `queue.status` before using the counts. Only `ready` and
 `empty` establish a queue size. The numeric fields stay zero for `unauthorized`
 and `unavailable`. With `--verify-auth`, the same response can verify the API
 session and still contain an unreadable queue.
+
+To print a verified queue count from a dashboard snapshot, check both states.
+This Bash example with `jq` prints `0` for an empty queue and fails if either
+check is inconclusive. Use a single snapshot because `--watch` requires human
+output.
+
+```bash
+snapshot=$(pocketcastsctl now --verify-auth --json) || exit 1
+printf '%s\n' "$snapshot" | jq -e '
+  if .auth.status == "verified" and
+     (.queue.status == "ready" or .queue.status == "empty")
+  then .queue.total
+  else error("Cannot confirm queue size") end'
+```
 
 A loaded session has `auth.status` set to `configured` until verification
 reports `verified`, `unauthorized` or `unverified` (inconclusive).
