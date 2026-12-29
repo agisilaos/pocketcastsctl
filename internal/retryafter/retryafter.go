@@ -30,16 +30,27 @@ func Wrap(err error, header http.Header) error {
 		return h
 	}
 	value := strings.Trim(values[0], " \t")
-	if n, e := strconv.ParseUint(value, 10, 31); e == nil {
-		h.delay = time.Duration(n) * time.Second
-		h.valid = true
-	} else if date, e := http.ParseTime(value); e == nil {
+	if value == "" {
+		return h
+	}
+	// An HTTP-date starts with a weekday. Numeric overflow must never
+	// turn into an alternative interpretation of the server delay.
+	if value[0] >= '0' && value[0] <= '9' {
+		if n, e := strconv.ParseUint(value, 10, 31); e == nil {
+			h.delay = time.Duration(n) * time.Second
+			h.valid = true
+		}
+		return h
+	}
+	if date, e := http.ParseTime(value); e == nil {
 		// An ahead-of-server local clock must not shorten a rate limit.
 		// Never let an untrusted Date shorten the local wait either.
 		h.delay = max(0, time.Until(date))
 		h.valid = true
-		if server, err := http.ParseTime(header.Get("Date")); err == nil {
-			h.delay = max(h.delay, date.Sub(server))
+		if raw := header.Get("Date"); raw != "" {
+			if server, err := http.ParseTime(raw); err == nil {
+				h.delay = max(h.delay, date.Sub(server))
+			}
 		}
 	}
 	return h

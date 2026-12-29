@@ -34,14 +34,18 @@ func fetch(ctx context.Context, client *pocketcasts.Client, modified string, att
 			}
 			return pocketcasts.UpNextSnapshot{}, calls, retryafter.Preserve(err, cause)
 		}
-		if err == nil || calls >= attempts || !Retryable(err) {
+		if err == nil || calls >= attempts {
+			return snapshot, calls, err
+		}
+		decision := classifyRetry(err)
+		if decision == noRetry {
 			return snapshot, calls, err
 		}
 		delay := base + saved
 		saved = 0
 		// Probe once quickly for a broken connection. Return the saved
 		// time to the last wait so slow recoveries still get the full window.
-		if calls == 1 && Status(err) == 0 && disconnected(err) {
+		if calls == 1 && decision == retryDisconnect {
 			delay = min(delay, 25*time.Millisecond)
 			saved = base - delay
 		}
@@ -72,22 +76,40 @@ func disconnected(err error) bool {
 		errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.ECONNREFUSED) || errors.Is(err, syscall.EPIPE)
 }
 
-func Retryable(err error) bool {
+type retryDecision uint8
+
+const (
+	noRetry retryDecision = iota
+	retryNormally
+	retryDisconnect
+)
+
+func Retryable(err error) bool { return classifyRetry(err) != noRetry }
+
+func classifyRetry(err error) retryDecision {
 	if err == nil || errors.Is(err, context.Canceled) || errors.Is(err, authn.ErrNotConfigured) ||
 		errors.Is(err, authn.ErrCredentialUnavailable) || errors.Is(err, authn.ErrSessionChanged) {
-		return false
+		return noRetry
 	}
 	// A second request could hide a partially saved rotation.
 	if _, applied := errors.AsType[*authn.PartialPersistenceError](err); applied {
-		return false
+		return noRetry
 	}
 	var terminal interface{ StopUpNextRetry() bool }
 	if errors.As(err, &terminal) && terminal.StopUpNextRetry() {
-		return false
+		return noRetry
 	}
 	if status := Status(err); status != 0 {
-		return status == http.StatusRequestTimeout || status == http.StatusTooManyRequests || status >= 500 && status <= 599
+		if status == http.StatusRequestTimeout || status == http.StatusTooManyRequests || status >= 500 && status <= 599 {
+			return retryNormally
+		}
+		return noRetry
 	}
-	var networkErr net.Error
-	return disconnected(err) || errors.As(err, &networkErr) && (networkErr.Timeout() || networkErr.Temporary())
+	if disconnected(err) {
+		return retryDisconnect
+	}
+	if networkErr, ok := errors.AsType[net.Error](err); ok && (networkErr.Timeout() || networkErr.Temporary()) {
+		return retryNormally
+	}
+	return noRetry
 }

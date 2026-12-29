@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"sync"
 
 	"pocketcastsctl/internal/retryafter"
 	"pocketcastsctl/internal/upnextcache"
@@ -66,27 +67,38 @@ type upNextListRequest struct {
 	Version        int    `json:"version"`
 }
 
-// UpNextList fetches and parses the queue, keeping Web Player protocol fields
-// private. The returned error reports request failures; response parsing failures
-// are recorded in the snapshot so raw output and auth verification remain usable.
-func (c *Client) UpNextList(ctx context.Context, serverModified string) (UpNextSnapshot, error) {
-	req := upNextListRequest{
+func encodeListRequest(serverModified string) ([]byte, error) {
+	return json.Marshal(upNextListRequest{
 		Model:          "webplayer",
 		ServerModified: serverModified,
 		ShowPlayStatus: true,
 		Version:        2,
+	})
+}
+
+// Only cache the constant full-list request. Each POST owns its reader.
+var fullListPayload = sync.OnceValues(func() ([]byte, error) { return encodeListRequest("0") })
+
+func listPayload(modified string) ([]byte, error) {
+	if modified == "0" {
+		return fullListPayload()
 	}
-	b, err := json.Marshal(req)
+	return encodeListRequest(modified)
+}
+
+// UpNextList fetches and parses the queue, keeping Web Player protocol fields
+// private. The returned error reports request failures; response parsing failures
+// are recorded in the snapshot so raw output and auth verification remain usable.
+func (c *Client) UpNextList(ctx context.Context, serverModified string) (UpNextSnapshot, error) {
+	b, err := listPayload(serverModified)
 	if err != nil {
 		return UpNextSnapshot{}, err
 	}
 
-	httpReq, err := c.newRequest(ctx, "/up_next/list", bytes.NewReader(b))
+	httpReq, err := c.newJSONRequest(ctx, "/up_next/list", bytes.NewReader(b))
 	if err != nil {
 		return UpNextSnapshot{}, terminalError{err}
 	}
-	httpReq.Header.Set("Content-Type", "application/json")
-	httpReq.Header.Set("Accept", "application/json")
 
 	cached := upnextcache.Lookup(c.http, httpReq, serverModified)
 	switch cached.State {

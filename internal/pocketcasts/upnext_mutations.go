@@ -53,12 +53,10 @@ func (c *Client) writeUpNext(ctx context.Context, path string, payload any) ([]b
 	if err != nil {
 		return nil, err
 	}
-	httpReq, err := c.newRequest(ctx, path, bytes.NewReader(b))
+	httpReq, err := c.newJSONRequest(ctx, path, bytes.NewReader(b))
 	if err != nil {
 		return nil, err
 	}
-	httpReq.Header.Set("Content-Type", "application/json")
-	httpReq.Header.Set("Accept", "application/json")
 
 	upnextcache.Invalidate()
 	defer upnextcache.Invalidate()

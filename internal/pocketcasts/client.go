@@ -30,7 +30,7 @@ type TokenSource interface {
 
 type Client struct {
 	baseURL     string
-	headers     map[string]string
+	headers     http.Header
 	http        *http.Client
 	tokenSource TokenSource
 }
@@ -42,7 +42,7 @@ func New(opts Options) *Client {
 	}
 	return &Client{
 		baseURL:     config.RequestBaseURL(opts.BaseURL),
-		headers:     cloneHeaderMap(opts.Headers),
+		headers:     apiHeaders(opts.Headers),
 		http:        hc,
 		tokenSource: opts.TokenSource,
 	}
@@ -60,11 +60,11 @@ func (c *Client) baseRequest(ctx context.Context, path string, body io.Reader) (
 	if err != nil {
 		return nil, err
 	}
-	applyDefaultAPIHeaders(req.Header, c.headers)
+	req.Header = c.headers.Clone()
 	return req, nil
 }
 
-func (c *Client) newRequest(ctx context.Context, path string, body io.Reader) (*http.Request, error) {
+func (c *Client) newJSONRequest(ctx context.Context, path string, body io.Reader) (*http.Request, error) {
 	req, err := c.baseRequest(ctx, path, body)
 	if err != nil {
 		return nil, err
@@ -76,6 +76,8 @@ func (c *Client) newRequest(ctx context.Context, path string, body io.Reader) (*
 		}
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
 	return req, nil
 }
 
@@ -175,7 +177,8 @@ func cloneHeaderMap(in map[string]string) map[string]string {
 	return out
 }
 
-func applyDefaultAPIHeaders(h http.Header, user map[string]string) {
+var defaultHeaders = func() http.Header {
+	h := make(http.Header, 8)
 	// Mimic the Pocket Casts Web Player requests closely enough to avoid CORS/authorization surprises.
 	h.Set("Accept", "*/*")
 	h.Set("Accept-Language", "en-US,en;q=0.9")
@@ -185,10 +188,22 @@ func applyDefaultAPIHeaders(h http.Header, user map[string]string) {
 	h.Set("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36")
 	h.Set("X-App-Language", "en")
 	h.Set("X-User-Region", "us")
-	for k, v := range user {
+	return h
+}()
+
+// The template is read-only. Requests clone the header and its value
+// slices before applying any per-request changes.
+func apiHeaders(user map[string]string) http.Header {
+	if len(user) == 0 {
+		return defaultHeaders
+	}
+	h := defaultHeaders.Clone()
+	for k, v := range cloneHeaderMap(user) {
 		if strings.TrimSpace(v) == "" {
 			continue
 		}
 		h.Set(k, v)
 	}
+
+	return h
 }

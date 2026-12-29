@@ -56,7 +56,7 @@ func TestNewAppliesDefaultsAndClonesHeaders(t *testing.T) {
 	if c.http == nil {
 		t.Fatalf("http client should not be nil")
 	}
-	if got := c.headers["Authorization"]; got != "Bearer abc" {
+	if got := c.headers.Get("Authorization"); got != "Bearer abc" {
 		t.Fatalf("Authorization header = %q, want Bearer abc", got)
 	}
 	if _, ok := c.headers[""]; ok {
@@ -206,5 +206,25 @@ func TestUpNextErrorsDoNotEchoServerDiagnostics(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestRequestHeaderIsolation(t *testing.T) {
+	c := New(Options{Headers: map[string]string{" x-extra ": "alpha", "Accept": "custom", "Origin": "  "}})
+	first, err := c.newJSONRequest(t.Context(), "/one", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.Header.Get("Accept") != "application/json" || first.Header.Get("Content-Type") != "application/json" {
+		t.Fatal("missing JSON defaults")
+	}
+	first.Header["X-Extra"][0] = "changed"
+	first.Header.Del("Origin")
+	second, err := c.baseRequest(t.Context(), "/two", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second.Header.Get("X-Extra") != "alpha" || second.Header.Get("Accept") != "custom" || second.Header.Get("Origin") != "https://pocketcasts.com" {
+		t.Fatal("request mutated header template")
 	}
 }
