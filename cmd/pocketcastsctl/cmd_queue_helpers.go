@@ -96,6 +96,14 @@ func applyQueueOccurrenceFilters(
 	progress map[string]pocketcasts.EpisodeProgress,
 	filters pickerFilters,
 ) []queueOccurrence {
+	return filterOccurrencesInto(nil, occurrences, progress, filters)
+}
+
+func filterOccurrencesInto(
+	filtered, occurrences []queueOccurrence,
+	progress map[string]pocketcasts.EpisodeProgress,
+	filters pickerFilters,
+) []queueOccurrence {
 	search := foldTitle(strings.TrimSpace(filters.search))
 	byProgress := filters.unplayed || filters.inProgress
 	if search != "" || byProgress {
@@ -103,7 +111,9 @@ func applyQueueOccurrenceFilters(
 		if !filters.recent {
 			capacity = limitedCount(capacity, filters.limit)
 		}
-		filtered := make([]queueOccurrence, 0, capacity)
+		if filtered == nil {
+			filtered = make([]queueOccurrence, 0, capacity)
+		}
 		for _, row := range occurrences {
 			if byProgress {
 				state := progress[row.Episode.EpisodeKey()].State
@@ -138,19 +148,6 @@ func sortQueueOccurrencesByPublishedRecent(occurrences []queueOccurrence, limit 
 		index int
 		valid bool
 	}
-	keys := make([]key, len(occurrences))
-	var previous string
-	for i, row := range occurrences {
-		raw := strings.TrimSpace(row.Episode.Published)
-		keys[i].index = i
-		if raw != "" && raw == previous {
-			keys[i].date, keys[i].valid = keys[i-1].date, keys[i-1].valid
-		} else if raw != "" {
-			date, err := time.Parse(time.RFC3339, raw)
-			keys[i].date, keys[i].valid = date, err == nil
-		}
-		previous = raw
-	}
 	compare := func(a, b key) int {
 		if a.valid != b.valid {
 			if a.valid {
@@ -164,9 +161,33 @@ func sortQueueOccurrencesByPublishedRecent(occurrences []queueOccurrence, limit 
 		}
 		return cmp.Compare(a.index, b.index)
 	}
+	// One newest result only needs a running winner. Retain the previous
+	// parsed date separately so adjacent identical timestamps share work.
+	var keys []key
+	if limit != 1 {
+		keys = make([]key, len(occurrences))
+	}
+	var previous string
+	var current, best key
+	for i := range occurrences {
+		raw := strings.TrimSpace(occurrences[i].Episode.Published)
+		if raw != previous {
+			current = key{}
+			if raw != "" {
+				date, err := time.Parse(time.RFC3339, raw)
+				current.date, current.valid = date, err == nil
+			}
+			previous = raw
+		}
+		current.index = i
+		if limit != 1 {
+			keys[i] = current
+		} else if i == 0 || compare(current, best) < 0 {
+			best = current
+		}
+	}
 	if limit == 1 {
-		i := slices.MinFunc(keys, compare).index
-		return occurrences[i : i+1]
+		return occurrences[best.index : best.index+1]
 	}
 	count := limitedCount(len(keys), limit)
 	if slices.IsSortedFunc(keys, compare) {

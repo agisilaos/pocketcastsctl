@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strings"
 	"testing"
 )
 
@@ -14,5 +15,18 @@ func TestPickerTrimsEpisodeUUID(t *testing.T) {
 				t.Fatalf("want one clean episode ID, got exit %d out=%q stderr=%q", code, out, stderr)
 			}
 		})
+	}
+}
+
+func TestQueueRemoveRejectsSplitRecords(t *testing.T) {
+	cli := newInvocation("pc")
+	cli.continueFixture(t, "{}")
+	for _, flag := range []string{"--dry-run", "--no-input"} {
+		for _, bad := range []string{"first\rsecond", "first\nsecond"} {
+			code, out, diag := cli.runForTest(t, []string{"queue", "api", "rm", flag, "ok", bad}, "")
+			if code != 2 || out != "" || !strings.Contains(diag, "line break") {
+				t.Errorf("%s code=%d out=%q diag=%q", flag, code, out, diag)
+			}
+		}
 	}
 }

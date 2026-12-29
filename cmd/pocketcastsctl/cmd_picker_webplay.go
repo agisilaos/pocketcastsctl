@@ -115,7 +115,13 @@ func (f pickerFilters) conflict() bool {
 }
 
 func (cli commandHost) pickQueueEpisode(snapshot pocketcasts.UpNextSnapshot, filters pickerFilters) (queueOccurrence, error) {
-	candidates := applyQueueOccurrenceFilters(playbackOccurrences(snapshot.Episodes), snapshot.Progress, filters)
+	eps := snapshot.Episodes
+	if !filters.recent && !filters.unplayed && !filters.inProgress && strings.TrimSpace(filters.search) == "" {
+		eps = eps[:limitedCount(len(eps), filters.limit)]
+	}
+	// The picker owns these rows and can compact them without changing the snapshot.
+	rows := playbackOccurrences(eps)
+	candidates := filterOccurrencesInto(rows[:0], rows, snapshot.Progress, filters)
 	if len(candidates) == 0 {
 		return queueOccurrence{}, errors.New("no episodes matched")
 	}
@@ -167,7 +173,7 @@ func (cli commandHost) pickWithFZF(fzfPath string, candidates []queueOccurrence)
 	for field := range bytes.FieldsSeq(out.Bytes()) {
 		n, err := strconv.Atoi(string(field))
 		if err != nil || n <= 0 || n > len(candidates) {
-			return queueOccurrence{}, fmt.Errorf("could not parse selection: %q", bytes.TrimSpace(out.Bytes()))
+			return queueOccurrence{}, errors.New("could not parse fzf selection")
 		}
 		return candidates[n-1], nil
 	}
@@ -177,8 +183,8 @@ func (cli commandHost) pickWithFZF(fzfPath string, candidates []queueOccurrence)
 // fzf treats each line as a candidate. Keep embedded line breaks and control
 // characters out of both menus so only the picker can supply a row number.
 func writePickerRows(w io.Writer, candidates []queueOccurrence, separator string) {
-	for i, occurrence := range candidates {
-		ep := occurrence.Episode
+	for i := range candidates {
+		ep := &candidates[i].Episode
 		title := queueText(ep.Title, "(untitled)")
 		if _, err := fmt.Fprintf(w, "%2d%s%s  (%s)\n", i+1, separator, title, shortUUID(ep.UUID)); err != nil {
 			return

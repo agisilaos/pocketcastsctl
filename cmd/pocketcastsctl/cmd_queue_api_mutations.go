@@ -88,6 +88,10 @@ func (cli invocation) runQueueAPIRemove(args []string, cfg config.Config, ctx co
 	uuids := make([]string, 0, fs.NArg())
 	for _, arg := range fs.Args() {
 		u := strings.TrimSpace(arg)
+		if strings.ContainsAny(u, "\r\n") {
+			cli.errln("queue api rm: an episode UUID contains a line break. Pass each UUID as a separate argument.")
+			return 2
+		}
 		if u != "" {
 			uuids = append(uuids, u)
 		}

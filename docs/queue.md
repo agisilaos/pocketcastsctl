@@ -77,6 +77,8 @@ pocketcastsctl queue api play 3
 
 ## Queue safety
 
+Pass each episode UUID as a separate argument to `queue api rm`. A quoted list with embedded line breaks exits 2 before preview or confirmation. A removal preview echoes the trimmed IDs you supplied without checking whether they are in Up Next.
+
 **Queue reordering is preview-only.** Clearing and rebuilding Up Next can lose entries if a request fails. Other reorder methods can overwrite edits from another device. When `bump`, `move`, or `dedupe` would change the queue, the command exits with status 1 before sending any changes. Use `--dry-run` to preview the change.
 
 If the queue already matches the request, the CLI sends no changes and
