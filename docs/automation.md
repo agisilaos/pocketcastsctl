@@ -1,12 +1,12 @@
 # Automation
 
-> [v0.5.0 guide](https://github.com/agisilaos/pocketcastsctl/blob/v0.5.0/docs/automation.md) · Upgrading from [v0.4.0](../README.md#upgrading-from-v040), [v0.3.0](../README.md#upgrading-from-v030) or [v0.2.0](../README.md#upgrading-from-v020)
+> [v0.6.0 guide](https://github.com/agisilaos/pocketcastsctl/blob/v0.6.0/docs/automation.md) · Upgrading from [v0.5.0](../README.md#upgrading-from-v050), [v0.4.0](../README.md#upgrading-from-v040), [v0.3.0](../README.md#upgrading-from-v030) or [v0.2.0](../README.md#upgrading-from-v020)
 
 [Output modes](#output-modes) · [Check setup](#check-setup) · [Queue output](#queue-output) · [Select one episode](#select-one-episode-for-a-preview) · [Queue previews](#interpret-queue-previews) · [Exit codes](#arguments-and-exit-codes) · [Compatibility aliases](#compatibility-aliases) · [Removed aliases](#removed-aliases)
 
 ## Searchable command help
 
-On main, search command names, shortcuts and task descriptions without
+Search command names, shortcuts and task descriptions without
 loading your configuration or contacting Pocket Casts. All terms must
 match. Words are case insensitive and can match part of a word. Terms
 starting with `--` match a complete option from the synopsis or a leading
@@ -246,7 +246,7 @@ before retrying. Since v0.4.0, JSON and plain `auth` error reports include
 
 ## Look up plain output
 
-On main, `help --layout` describes `--plain` output offline. Search by
+`help --layout` describes `--plain` output offline. Search by
 command, field, description or format. Options match whole tokens.
 Use `--columns` as a search term to find only selectable tables.
 
@@ -278,7 +278,7 @@ error may exit before any report is available.
 
 ## Export JSON Lines
 
-On main, add `--jsonl` to a queue listing, `queue api shows`, `queue api periods`, `queue api repeats` or a HAR
+Add `--jsonl` to a queue listing, `queue api shows`, `queue api periods`, `queue api repeats` or a HAR
 report to write one compact object per table row. It uses the same
 display values and default columns as `--plain`. Use `--columns` to
 select keys. Key order is unspecified. Omit `--header` and other output
@@ -305,7 +305,7 @@ Fields without a position require `--columns`.
 
 ## Select tab-separated columns
 
-On main, `--columns` selects a comma-separated list in the requested
+`--columns` selects a comma-separated list in the requested
 order. Use `--columns` with either `--plain` (the default for selected
 columns) or `--jsonl`. These modes are mutually exclusive. `--header`
 adds the names as the first row and requires plain output. Omit `--raw`,
@@ -346,7 +346,7 @@ A missing date leaves the fourth field empty, including the tab before it. Withi
 
 If your script used the fallback payload, switch to `queue api ls --raw` to inspect the response. Human-readable and `--plain` listings can display malformed JSON or unknown payloads for inspection. They reject incomplete or conflicting queues.
 
-On main, JSON Lines always disables the fallback. For plain output,
+JSON Lines always disables the fallback. For plain output,
 `--columns` or `--header` disables it too. An unreadable API queue exits 1 with empty stdout. A valid empty
 queue exits 0 and prints only the header if requested. Selected `uuid` and
 `podcast` values omit surrounding whitespace.
@@ -404,7 +404,7 @@ Two listing details matter when switching commands.
 
 ### Filter and page a queue
 
-On main, `queue` and `queue api ls` accept `--show-id` with a full podcast
+`queue` and `queue api ls` accept `--show-id` with a full podcast
 UUID from the `podcast` field of `queue --json`. The comparison ignores case.
 Skip entries with an empty podcast ID. An explicitly blank `--show-id` exits 2.
 Add `--in-progress` for a saved position or `--unplayed` for no saved
@@ -430,7 +430,7 @@ count all matches.
 
 ### Inspect queue entries in context
 
-On main, select `progress` to distinguish `unplayed`, `in_progress` and
+Select `progress` to distinguish `unplayed`, `in_progress` and
 `conflict`. `saved_seconds` is blank in plain output and null in JSON Lines
 unless the snapshot has an undisputed saved position. `has_audio` only
 checks for a nonblank URL. It does not test the audio or expose the URL.
@@ -457,7 +457,7 @@ the whole queue. `has_show` checks for a podcast ID. `has_time` indicates a pars
 
 ## Filter by publication, copies or audio
 
-On main, account listings and queue summaries accept these filters before
+Account listings and queue summaries accept these filters before
 `--offset` and `--limit`. Omit `--raw`. Browser listings and playback selectors
 do not take these flags.
 
@@ -476,7 +476,7 @@ do not take these flags.
 
 ## Publication periods and repeated episodes
 
-On main, both reports use the same read-only snapshot policy as `queue api stats`.
+Both reports use the same read-only snapshot policy as `queue api stats`.
 They group the selected page after filtering and paging. The default order
 follows the first original position. `--min-count` filters by matching entries
 per group. A positive `--top` ranks the largest groups first, with ties in
@@ -508,7 +508,7 @@ Neither report removes or reorders episodes.
 
 ## Compare shows in Up Next
 
-On main, `queue api shows` reads one snapshot under the same cache policy
+`queue api shows` reads one snapshot under the same cache policy
 as `queue api stats`. It groups by podcast ID without fetching podcast names
 or printing episode titles. IDs ignore case and outer whitespace. Each group
 uses its first matching spelling. Missing IDs form one group with a blank
@@ -530,7 +530,7 @@ Use `help --layout shows --columns` for the default column order.
 
 ## Summarize Up Next
 
-On main, `queue api stats` reads one Up Next snapshot with the same
+`queue api stats` reads one Up Next snapshot with the same
 display cache policy and filters as `queue api ls`. The report contains
 only numbers and labels. It omits episode titles, IDs and audio URLs.
 

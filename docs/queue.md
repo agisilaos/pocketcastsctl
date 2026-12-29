@@ -1,12 +1,14 @@
 # Up Next
 
-> [v0.5.0 guide](https://github.com/agisilaos/pocketcastsctl/blob/v0.5.0/docs/queue.md) · Upgrading from [v0.4.0](../README.md#upgrading-from-v040), [v0.3.0](../README.md#upgrading-from-v030) or [v0.2.0](../README.md#upgrading-from-v020)
+> [v0.6.0 guide](https://github.com/agisilaos/pocketcastsctl/blob/v0.6.0/docs/queue.md) · Upgrading from [v0.5.0](../README.md#upgrading-from-v050), [v0.4.0](../README.md#upgrading-from-v040), [v0.3.0](../README.md#upgrading-from-v030) or [v0.2.0](../README.md#upgrading-from-v020)
 
 Browse, search and manage your Pocket Casts queue.
 
 [Browse](#browse-the-queue) · [Pick an episode](#choose-an-episode-interactively) · [Play](#play-by-position) · [Queue safety](#queue-safety) · [Remove](#remove-episodes) · [Add](#add-an-episode)
 
 ## Browse the queue
+
+Run `pocketcastsctl queue api shows --top 5` to see which podcasts have the most entries. Use `pocketcastsctl queue api repeats` to find duplicate episodes and their positions without changing Up Next. See [filters and paging](automation.md#filter-and-page-a-queue) and [queue statistics](automation.md#summarize-up-next).
 
 This path calls Pocket Casts’ private API (`up_next/list`, `up_next/play_next`, and `up_next/remove`) with the active API session.
 

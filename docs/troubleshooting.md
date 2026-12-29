@@ -1,6 +1,6 @@
 # Troubleshooting
 
-> [v0.5.0 guide](https://github.com/agisilaos/pocketcastsctl/blob/v0.5.0/docs/troubleshooting.md) · Upgrading from [v0.4.0](../README.md#upgrading-from-v040), [v0.3.0](../README.md#upgrading-from-v030) or [v0.2.0](../README.md#upgrading-from-v020)
+> [v0.6.0 guide](https://github.com/agisilaos/pocketcastsctl/blob/v0.6.0/docs/troubleshooting.md) · Upgrading from [v0.5.0](../README.md#upgrading-from-v050), [v0.4.0](../README.md#upgrading-from-v040), [v0.3.0](../README.md#upgrading-from-v030) or [v0.2.0](../README.md#upgrading-from-v020)
 
 Start with `pocketcastsctl doctor --quick`. If the API works but playback fails, check the [Web Player permissions](playback.md#permissions-and-browser-behavior). If Up Next fails, [verify your session](authentication.md#check-or-refresh-a-session).
 
@@ -23,7 +23,7 @@ pocketcastsctl doctor --fix --apply   # apply supported in-tool fixes
 pocketcastsctl doctor --json
 ```
 
-On main, search the diagnostic directory without loading your profile or
+Search the diagnostic directory without loading your profile or
 running checks. All words must match the code, title or description. Use
 `--plain` for one code per line or `--json` for an array of matching entries.
 No matches produces zero plain rows or `[]` and exits successfully.
@@ -111,7 +111,7 @@ Add `--json` for machine-readable output. In both views,
 `total` counts all HAR entries and `matched` counts valid URLs with a hostname
 that pass the filter, including requests without GraphQL bodies.
 
-On main, `har hosts` groups all hosts by default. It folds case and combines
+`har hosts` groups all hosts by default. It folds case and combines
 ports and schemes. Hostnames can still identify private services. This
 report omits paths, query strings, headers and bodies. Rows sort by hostname
 unless ranked by count. The plain columns are hostname, count, 1xx, 2xx,
@@ -129,7 +129,7 @@ pocketcastsctl har summarize capture.har --status 429
 pocketcastsctl har graphql capture.har --status unknown --json
 ```
 
-Use `har statuses` on main to count exact codes across all hosts. Each row
+Use `har statuses` to count exact codes across all hosts. Each row
 reports the code as text (or `unknown`), request count, distinct hostnames,
 distinct nonempty methods and distinct escaped paths. Queries do not affect
 the path count. The same path on two hosts counts once within a group.
@@ -149,7 +149,7 @@ omits request paths and bodies. Rows sort by code (unknown last), then
 host and method. Ranked ties use that order. `matched` counts requests
 before applying `--min-count` or `--top`.
 
-On main, use `har stats` for counts across all hosts without listing URLs,
+Use `har stats` for counts across all hosts without listing URLs,
 header values or bodies. Standard methods have fixed labels. Other nonempty
 methods share one count. Successful reports omit filter text. For every
 observed HTTP code use `har statuses`. The stats report covers classes and
@@ -181,7 +181,7 @@ with `--columns` for definitions. JSON includes `total`, `matched` and
 zero counts in catalog order. Use `--min-count 1` to omit them.
 Ranked ties keep catalog order.
 
-On main, `har measures` summarizes elapsed time across all hosts by default.
+`har measures` summarizes elapsed time across all hosts by default.
 Use `--measure` to select one recorded value per request. Measurements
 remain in milliseconds or bytes. The JSON report includes the unit.
 
@@ -239,7 +239,7 @@ In variable lists, an empty key appears as `""` and a key containing a comma
 is quoted as a single name. Use `--json` to read names without display quoting.
 Summary hints use the same classification. Query text and variable values are never printed.
 
-In builds from main, use `--plain` for headerless tab-separated rows.
+Use `--plain` for headerless tab-separated rows.
 `har summarize` writes host, method, path, count and a JSON array of hints.
 `har graphql` writes kind, path, operation name, count and a JSON array
 of variable names. Named operations come first. Each distinct unnamed

@@ -4,11 +4,13 @@ Browse your Pocket Casts queue, continue listening where you left off, and contr
 
 Sign in to the CLI to read Up Next. To play episodes in the Web Player, sign in there separately.
 
-[Install](#install) · [Quick start](#quick-start) · [Continue listening](#continue-listening) · [Commands](#everyday-commands) · [Upgrading](#upgrading-from-v040) · [Docs](#docs)
+[Install](#install) · [Quick start](#quick-start) · [Continue listening](#continue-listening) · [Commands](#everyday-commands) · [Upgrading](#upgrading-from-v050) · [Docs](#docs)
 
-These examples use [v0.5.0](https://github.com/agisilaos/pocketcastsctl/tree/v0.5.0#readme). Earlier guides are available for [v0.4.0](https://github.com/agisilaos/pocketcastsctl/tree/v0.4.0#readme), [v0.3.0](https://github.com/agisilaos/pocketcastsctl/tree/v0.3.0#readme) and [v0.2.0](https://github.com/agisilaos/pocketcastsctl/tree/v0.2.0#readme).
+These examples use [v0.6.0](https://github.com/agisilaos/pocketcastsctl/tree/v0.6.0#readme). Earlier guides are available for [v0.5.0](https://github.com/agisilaos/pocketcastsctl/tree/v0.5.0#readme), [v0.4.0](https://github.com/agisilaos/pocketcastsctl/tree/v0.4.0#readme), [v0.3.0](https://github.com/agisilaos/pocketcastsctl/tree/v0.3.0#readme) and [v0.2.0](https://github.com/agisilaos/pocketcastsctl/tree/v0.2.0#readme).
 
 > [!WARNING]
+> Automating v0.5.0? [Check exit codes and queue removal arguments](#upgrading-from-v050).
+>
 > Automating v0.4.0? [Check the new exit codes before upgrading](#upgrading-from-v040).
 >
 > Using `POCKETCASTS_CONFIG` with v0.3.0? [Read the upgrade instructions](#upgrading-from-v030) first.
@@ -31,7 +33,7 @@ You can also download a macOS binary from [GitHub Releases](https://github.com/a
 <details>
 <summary>Build from source with Go 1.27.5</summary>
 
-The commands below install the current `main` branch. To build v0.5.0 instead, add `--branch v0.5.0` after `git clone`.
+The commands below install the current `main` branch. To build v0.6.0 instead, add `--branch v0.6.0` after `git clone`.
 
 ```bash
 git clone https://github.com/agisilaos/pocketcastsctl.git &&
@@ -166,6 +168,8 @@ For an interactive dashboard, use `pocketcastsctl now --interactive`.
 
 ```sh
 pocketcastsctl queue --search "Design"
+pocketcastsctl queue api shows --top 5
+pocketcastsctl queue --in-progress --jsonl --columns position,title,uuid
 pocketcastsctl play "Design Engineering" --dry-run
 ```
 
@@ -285,13 +289,21 @@ pocketcastsctl help queue
 pocketcastsctl help local
 ```
 
-To find commands offline in a build from main, try `pocketcastsctl help --list`
+To find commands offline, try `pocketcastsctl help --list`
 or narrow the list with `pocketcastsctl help --list queue --dry-run`.
 Look up JSON paths and optional fields with `pocketcastsctl help --fields queue`.
 Compare the effects of a flag with `pocketcastsctl help --flags --force`.
 For commands you can adapt, use `pocketcastsctl help --examples queue`.
 See [searchable command help](docs/automation.md#searchable-command-help)
 for script output and flag matching.
+
+## Upgrading from v0.5.0
+
+A command can exit 1 if it cannot print the full confirmation after changing your session, saving settings or starting local playback. Check stderr before retrying. For example, run `pocketcastsctl local status` before starting an episode again.
+
+Pass each episode ID to `queue api rm` as a separate argument. An ID containing a line break now exits 2 before removal. Preview the selection with `--dry-run`.
+
+[Regenerate shell completions](docs/shell-completion.md) to get the new suggestions.
 
 ## Upgrading from v0.4.0
 
@@ -322,7 +334,7 @@ See the [changelog](CHANGELOG.md) for stricter argument checks and [regenerate s
 
 ## Upgrading from v0.2.0
 
-For a direct upgrade to v0.5.0, also follow the instructions for [v0.3.0](#upgrading-from-v030) and [v0.4.0](#upgrading-from-v040).
+For a direct upgrade to v0.6.0, also follow the instructions for [v0.3.0](#upgrading-from-v030), [v0.4.0](#upgrading-from-v040) and [v0.5.0](#upgrading-from-v050).
 
 | Change | What to do |
 |---|---|

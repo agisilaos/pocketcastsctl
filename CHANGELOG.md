@@ -4,6 +4,32 @@ All notable changes to this project will be documented in this file.
 
 The format is based on *Keep a Changelog*, and this project adheres to *Semantic Versioning*.
 
+## [v0.6.0] - 2026-12-29
+
+### Breaking changes
+
+- More commands exit 1 if they cannot finish printing a report or confirmation. Sign-in, settings changes and local playback can still succeed. Check the result before retrying ([09fb660](https://github.com/agisilaos/pocketcastsctl/commit/09fb660a717c1d63d56d97d61949900fdd964897), [12fadf4](https://github.com/agisilaos/pocketcastsctl/commit/12fadf4f6993f2e5907ae207067d7ac6517955b9), [c68104a](https://github.com/agisilaos/pocketcastsctl/commit/c68104a1f97c694319988e1ebf4594b9b7aaf08e)).
+- `queue api rm` rejects episode IDs containing line breaks. Pass each ID as a separate argument ([bcb4fd2](https://github.com/agisilaos/pocketcastsctl/commit/bcb4fd20ee87b9f8bd77fe163bfeed2f9f2db82d)).
+
+### Added
+
+- Filter Up Next by podcast, publication date, presence of an audio URL or repeated entries. Count matches or page through them with `--offset` and `--limit` ([fd6fd1c](https://github.com/agisilaos/pocketcastsctl/commit/fd6fd1c129df3f0d20410e2ebcd0dd9ac6a638e2), [2d2b0d7](https://github.com/agisilaos/pocketcastsctl/commit/2d2b0d7c15c0747832e0eaa58a3721e144e7667a)).
+- See which shows fill your queue, group episodes by publication period and find the positions of repeated episodes with `queue api shows`, `queue api periods` and `queue api repeats`. Use `queue api stats` for an overview ([c00bba7](https://github.com/agisilaos/pocketcastsctl/commit/c00bba739dac7e4e3d38c66b0db57f9dec786b33), [c3c3851](https://github.com/agisilaos/pocketcastsctl/commit/c3c385182e920de18a3380023525ac07fca1a0fc), [ca349e4](https://github.com/agisilaos/pocketcastsctl/commit/ca349e4c7c4664a30554606f26c1b7c9905c65dc)).
+- Choose columns for queue and HAR reports, add headers to tab-separated output or export one JSON object per line with `--jsonl`. Queue columns include playback progress and repeat counts ([b5b3445](https://github.com/agisilaos/pocketcastsctl/commit/b5b3445a1689679814f627339276d60d6fe531d1), [57629bf](https://github.com/agisilaos/pocketcastsctl/commit/57629bf73f53d4f91dadfd0c3f01d4e492e4544e), [1a769d7](https://github.com/agisilaos/pocketcastsctl/commit/1a769d79ada7887552dc8764cf49fcaa794caa5e)).
+- Search commands and examples, compare flags and look up JSON fields or plain output layouts offline. Try `pocketcastsctl help --examples queue` ([ac8458a](https://github.com/agisilaos/pocketcastsctl/commit/ac8458ae2ec312e0f52732c34591cb737c998094), [eda13af](https://github.com/agisilaos/pocketcastsctl/commit/eda13afbc8aeb2fe725d0bf739bcbf50c0daaf8c), [8e926f9](https://github.com/agisilaos/pocketcastsctl/commit/8e926f99a67db25e7a761bfa04a561dd5064f2e8), [f851c8e](https://github.com/agisilaos/pocketcastsctl/commit/f851c8e9a8057b03f27ebb8d214c9fddcfb458fe), [5711bc6](https://github.com/agisilaos/pocketcastsctl/commit/5711bc67cc51f2aad38dc06cf29a00d6b14931fb)).
+- Search diagnostic codes with `doctor explain --list` and see what to check next ([1e13a62](https://github.com/agisilaos/pocketcastsctl/commit/1e13a62ca1c984ffa6eda260413fafd2704af9d2), [35d266b](https://github.com/agisilaos/pocketcastsctl/commit/35d266b02756c5810a88a6208bc29cd709e49726)).
+- Analyze a HAR file or standard input offline. Filter requests, count HTTP statuses and compare response times and transfer sizes across hosts ([f97fb6c](https://github.com/agisilaos/pocketcastsctl/commit/f97fb6c30c53b2b713d4c47f852f948508475045), [aa48f7e](https://github.com/agisilaos/pocketcastsctl/commit/aa48f7eb3be0fc9bedc1029af806cec48fafa3c5), [94f1e3c](https://github.com/agisilaos/pocketcastsctl/commit/94f1e3ca25935b5c26fe77c2c93b7737a4fbbe78), [bc1c477](https://github.com/agisilaos/pocketcastsctl/commit/bc1c477142af5c1963ebcc652088043a101b8425)).
+
+### Changed
+
+- Large queues require fewer episode copies when listing entries or choosing what to play ([d63bf65](https://github.com/agisilaos/pocketcastsctl/commit/d63bf65141532ec86999bfdf815fb44b8837a101), [ee91354](https://github.com/agisilaos/pocketcastsctl/commit/ee9135446e07744eef10b8f107f21f10427e92c8)).
+- Fish and Zsh show more detail about completion choices. Column suggestions continue after a comma ([c918a45](https://github.com/agisilaos/pocketcastsctl/commit/c918a45a6521e6120a04e350ac30967302087f3e), [0fda77b](https://github.com/agisilaos/pocketcastsctl/commit/0fda77bf28f58da35f815f3bd7f1f7db89c51ce7), [bda88d8](https://github.com/agisilaos/pocketcastsctl/commit/bda88d8bb217cfd79b91bed5ed52183b013af955)).
+
+### Fixed
+
+- Keep saved playback progress when the queue also reports a zero offset ([7498ab6](https://github.com/agisilaos/pocketcastsctl/commit/7498ab685e9456fc4bf914a0926a41df2dd38e66)).
+- `har redact` now masks comments, filenames, server addresses and cache validators while preserving numeric precision ([36a8a19](https://github.com/agisilaos/pocketcastsctl/commit/36a8a1963e276d6709eab5efe9335ab374258216)).
+
 ## [v0.5.0] - 2026-12-27
 
 ### Breaking changes
