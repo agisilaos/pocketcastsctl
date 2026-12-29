@@ -66,14 +66,14 @@ Command reference:
   pocketcastsctl web <play|pause|toggle|next|prev> [--browser <name>] [--browser-app <app>] [--url-contains needle]
   pocketcastsctl web status [--details] [--json|--plain] [--browser <name>] [--browser-app <app>] [--url-contains needle]
   pocketcastsctl alias <bash|zsh|fish>   (print optional pc shell function)
-  pocketcastsctl queue [--limit N] [--offset N] [--search q] [--show-id uuid] [--unplayed|--in-progress] [--json|--plain|--count|--raw]
+  pocketcastsctl queue [--limit N] [--offset N] [--search q] [--show-id uuid] [--unplayed|--in-progress] [--json|--plain|--count|--raw] [--columns names] [--header]
     --raw ignores --search and --limit. Omit show and progress filters and use zero offset with --raw.
   pocketcastsctl continue [--dry-run] [--local | [--browser <name>] [--browser-app <app>] [--url-contains needle] [--web-base url]]
   pocketcastsctl play|pause|status [--local] [options]  (Web Player by default)
   pocketcastsctl next|prev|toggle         (Web Player)
   pocketcastsctl resume|stop              (local)
-  pocketcastsctl queue ls [--json|--plain|--count] [--search q] [--offset N] [--limit N] [--browser <name>] [--browser-app <app>] [--url-contains needle]
-  pocketcastsctl queue api ls [--limit N] [--offset N] [--search q] [--show-id uuid] [--unplayed|--in-progress] [--json|--plain|--count|--raw]
+  pocketcastsctl queue ls [--json|--plain|--count] [--columns names] [--header] [--search q] [--offset N] [--limit N] [--browser <name>] [--browser-app <app>] [--url-contains needle]
+  pocketcastsctl queue api ls [--limit N] [--offset N] [--search q] [--show-id uuid] [--unplayed|--in-progress] [--json|--plain|--count|--raw] [--columns names] [--header]
     --raw ignores --search and --limit. Omit show and progress filters and use zero offset with --raw.
   pocketcastsctl queue api stats [--limit N] [--offset N] [--search q] [--show-id uuid] [--unplayed|--in-progress] [--json|--plain]
   pocketcastsctl queue api add (--uuid id [--podcast id] [--title t] [--published rfc3339] [--url audioUrl] | --episode-json json) [--raw]
@@ -88,9 +88,9 @@ Command reference:
   pocketcastsctl local play [--from-start] [--dry-run] <index|uuid|title>
   pocketcastsctl local pause|resume|stop
   pocketcastsctl local status [--json] [--plain]
-  pocketcastsctl har summarize [--host host] [--method verb] [--status code|class|unknown] [--path-prefix /path] [--min-count N] [--top N] [--json|--plain] (<file.har>|--stdin)   (use --host= to include all hosts)
-  pocketcastsctl har graphql [--host host] [--method verb] [--status code|class|unknown] [--path-prefix /path] [--min-count N] [--top N] [--json|--plain] (<file.har>|--stdin)     (use --host= to include all hosts)
-  pocketcastsctl har hosts [--host host] [--method verb] [--status code|class|unknown] [--path-prefix /path] [--min-count N] [--top N] [--json|--plain] (<file.har>|--stdin)   (all hosts by default)
+  pocketcastsctl har summarize [--host host] [--method verb] [--status code|class|unknown] [--path-prefix /path] [--min-count N] [--top N] [--json|--plain] [--columns names] [--header] (<file.har>|--stdin)   (use --host= to include all hosts)
+  pocketcastsctl har graphql [--host host] [--method verb] [--status code|class|unknown] [--path-prefix /path] [--min-count N] [--top N] [--json|--plain] [--columns names] [--header] (<file.har>|--stdin)     (use --host= to include all hosts)
+  pocketcastsctl har hosts [--host host] [--method verb] [--status code|class|unknown] [--path-prefix /path] [--min-count N] [--top N] [--json|--plain] [--columns names] [--header] (<file.har>|--stdin)   (all hosts by default)
   pocketcastsctl har redact <in.har> <out.har>
   pocketcastsctl config init [--force]
   pocketcastsctl config path

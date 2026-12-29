@@ -215,6 +215,7 @@ func (cli invocation) runHARReport(report string, args []string) int {
 	fs.IntVar(&opts.Top, "top", 0, "show the N most frequent counted groups")
 	stdin := fs.Bool("stdin", false, "read a HAR capture from standard input instead of a file")
 	jsonOut := fs.Bool("json", false, "include total and matched request counts in a JSON report")
+	table := registerTable(fs)
 	plain := fs.Bool("plain", false, "write tab-separated rows without headings or totals")
 	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
 		return code
@@ -236,6 +237,13 @@ func (cli invocation) runHARReport(report string, args []string) int {
 		cli.errf("%s: start --path-prefix with /, for example /api\n", fs.Name())
 		return 2
 	}
+	if table.enabled() {
+		if *jsonOut {
+			cli.errf("%s: use --columns and --header only with plain output\n", fs.Name())
+			return 2
+		}
+		*plain = true
+	}
 	if *jsonOut && *plain {
 		cli.errf("%s: use only one of --json or --plain\n", fs.Name())
 		return 2
@@ -251,19 +259,17 @@ func (cli invocation) runHARReport(report string, args []string) int {
 		cli.errf("%s failed: %v\n", report, err)
 		return 1
 	}
+	out := cli.checkedStdout()
+	if err := table.writeHeader(out); err != nil {
+		return cli.plainStatus(fs.Name(), err)
+	}
 	if report == "hosts" {
 		sum := har.Hosts(f, opts)
 		if *jsonOut {
 			return cli.renderJSON(fs.Name(), sum)
 		}
-		out := cli.checkedStdout()
 		if *plain {
-			for _, h := range sum.Hosts {
-				if _, err := fmt.Fprintf(out, "%s\t%d\t%d\t%d\t%d\t%d\t%d\t%d\n", displayField(h.Host), h.Count, h.Informational, h.Success, h.Redirect, h.ClientError, h.ServerError, h.Unknown); err != nil {
-					break
-				}
-			}
-			return cli.plainStatus(fs.Name(), out.err)
+			return cli.plainStatus(fs.Name(), table.writeHostRows(out, sum))
 		}
 		out.WriteString(har.FormatHostsText(sum))
 		return cli.outputStatus(fs.Name(), out.err)
@@ -274,9 +280,8 @@ func (cli invocation) runHARReport(report string, args []string) int {
 			return cli.renderJSON("har graphql", sum)
 		}
 		if *plain {
-			return cli.plainStatus(fs.Name(), writeGraphQLRows(cli.checkedStdout(), sum))
+			return cli.plainStatus(fs.Name(), table.writeGraphQLRows(out, sum))
 		}
-		out := cli.checkedStdout()
 		out.WriteString(har.FormatGraphQLOpsText(sum))
 		return cli.outputStatus(fs.Name(), out.err)
 	}
@@ -286,9 +291,8 @@ func (cli invocation) runHARReport(report string, args []string) int {
 		return cli.renderJSON("har summarize", sum)
 	}
 	if *plain {
-		return cli.plainStatus(fs.Name(), writeEndpointRows(cli.checkedStdout(), sum))
+		return cli.plainStatus(fs.Name(), table.writeEndpointRows(out, sum))
 	}
-	out := cli.checkedStdout()
 	out.WriteString(har.FormatSummaryText(sum))
 	return cli.outputStatus(fs.Name(), out.err)
 }

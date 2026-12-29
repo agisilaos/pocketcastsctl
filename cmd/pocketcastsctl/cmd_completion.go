@@ -132,6 +132,9 @@ func completionTreeFor(codes doctorCatalog) completionCommand {
 	doctorCodes := slices.Sorted(maps.Keys(codes))
 
 	remove := flags("dry-run", "force", "no-input", "raw")
+	table := func(command string) []completionOption {
+		return []completionOption{value("columns", plainTables[command].names()...), {name: "header"}}
+	}
 	report := slices.Concat([]completionOption{value("host"), value("status", "1xx", "2xx", "3xx", "4xx", "5xx", "unknown"), value("method", "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"), value("path-prefix"), value("min-count"), value("top")}, flags("stdin"), output)
 	add := []completionOption{value("episode-json")}
 	for _, name := range episodeFieldFlags {
@@ -139,7 +142,7 @@ func completionTreeFor(codes doctorCatalog) completionCommand {
 	}
 	add = append(add, completionOption{name: "raw"})
 	filters := append(flags("unplayed", "in-progress"), value("search"), value("limit"), value("offset"), value("show-id"))
-	listing := slices.Concat(flags("json", "raw", "plain", "count"), filters)
+	listing := slices.Concat(flags("json", "raw", "plain", "count"), filters, table("queue api ls"))
 	tree := completionCommand{children: []completionCommand{
 		{name: "alias", values: shells},
 		helpCompletion(), {name: "version"},
@@ -165,7 +168,7 @@ func completionTreeFor(codes doctorCatalog) completionCommand {
 			leaf("status", slices.Concat(browser, flags("details", "json", "plain"))...),
 		}},
 		{name: "queue", options: listing, children: []completionCommand{
-			leaf("ls", slices.Concat(flags("json", "plain", "count"), []completionOption{value("search"), value("limit"), value("offset")}, browser)...),
+			leaf("ls", slices.Concat(flags("json", "plain", "count"), table("queue ls"), []completionOption{value("search"), value("limit"), value("offset")}, browser)...),
 			{name: "api", children: []completionCommand{
 				leaf("ls", listing...), leaf("stats", slices.Concat(output, filters)...),
 				leaf("add", add...),
@@ -179,7 +182,7 @@ func completionTreeFor(codes doctorCatalog) completionCommand {
 			leaf("pick", slices.Concat(picker, flags("from-start"))...),
 			withOperands("play", flags("from-start", "dry-run")...), leaf("pause"), leaf("resume"), leaf("stop"), leaf("status", output...),
 		}},
-		{name: "har", children: []completionCommand{withOperands("summarize", report...), withOperands("graphql", report...), withOperands("hosts", report...), leaf("redact")}},
+		{name: "har", children: []completionCommand{withOperands("summarize", slices.Concat(report, table("har summarize"))...), withOperands("graphql", slices.Concat(report, table("har graphql"))...), withOperands("hosts", slices.Concat(report, table("har hosts"))...), leaf("redact")}},
 	}}
 	// Reuse canonical flag scopes, including browser values and trailing flags.
 	paths := make(map[string]completionCommand, len(playbackShortcuts)+3)
@@ -301,10 +304,12 @@ func completionExclusions() []exclusion {
 		{"--in-progress", []string{"--unplayed", "--raw"}},
 		{"--watch", []string{"--interactive", "--json", "--plain"}},
 		{"--interactive", []string{"--watch", "--json", "--plain"}},
-		{"--json", []string{"--plain", "--raw", "--count", "--watch", "--interactive"}},
+		{"--header", []string{"--json", "--raw", "--count"}},
+		{"--columns", []string{"--json", "--raw", "--count"}},
+		{"--json", []string{"--header", "--columns", "--plain", "--raw", "--count", "--watch", "--interactive"}},
 		{"--plain", []string{"--json", "--raw", "--count", "--watch", "--interactive"}},
-		{"--raw", []string{"--json", "--plain", "--count", "--offset", "--show-id", "--unplayed", "--in-progress"}},
-		{"--count", []string{"--json", "--plain", "--raw"}},
+		{"--raw", []string{"--header", "--columns", "--json", "--plain", "--count", "--offset", "--show-id", "--unplayed", "--in-progress"}},
+		{"--count", []string{"--header", "--columns", "--json", "--plain", "--raw"}},
 		{"--offset", []string{"--raw"}},
 		{"--show-id", []string{"--raw"}},
 	}...)

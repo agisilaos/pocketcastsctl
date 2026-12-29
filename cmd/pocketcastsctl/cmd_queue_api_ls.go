@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -19,6 +20,7 @@ func (cli invocation) runQueueAPILS(args []string, cfg config.Config, ctx contex
 	fs := cli.commandFlags("queue api ls")
 	raw := fs.Bool("raw", false, "fetch the original live response (ignores --search and --limit, incompatible with show, progress or nonzero offset)")
 	jsonOut := fs.Bool("json", false, "print an episode array with full UUIDs, or [] for no matches")
+	table := registerTable(fs)
 	plain := fs.Bool("plain", false, "print tab-separated position, title, ID and date (IDs expand when ambiguous)")
 	countOnly := fs.Bool("count", false, "print only the number of episodes after filtering and paging")
 	var filters listingFilters
@@ -32,6 +34,13 @@ func (cli invocation) runQueueAPILS(args []string, cfg config.Config, ctx contex
 	if err := filters.validate(); err != nil {
 		cli.errf("%s: %v\n", fs.Name(), err)
 		return 2
+	}
+	if table.enabled() {
+		if *jsonOut || *raw || *countOnly {
+			cli.errf("%s: use --columns and --header only with plain output\n", fs.Name())
+			return 2
+		}
+		*plain = true
 	}
 	if *countOnly && (*plain || *jsonOut || *raw) {
 		cli.errln("queue api ls: use --count without --plain, --json or --raw")
@@ -77,7 +86,7 @@ func (cli invocation) runQueueAPILS(args []string, cfg config.Config, ctx contex
 	}
 
 	if err := snapshot.RequireCompleteQueue(); err != nil {
-		if *jsonOut || *countOnly {
+		if *jsonOut || *countOnly || table.enabled() {
 			fmt.Fprintln(cli.stderr, "error: Could not read the Up Next queue.")
 			fmt.Fprintln(cli.stderr, "hint: Run pocketcastsctl queue --raw to inspect the response.")
 			return 1
@@ -106,6 +115,10 @@ func (cli invocation) runQueueAPILS(args []string, cfg config.Config, ctx contex
 	positions := make([]int, 0, page.capacity())
 	for i := range page.indices() {
 		positions = append(positions, i)
+	}
+	out := cli.checkedStdout()
+	if err := table.writeHeader(out); err != nil {
+		return cli.plainStatus(fs.Name(), err)
 	}
 	if len(positions) == 0 {
 		if *plain {
@@ -146,11 +159,13 @@ func (cli invocation) runQueueAPILS(args []string, cfg config.Config, ctx contex
 	}
 
 	showIDs := width == 0 || width-queueIndent(positions[len(positions)-1]+1) >= minMetaRoom
+	if *plain {
+		showIDs = slices.Contains(table.names, "id")
+	}
 	var ids map[string]prefixMatch
 	if showIDs {
 		ids = displayedPrefixes(episodes, positions, width > 0)
 	}
-	out := cli.checkedStdout()
 	for _, pos := range positions {
 		ep := &episodes[pos]
 		var short string
@@ -165,8 +180,7 @@ func (cli invocation) runQueueAPILS(args []string, cfg config.Config, ctx contex
 		title := safeEpisodeTitle(*ep)
 		published := queueDate(strings.TrimSpace(ep.Published))
 		if *plain {
-			fmt.Fprintf(out, "%d\t%s\t%s\t%s\n", pos+1,
-				plainQueueField(title), plainQueueField(short), plainQueueField(published))
+			table.writeRow(out, strconv.Itoa(pos+1), plainQueueField(title), plainQueueField(short), plainQueueField(published), plainQueueField(ep.UUID), plainQueueField(ep.Podcast), plainQueueField(ep.Published))
 			if out.err != nil {
 				return cli.plainStatus("queue api ls", out.err)
 			}

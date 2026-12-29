@@ -11,6 +11,8 @@ import (
 // The command synopsis determines where a flag is available. These notes
 // describe its effect, including exceptions to the common meaning.
 var flagNotes = map[string]string{
+	"--header": "Start plain output with column names. Omit JSON, raw and count modes.",
+
 	"--count":          "Print only the number of matches on this page, including zero.",
 	"--offset":         "Skip N matches before applying the limit. Numbered rows retain original positions.",
 	"--show-id":        "Match an exact podcast UUID, ignoring case. Read the podcast field from queue --json.",
@@ -64,6 +66,9 @@ var flagNotes = map[string]string{
 }
 
 func flagNote(command, flag string) string {
+	if flag == "--columns" {
+		return "Choose plain columns in order from " + strings.Join(plainTables[command].names(), ", ") + "."
+	}
 	switch command + " " + flag {
 	case "auth import-browser --browser":
 		return "Select Chrome, Dia or Safari as the API session source."

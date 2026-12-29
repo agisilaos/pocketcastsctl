@@ -23,6 +23,7 @@ func (cli invocation) runQueue(args []string, cfg config.Config) int {
 
 	fs := cli.commandFlags("queue ls")
 	jsonOut := fs.Bool("json", false, "output JSON (cannot combine with --plain)")
+	table := registerTable(fs)
 	plain := fs.Bool("plain", false, "tab-separated output (index, title, href), cannot combine with --json")
 	search := fs.String("search", "", "filter by substring in title")
 	offset := fs.Int("offset", 0, "skip this many matching links before applying the limit")
@@ -52,6 +53,13 @@ func (cli invocation) runQueue(args []string, cfg config.Config) int {
 	if *offset < 0 {
 		cli.errln("queue ls: --offset must be nonnegative")
 		return 2
+	}
+	if table.enabled() {
+		if *jsonOut || *countOnly {
+			cli.errf("%s: use --columns and --header only with plain output\n", fs.Name())
+			return 2
+		}
+		*plain = true
 	}
 	if *countOnly && (*plain || *jsonOut) {
 		cli.errln("queue ls: use --count without --plain or --json")
@@ -87,6 +95,11 @@ func (cli invocation) runQueue(args []string, cfg config.Config) int {
 	found := false
 	for i := range page.indices() {
 		it := &items[i]
+		if !found {
+			if err := table.writeHeader(out); err != nil {
+				return cli.plainStatus(fs.Name(), err)
+			}
+		}
 		found = true
 		title := it.Title
 		trimmed := strings.TrimSpace(title)
@@ -95,8 +108,7 @@ func (cli invocation) runQueue(args []string, cfg config.Config) int {
 			trimmed = title
 		}
 		if *plain {
-			fmt.Fprintf(out, "%d\t%s\t%s\n", i+1,
-				plainQueueField(trimmed), plainQueueField(strings.TrimSpace(it.Href)))
+			table.writeRow(out, strconv.Itoa(i+1), plainQueueField(trimmed), plainQueueField(strings.TrimSpace(it.Href)))
 			if out.err != nil {
 				return cli.plainStatus("queue ls", out.err)
 			}

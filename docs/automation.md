@@ -238,6 +238,31 @@ before retrying. Since v0.4.0, JSON and plain `auth` error reports include
 | `install_durability_uncertain`, `refresh_durability_uncertain`, `logout_durability_uncertain` | The config was replaced but the final directory sync failed. |
 | `install_cleanup_failed`, `logout_cleanup_failed` | The active session changed or was cleared but the previous Keychain item could not be removed. |
 
+## Select tab-separated columns
+
+On main, `--columns` selects a comma-separated list in the requested
+order. `--header` adds the names as the first row. Either option selects
+plain output. You can also specify `--plain`. Omit `--raw`, `--count` and
+`--json`. Names are case sensitive. Empty, unknown and duplicate names
+are errors. Run `pocketcastsctl help --flags --columns` to see the choices.
+
+```bash
+pocketcastsctl queue --columns uuid,title,podcast --header
+pocketcastsctl queue api ls --columns published,position --limit 5
+pocketcastsctl queue ls --columns href
+pocketcastsctl har hosts capture.har --columns host,client_error,server_error --header
+pocketcastsctl har summarize capture.har --columns path,hints
+pocketcastsctl har graphql capture.har --columns operation,variables
+```
+
+Queue `id` can be abbreviated. Use `uuid` for full episode IDs and
+`podcast` for `--show-id`. `published` retains the publication time,
+while `date` shows up to ten characters. The API queue and HAR reports
+can print just a header when no rows match. The Web Player listing still
+exits 1 with no output on a miss. HAR hints and variable names remain
+JSON arrays in one cell. Projection changes neither grouping nor ordering,
+so two rows can look identical if you omit the fields that distinguish them.
+
 ## Queue output
 
 Use `queue api ls --json` for episode objects. A recognized empty queue produces `[]` and exits 0. Stop there if the array is empty. With no episode to select, `local play 1 --dry-run` exits 2. On v0.2.0, tabs or line breaks in titles can split plain output into extra fields or rows.

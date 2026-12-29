@@ -2,48 +2,51 @@ package main
 
 import (
 	"encoding/json"
-	"fmt"
+	"slices"
+	"strconv"
 
 	"pocketcastsctl/internal/har"
 )
 
-// The last column is a JSON array, so keys with commas, tabs or quotes
-// round-trip. No request values or body text enter either projection.
-func writeEndpointRows(out *checkedWriter, sum har.Summary) error {
-	enc := json.NewEncoder(out)
+func (t *tableOptions) writeHostRows(out *checkedWriter, sum har.HostReport) error {
+	for _, h := range sum.Hosts {
+		if err := t.writeRow(out, displayField(h.Host), strconv.Itoa(h.Count), strconv.Itoa(h.Informational), strconv.Itoa(h.Success), strconv.Itoa(h.Redirect), strconv.Itoa(h.ClientError), strconv.Itoa(h.ServerError), strconv.Itoa(h.Unknown)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Array cells keep commas and control characters unambiguous in any position.
+func (t *tableOptions) writeEndpointRows(out *checkedWriter, sum har.Summary) error {
+	include := slices.Contains(t.names, "hints")
 	for _, ep := range sum.Endpoints {
-		if _, err := fmt.Fprintf(out, "%s\t%s\t%s\t%d\t", displayField(ep.Host), displayField(ep.Method), displayField(ep.Path), ep.Count); err != nil {
-			return err
-		}
-		if err := writeNames(enc, ep.Hints); err != nil {
+		if err := t.writeRow(out, displayField(ep.Host), displayField(ep.Method), displayField(ep.Path), strconv.Itoa(ep.Count), namesCell(include, ep.Hints)); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func writeGraphQLRows(out *checkedWriter, sum har.GraphQLOpsSummary) error {
-	enc := json.NewEncoder(out)
+func (t *tableOptions) writeGraphQLRows(out *checkedWriter, sum har.GraphQLOpsSummary) error {
+	include := slices.Contains(t.names, "variables")
 	for _, op := range sum.Ops {
-		if _, err := fmt.Fprintf(out, "named\t%s\t%s\t%d\t", displayField(op.Path), displayField(op.OperationName), op.Count); err != nil {
-			return err
-		}
-		if err := writeNames(enc, op.VariableKeys); err != nil {
+		if err := t.writeRow(out, "named", displayField(op.Path), displayField(op.OperationName), strconv.Itoa(op.Count), namesCell(include, op.VariableKeys)); err != nil {
 			return err
 		}
 	}
-	// Unknown paths are deduplicated and carry no request count.
 	for _, hit := range sum.Unknown {
-		if _, err := fmt.Fprintf(out, "unnamed\t%s\t\t\t[]\n", displayField(hit.Path)); err != nil {
+		if err := t.writeRow(out, "unnamed", displayField(hit.Path), "", "", "[]"); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func writeNames(enc *json.Encoder, names []string) error {
-	if names == nil {
-		names = []string{}
+func namesCell(include bool, names []string) string {
+	if !include || len(names) == 0 {
+		return "[]"
 	}
-	return enc.Encode(names)
+	data, _ := json.Marshal(names) // A slice of strings always encodes.
+	return string(data)
 }

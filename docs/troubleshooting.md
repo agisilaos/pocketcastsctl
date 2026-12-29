@@ -161,7 +161,7 @@ In builds from main, use `--plain` for headerless tab-separated rows.
 `har graphql` writes kind, path, operation name, count and a JSON array
 of variable names. Named operations come first. Each distinct unnamed
 path gets one `unnamed` row with blank name and count fields and `[]`.
-Empty reports write no rows. Use `--json` for totals and exact names
+By default empty reports write no rows. Use [column selection](automation.md#select-tab-separated-columns) to reorder fields or include a header. Use `--json` for totals and exact names
 when controls in a text field would otherwise split a row.
 
 ```bash

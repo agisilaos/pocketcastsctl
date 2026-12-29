@@ -6,10 +6,10 @@ import (
 	"strings"
 )
 
-const harReportUsage = " [--host host] [--method verb] [--status code|class|unknown] [--path-prefix /path] [--min-count N] [--top N] [--json|--plain] (<file.har>|--stdin)"
+const harReportUsage = " [--host host] [--method verb] [--status code|class|unknown] [--path-prefix /path] [--min-count N] [--top N] [--json|--plain] [--columns names] [--header] (<file.har>|--stdin)"
 
 const queueFilterUsage = " [--limit N] [--offset N] [--search q] [--show-id uuid] [--unplayed|--in-progress]"
-const queueListingUsage = queueFilterUsage + " [--json|--plain|--count|--raw]\n    --raw ignores --search and --limit. Omit show and progress filters and use zero offset with --raw."
+const queueListingUsage = queueFilterUsage + " [--json|--plain|--count|--raw] [--columns names] [--header]\n    --raw ignores --search and --limit. Omit show and progress filters and use zero offset with --raw."
 
 var usageText = map[string]string{
 	"alias": "pocketcastsctl alias <bash|zsh|fish>",
@@ -32,7 +32,7 @@ var usageText = map[string]string{
 	"web next":            "pocketcastsctl web next [--browser <name>] [--browser-app <app>] [--url-contains needle]",
 	"web prev":            "pocketcastsctl web prev [--browser <name>] [--browser-app <app>] [--url-contains needle]",
 	"web status":          "pocketcastsctl web status [--details] [--json|--plain] [--browser <name>] [--browser-app <app>] [--url-contains needle]",
-	"queue ls":            "pocketcastsctl queue ls [--json|--plain|--count] [--search q] [--offset N] [--limit N] [--browser <name>] [--browser-app <app>] [--url-contains needle]",
+	"queue ls":            "pocketcastsctl queue ls [--json|--plain|--count] [--columns names] [--header] [--search q] [--offset N] [--limit N] [--browser <name>] [--browser-app <app>] [--url-contains needle]",
 	"queue api stats":     "pocketcastsctl queue api stats" + queueFilterUsage + " [--json|--plain]",
 	"queue api ls":        "pocketcastsctl queue api ls" + queueListingUsage,
 	"queue api add":       "pocketcastsctl queue api add (--uuid id [--podcast id] [--title t] [--published rfc3339] [--url audioUrl] | --episode-json json) [--raw]",

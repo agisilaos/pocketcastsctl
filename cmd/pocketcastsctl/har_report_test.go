@@ -27,6 +27,10 @@ func TestHARReportOutput(t *testing.T) {
 	}
 	for _, tc := range []struct{ command, want string }{
 		{"summarize input.har --plain", "api.pocketcasts.com\tPOST\t/g\t2\t[\"authz\",\"cookie\",\"csrf\",\"graphql\",\"json\"]\n"},
+		{"hosts input.har --columns unknown,host --header", "unknown\thost\n2\tapi.pocketcasts.com\n1\tother.invalid\n"},
+		{"graphql --columns variables,operation input.har --plain --header", "variables\toperation\n[\"id\"]\tFetch\n"},
+		{"summarize --header input.har --columns hints,count", "hints\tcount\n[\"authz\",\"cookie\",\"csrf\",\"graphql\",\"json\"]\t2\n"},
+		{"graphql input.har --host=missing.invalid --header", "kind\tpath\toperation\tcount\tvariables\n"},
 		{"graphql --plain input.har", "named\t/g\tFetch\t1\t[\"id\"]\n"},
 		{"summarize input.har --host=other.invalid --plain", "other.invalid\tGET\t/feed\t1\t[]\n"},
 		{"graphql input.har --host=missing.invalid --plain", ""},
@@ -84,7 +88,8 @@ func TestGraphQLPlainRows(t *testing.T) {
 		Ops:     []har.GraphQLOp{{OperationName: "Read\nMore", Path: "/x", Count: 2, VariableKeys: []string{"a,b", "x\ty"}}},
 		Unknown: []har.GraphQLHit{{Path: "/y"}},
 	}
-	if err := writeGraphQLRows(&checkedWriter{dst: &out}, sum); err != nil {
+	table := tableOptions{names: plainTables["har graphql"].names()}
+	if err := table.writeGraphQLRows(&checkedWriter{dst: &out}, sum); err != nil {
 		t.Fatal(err)
 	}
 	want := "named\t/x\tRead More\t2\t[\"a,b\",\"x\\ty\"]\nunnamed\t/y\t\t\t[]\n"
@@ -93,7 +98,7 @@ func TestGraphQLPlainRows(t *testing.T) {
 	}
 	for _, limit := range []int{1, 24, len(want) - 1} {
 		short := &shortWriter{limit: limit}
-		if err := writeGraphQLRows(&checkedWriter{dst: short}, sum); err == nil || short.buf.String() != want[:limit] {
+		if err := table.writeGraphQLRows(&checkedWriter{dst: short}, sum); err == nil || short.buf.String() != want[:limit] {
 			t.Fatalf("limit %d: %v, %q", limit, err, short.buf.String())
 		}
 	}

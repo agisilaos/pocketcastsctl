@@ -25,6 +25,20 @@ func TestQueuePlainFields(t *testing.T) {
 		}
 	}
 
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"queue", "--header"}, "position\ttitle\tid\tdate\n" + want},
+		{[]string{"queue", "api", "ls", "--columns", "uuid, title,published,podcast", "--limit", "1", "--header"}, "uuid\ttitle\tpublished\tpodcast\n" + firstID + "\tDesign Notes Part 2\t2026-12-24T00:00:00Z\t\n"},
+		{[]string{"queue", "--columns=title,position", "--offset", "2"}, "A B\t3\n"},
+		{[]string{"queue", "--columns=uuid", "--header", "--offset", "10"}, "uuid\n"},
+	} {
+		code, out, err := runForTest(t, tc.args, "")
+		if code != 0 || out != tc.want || err != "" {
+			t.Errorf("%v: %d %q %q", tc.args, code, out, err)
+		}
+	}
 	code, out, err := runForTest(t, []string{"queue", "--json"}, "")
 	var episodes []struct{ Title string }
 	if code != 0 || err != "" || json.Unmarshal([]byte(out), &episodes) != nil ||
@@ -42,8 +56,25 @@ func TestWebQueuePlainFields(t *testing.T) {
 
 	cli.setupWebActionFakeOsa(t, `[{"title":"Design\tNotes\r\nPart 2","href":"https://example.org/episode/a\nb"}]`)
 	code, out, err := cli.runForTest(t, []string{"queue", "ls", "--plain", "--browser", "safari"}, "")
+	code2, projected, diag := cli.runForTest(t, []string{"queue", "ls", "--browser", "safari", "--columns", "href,position", "--header"}, "")
+	if code2 != 0 || diag != "" || projected != "href\tposition\nhttps://example.org/episode/a b\t1\n" {
+		t.Errorf("%d %q %q", code2, projected, diag)
+	}
 	const want = "1\tDesign Notes Part 2\thttps://example.org/episode/a b\n"
 	if code != 0 || out != want || err != "" {
 		t.Fatalf("code=%d stdout=%q stderr=%q, want %q", code, out, err, want)
+	}
+}
+
+func TestPlainColumnValidation(t *testing.T) {
+	for _, args := range [][]string{
+		{"queue", "--header", "--raw"}, {"queue", "--columns=uuid", "--count"}, {"queue", "--columns="}, {"queue", "--columns=title, title"},
+		{"queue", "ls", "--columns=uuid"}, {"queue", "ls", "--json", "--header"},
+		{"har", "hosts", "--columns=method", "absent.har"}, {"har", "graphql", "--columns=path,", "absent.har"}, {"har", "summarize", "--header", "--json", "absent.har"},
+	} {
+		code, out, diag := runForTest(t, args, "")
+		if code != 2 || out != "" || diag == "" {
+			t.Errorf("%v: %d %q %q", args, code, out, diag)
+		}
 	}
 }

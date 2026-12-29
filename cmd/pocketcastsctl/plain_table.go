@@ -1,0 +1,112 @@
+package main
+
+import (
+	"flag"
+	"fmt"
+	"slices"
+	"strings"
+)
+
+type plainField struct{ name, note string }
+type tableLayout struct {
+	defaults int
+	fields   []plainField
+}
+
+var plainTables = map[string]tableLayout{
+	"queue api ls": {4, []plainField{{"position", "Original one-based Up Next position, retained after filtering and paging."},
+		{"title", "Display title with embedded tabs and line breaks collapsed."},
+		{"id", "Display ID, expanded for ambiguous prefixes. Select uuid for a full episode ID."},
+		{"date", "First ten characters of the trimmed publication value, or blank when missing."},
+		{"uuid", "Full episode UUID, suitable for an exact episode selector."},
+		{"podcast", "Full podcast ID for --show-id, blank when unavailable."},
+		{"published", "Unshortened publication value, blank when unavailable."}}},
+	"queue ls": {3, []plainField{{"position", "Original one-based link position in the Web Player list."},
+		{"title", "Trimmed link title or (untitled) for an empty title."},
+		{"href", "Trimmed Web Player link, which can differ from an audio URL."}}},
+	"har hosts": {8, []plainField{{"host", "Lowercase destination hostname, combining ports and schemes."},
+		{"count", "All matching requests to the host, including unknown responses."},
+		{"informational", "Count of HTTP 100 through 199 responses."},
+		{"success", "Count of HTTP 200 through 299 responses."},
+		{"redirect", "Count of HTTP 300 through 399 responses, including 304."},
+		{"client_error", "Count of HTTP 400 through 499 responses."},
+		{"server_error", "Count of HTTP 500 through 599 responses."},
+		{"unknown", "Count with missing status or status outside 100 through 599."}}},
+	"har summarize": {5, []plainField{{"host", "Lowercase endpoint hostname without the port."},
+		{"method", "Normalized HTTP method."},
+		{"path", "Escaped request path without the query."},
+		{"count", "Requests to the same host, method and path after filtering."},
+		{"hints", "JSON array of hint names, empty when none apply."}}},
+	"har graphql": {5, []plainField{{"kind", "Either named for an operation or unnamed for a distinct path."},
+		{"path", "Request path for the operation or unnamed group."},
+		{"operation", "Operation name or a blank cell for unnamed requests."},
+		{"count", "Requests for the named operation at this path, blank for unnamed paths."},
+		{"variables", "JSON array of variable keys. Unnamed rows use an empty array."}}},
+}
+
+func (layout tableLayout) names() []string {
+	names := make([]string, len(layout.fields))
+	for i, f := range layout.fields {
+		names[i] = f.name
+	}
+	return names
+}
+
+type tableOptions struct {
+	header  bool
+	names   []string
+	indices []int
+}
+
+func registerTable(fs *flag.FlagSet) *tableOptions {
+	layout := plainTables[fs.Name()]
+	names := layout.names()
+	t := &tableOptions{names: names[:layout.defaults]}
+	fs.BoolVar(&t.header, "header", false, "include column names on the first line (implies --plain)")
+	fs.Func("columns", "choose comma-separated columns in output order (implies --plain): "+strings.Join(names, ", "), func(raw string) error {
+		selected := strings.Split(raw, ",")
+		indices := make([]int, 0, len(selected))
+		for i, name := range selected {
+			name = strings.TrimSpace(name)
+			idx := slices.Index(names, name)
+			if idx < 0 {
+				return fmt.Errorf("choose columns from %s", strings.Join(names, ", "))
+			}
+			if slices.Contains(indices, idx) {
+				return fmt.Errorf("duplicate column %s", name)
+			}
+			selected[i] = name
+			indices = append(indices, idx)
+		}
+		t.names, t.indices = selected, indices
+		return nil
+	})
+	return t
+}
+
+func (t *tableOptions) enabled() bool { return t.header || t.indices != nil }
+
+func (t *tableOptions) writeHeader(out *checkedWriter) error {
+	if t.header {
+		out.WriteString(strings.Join(t.names, "\t") + "\n")
+	}
+	return out.err
+}
+
+// Source cells follow the layout order, with opt-in fields last.
+func (t *tableOptions) writeRow(out *checkedWriter, cells ...string) error {
+	var b strings.Builder
+	for i := range t.names {
+		if i > 0 {
+			b.WriteByte('\t')
+		}
+		idx := i
+		if t.indices != nil {
+			idx = t.indices[i]
+		}
+		b.WriteString(cells[idx])
+	}
+	b.WriteByte('\n')
+	_, err := out.WriteString(b.String())
+	return err
+}
