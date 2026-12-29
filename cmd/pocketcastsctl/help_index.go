@@ -84,7 +84,7 @@ func helpAliases() map[string][]string {
 	return aliases
 }
 
-var helpListModes = []string{"--list", "--plain", "--json"}
+var helpListModes = []string{"--list", "--plain", "--json", "--examples"}
 
 func synopsisTokens(usage string) []string {
 	synopsis, _, _ := strings.Cut(usage, "\n")
@@ -96,20 +96,27 @@ func (entry helpEntry) matches(words []string) bool {
 		return true
 	}
 	aliases := strings.Join(entry.Aliases, " ")
+	synopsis, _, _ := strings.Cut(entry.Usage, "\n")
+	return matchesHelp(words, entry.Command+" "+entry.Summary+" "+aliases, synopsis+" "+aliases)
+}
+
+// Match prose and command text by substring, but flags only as whole
+// tokens in the supplied syntax. The empty --host= value is intentional.
+func matchesHelp(words []string, summary, syntax string) bool {
 	var text string
 	var options []string
 	for _, word := range words {
 		if strings.HasPrefix(word, "--") {
 			if options == nil {
-				options = append(synopsisTokens(entry.Usage), strings.Fields(aliases)...)
+				options = synopsisTokens(syntax)
 			}
-			if !slices.Contains(options, word) {
+			if !slices.Contains(options, word) && !slices.Contains(options, word+"=") {
 				return false
 			}
 			continue
 		}
 		if text == "" {
-			text = strings.ToLower(entry.Command + " " + entry.Summary + " " + aliases)
+			text = strings.ToLower(summary)
 		}
 		if !strings.Contains(text, word) {
 			return false
@@ -123,6 +130,9 @@ func (cli commandHost) listHelp(mode string, args []string) int {
 	if len(args) > 0 && len(words) == 0 {
 		cli.errln("help: enter a search term or omit it to list all commands")
 		return 2
+	}
+	if mode == "--examples" {
+		return cli.printExamples(words)
 	}
 	aliases := helpAliases()
 	entries := make([]helpEntry, 0, len(commandSummaries))

@@ -94,7 +94,8 @@ Command reference:
   pocketcastsctl config set browser <name>
   pocketcastsctl completion <bash|zsh|fish>
   pocketcastsctl help [command ...]
-  pocketcastsctl help --list|--plain|--json [terms ...]
+  pocketcastsctl help --list|--plain|--json|--examples [terms ...]
+  pocketcastsctl help --examples queue --dry-run   (show preview commands)
   pocketcastsctl help --list queue --dry-run   (find queue commands with previews)
 
 Deprecated shortcut:

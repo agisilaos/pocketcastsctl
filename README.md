@@ -287,6 +287,7 @@ pocketcastsctl help local
 
 To find commands offline in a build from main, try `pocketcastsctl help --list`
 or narrow the list with `pocketcastsctl help --list queue --dry-run`.
+For commands you can adapt, use `pocketcastsctl help --examples queue`.
 See [searchable command help](docs/automation.md#searchable-command-help)
 for script output and flag matching.
 

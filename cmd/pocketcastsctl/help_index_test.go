@@ -20,6 +20,21 @@ func TestHelpDirectory(t *testing.T) {
 		}
 		return out
 	}
+	all := query("--examples")
+	for _, example := range helpExamples {
+		if !strings.Contains(all, "  pocketcastsctl "+example.args+"\n") {
+			t.Error(example.args)
+		}
+	}
+	if got := query("--examples", "QUEUE", "--dry-run"); !strings.Contains(got, "queue api move") || strings.Contains(got, "queue api pick") {
+		t.Error(got)
+	}
+	if got := query("--examples", "--host"); !strings.Contains(got, "--host=") || !strings.Contains(got, "--host pocketcasts.com") {
+		t.Error(got)
+	}
+	if got := query("--examples", "--dry"); !strings.Contains(got, "No examples matched") {
+		t.Error(got)
+	}
 	var rows []helpEntry
 	if err := json.Unmarshal([]byte(query("--json")), &rows); err != nil {
 		t.Fatal(err)

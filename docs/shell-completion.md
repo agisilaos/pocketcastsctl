@@ -13,6 +13,8 @@ For offline searches, type `pocketcastsctl help --` and press Tab to see
 the output modes. After `help --list `, complete a command name or start
 typing a flag like `--brow` to search across commands. Completion offers
 the first term. Add more terms by hand to narrow the results.
+After `help --examples `, Tab offers only commands and flags used in the
+examples. Try `help --examples --dr` for preview commands.
 
 To turn off a switch, type `pocketcastsctl now --watch=f` and press Tab.
 An explicit `=` offers boolean values for switches. With `doctor --full`

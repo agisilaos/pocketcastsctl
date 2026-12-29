@@ -83,7 +83,11 @@ func helpCompletion() completionCommand {
 	slices.Sort(terms)
 	terms = slices.Compact(terms)
 	for _, mode := range helpListModes {
-		root.children = append(root.children, completionCommand{name: mode, values: terms})
+		values := terms
+		if mode == "--examples" {
+			values = exampleTerms()
+		}
+		root.children = append(root.children, completionCommand{name: mode, values: values})
 	}
 	return root
 }

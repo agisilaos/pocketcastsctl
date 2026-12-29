@@ -1,0 +1,68 @@
+package main
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+)
+
+// These are displayed as text only. Keep the arguments literal so examples
+// can be checked against the CLI without shell expansion.
+var helpExamples = []struct{ task, args string }{
+	{"Inspect saved settings without defaults or environment overrides.", "config show --saved --json"},
+	{"Check the active credential source without calling the API.", "auth status --plain"},
+	{"Check setup requirements without offering sign-in prompts.", "setup check --no-input --json"},
+	{"Preview suggested repairs without API verification or applying changes.", "doctor --quick --fix"},
+	{"Find network diagnostics by code or description.", "doctor explain --list network --plain"},
+	{"Look up recovery advice for a missing API session.", "doctor explain doctor.auth.session_missing --json"},
+	{"Find commands that can preview a queue change.", "help --plain queue --dry-run"},
+	{"List matching Up Next titles with original queue positions.", "queue api ls --search news --limit 5 --plain"},
+	{"Get full episode UUIDs for the first three Up Next entries.", "queue api ls --limit 3 --json"},
+	{"Preview playing queue position one in the Web Player.", "queue api play index:1 --dry-run"},
+	{"Preview a numeric title without interpreting it as a queue position.", "queue api play title:2026 --dry-run"},
+	{"Choose a recent unplayed episode and print its UUID without playback.", "queue api pick --recent --unplayed --limit 10 --no-play"},
+	{"Choose from episodes with saved progress and print the selected UUID.", "queue api pick --in-progress --no-play"},
+	{"Preview moving the third episode to the front of Up Next.", "queue api bump 3 --dry-run"},
+	{"Inspect a move from position five to two as JSON.", "queue api move 5 2 --dry-run --json"},
+	{"Find repeated episode IDs without editing Up Next.", "queue api dedupe --dry-run --json"},
+	{"Preview local playback from the beginning despite saved progress.", "local play 1 --from-start --dry-run"},
+	{"List unfinished episodes and saved positions for local playback.", "continue --local --dry-run"},
+	{"Check which local player the CLI is managing.", "local status --json"},
+	{"Read the current Web Player episode details in Safari.", "web status --browser safari --details --plain"},
+	{"Find visible episode links in the Web Player tab by title.", "queue ls --search news --limit 5 --json"},
+	{"Count endpoints across all hosts in a saved capture.", "har summarize capture.har --host= --plain"},
+	{"Inspect GraphQL operations for a domain and its subdomains.", "har graphql capture.har --host pocketcasts.com --json"},
+	{"Watch three dashboard updates at a five-second interval.", "now --watch --interval 5s --max-updates 3"},
+}
+
+func (cli commandHost) printExamples(words []string) int {
+	out := cli.checkedStdout()
+	found := false
+	for _, example := range helpExamples {
+		if !matchesHelp(words, example.task+" "+example.args, example.args) {
+			continue
+		}
+		found = true
+		if _, err := fmt.Fprintf(out, "%s\n  pocketcastsctl %s\n", example.task, example.args); err != nil {
+			break
+		}
+	}
+	if !found {
+		fmt.Fprintln(out, "No examples matched. Try fewer words or run pocketcastsctl help --examples.")
+	}
+	return cli.outputStatus("help", out.err)
+}
+
+func exampleTerms() []string {
+	var terms []string
+	for _, example := range helpExamples {
+		for i, word := range strings.Fields(example.args) {
+			if i == 0 || strings.HasPrefix(word, "--") {
+				flag, _, _ := strings.Cut(word, "=")
+				terms = append(terms, flag)
+			}
+		}
+	}
+	slices.Sort(terms)
+	return slices.Compact(terms)
+}

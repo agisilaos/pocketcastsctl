@@ -27,6 +27,15 @@ returns an array with `command`, `summary`, `usage` and optional `aliases`.
 No matches means exit 0 with no plain rows or an empty JSON array.
 Use `pocketcastsctl help queue api play` for one command's syntax.
 
+### Find a working example
+
+Run `pocketcastsctl help --examples` for annotated commands. Narrow the
+results with `pocketcastsctl help --examples queue --dry-run` or
+`pocketcastsctl help --examples --host`. Words match the task and example
+text, and flags must appear in the example itself. Help never executes
+the commands. Replace example titles, queue positions and file paths with
+your own before running one.
+
 ## Output modes
 
 Human queue listings, playback previews and dashboard rows collapse embedded
@@ -54,6 +63,10 @@ short write. In v0.4.0, they can exit 0 with a partial script.
 | `now` | dashboard with Web Player playback details | key/value lines | full snapshot object |
 | `setup` | guided onboarding | key/value step report | structured step report |
 | `doctor` | checklist | tab-separated checks | structured checks + counts |
+| `doctor explain` | one explanation | code, title, description and fix | explanation object |
+| `doctor explain --list` | matching codes and titles | one code per line | diagnostic array |
+| `har summarize` | endpoints and counts | [endpoint rows](troubleshooting.md#har-diagnostics) | report with totals |
+| `har graphql` | names and variable keys | [operation rows](troubleshooting.md#har-diagnostics) | report with totals |
 | `web tabs` | URL list | one URL per row, embedded tabs and line breaks collapsed | JSON array preserving the original URLs |
 | `auth login` | guided terminal login | status fields | structured result/error |
 | `auth import-browser` | explicit session import | status fields | structured result/error |
