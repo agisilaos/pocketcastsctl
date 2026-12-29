@@ -197,7 +197,10 @@ func watchNow(ctx context.Context, interval time.Duration, limit int, collect fu
 }
 
 func (cli invocation) runNowInteractive(actions [][]string) int {
-	fmt.Fprint(cli.stderr, "Run suggested action number (or press Enter to skip): ")
+	out := cli.checkedStderr()
+	if _, err := fmt.Fprint(out, "Run suggested action number (or press Enter to skip): "); err != nil {
+		return 1
+	}
 	input := bufio.NewReader(cli.stdin)
 	line, err := input.ReadString('\n')
 	if err != nil && !errors.Is(err, io.EOF) {
@@ -215,7 +218,9 @@ func (cli invocation) runNowInteractive(actions [][]string) int {
 		return 2
 	}
 	actionArgs := actions[n-1]
-	fmt.Fprintf(cli.stderr, "now: running `%s`\n", strings.Join(actionArgs, " "))
+	if _, err := fmt.Fprintf(out, "now: running `%s`\n", strings.Join(actionArgs, " ")); err != nil {
+		return 1
+	}
 	// A pipe can supply both answers in one read. Keep terminal files
 	// intact so interactive commands can still check their descriptors.
 	if !cli.stdinIsTTY() {

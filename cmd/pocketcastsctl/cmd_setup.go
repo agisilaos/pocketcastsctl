@@ -264,9 +264,13 @@ func (cli invocation) setupStepAuth(cfg config.Config, opts setupOptions) setupO
 			"pocketcastsctl auth import-browser --browser <chrome|dia|safari> [--profile <name>]",
 		}}
 	}
-	fmt.Fprintln(cli.stderr, "How would you like to sign in?")
-	fmt.Fprintln(cli.stderr, "  1. Use your Pocket Casts email and password")
-	fmt.Fprintln(cli.stderr, "  2. Import a signed-in session from Chrome, Dia or Safari")
+	menu := cli.checkedStderr()
+	fmt.Fprintln(menu, "How would you like to sign in?")
+	fmt.Fprintln(menu, "  1. Use your Pocket Casts email and password")
+	fmt.Fprintln(menu, "  2. Import a signed-in session from Chrome, Dia or Safari")
+	if menu.err != nil {
+		return setupOutcome{step: setupStep{ID: "auth", Status: "fail", Message: fmt.Sprintf("write sign-in menu: %v", menu.err)}, exitCode: 1}
+	}
 	canceled := setupOutcome{step: setupStep{
 		ID: "auth", Status: "fail", Message: "sign-in canceled",
 		Hint: "run `pocketcastsctl setup` in a terminal",

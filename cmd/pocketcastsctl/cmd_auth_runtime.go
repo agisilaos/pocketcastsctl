@@ -109,8 +109,12 @@ func (cli commandHost) warnLegacyCredential(cfg config.Config) {
 }
 
 func (cli commandHost) promptSignIn(reader *bufio.Reader, prompt, retry string, valid func(string) bool) (string, bool) {
+	out := cli.checkedStderr()
 	for {
-		fmt.Fprint(cli.stderr, prompt)
+		fmt.Fprint(out, prompt)
+		if out.err != nil {
+			return "", false
+		}
 		line, err := reader.ReadString('\n')
 		if err != nil {
 			fmt.Fprintln(cli.stderr)
@@ -120,7 +124,7 @@ func (cli commandHost) promptSignIn(reader *bufio.Reader, prompt, retry string, 
 		if valid(choice) {
 			return choice, true
 		}
-		fmt.Fprintln(cli.stderr, retry)
+		fmt.Fprintln(out, retry)
 	}
 }
 
@@ -128,7 +132,9 @@ func (cli commandHost) promptSecret(prompt string) (string, error) {
 	if !cli.stdinIsTTY() {
 		return "", fmt.Errorf("cannot prompt because stdin is not a terminal")
 	}
-	fmt.Fprint(cli.stderr, prompt)
+	if _, err := fmt.Fprint(cli.checkedStderr(), prompt); err != nil {
+		return "", fmt.Errorf("write password prompt: %w", err)
+	}
 	raw, err := term.ReadPassword(terminalFD(cli.stdin))
 	fmt.Fprintln(cli.stderr)
 	if err != nil {
@@ -174,7 +180,9 @@ func (cli commandHost) confirmSessionReplacement(current authn.ResolvedSession, 
 	if !interactive || !cli.stdinIsTTY() {
 		return false, fmt.Errorf("replacing an API session with a different or unknown account requires --force in non-interactive mode")
 	}
-	fmt.Fprint(cli.stderr, "Replace the active Pocket Casts account session? [y/N]: ")
+	if _, err := fmt.Fprint(cli.checkedStderr(), "Replace the active Pocket Casts account session? [y/N]: "); err != nil {
+		return false, fmt.Errorf("write replacement prompt: %w", err)
+	}
 	line, err := bufio.NewReader(cli.stdin).ReadString('\n')
 	if err != nil {
 		return true, err

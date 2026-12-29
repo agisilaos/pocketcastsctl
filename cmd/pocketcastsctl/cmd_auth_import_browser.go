@@ -131,16 +131,20 @@ func (cli commandHost) selectBrowserCandidate(candidates []authn.BrowserCandidat
 		}
 		return authn.BrowserCandidate{}, fmt.Errorf("multiple signed-in profiles found (%s); rerun with --profile", strings.Join(profiles, ", "))
 	}
-	fmt.Fprintln(cli.stderr, "Multiple signed-in Pocket Casts profiles found:")
+	out := cli.checkedStderr()
+	fmt.Fprintln(out, "Multiple signed-in Pocket Casts profiles found:")
 	for index, candidate := range candidates {
-		fmt.Fprintf(cli.stderr, "  %d. %s\n", index+1, authn.BrowserProfileName(candidate.Profile))
+		fmt.Fprintf(out, "  %d. %s\n", index+1, authn.BrowserProfileName(candidate.Profile))
 	}
 	reader := setupReader
 	if reader == nil {
 		reader = bufio.NewReader(cli.stdin)
 	}
 	for {
-		fmt.Fprint(cli.stderr, "Choose a profile: ")
+		fmt.Fprint(out, "Choose a profile: ")
+		if out.err != nil {
+			return authn.BrowserCandidate{}, fmt.Errorf("write profile selection: %w", out.err)
+		}
 		line, err := reader.ReadString('\n')
 		if err != nil {
 			return authn.BrowserCandidate{}, err
@@ -152,6 +156,6 @@ func (cli commandHost) selectBrowserCandidate(candidates []authn.BrowserCandidat
 		if setupReader == nil {
 			return authn.BrowserCandidate{}, errors.New("invalid profile selection")
 		}
-		fmt.Fprintf(cli.stderr, "Choose a profile from 1 to %d.\n", len(candidates))
+		fmt.Fprintf(out, "Choose a profile from 1 to %d.\n", len(candidates))
 	}
 }
