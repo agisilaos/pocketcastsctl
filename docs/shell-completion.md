@@ -18,7 +18,11 @@ examples. Try `help --examples --dr` for preview commands.
 
 After `help --layout ` or `help --json-layout `, Tab suggests command words,
 formats, field names and layout options. Type `queue --columns ` and press
-Tab for a first column name. Use commas to request more columns.
+Tab for a first column name. Continue without spaces after each comma.
+For example, Tab expands `queue --plain --columns title,uu` to
+`queue --plain --columns title,uuid`. It also works with
+`--columns=title,uu`. Already selected names disappear. If Tab offers
+nothing, check for a duplicate, empty or unknown name before the comma.
 
 After `help --fields ` or `help --json-fields `, Tab suggests covered command words, field names and
 report modes. Try `help --fields token_sec` to find the expiry countdown.

@@ -452,6 +452,17 @@ _pocketcastsctl_candidates() {
   else
     choices=("${children[@]}" "${option_names[@]}" "${values[@]}")
   fi
+  if [[ "$pending" == --columns ]]; then
+    local field
+    while [[ "$cur" == *,* ]]; do
+      field="${cur%%,*}"
+      _pocketcastsctl_has_word "$field" "${choices[@]}" || return 0
+      _pocketcastsctl_has_word "$field" "${excluded[@]}" && return 0
+      excluded+=("$field")
+      prefix="$prefix$field,"
+      cur="${cur#*,}"
+    done
+  fi
   for candidate in "${choices[@]}"; do
     [[ "$candidate" == "$cur"* ]] || continue
     _pocketcastsctl_has_word "$candidate" "${excluded[@]}" && continue
@@ -609,6 +620,16 @@ func renderFishCompletion(tree completionCommand, codes doctorCatalog) string {
     else
         set choices $children $option_names $values
     end
+    if test "$pending" = --columns
+        while string match -q '*,*' -- "$cur"
+            set -l pair (string split -m1 , -- "$cur")
+            contains -- "$pair[1]" $choices; or return
+            contains -- "$pair[1]" $excluded; and return
+            set -a excluded "$pair[1]"
+            set prefix "$prefix$pair[1],"
+            set cur "$pair[2]"
+        end
+    end
     set -l pattern (string escape --style=regex -- "$cur")
     for candidate in $choices
         if string match -qr -- "^$pattern" "$candidate"
@@ -688,6 +709,9 @@ func (cli invocation) completionScript(shell string) (string, bool) {
     # A quote around the whole assignment protects its equals sign.
     if [[ "$raw_cur" == -?*=* && "$COMP_WORDBREAKS" == *"="* ]]; then
       candidate="${candidate#*=}"
+    fi
+    if [[ "$raw_cur" == *,* && "$COMP_WORDBREAKS" == *","* && "$raw_cur" != *\"* && "$raw_cur" != *\'* ]]; then
+      candidate="${candidate##*,}"
     fi
     COMPREPLY+=("$candidate")
   done < <(

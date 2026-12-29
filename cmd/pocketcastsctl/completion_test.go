@@ -354,6 +354,14 @@ func TestCompletionValuesAndScope(t *testing.T) {
 		{"browser after selector", []string{"queue", "api", "play", "1", "--browser"}, "c", []string{"chrome"}},
 		{"local play flags after selector", []string{"local", "play", "1"}, "--f", []string{"--from-start"}},
 		{"host status class", []string{"har", "hosts", "--status"}, "4", []string{"4xx"}},
+		{"second column", []string{"queue", "--columns"}, "title,uu", []string{"title,uuid"}},
+		{"several columns", []string{"queue", "api", "ls", "--columns"}, "position,title,pr", []string{"position,title,progress"}},
+		{"assignment after file", []string{"har", "statuses", "file.har"}, "--columns=host,co", []string{"--columns=host,count"}},
+		{"remaining columns", []string{"queue", "ls", "--columns"}, "href,title,", []string{"href,title,position"}},
+		{"selected column", []string{"queue", "--columns"}, "title,ti", nil},
+		{"wrong layout", []string{"queue", "ls", "--columns"}, "uuid,ti", nil},
+		{"duplicate prefix", []string{"queue", "--columns"}, "title,title,uu", nil},
+		{"empty column", []string{"queue", "--columns"}, "title,,uu", nil},
 		{"queue columns", []string{"queue", "--columns"}, "uu", []string{"uuid"}},
 		{"web column", []string{"queue", "ls", "--columns"}, "hr", []string{"href"}},
 		{"graphql column", []string{"har", "graphql", "--columns"}, "var", []string{"variables"}},
@@ -462,6 +470,7 @@ func TestCompletionBashWordBreakBoundaries(t *testing.T) {
 		{"split assignment", "pocketcastsctl web login --browser=c", []string{"web", "login", "--browser", "=", "c"}, []string{"chrome"}},
 		{"empty assignment", "pocketcastsctl web login --browser=", []string{"web", "login", "--browser", "="}, []string{"safari", "chrome", "dia", "arc", "brave", "edge"}},
 		{"empty assignment fragment", "pocketcastsctl web login --browser=", []string{"web", "login", "--browser", "=", ""}, []string{"safari", "chrome", "dia", "arc", "brave", "edge"}},
+		{"custom comma break", "pocketcastsctl queue --columns=title,uu", []string{"queue", "--columns", "=", "title", ",", "uu"}, []string{"uuid"}},
 		{"completed assignment", "pocketcastsctl web login --browser=chrome --u", []string{"web", "login", "--browser", "=", "chrome", "--u"}, []string{"--url"}},
 		{"url", "pocketcastsctl web login --url https://x --browser c", []string{"web", "login", "--url", "https", ":", "//x", "--browser", "c"}, []string{"chrome"}},
 		{"timestamp", "pocketcastsctl queue api add --published 2024-05-01T10:00:00Z --r", []string{"queue", "api", "add", "--published", "2024-05-01T10", ":", "00", ":", "00Z", "--r"}, []string{"--raw"}},
@@ -473,7 +482,7 @@ func TestCompletionBashWordBreakBoundaries(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			args := []string{"--noprofile", "--norc", "-c", `source "$1"; COMP_LINE="$2"; if (( BASH_VERSINFO[0] < 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] <= 2) )); then LC_ALL=C; fi; COMP_POINT=${#COMP_LINE}; shift 2; COMP_WORDS=(pocketcastsctl "$@"); COMP_CWORD=$((${#COMP_WORDS[@]}-1)); _pocketcastsctl_completions; printf '%s\n' "${COMPREPLY[@]}"`, "_", script, tc.line}
+			args := []string{"--noprofile", "--norc", "-c", `source "$1"; COMP_LINE="$2"; COMP_WORDBREAKS="$COMP_WORDBREAKS,"; if (( BASH_VERSINFO[0] < 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] <= 2) )); then LC_ALL=C; fi; COMP_POINT=${#COMP_LINE}; shift 2; COMP_WORDS=(pocketcastsctl "$@"); COMP_CWORD=$((${#COMP_WORDS[@]}-1)); _pocketcastsctl_completions; printf '%s\n' "${COMPREPLY[@]}"`, "_", script, tc.line}
 			output, err := exec.Command(executable, append(args, tc.words...)...).CombinedOutput()
 			if err != nil {
 				t.Fatalf("bash completion: %v: %s", err, output)
