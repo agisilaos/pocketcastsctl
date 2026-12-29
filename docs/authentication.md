@@ -25,6 +25,11 @@ pocketcastsctl auth import-browser --browser chrome --profile 'Profile 1'
 pocketcastsctl auth import-browser --browser safari
 ```
 
+If more than one Chrome or Dia profile has a valid session, choose one
+in the terminal or supply its profile directory name with `--profile`.
+Scripts using `--no-input`, `--json` or `--plain` need an explicit choice
+when multiple sessions match. Omit `--profile` for Safari.
+
 Terminal login and browser import resolve the active credential source before collecting or validating a replacement, then validate the candidate against the API before saving it. Access and refresh tokens are stored as separate, account/scope-aware macOS Keychain items; the JSON config contains only non-secret session metadata. The password and raw browser cookie are never stored or printed.
 
 If a session has neither an account ID nor an email address, each new sign-in

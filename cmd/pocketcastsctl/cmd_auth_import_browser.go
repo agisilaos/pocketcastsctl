@@ -26,10 +26,10 @@ type authImportBrowserOptions struct {
 
 func (cli invocation) runAuthImportBrowser(args []string, cfg config.Config) int {
 	fs := cli.commandFlags("auth import-browser")
-	browser := fs.String("browser", "", "browser source: chrome, dia, or safari")
-	profile := fs.String("profile", "", "browser profile directory name (for example, Profile 1)")
+	browser := fs.String("browser", "", "required import source (chrome, dia or safari). Leaves the playback browser unchanged")
+	profile := fs.String("profile", "", "Chrome or Dia profile directory name, such as 'Profile 1'. Omit for Safari")
 	force := fs.Bool("force", false, sessionReplacementForceHelp)
-	noInput := fs.Bool("no-input", false, "disable prompts")
+	noInput := fs.Bool("no-input", false, "disable prompts. Use --profile when multiple valid profiles are available")
 	mode, ok, code := cli.parseAuthFlags(fs, args)
 	if !ok {
 		return code

@@ -328,7 +328,7 @@ _pocketcastsctl_has_word() {
 _pocketcastsctl_candidates() {
   local cur="$1" command_path='' pending='' word option candidate prefix='' positional=0 flags_started=0 after_arguments=0 end_options=0
   shift
-  local active=' '
+  local active=' ' import_browser='' import_profile=''
   local -a children option_names value_options values choices excluded
   for word in "$@" ''; do
     case "$command_path" in
@@ -347,7 +347,14 @@ _pocketcastsctl_candidates() {
     # Process one final iteration to load the current path's metadata.
     if [[ $# -eq 0 ]]; then break; fi
     shift
-    if [[ -n "$pending" ]]; then pending=''; continue; fi
+    if [[ -n "$pending" ]]; then
+      case "$pending" in
+        --browser) import_browser="$word" ;;
+        --profile) import_profile="$word" ;;
+      esac
+      pending=''
+      continue
+    fi
     if [[ $end_options -eq 1 ]]; then return 0; fi
     if [[ "$word" == -- ]]; then
       if [[ $after_arguments -eq 0 || $positional -eq 1 ]]; then return 0; fi
@@ -366,7 +373,13 @@ _pocketcastsctl_candidates() {
       # The last assignment wins when a boolean option is repeated.
       active="${active/ $option / }"
       if _pocketcastsctl_has_word "$option" "${value_options[@]}"; then
-        [[ "$word" == *=* ]] || pending="$option"
+        if [[ "$word" != *=* ]]; then
+          pending="$option"
+        elif [[ "$option" == --browser ]]; then
+          import_browser="${word#*=}"
+        elif [[ "$option" == --profile ]]; then
+          import_profile="${word#*=}"
+        fi
       else
         case "$word" in
           *=0|*=false|*=False|*=FALSE|*=f|*=F) continue ;;
@@ -381,6 +394,10 @@ _pocketcastsctl_candidates() {
   if [[ $end_options -eq 0 && -z "$pending" && "$cur" == -?*=* ]]; then
     pending="${cur%%=*}"; prefix="$pending="; cur="${cur#*=}"
     [[ "$pending" == --* ]] || pending="-$pending"
+  fi
+  if [[ "$command_path" == 'auth import-browser' ]]; then
+    [[ "$import_browser" =~ ^[[:space:]]*[sS][aA][fF][aA][rR][iI][[:space:]]*$ ]] && excluded+=(--profile)
+    [[ "$import_profile" == *[![:space:]]* ]] && excluded+=(safari)
   fi
   if [[ "$command_path" == 'local status' || "$command_path" == 'status --local' ]]; then active=' '; fi
 `)
@@ -446,6 +463,8 @@ func renderFishCompletion(tree completionCommand) string {
     set -l value_options
     set -l values
     set -l active
+    set -l import_browser ''
+    set -l import_profile ''
     set -l remaining (count $tokens)
     for word in $tokens ''
         switch $command_path
@@ -467,6 +486,11 @@ func renderFishCompletion(tree completionCommand) string {
         end
         set remaining (math $remaining - 1)
         if test -n "$pending"
+            if test "$pending" = --browser
+                set import_browser "$word"
+            else if test "$pending" = --profile
+                set import_profile "$word"
+            end
             set pending ''
             continue
         end
@@ -494,6 +518,10 @@ func renderFishCompletion(tree completionCommand) string {
             if contains -- "$option" $value_options
                 if not string match -q '*=*' -- "$word"
                     set pending "$option"
+                else if test "$option" = --browser
+                    set import_browser (string split -m1 = -- "$word")[2]
+                else if test "$option" = --profile
+                    set import_profile (string split -m1 = -- "$word")[2]
                 end
             else if string match -qr -- '=(0|false|False|FALSE|f|F)$' "$word"
                 if contains -- "$option" $active
@@ -519,6 +547,10 @@ func renderFishCompletion(tree completionCommand) string {
         end
     end
     set -l excluded
+    if test "$command_path" = 'auth import-browser'
+        string match -qri -- '^[[:space:]]*safari[[:space:]]*$' "$import_browser"; and set -a excluded --profile
+        string match -qr -- '[^[:space:]]' "$import_profile"; and set -a excluded safari
+    end
     if contains -- "$command_path" 'local status' 'status --local'
         set active
     end

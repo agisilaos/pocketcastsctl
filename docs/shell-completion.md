@@ -19,6 +19,10 @@ An explicit `=` offers boolean values for switches. With `doctor --full`
 already set, `--quick=` offers only `false`. A space starts the next
 argument, so keep the value attached as in `--watch=false`.
 
+For `auth import-browser`, selecting Safari hides `--profile`. Supplying a
+nonempty profile limits browser suggestions to Chrome and Dia. Changing
+the browser or clearing the profile with `--profile=` updates suggestions.
+
 After upgrading, regenerate the script and reload your shell to pick up
 the new checks for incompatible flags.
 
