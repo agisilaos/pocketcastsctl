@@ -35,24 +35,31 @@ type destination struct {
 	port, query        bool
 }
 
-// Cache one accepted and one rejected URL for interleaved API calls.
 func scanEntries(f File, opts ReportOptions, visit func(*Entry, destination)) int {
+	return scanFiltered(f.Log.Entries, opts, func(e *Entry) (int, string, string) {
+		return e.Response.Status, e.Request.Method, e.Request.URL
+	}, visit)
+}
+
+// Cache one accepted and one rejected URL for interleaved API calls.
+// Each report can decode just the fields it needs.
+func scanFiltered[T any](entries []T, opts ReportOptions, fields func(*T) (int, string, string), visit func(*T, destination)) int {
 	filter := strings.ToLower(strings.TrimSpace(opts.Host))
 	method := strings.TrimSpace(opts.Method)
 	suffix := "." + filter
 	var last, rejected string
 	var target destination
 	matched := 0
-	for i := range f.Log.Entries {
-		entry := &f.Log.Entries[i]
-		if !opts.Status.matches(entry.Response.Status) {
+	for i := range entries {
+		entry := &entries[i]
+		status, verb, address := fields(entry)
+		if !opts.Status.matches(status) {
 			continue
 		}
-		req := &entry.Request
-		if method != "" && !strings.EqualFold(strings.TrimSpace(req.Method), method) {
+		if method != "" && !strings.EqualFold(strings.TrimSpace(verb), method) {
 			continue
 		}
-		raw := strings.TrimSpace(req.URL)
+		raw := strings.TrimSpace(address)
 		if raw == "" || raw == rejected {
 			continue
 		}
