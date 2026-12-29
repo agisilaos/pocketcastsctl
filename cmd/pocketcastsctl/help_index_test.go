@@ -20,6 +20,31 @@ func TestHelpDirectory(t *testing.T) {
 		}
 		return out
 	}
+	guide := query("--flags")
+	for flag, note := range flagNotes {
+		if !strings.Contains(guide, flag+"  "+note+"\n") {
+			t.Errorf("unused note: %s", flag)
+		}
+	}
+	for name := range commandSummaries {
+		for _, flag := range synopsisTokens(usageText[name]) {
+			if strings.HasPrefix(flag, "--") && flagNote(name, flag) == "" {
+				t.Errorf("%s missing %s", name, flag)
+			}
+		}
+	}
+	if got := query("--flags", "QUEUE", "--force"); !strings.Contains(got, "queue api rm") || strings.Contains(got, "auth login") || strings.Contains(got, "--dry-run  ") {
+		t.Error(got)
+	}
+	if got := query("--flags", "--raw"); strings.Count(got, "--raw  ") != 3 {
+		t.Error(got)
+	}
+	if got := query("--flags", "confirmation", "config"); !strings.Contains(got, "No flags matched") {
+		t.Error(got)
+	}
+	if got := query("--flags", "--bro"); !strings.Contains(got, "No flags matched") {
+		t.Error(got)
+	}
 	all := query("--examples")
 	for _, example := range helpExamples {
 		if !strings.Contains(all, "  pocketcastsctl "+example.args+"\n") {

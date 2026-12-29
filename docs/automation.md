@@ -29,6 +29,13 @@ Use `pocketcastsctl help queue api play` for one command's syntax.
 
 ### Find a working example
 
+Use `pocketcastsctl help --flags` to compare flag meanings across canonical
+commands. Search by description, command words or one exact flag name.
+For example, `pocketcastsctl help --flags queue --raw` distinguishes live
+listings, change responses and compatibility flags. Each result groups
+commands where the flag has the same effect. For combinations of flags
+on one command, use `help --list`.
+
 Run `pocketcastsctl help --examples` for annotated commands. Narrow the
 results with `pocketcastsctl help --examples queue --dry-run` or
 `pocketcastsctl help --examples --host`. Words match the task and example

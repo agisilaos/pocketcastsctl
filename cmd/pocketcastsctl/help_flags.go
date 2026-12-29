@@ -1,0 +1,121 @@
+package main
+
+import (
+	"cmp"
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+)
+
+// The command synopsis determines where a flag is available. These notes
+// describe its effect, including exceptions to the common meaning.
+var flagNotes = map[string]string{
+	"--apply":          "Make supported Doctor repairs. Requires --fix.",
+	"--browser":        "Choose the browser for Web Player automation.",
+	"--browser-app":    "Specify the macOS application name, quoting any spaces.",
+	"--details":        "Include episode and position details in text output.",
+	"--dry-run":        "Resolve the episode without starting playback.",
+	"--email":          "Set the sign-in address without prompting for it.",
+	"--episode-json":   "Pass one quoted episode object instead of individual fields.",
+	"--fix":            "Preview suggested repairs. Add --apply to make supported changes.",
+	"--force":          "Skip account replacement confirmation. Environment credentials still take precedence.",
+	"--from-start":     "Play from the beginning even when a saved position exists.",
+	"--full":           "Run default checks including API validation, which can refresh credentials.",
+	"--host":           "Include a hostname and its subdomains. Use --host= for all hosts.",
+	"--in-progress":    "Show episodes with a saved position, excluding conflicting progress.",
+	"--interactive":    "Prompt to run a suggested dashboard action.",
+	"--interval":       "Set the delay between watch updates with a positive duration such as 5s.",
+	"--json":           "Write structured JSON for scripts.",
+	"--limit":          "Cap results after filtering. Zero removes the cap.",
+	"--list":           "Browse diagnostic codes or filter by code, title and description.",
+	"--local":          "Resume with mpv instead of the Web Player. Omit browser flags.",
+	"--max-updates":    "Stop watch mode after N snapshots. Zero keeps watching.",
+	"--method":         "Match an HTTP method such as POST without regard to case.",
+	"--min-count":      "Hide groups below a request count. Positive thresholds exclude unnamed paths.",
+	"--no-input":       "Disable interactive prompts.",
+	"--no-play":        "Print the chosen episode UUID without opening the Web Player.",
+	"--password-stdin": "Read the password from standard input so it stays out of command arguments.",
+	"--path-prefix":    "Match the start of the escaped URL path, including the leading slash.",
+	"--plain":          "Write line-oriented output for shell pipelines.",
+	"--podcast":        "Supply the parent podcast UUID alongside the episode UUID.",
+	"--profile":        "Choose a Chrome or Dia profile directory. Omit for Safari.",
+	"--published":      "Set the publication time as an RFC3339 timestamp with a time zone.",
+	"--quick":          "Skip API validation during Doctor checks.",
+	"--raw":            "Print the original API response for the queue change.",
+	"--recent":         "Sort newest first, keeping queue order for ties and undated episodes last.",
+	"--reveal-secrets": "Expose the API base URL and header values. Keep this output private.",
+	"--saved":          "Read stored settings without defaults or environment overrides.",
+	"--search":         "Filter episodes by a title substring.",
+	"--stdin":          "Read one complete HAR capture from standard input instead of a file.",
+	"--title":          "Set the episode title. Quote titles containing spaces.",
+	"--top":            "Rank counted groups by frequency and keep the first N. Zero restores default order.",
+	"--unplayed":       "Show episodes without saved progress, excluding conflicting positions.",
+	"--url":            "Provide the direct episode audio URL.",
+	"--url-contains":   "Target a browser tab by a substring of its URL.",
+	"--uuid":           "Supply the episode UUID. Queue positions are not accepted.",
+	"--verify-auth":    "Check the active session against the API when loading the dashboard.",
+	"--watch":          "Refresh the dashboard repeatedly until interrupted or the snapshot limit is reached.",
+	"--web-base":       "Set the Web Player base URL used to build episode links.",
+}
+
+func flagNote(command, flag string) string {
+	switch command + " " + flag {
+	case "auth import-browser --browser":
+		return "Select Chrome, Dia or Safari as the API session source."
+	case "config init --force":
+		return "Replace an existing configuration file."
+	case "queue api rm --force":
+		return "Remove without confirmation. Required for noninteractive removal."
+	case "queue api rm --dry-run":
+		return "Print trimmed UUIDs without prompting or sending a removal request."
+	case "continue --dry-run":
+		return "List unfinished episodes and positions without choosing a target."
+	case "queue api bump --dry-run", "queue api move --dry-run", "queue api dedupe --dry-run":
+		return "Preview the resulting queue. Reorder writes are blocked."
+	case "queue api ls --raw":
+		return "Fetch the full live response, ignoring search and limit."
+	case "queue api bump --raw", "queue api move --raw", "queue api dedupe --raw":
+		return "Accepted for compatibility only. Preview output stays unchanged."
+	case "web login --url":
+		return "Open this page instead of the default Web Player sign-in page."
+	case "queue api play --search":
+		return "Filter titles before resolving a selector. Use index:N for an original position."
+	case "doctor explain --plain":
+		return "Print codes only with --list or one tab-separated explanation."
+	case "queue api ls --plain":
+		return "Print position, title, disambiguated ID and date as tab-separated fields."
+	}
+	return flagNotes[flag]
+}
+
+type flagTopic struct{ flag, note string }
+
+func (cli commandHost) printFlagGuide(words []string) int {
+	// Match before grouping so a command term narrows the displayed scope.
+	topics := make(map[flagTopic][]string)
+	for _, command := range slices.Sorted(maps.Keys(commandSummaries)) {
+		for _, flag := range synopsisTokens(usageText[command]) {
+			if !strings.HasPrefix(flag, "--") {
+				continue
+			}
+			note := flagNote(command, flag)
+			if matchesHelp(words, command+" "+flag+" "+note, flag) {
+				topic := flagTopic{flag, note}
+				topics[topic] = append(topics[topic], command)
+			}
+		}
+	}
+	out := cli.checkedStdout()
+	if len(topics) == 0 {
+		fmt.Fprintln(out, "No flags matched. Try fewer words or run pocketcastsctl help --flags.")
+	}
+	for _, topic := range slices.SortedFunc(maps.Keys(topics), func(a, b flagTopic) int {
+		return cmp.Or(cmp.Compare(a.flag, b.flag), cmp.Compare(a.note, b.note))
+	}) {
+		if _, err := fmt.Fprintf(out, "%s  %s\n  %s\n", topic.flag, topic.note, strings.Join(topics[topic], ", ")); err != nil {
+			break
+		}
+	}
+	return cli.outputStatus("help", out.err)
+}

@@ -542,8 +542,8 @@ type doctorListing struct {
 }
 
 func (cli invocation) listDoctorCodes(args []string, jsonOut, plain bool) int {
-	words := strings.Fields(strings.ToLower(strings.Join(args, " ")))
-	if len(args) > 0 && len(words) == 0 {
+	words, valid := searchWords(args)
+	if !valid {
 		cli.errln("doctor explain: supply search words or omit them to list all codes")
 		return 2
 	}
