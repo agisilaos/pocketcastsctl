@@ -67,7 +67,7 @@ func TestHARReportFailures(t *testing.T) {
 	if err := os.WriteFile("broken.har", []byte("{"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	for _, report := range []string{"summarize", "graphql", "hosts", "statuses", "stats", "measures"} {
+	for _, report := range []string{"summarize", "graphql", "hosts", "statuses", "stats", "measures", "timeline"} {
 		for _, tc := range []struct {
 			args       string
 			code       int
@@ -183,7 +183,7 @@ func TestHostStatusReports(t *testing.T) {
 			t.Errorf("%s: %d %q %q", tc.args, code, out, diag)
 		}
 	}
-	for _, report := range []string{"hosts", "graphql", "summarize", "statuses", "stats", "measures"} {
+	for _, report := range []string{"hosts", "graphql", "summarize", "statuses", "stats", "measures", "timeline"} {
 		code, out, diag := runForTest(t, strings.Fields("har "+report+" --stdin --status=500 --json --method get --host pocketcasts.com --path-prefix /priv"), string(raw))
 		var result struct{ Total, Matched int }
 		if code != 0 || diag != "" || json.Unmarshal([]byte(out), &result) != nil || result.Total != 15 || result.Matched != 1 {

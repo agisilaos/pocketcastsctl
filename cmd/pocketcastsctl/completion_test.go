@@ -359,6 +359,7 @@ func TestCompletionValuesAndScope(t *testing.T) {
 		{"queue move flags between selectors", []string{"queue", "api", "move", "1", "--json", "2"}, "--d", []string{"--dry-run"}},
 		{"browser after selector", []string{"queue", "api", "play", "1", "--browser"}, "c", []string{"chrome"}},
 		{"local play flags after selector", []string{"local", "play", "1"}, "--f", []string{"--from-start"}},
+		{"timeline windows", []string{"har", "timeline", "input.har", "--window"}, "1", []string{"1s", "10s", "1m", "15m", "1h", "1d"}},
 		{"timing phase", []string{"har", "measures", "--measure"}, "wa", []string{"wait"}},
 		{"measurement group", []string{"har", "measures", "a.har"}, "--group=cl", []string{"--group=class"}},
 		{"percentile ranking", []string{"har", "measures", "--rank"}, "p9", []string{"p90", "p95", "p99"}},

@@ -42,6 +42,102 @@ func (t *tableOptions) writeComparisonRows(out *checkedWriter, s har.Comparison)
 	return nil
 }
 
+func (t *tableOptions) writeTimelineRows(out *checkedWriter, report har.TimelineReport) error {
+	for _, r := range report.Rows {
+		err := t.writeSelected(out, func(i int) string {
+			switch t.names[i] {
+			case "key":
+				return r.Key
+			case "p50":
+				return harNumber(r.P50)
+			case "p95":
+				return harNumber(r.P95)
+			case "max":
+				return harNumber(r.Max)
+			case "min":
+				return harNumber(r.Min)
+			case "mean":
+				return harNumber(r.Mean)
+			case "p75":
+				return harNumber(r.P75)
+			case "p90":
+				return harNumber(r.P90)
+			case "p99":
+				return harNumber(r.P99)
+			case "count":
+				return strconv.Itoa(r.Count)
+			case "missing":
+				return strconv.Itoa(r.Missing)
+			case "zero":
+				return strconv.Itoa(r.Zero)
+			case "requests":
+				return strconv.Itoa(r.Requests)
+			case "hosts":
+				return strconv.Itoa(r.Hosts)
+			case "paths":
+				return strconv.Itoa(r.Paths)
+			case "methods":
+				return strconv.Itoa(r.Methods)
+			case "active_seconds":
+				return strconv.Itoa(r.ActiveSeconds)
+			case "peak_second":
+				return strconv.Itoa(r.PeakSecond)
+			case "informational":
+				return strconv.Itoa(r.Informational)
+			case "success":
+				return strconv.Itoa(r.Success)
+			case "redirect":
+				return strconv.Itoa(r.Redirect)
+			case "client_error":
+				return strconv.Itoa(r.ClientError)
+			case "server_error":
+				return strconv.Itoa(r.ServerError)
+			case "unknown":
+				return strconv.Itoa(r.Unknown)
+			case "partial_content":
+				return strconv.Itoa(r.Partial)
+			case "not_modified":
+				return strconv.Itoa(r.NotModified)
+			case "unauthorized":
+				return strconv.Itoa(r.Unauthorized)
+			case "forbidden":
+				return strconv.Itoa(r.Forbidden)
+			case "not_found":
+				return strconv.Itoa(r.NotFound)
+			case "range_error":
+				return strconv.Itoa(r.RangeError)
+			case "rate_limited":
+				return strconv.Itoa(r.RateLimited)
+			case "unavailable":
+				return strconv.Itoa(r.Unavailable)
+			case "gateway_timeout":
+				return strconv.Itoa(r.GatewayTimeout)
+			case "get":
+				return strconv.Itoa(r.Get)
+			case "head":
+				return strconv.Itoa(r.Head)
+			case "post":
+				return strconv.Itoa(r.Post)
+			case "options":
+				return strconv.Itoa(r.Options)
+			case "writes":
+				return strconv.Itoa(r.Writes)
+			case "other_method":
+				return strconv.Itoa(r.OtherMethod)
+			case "missing_method":
+				return strconv.Itoa(r.MissingMethod)
+			case "errors":
+				return strconv.Itoa(r.Errors)
+			}
+			return ""
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (t *tableOptions) writeMeasureRows(out *checkedWriter, s har.MeasureReport) error {
 	for _, r := range s.Rows {
 		if err := t.writeRow(out, displayField(r.Key), strconv.Itoa(r.Count), strconv.Itoa(r.Missing), strconv.Itoa(r.Zero), harNumber(r.Min), harNumber(r.Mean), harNumber(r.P50), harNumber(r.P75), harNumber(r.P90), harNumber(r.P95), harNumber(r.P99), harNumber(r.Max)); err != nil {

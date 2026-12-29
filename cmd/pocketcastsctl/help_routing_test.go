@@ -23,7 +23,7 @@ func TestHelpExactUsageTopics(t *testing.T) {
 		"queue ls", "queue inspect", "queue compare", "queue api ls", "queue api stats", "queue api shows", "queue api periods", "queue api repeats", "queue api add", "queue api rm", "queue api play",
 		"queue api pick",
 		"local pick", "local play", "local pause", "local resume", "local stop", "local status",
-		"har summarize", "har graphql", "har hosts", "har statuses", "har stats", "har compare", "har measures", "har redact", "doctor explain",
+		"har summarize", "har graphql", "har hosts", "har statuses", "har stats", "har compare", "har measures", "har timeline", "har redact", "doctor explain",
 		"setup run", "setup check", "setup auth", "setup verify",
 	}
 	for _, topic := range topics {
@@ -104,7 +104,7 @@ Queue reordering (preview only)
 		{"queue", []string{"queue", "queue ls", "queue inspect", "queue compare", "queue api ls", "queue api stats", "queue api shows", "queue api periods", "queue api repeats", "queue api add", "queue api rm", "queue api play", "queue api pick", "queue api bump", "queue api move", "queue api dedupe"}, previewNotice},
 		{"queue api", []string{"queue api ls", "queue api stats", "queue api shows", "queue api periods", "queue api repeats", "queue api add", "queue api rm", "queue api play", "queue api pick", "queue api bump", "queue api move", "queue api dedupe"}, previewNotice},
 		{"local", []string{"local pick", "local play", "local pause", "local resume", "local stop", "local status"}, ""},
-		{"har", []string{"har summarize", "har graphql", "har hosts", "har statuses", "har stats", "har compare", "har measures", "har redact"}, ""},
+		{"har", []string{"har summarize", "har graphql", "har hosts", "har statuses", "har stats", "har compare", "har measures", "har timeline", "har redact"}, ""},
 		{"doctor", []string{"doctor", "doctor explain"}, ""},
 	}
 	for _, tt := range tests {

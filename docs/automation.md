@@ -180,6 +180,7 @@ short write. In v0.4.0, they can exit 0 with a partial script.
 | `doctor explain` | one explanation | code, title, description and fix | explanation object |
 | `doctor explain --list` | matching codes and titles | one code per line | diagnostic array |
 | `config sources` | setting origins without values | setting, source, saved, environment | array with descriptions |
+| `har timeline` | occupied UTC windows | [traffic and sample statistics](troubleshooting.md#traffic-over-time) | time coverage, units and rows |
 | `har measures` | timings and byte distributions | [measurement rows](troubleshooting.md#har-diagnostics) | measure, unit, grouping, totals and rows |
 | `har compare` | two-capture differences | [counts and percentage points](troubleshooting.md#comparing-two-captures) | totals, matched counts and rows with follow-up checks |
 | `har stats` | traffic indicators | [section, metric, count](troubleshooting.md#har-diagnostics) | metrics with definitions and totals |
@@ -276,7 +277,7 @@ before retrying. Since v0.4.0, JSON and plain `auth` error reports include
 
 ## Look up plain output
 
-`help --values` compares choices for queue filters, periods, inspection and comparisons, HAR measures,
+`help --values` compares choices for queue filters, periods, inspection and comparisons, HAR window widths, measures,
 groups, ranks, comparison filters, ordering and statistics sections, and `config sources --setting`.
 It runs offline. Search by command word, exact flag, value fragment or use
 case. Words must all match the same row. The guide covers selected fixed

@@ -128,6 +128,19 @@ var valueNotes = map[string]map[string]string{
 		"class":  "Pool individual status codes to compare success and error families.",
 		"path":   "Narrow to a host first to avoid combining identical paths from different servers.",
 	},
+	"--window": {
+		"1s":  "Locate bursts of requests in individual UTC seconds.",
+		"5s":  "Compare short clusters of range requests during seeks.",
+		"10s": "Separate successive playback attempts a few seconds apart.",
+		"30s": "Compare half-minute intervals during startup and buffering.",
+		"1m":  "Track minute-by-minute changes in request volume and latency.",
+		"5m":  "Look for recurring retries across several minutes of playback.",
+		"15m": "Compare quarter-hour samples across a long listening session.",
+		"30m": "Review half-hour changes in media transfers.",
+		"1h":  "Check hourly patterns without listing individual requests.",
+		"6h":  "Split multi-day captures into four UTC periods per day.",
+		"1d":  "Compare daily activity across UTC dates.",
+	},
 	"--rank": {
 		"count":   "Start with groups that have the most usable samples, including zeros.",
 		"missing": "Identify groups with the largest coverage gaps before trusting percentiles.",
@@ -144,7 +157,7 @@ var valueNotes = map[string]map[string]string{
 	"--measure": {
 		"time":             "Start with recorded elapsed time to avoid adding overlapping phases.",
 		"blocked":          "Check for connection slot delays before attributing slow requests to the server.",
-		"dns":              "Group by host to isolate slow name lookups and check missing sample counts.",
+		"dns":              "Look for slow name lookups and check missing sample counts.",
 		"connect":          "Compare setup costs across hosts. Adding SSL again can double-count negotiation.",
 		"ssl":              "Isolate TLS negotiation when connection setup looks slow.",
 		"send":             "Compare upload duration with request_body sizes for large submissions.",

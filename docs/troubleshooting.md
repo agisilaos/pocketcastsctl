@@ -255,9 +255,50 @@ pocketcastsctl har measures capture.har --measure response_body --columns key,co
 Plain rows contain `key`, `count`, `missing`, `zero`, `min`, `mean`, `p50`, `p75`,
 `p90`, `p95`, `p99` and `max`. Use `--header` for names.
 
+### Traffic over time
+
+Use `har timeline` to locate bursts, error clusters and slow intervals.
+It reads a saved HAR offline. Output exposes UTC times and request counts.
+It omits captured hosts, addresses, methods, headers and bodies as text.
+Keep the capture private and review timestamps before sharing a report.
+
+```bash
+pocketcastsctl har timeline capture.har --window 5s --header
+pocketcastsctl har timeline capture.har --window 1m --measure wait --rank p95 --min-count 20 --top 5 --json
+pocketcastsctl har timeline capture.har --from 2026-01-02T10:00:00Z --until 2026-01-02T11:00:00Z --columns key,requests,peak_second,errors --header
+pocketcastsctl har timeline --stdin --window 1h --measure response_body --columns key,count,missing,p50,p95 --jsonl < capture.har
+```
+
+Each request belongs to the window containing its `startedDateTime`.
+A request that crosses a boundary still counts once. Windows align to UTC
+midnight and default to one minute. Use `help --values --window` to choose
+a width from one second to one day. Empty windows are skipped. The
+`key` is the inclusive start, even for a partly selected window.
+
+`--from` is inclusive and `--until` exclusive. Both require RFC3339 timestamps
+with a zone and up to nine fractional digits. `matched` counts requests
+passing the host, method, status and path filters. It equals `included` plus
+`missing_start`, `invalid_start`, `before_range` and `after_range`.
+`windows` counts occupied intervals before thresholds and limits.
+No usable timestamps produce an empty `rows` array.
+
+Use the same timing and size choices as `har measures`. Each window’s
+`requests` equals `count` plus `missing` for the selected measurement.
+A measured zero counts as a usable sample. Statistics are null without usable samples.
+`--min-count` applies to usable samples. `--rank` sorts descending by
+statistic with missing statistics last and earlier windows first on ties.
+Without ranking, `--top N` keeps the earliest N qualifying windows.
+
+Default columns are `key`, `requests`, `errors`, `count`, `missing`,
+`p50`, `p95` and `max`. Use `help --layout har timeline` for extra
+columns. `errors` counts 4xx and 5xx responses. Specific code counts
+overlap their classes. `active_seconds` counts distinct UTC seconds with
+request starts. `peak_second` is the largest start count in one such
+second. Neither measures concurrent transfers.
+
 ### Shared input and filters
 
-All seven reports accept a capture on standard input with `--stdin`
+All eight reports accept a capture on standard input with `--stdin`
 instead of a positional file path. For `har compare` this supplies the
 current capture. The baseline still requires a file. Each capture must
 fit in memory.

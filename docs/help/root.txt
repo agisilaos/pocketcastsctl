@@ -100,6 +100,7 @@ Command reference:
   pocketcastsctl har stats [--section name] [--host host] [--method verb] [--status code|class|unknown] [--path-prefix /path] [--min-count N] [--top N] [--json|--plain|--jsonl] [--columns names] [--header] (<file.har>|--stdin)   (all hosts, counts only)
   pocketcastsctl har compare --baseline before.har [--section name] [--change mode] [--order mode] [--min-delta N] [--host host] [--method verb] [--status code|class|unknown] [--path-prefix /path] [--min-count N] [--top N] [--json|--plain|--jsonl] [--columns names] [--header] (<file.har>|--stdin)   (current minus baseline)
   pocketcastsctl har measures [--measure name] [--group dimension] [--rank statistic] [--host host] [--method verb] [--status code|class|unknown] [--path-prefix /path] [--min-count N] [--top N] [--json|--plain|--jsonl] [--columns names] [--header] (<file.har>|--stdin)   (all hosts, elapsed milliseconds by default)
+  pocketcastsctl har timeline [--window width] [--from timestamp] [--until timestamp] [--measure name] [--rank statistic] [--host host] [--method verb] [--status code|class|unknown] [--path-prefix /path] [--min-count N] [--top N] [--json|--plain|--jsonl] [--columns names] [--header] (<file.har>|--stdin)   (one-minute UTC windows by default)
   pocketcastsctl har redact <in.har> <out.har>
   pocketcastsctl config init [--force]
   pocketcastsctl config path

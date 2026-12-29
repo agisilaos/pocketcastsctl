@@ -144,7 +144,7 @@ func flagValueHint(command, name string) string {
 	if command == "queue api repeats" && name == "min-count" {
 		return "Use --min-count 3 to require at least three matching copies."
 	}
-	if (command == "queue inspect" || command == "har compare" || command == "har measures") && (name == "min-count" || name == "top") {
+	if (command == "har timeline" || command == "queue inspect" || command == "har compare" || command == "har measures") && (name == "min-count" || name == "top") {
 		return flagNote(command, "--"+name)
 	}
 	if command == "auth import-browser" && name == "browser" {
@@ -202,6 +202,10 @@ func flagValueHint(command, name string) string {
 		return "Choose dated, missing or invalid. Date bounds require dated entries."
 	case "occurrence":
 		return "Choose unique, duplicate, first, repeat or last. Duplicate includes the first copy."
+	case "window":
+		return "Choose from " + strings.Join(har.TimelineWindows(), ", ") + "."
+	case "from", "until":
+		return "Supply a timestamp with a zone, for example 2026-01-02T15:04:05Z."
 	case "measure":
 		return "Choose from " + strings.Join(har.MeasureNames(), ", ") + "."
 	case "rank":

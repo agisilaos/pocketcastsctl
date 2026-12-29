@@ -189,7 +189,7 @@ func (cli invocation) runHAR(args []string) int {
 	}
 
 	switch args[0] {
-	case "summarize", "graphql", "hosts", "statuses", "stats", "compare", "measures":
+	case "summarize", "graphql", "hosts", "statuses", "stats", "compare", "measures", "timeline":
 		return cli.runHARReport(args[0], args[1:])
 	case "redact":
 		return cli.runHARRedact(args[1:])
@@ -198,16 +198,37 @@ func (cli invocation) runHAR(args []string) int {
 	}
 }
 
+func registerTimelineFlags(fs *flag.FlagSet, timeline *har.TimelineOptions) {
+	timeline.Measure, timeline.Window = "time", "1m"
+	registerChoice(fs, "measure", &timeline.Measure, har.MeasureNames(), "select timing or byte measurement")
+	registerChoice(fs, "rank", &timeline.Rank, har.MeasureRanks(), "rank windows by statistic instead of start time")
+	registerChoice(fs, "window", &timeline.Window, har.TimelineWindows(), "UTC window width")
+	registerTime := func(name, usage string, dst **time.Time) {
+		fs.Func(name, usage, func(raw string) error {
+			value, err := har.ParseTimelineTime(raw)
+			if err == nil {
+				*dst = &value
+			}
+			return err
+		})
+	}
+	registerTime("from", "inclusive RFC3339 start", &timeline.From)
+	registerTime("until", "exclusive RFC3339 end", &timeline.Until)
+}
+
 func (cli invocation) runHARReport(report string, args []string) int {
 	fs := cli.commandFlags("har " + report)
 	var opts har.ReportOptions
-	defaultHost := "api.pocketcasts.com"
+	defaultHost := ""
 	var group har.StatusGrouping
 	var section, baseline string
 	var comparison har.CompareOptions
 	var selection har.MeasureOptions
+	var timeline har.TimelineOptions
 	minHelp, topHelp := "show counted groups with at least this many requests", "show the N most frequent counted groups"
 	switch report {
+	case "timeline":
+		registerTimelineFlags(fs, &timeline)
 	case "measures":
 		selection = har.MeasureOptions{Measure: "time", Group: "all", Rank: "count"}
 		registerChoice(fs, "measure", &selection.Measure, har.MeasureNames(), "select timing or byte measurement")
@@ -223,15 +244,15 @@ func (cli invocation) runHARReport(report string, args []string) int {
 	case "stats":
 		registerChoice(fs, "section", &section, har.StatsSections(), "limit metrics to one section")
 	}
-	if report == "compare" || report == "measures" {
+	if report == "compare" || report == "measures" || report == "timeline" {
 		minHelp, topHelp = flagNote(fs.Name(), "--min-count"), flagNote(fs.Name(), "--top")
 	}
 	if report == "statuses" {
 		fs.BoolVar(&group.ByHost, "by-host", false, "split each status by hostname and print the hostname")
 		fs.BoolVar(&group.ByMethod, "by-method", false, "split each status by HTTP method and print the method")
 	}
-	if report == "hosts" || report == "statuses" || report == "stats" || report == "compare" || report == "measures" {
-		defaultHost = ""
+	if report == "summarize" || report == "graphql" {
+		defaultHost = "api.pocketcasts.com"
 	}
 	fs.Func("status", "match an HTTP response code, class (4xx) or unknown", func(s string) error {
 		status, err := har.ParseStatus(s)
@@ -278,6 +299,7 @@ func (cli invocation) runHARReport(report string, args []string) int {
 	var f har.File
 	var changes har.Comparison
 	var measurements har.MeasureReport
+	var windows har.TimelineReport
 	var err error
 	if report == "compare" {
 		if baseline == "" {
@@ -294,7 +316,13 @@ func (cli invocation) runHARReport(report string, args []string) int {
 			input = cli.stdin
 		}
 		changes, err = har.Compare(baseline, fs.Arg(0), input, opts, comparison)
-	} else if report == "measures" {
+	} else if report == "measures" || report == "timeline" {
+		if report == "timeline" {
+			if err := timeline.Validate(); err != nil {
+				cli.errf("%s: %v\n", fs.Name(), err)
+				return 2
+			}
+		}
 		input := cli.stdin
 		if !*stdin {
 			file, openErr := os.Open(fs.Arg(0))
@@ -305,7 +333,11 @@ func (cli invocation) runHARReport(report string, args []string) int {
 			defer file.Close()
 			input = file
 		}
-		measurements, err = har.ReadMeasures(input, opts, selection)
+		if report == "timeline" {
+			windows, err = har.ReadTimeline(input, opts, timeline)
+		} else {
+			measurements, err = har.ReadMeasures(input, opts, selection)
+		}
 	} else if *stdin {
 		f, err = har.Read(cli.stdin)
 	} else {
@@ -323,6 +355,8 @@ func (cli invocation) runHARReport(report string, args []string) int {
 	switch report {
 	case "compare":
 		return renderHAR(dest, changes, table.writeComparisonRows, har.FormatComparisonText)
+	case "timeline":
+		return renderHAR(dest, windows, table.writeTimelineRows, har.FormatTimelineText)
 	case "measures":
 		return renderHAR(dest, measurements, table.writeMeasureRows, har.FormatMeasuresText)
 	case "stats":

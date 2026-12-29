@@ -143,6 +143,9 @@ func completionTreeFor(codes doctorCatalog) completionCommand {
 	report := slices.Concat([]completionOption{value("host"), value("status", "1xx", "2xx", "3xx", "4xx", "5xx", "unknown"), value("method", "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"), value("path-prefix"), value("min-count"), value("top")}, flags("stdin"), output)
 	harReport := func(name string, extra ...string) completionCommand {
 		options := slices.Concat(report, table("har "+name), flags(extra...))
+		if name == "timeline" {
+			options = append(options, value("measure", har.MeasureNames()...), value("rank", har.MeasureRanks()...), value("window", har.TimelineWindows()...), value("from"), value("until"))
+		}
 		if name == "measures" {
 			options = append(options, value("measure", har.MeasureNames()...), value("group", har.MeasureGroups()...), value("rank", har.MeasureRanks()...))
 		}
@@ -206,7 +209,7 @@ func completionTreeFor(codes doctorCatalog) completionCommand {
 			leaf("pick", slices.Concat(picker, flags("from-start"))...),
 			withOperands("play", flags("from-start", "dry-run")...), leaf("pause"), leaf("resume"), leaf("stop"), leaf("status", output...),
 		}},
-		{name: "har", children: []completionCommand{harReport("summarize"), harReport("graphql"), harReport("hosts"), harReport("statuses", "by-host", "by-method"), harReport("stats"), harReport("compare"), harReport("measures"), leaf("redact")}},
+		{name: "har", children: []completionCommand{harReport("summarize"), harReport("graphql"), harReport("hosts"), harReport("statuses", "by-host", "by-method"), harReport("stats"), harReport("compare"), harReport("measures"), harReport("timeline"), leaf("redact")}},
 	}}
 	// Reuse canonical flag scopes, including browser values and trailing flags.
 	paths := make(map[string]completionCommand, len(playbackShortcuts)+3)

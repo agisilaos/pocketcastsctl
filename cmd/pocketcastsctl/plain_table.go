@@ -15,6 +15,49 @@ type tableLayout struct {
 }
 
 var plainTables = map[string]tableLayout{
+	"har timeline": {8, []plainField{
+		{"key", "Start of the occupied UTC window in RFC3339 format, inclusive."},
+		{"requests", "Number of requests starting in the window, including missing samples."},
+		{"errors", "Combined client and server errors, excluding unknown status."},
+		{"count", "Usable samples, including measured zeros."},
+		{"missing", "Matched entries without a usable sample."},
+		{"p50", "Nearest-rank median, taking the lower middle sample for even counts."},
+		{"p95", "Nearest-rank 95th percentile."},
+		{"max", "Largest measured value."},
+		{"zero", "Usable samples equal to zero."},
+		{"min", "Smallest measured value."},
+		{"mean", "Arithmetic mean of usable samples."},
+		{"p75", "Nearest-rank 75th percentile."},
+		{"p90", "Nearest-rank 90th percentile."},
+		{"p99", "Nearest-rank 99th percentile."},
+		{"hosts", "Distinct lowercased hostnames without ports."},
+		{"paths", "Distinct escaped paths across hosts, excluding query strings."},
+		{"methods", "Distinct nonblank HTTP verbs after trimming and uppercasing."},
+		{"active_seconds", "UTC seconds with at least one request start."},
+		{"peak_second", "Most request starts in a single UTC second."},
+		{"informational", "Responses with status 100–199."},
+		{"success", "Responses with status 200–299."},
+		{"redirect", "Responses with status 300–399, including 304."},
+		{"client_error", "Responses with status 400–499."},
+		{"server_error", "Responses with status 500–599."},
+		{"unknown", "Missing status or code outside 100–599."},
+		{"partial_content", "HTTP 206 partial transfers."},
+		{"not_modified", "HTTP 304 cache revalidations."},
+		{"unauthorized", "HTTP 401 responses."},
+		{"forbidden", "HTTP 403 responses."},
+		{"not_found", "HTTP 404 responses."},
+		{"range_error", "HTTP 416 range errors."},
+		{"rate_limited", "HTTP 429 responses."},
+		{"unavailable", "HTTP 503 responses."},
+		{"gateway_timeout", "HTTP 504 responses."},
+		{"get", "GET requests."},
+		{"head", "HEAD requests."},
+		{"post", "POST requests."},
+		{"options", "OPTIONS requests, including preflights."},
+		{"writes", "PUT, PATCH and DELETE requests."},
+		{"other_method", "Nonblank methods outside GET, HEAD, POST, OPTIONS, PUT, PATCH and DELETE."},
+		{"missing_method", "Requests with no nonblank method."},
+	}},
 	"queue inspect": {7, []plainField{
 		{"area", "Indicator family accepted by --area."},
 		{"metric", "Stable name accepted by --metric."},
@@ -325,6 +368,16 @@ func (t *tableOptions) sourceIndex(i int) int {
 }
 
 func columnType(command, name string) string {
+	if command == "har timeline" {
+		switch name {
+		case "key":
+			return "string"
+		case "min", "mean", "p50", "p75", "p90", "p95", "p99", "max":
+			return "number|null"
+		default:
+			return "number"
+		}
+	}
 	if command == "queue compare" {
 		switch name {
 		case "copy", "old_copies", "new_copies", "copy_delta":

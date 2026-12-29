@@ -121,6 +121,18 @@ func flagNote(command, flag string) string {
 		return "Keep retained entries with at least this absolute position change. Zero disables."
 	case "har graphql --min-count":
 		return flagNotes[flag] + " Positive thresholds exclude unnamed paths."
+	case "har timeline --window":
+		return "Group request starts in fixed UTC windows. Default 1m. Empty windows are omitted."
+	case "har timeline --from":
+		return "Include starts at or after this RFC3339 instant with a time zone."
+	case "har timeline --until":
+		return "Exclude starts at or after this RFC3339 instant with a time zone."
+	case "har timeline --rank":
+		return "Sort windows descending by statistic with earlier windows first on ties. Omit for chronological order."
+	case "har timeline --min-count":
+		return "Require this many usable measurement samples per window."
+	case "har timeline --top":
+		return "Keep the first N qualifying windows in chronological or ranked order. Zero keeps all."
 	case "har measures --min-count":
 		return "Require this many usable samples per group, ignoring missing measurements."
 	case "har measures --top":

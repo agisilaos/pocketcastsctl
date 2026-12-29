@@ -56,6 +56,7 @@ func TestHelpFieldTypes(t *testing.T) {
 		"har statuses":               har.StatusReport{},
 		"har compare":                har.Comparison{},
 		"har stats":                  har.StatsReport{},
+		"har timeline":               har.TimelineReport{},
 		"har measures":               har.MeasureReport{},
 		"har hosts":                  har.HostReport{},
 		"har graphql":                har.GraphQLOpsSummary{},
