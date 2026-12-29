@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"errors"
 	"flag"
@@ -144,42 +145,33 @@ func (cli commandHost) pickWithFZF(fzfPath string, candidates []queueOccurrence)
 	if err != nil {
 		return queueOccurrence{}, err
 	}
-	out, err := cmd.StdoutPipe()
-	if err != nil {
-		return queueOccurrence{}, err
-	}
+	var out bytes.Buffer
+	cmd.Stdout = &out
 	cmd.Stderr = cli.stderr
-
 	if err := cmd.Start(); err != nil {
 		return queueOccurrence{}, err
 	}
 
-	go func() {
-		defer in.Close()
-		writePickerRows(in, candidates, "  ")
-	}()
-	b, readErr := io.ReadAll(out)
+	// os/exec drains stdout concurrently. Finish producing rows before
+	// returning, even when fzf exits without reading the whole queue.
+	rows := bufio.NewWriter(in)
+	writePickerRows(rows, candidates, "  ")
+	_ = rows.Flush()
+	_ = in.Close()
 	if err := cmd.Wait(); err != nil {
-		var exitErr *exec.ExitError
-		if errors.As(err, &exitErr) && exitErr.ExitCode() == 130 {
+		if exitErr, ok := errors.AsType[*exec.ExitError](err); ok && exitErr.ExitCode() == 130 {
 			return queueOccurrence{}, errPickerCanceled
 		}
 		return queueOccurrence{}, fmt.Errorf("fzf failed: %w", err)
 	}
-	if readErr != nil {
-		return queueOccurrence{}, fmt.Errorf("read fzf selection: %w", readErr)
+	for field := range bytes.FieldsSeq(out.Bytes()) {
+		n, err := strconv.Atoi(string(field))
+		if err != nil || n <= 0 || n > len(candidates) {
+			return queueOccurrence{}, fmt.Errorf("could not parse selection: %q", bytes.TrimSpace(out.Bytes()))
+		}
+		return candidates[n-1], nil
 	}
-	sel := strings.TrimSpace(string(b))
-	if sel == "" {
-		return queueOccurrence{}, errors.New("fzf returned an empty selection")
-	}
-
-	fields := strings.Fields(sel)
-	n, err := strconv.Atoi(fields[0])
-	if err != nil || n <= 0 || n > len(candidates) {
-		return queueOccurrence{}, fmt.Errorf("could not parse selection: %q", sel)
-	}
-	return candidates[n-1], nil
+	return queueOccurrence{}, errors.New("fzf returned an empty selection")
 }
 
 // fzf treats each line as a candidate. Keep embedded line breaks and control
@@ -188,7 +180,9 @@ func writePickerRows(w io.Writer, candidates []queueOccurrence, separator string
 	for i, occurrence := range candidates {
 		ep := occurrence.Episode
 		title := queueText(ep.Title, "(untitled)")
-		fmt.Fprintf(w, "%2d%s%s  (%s)\n", i+1, separator, title, shortUUID(ep.UUID))
+		if _, err := fmt.Fprintf(w, "%2d%s%s  (%s)\n", i+1, separator, title, shortUUID(ep.UUID)); err != nil {
+			return
+		}
 	}
 }
 

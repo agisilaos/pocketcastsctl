@@ -20,7 +20,7 @@ func TestRecentQueueOrder(t *testing.T) {
 		{Published: "0001-01-01T00:00:00Z"},
 	})
 	before := slices.Clone(rows)
-	got := sortQueueOccurrencesByPublishedRecent(rows)
+	got := sortQueueOccurrencesByPublishedRecent(rows, 0)
 	for i, index := range []int{4, 1, 2, 5, 0, 3} {
 		if got[i] != before[index] {
 			t.Errorf("row %d: got %+v, want original index %d", i, got[i], index)
@@ -74,7 +74,7 @@ func BenchmarkRecentQueue(b *testing.B) {
 	}
 	b.ReportAllocs()
 	for b.Loop() {
-		sortQueueOccurrencesByPublishedRecent(rows)
+		sortQueueOccurrencesByPublishedRecent(rows, 0)
 	}
 }
 
@@ -100,4 +100,50 @@ func FuzzDisplayFields(f *testing.F) {
 			}
 		}
 	})
+}
+
+func TestRecentQueueLimitsMatchFullSort(t *testing.T) {
+	rows := queueOccurrences([]pocketcasts.UpNextEpisode{
+		{Published: "?"}, {Published: "2026-03-01T10:00:00Z"},
+		{Published: "2026-03-01T10:00:00Z"}, {Published: "2026-03-01T12:00:00Z"}, {},
+	})
+	for _, in := range [][]queueOccurrence{rows, sortQueueOccurrencesByPublishedRecent(rows, 0), rows[:0], rows[:1]} {
+		full := sortQueueOccurrencesByPublishedRecent(in, 0)
+		for limit := 1; limit <= len(in)+1; limit++ {
+			if got := sortQueueOccurrencesByPublishedRecent(in, limit); !slices.Equal(got, full[:min(len(full), limit)]) {
+				t.Fatalf("limit %d: %v", limit, got)
+			}
+		}
+	}
+}
+
+func TestHiddenQueuePrefixCollision(t *testing.T) {
+	rows := queueOccurrences([]pocketcasts.UpNextEpisode{
+		{UUID: " ABCDEFGH-a "}, {UUID: "abcdefgh-A"}, {UUID: "unrelated"},
+	})
+	eps := []pocketcasts.UpNextEpisode{rows[0].Episode, rows[1].Episode, rows[2].Episode}
+	if ids := displayedPrefixes(eps, rows[1:2], true); len(ids) != 1 || ids["abcdefgh"].ambiguous {
+		t.Fatalf("unexpected terminal collision: %v", ids)
+	}
+	if ids := displayedPrefixes(eps, rows[1:2], false); len(ids) != 1 || !ids["abcdefgh"].ambiguous {
+		t.Fatalf("missing wire collision: %v", ids)
+	}
+	eps[0].UUID = "abcdefgh-B"
+	if ids := displayedPrefixes(eps, rows[1:2], true); !ids["abcdefgh"].ambiguous {
+		t.Fatalf("missed hidden collision: %v", ids)
+	}
+}
+
+func TestNoninteractiveTitleOverflow(t *testing.T) {
+	rows := make([]queueOccurrence, 100)
+	for i := range rows {
+		rows[i].QueueIndex = 2 * i
+		rows[i].Episode.Title = "weekly show"
+	}
+	for _, query := range []string{"weekly", "weekly show"} {
+		_, prompted, err := (commandHost{}).selectPlayback(rows, rows, "title:"+query, true)
+		if prompted || err == nil || !strings.Contains(err.Error(), "1, 3, 5, 7, 9, 11, 13, 15, ...") {
+			t.Fatalf("query %q: %v", query, err)
+		}
+	}
 }

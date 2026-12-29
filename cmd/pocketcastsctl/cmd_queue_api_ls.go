@@ -135,25 +135,7 @@ func (cli invocation) runQueueAPILS(args []string, cfg config.Config, ctx contex
 		rows = make([]terminalQueueRow, 0, len(occurrences))
 	}
 
-	// Check the whole snapshot. A conflicting ID may be hidden by a filter.
-	type prefixMatch struct {
-		uuid      string
-		ambiguous bool
-	}
-	ids := make(map[string]prefixMatch, len(snapshot.Episodes))
-	for _, ep := range snapshot.Episodes {
-		if width > 0 {
-			ep.UUID = strings.TrimSpace(ep.UUID)
-		}
-		prefix := strings.ToLower(shortUUID(ep.UUID))
-		match, seen := ids[prefix]
-		if !seen {
-			ids[prefix] = prefixMatch{uuid: ep.UUID}
-		} else if !match.ambiguous && !strings.EqualFold(match.uuid, ep.UUID) {
-			match.ambiguous = true
-			ids[prefix] = match
-		}
-	}
+	ids := displayedPrefixes(episodes, occurrences, width > 0)
 	out := cli.checkedStdout()
 	for _, occurrence := range occurrences {
 		ep := occurrence.Episode
@@ -204,7 +186,7 @@ func matchingTitles(episodes []pocketcasts.UpNextEpisode, folded string, limit i
 			return
 		}
 		for i := range episodes {
-			if folded != "" && !strings.Contains(foldTitle(episodes[i].Title), folded) {
+			if folded != "" && !containsTitle(episodes[i].Title, folded) {
 				continue
 			}
 			count--
@@ -228,4 +210,55 @@ func queueDate(value string) string {
 		remaining--
 	}
 	return value
+}
+
+// Only retain prefixes that can appear in the output. A hidden episode
+// can still force a displayed match to use its full ID.
+type prefixMatch struct {
+	uuid      string
+	ambiguous bool
+}
+
+func displayedPrefixes(episodes []pocketcasts.UpNextEpisode, visible []queueOccurrence, terminal bool) map[string]prefixMatch {
+	if len(episodes) < 2 {
+		return nil
+	}
+	ids := make(map[string]prefixMatch, len(visible))
+	filtered := len(visible) < len(episodes)
+	if filtered {
+		for _, row := range visible {
+			id := row.Episode.UUID
+			if terminal {
+				id = strings.TrimSpace(id)
+			}
+			ids[strings.ToLower(shortUUID(id))] = prefixMatch{uuid: id}
+		}
+	}
+	remaining := len(ids)
+	for _, ep := range episodes {
+		prefix := strings.ToLower(shortUUID(ep.UUID))
+		match, seen := ids[prefix]
+		if (!seen && filtered) || match.ambiguous {
+			continue
+		}
+		id := ep.UUID
+		if terminal {
+			id = strings.TrimSpace(id)
+		}
+		if !seen {
+			ids[prefix] = prefixMatch{uuid: id}
+			continue
+		}
+		if !strings.EqualFold(match.uuid, id) {
+			match.ambiguous = true
+			ids[prefix] = match
+			if filtered {
+				remaining--
+				if remaining == 0 {
+					break
+				}
+			}
+		}
+	}
+	return ids
 }

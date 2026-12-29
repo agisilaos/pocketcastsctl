@@ -58,6 +58,9 @@ func playbackOccurrences(eps []pocketcasts.UpNextEpisode) []queueOccurrence {
 // Use the smallest rune in each EqualFold class. Lowercasing alone
 // can hide a second match (for example, Greek σ and ς).
 func foldTitle(s string) string {
+	if printableASCII(s) {
+		return strings.ToUpper(s)
+	}
 	return strings.Map(func(r rune) rune {
 		if r <= unicode.MaxASCII {
 			if 'a' <= r && r <= 'z' {
@@ -71,6 +74,10 @@ func foldTitle(s string) string {
 		}
 		return smallest
 	}, s)
+}
+
+func containsTitle(title, folded string) bool {
+	return strings.Contains(title, folded) || strings.Contains(foldTitle(title), folded)
 }
 
 func filterQueueOccurrences(occurrences []queueOccurrence, search string) []queueOccurrence {
@@ -104,7 +111,7 @@ func applyQueueOccurrenceFilters(
 					continue
 				}
 			}
-			if search != "" && !strings.Contains(foldTitle(row.Episode.Title), search) {
+			if search != "" && !containsTitle(row.Episode.Title, search) {
 				continue
 			}
 			filtered = append(filtered, row)
@@ -116,12 +123,12 @@ func applyQueueOccurrenceFilters(
 	}
 
 	if filters.recent {
-		occurrences = sortQueueOccurrencesByPublishedRecent(occurrences)
+		return sortQueueOccurrencesByPublishedRecent(occurrences, filters.limit)
 	}
 	return occurrences[:limitedCount(len(occurrences), filters.limit)]
 }
 
-func sortQueueOccurrencesByPublishedRecent(occurrences []queueOccurrence) []queueOccurrence {
+func sortQueueOccurrencesByPublishedRecent(occurrences []queueOccurrence, limit int) []queueOccurrence {
 	if len(occurrences) < 2 {
 		return occurrences
 	}
@@ -132,15 +139,19 @@ func sortQueueOccurrencesByPublishedRecent(occurrences []queueOccurrence) []queu
 		valid bool
 	}
 	keys := make([]key, len(occurrences))
+	var previous string
 	for i, row := range occurrences {
 		raw := strings.TrimSpace(row.Episode.Published)
 		keys[i].index = i
-		if raw != "" {
+		if raw != "" && raw == previous {
+			keys[i].date, keys[i].valid = keys[i-1].date, keys[i-1].valid
+		} else if raw != "" {
 			date, err := time.Parse(time.RFC3339, raw)
 			keys[i].date, keys[i].valid = date, err == nil
 		}
+		previous = raw
 	}
-	slices.SortFunc(keys, func(a, b key) int {
+	compare := func(a, b key) int {
 		if a.valid != b.valid {
 			if a.valid {
 				return -1
@@ -152,9 +163,18 @@ func sortQueueOccurrencesByPublishedRecent(occurrences []queueOccurrence) []queu
 			return cmp.Or(b.date.Compare(a.date), cmp.Compare(a.index, b.index))
 		}
 		return cmp.Compare(a.index, b.index)
-	})
-	out := make([]queueOccurrence, len(keys))
-	for i, k := range keys {
+	}
+	if limit == 1 {
+		i := slices.MinFunc(keys, compare).index
+		return occurrences[i : i+1]
+	}
+	count := limitedCount(len(keys), limit)
+	if slices.IsSortedFunc(keys, compare) {
+		return occurrences[:count]
+	}
+	slices.SortFunc(keys, compare)
+	out := make([]queueOccurrence, count)
+	for i, k := range keys[:count] {
 		out[i] = occurrences[k.index]
 	}
 	return out
@@ -169,7 +189,7 @@ func filterQueueItems(items []browsercontrol.QueueItem, search string, limit int
 	search = foldTitle(strings.TrimSpace(search))
 	out := make([]webQueueRow, 0, limitedCount(len(items), limit))
 	for i, it := range items {
-		if search == "" || strings.Contains(foldTitle(it.Title), search) {
+		if search == "" || containsTitle(it.Title, search) {
 			out = append(out, webQueueRow{QueueItem: it, number: i + 1})
 			if len(out) == limit {
 				break

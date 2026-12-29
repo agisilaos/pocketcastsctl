@@ -26,12 +26,19 @@ func (row queueOccurrence) queueNumber() int { return row.QueueIndex + 1 }
 type numberedRow interface{ queueNumber() int }
 
 func queuePosition[T numberedRow](rows []T, n int) (T, bool) {
+	var zero T
+	if n < 1 {
+		return zero, false
+	}
+	// Original positions are unique. A filtered or sorted list can have gaps.
+	if n <= len(rows) && rows[n-1].queueNumber() == n {
+		return rows[n-1], true
+	}
 	for _, row := range rows {
 		if row.queueNumber() == n {
 			return row, true
 		}
 	}
-	var zero T
 	return zero, false
 }
 
@@ -107,13 +114,22 @@ func resolveReference(queue, rows []queueOccurrence, sel string) (queueOccurrenc
 func matchID(rows []queueOccurrence, value string) (queueOccurrence, bool, error) {
 	var match queueOccurrence
 	prefix := strings.ToLower(value)
+	asciiPrefix := printableASCII(prefix)
 	found, ambiguous := false, false
 	for _, row := range rows {
 		id := strings.TrimSpace(row.Episode.UUID)
 		if strings.EqualFold(id, value) {
 			return row, true, nil
 		}
-		if ambiguous || !strings.HasPrefix(strings.ToLower(id), prefix) {
+		if ambiguous {
+			continue
+		}
+		// UUIDs are ASCII. Retain the lowercase comparison for other wire IDs.
+		if asciiPrefix && len(id) >= len(prefix) && printableASCII(id[:len(prefix)]) {
+			if !strings.EqualFold(id[:len(prefix)], prefix) {
+				continue
+			}
+		} else if !strings.HasPrefix(strings.ToLower(id), prefix) {
 			continue
 		}
 		if !found {
@@ -156,14 +172,22 @@ func (cli commandHost) selectPlayback(queue, rows []queueOccurrence, selector st
 	if title == "" {
 		return queueOccurrence{}, false, errors.New("empty title")
 	}
+	const shown = 8
+	limit := shown + 1 // One more signals truncation in the diagnostic.
+	if !dryRun && cli.playbackTerminal() {
+		limit = 0
+	}
 	var matches []queueOccurrence
 	for _, row := range rows {
 		if strings.EqualFold(strings.TrimSpace(row.Episode.Title), title) {
 			matches = append(matches, row)
+			if len(matches) == limit {
+				break
+			}
 		}
 	}
 	if len(matches) == 0 {
-		matches = filterQueueOccurrences(rows, title)
+		matches = applyQueueOccurrenceFilters(rows, nil, pickerFilters{search: title, limit: limit})
 	}
 	switch len(matches) {
 	case 0:
@@ -171,15 +195,15 @@ func (cli commandHost) selectPlayback(queue, rows []queueOccurrence, selector st
 	case 1:
 		return matches[0], false, nil
 	}
-	if !dryRun && cli.playbackTerminal() {
+	if limit == 0 {
 		chosen, err := promptTitle(matches, cli.stdin, cli.stderr)
 		return chosen, true, err
 	}
-	positions := make([]string, min(len(matches), 8))
+	positions := make([]string, min(len(matches), shown), min(len(matches), shown+1))
 	for i := range positions {
 		positions[i] = strconv.Itoa(matches[i].queueNumber())
 	}
-	if len(matches) > 8 {
+	if len(matches) > shown {
 		positions = append(positions, "...")
 	}
 	return queueOccurrence{}, false, fmt.Errorf("ambiguous title %q (queue positions %s): use a more specific title or full UUID", title, strings.Join(positions, ", "))
@@ -189,6 +213,9 @@ func promptTitle(matches []queueOccurrence, in io.Reader, dst io.Writer) (queueO
 	out := &checkedWriter{dst: dst}
 	for _, row := range matches {
 		fmt.Fprintf(out, "%d. %q (%q)\n", row.QueueIndex+1, row.Episode.Title, row.Episode.UUID)
+		if out.err != nil {
+			break
+		}
 	}
 	fmt.Fprint(out, "Queue position (blank to cancel): ")
 	if out.err != nil {
@@ -202,13 +229,14 @@ var errInvalidPosition = errors.New("choose one of the displayed queue positions
 func readQueuePosition[T numberedRow](matches []T, in *bufio.Reader) (T, error) {
 	var zero T
 	line, err := in.ReadString('\n')
-	if err == io.EOF || (err == nil && strings.TrimSpace(line) == "") {
+	line = strings.TrimSpace(line)
+	if err == io.EOF || (err == nil && line == "") {
 		return zero, errPickerCanceled
 	}
 	if err != nil {
 		return zero, err
 	}
-	n, err := strconv.Atoi(strings.TrimSpace(line))
+	n, err := strconv.Atoi(line)
 	if err == nil {
 		if row, ok := queuePosition(matches, n); ok {
 			return row, nil
