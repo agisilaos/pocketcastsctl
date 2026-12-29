@@ -21,38 +21,23 @@ func (cli invocation) runQueueAPILS(args []string, cfg config.Config, ctx contex
 	jsonOut := fs.Bool("json", false, "print an episode array with full UUIDs, or [] for no matches")
 	plain := fs.Bool("plain", false, "print tab-separated position, title, ID and date (IDs expand when ambiguous)")
 	countOnly := fs.Bool("count", false, "print only the number of episodes after filtering and paging")
-	offset := fs.Int("offset", 0, "skip this many matches before applying the limit")
-	var show string
-	fs.Func("show-id", "match the full podcast UUID, ignoring case", func(value string) error {
-		show = strings.TrimSpace(value)
-		if show == "" {
-			return fmt.Errorf("provide a nonempty podcast UUID")
-		}
-		return nil
-	})
-	unplayed := fs.Bool("unplayed", false, "only episodes without saved progress")
-	inProgress := fs.Bool("in-progress", false, "only episodes with saved progress")
-	limit := fs.Int("limit", 0, "limit matches after filtering (zero or negative means unlimited)")
-	search := fs.String("search", "", "match a title substring, keeping original Up Next positions in numbered output")
+	var filters listingFilters
+	filters.register(fs)
 	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
 		return code
 	}
 	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 0); !ok {
 		return code
 	}
-	if *offset < 0 {
-		cli.errln("queue api ls: --offset must be nonnegative")
-		return 2
-	}
-	if *unplayed && *inProgress {
-		cli.errln("queue api ls: choose either --unplayed or --in-progress")
+	if err := filters.validate(); err != nil {
+		cli.errf("%s: %v\n", fs.Name(), err)
 		return 2
 	}
 	if *countOnly && (*plain || *jsonOut || *raw) {
 		cli.errln("queue api ls: use --count without --plain, --json or --raw")
 		return 2
 	}
-	if *raw && (*offset != 0 || show != "" || *unplayed || *inProgress) {
+	if *raw && (filters.offset != 0 || filters.show != "" || filters.unplayed || filters.inProgress) {
 		cli.errln("queue api ls: remove --raw to filter by show, progress or offset")
 		return 2
 	}
@@ -108,7 +93,7 @@ func (cli invocation) runQueueAPILS(args []string, cfg config.Config, ctx contex
 	}
 
 	episodes := snapshot.Episodes
-	page := newQueuePage(len(episodes), *offset, *limit, episodeFilter(snapshot, *search, show, *unplayed, *inProgress))
+	page := filters.page(snapshot)
 	if *countOnly {
 		return cli.printPageCount(fs.Name(), page)
 	}
@@ -130,7 +115,7 @@ func (cli invocation) runQueueAPILS(args []string, cfg config.Config, ctx contex
 		if len(episodes) > 0 {
 			message = "No episodes matched your search. Run pocketcastsctl queue api ls to see all of Up Next."
 		}
-		if *offset > 0 && len(episodes) > 0 {
+		if filters.offset > 0 && len(episodes) > 0 {
 			message = "No episodes on this page. Try a smaller --offset or omit it."
 		}
 		return cli.outputStatus(fs.Name(), cli.writeLine(message))

@@ -138,7 +138,8 @@ func completionTreeFor(codes doctorCatalog) completionCommand {
 		add = append(add, value(name))
 	}
 	add = append(add, completionOption{name: "raw"})
-	listing := append(flags("json", "raw", "plain", "count", "unplayed", "in-progress"), value("search"), value("limit"), value("offset"), value("show-id"))
+	filters := append(flags("unplayed", "in-progress"), value("search"), value("limit"), value("offset"), value("show-id"))
+	listing := slices.Concat(flags("json", "raw", "plain", "count"), filters)
 	tree := completionCommand{children: []completionCommand{
 		{name: "alias", values: shells},
 		helpCompletion(), {name: "version"},
@@ -166,7 +167,7 @@ func completionTreeFor(codes doctorCatalog) completionCommand {
 		{name: "queue", options: listing, children: []completionCommand{
 			leaf("ls", slices.Concat(flags("json", "plain", "count"), []completionOption{value("search"), value("limit"), value("offset")}, browser)...),
 			{name: "api", children: []completionCommand{
-				leaf("ls", listing...),
+				leaf("ls", listing...), leaf("stats", slices.Concat(output, filters)...),
 				leaf("add", add...),
 				withOperands("rm", remove...), withOperands("remove", remove...),
 				withOperands("play", slices.Concat([]completionOption{value("search"), value("web-base")}, flags("dry-run"), browser)...),

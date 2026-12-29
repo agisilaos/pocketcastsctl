@@ -1,0 +1,38 @@
+package main
+
+import (
+	"encoding/json"
+	"net/http"
+	"strings"
+	"testing"
+)
+
+func TestQueueStats(t *testing.T) {
+	queueFixture(t, `{"episodes":[
+ {"uuid":"`+continueA+`","title":"Private","podcast":"ABC","playedUpTo":8},
+ {"uuid":"`+continueB+`","title":"Private","published":"date","url":"https://example.invalid"},
+ {"uuid":"`+continueA+`","title":"Private","podcast":"abc","playedUpTo":8},
+ {"uuid":"`+firstID+`","title":"Other","playedUpTo":1,"playedTo":2}
+ ]}`, func(http.ResponseWriter, *http.Request) { t.Error("unexpected show lookup") })
+	for _, tc := range []struct {
+		args string
+		want queueStats
+	}{
+		{"", queueStats{Total: 4, UniqueEpisodes: 3, RepeatedEntries: 1, Shows: 1, MissingShow: 2, Unplayed: 1, InProgress: 2, ConflictingProgress: 1, MissingAudioURL: 3, MissingPublished: 3, FirstPosition: 1, LastPosition: 4}},
+		{"--show-id abc --offset 1 --in-progress", queueStats{Total: 1, UniqueEpisodes: 1, Shows: 1, InProgress: 1, MissingAudioURL: 1, MissingPublished: 1, FirstPosition: 3, LastPosition: 3}},
+		{"--search Private --unplayed", queueStats{Total: 1, UniqueEpisodes: 1, MissingShow: 1, Unplayed: 1, FirstPosition: 2, LastPosition: 2}},
+		{"--offset 99", queueStats{}},
+	} {
+		code, out, diag := runForTest(t, strings.Fields("queue api stats --json "+tc.args), "")
+		var got queueStats
+		if code != 0 || diag != "" || json.Unmarshal([]byte(out), &got) != nil || got != tc.want {
+			t.Errorf("%s: %d %q %q", tc.args, code, out, diag)
+		}
+	}
+	for _, args := range []string{"", "--plain"} {
+		code, out, diag := runForTest(t, strings.Fields("queue api stats "+args), "")
+		if code != 0 || diag != "" || strings.Count(out, "\n") != 12 || strings.Contains(out, "Private") || strings.Contains(out, continueA) {
+			t.Errorf("%s: %d %q %q", args, code, out, diag)
+		}
+	}
+}

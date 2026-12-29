@@ -1,12 +1,49 @@
 package main
 
 import (
+	"flag"
+	"fmt"
 	"iter"
 	"strconv"
 	"strings"
 
 	"pocketcastsctl/internal/pocketcasts"
 )
+
+type listingFilters struct {
+	search, show         string
+	limit, offset        int
+	unplayed, inProgress bool
+}
+
+func (f *listingFilters) register(fs *flag.FlagSet) {
+	fs.IntVar(&f.offset, "offset", 0, "skip this many matches before applying the limit")
+	fs.Func("show-id", "match the full podcast UUID, ignoring case", func(value string) error {
+		f.show = strings.TrimSpace(value)
+		if f.show == "" {
+			return fmt.Errorf("provide a nonempty podcast UUID")
+		}
+		return nil
+	})
+	fs.BoolVar(&f.unplayed, "unplayed", false, "only episodes without saved progress")
+	fs.BoolVar(&f.inProgress, "in-progress", false, "only episodes with saved progress")
+	fs.IntVar(&f.limit, "limit", 0, "limit matches after filtering (zero or negative means unlimited)")
+	fs.StringVar(&f.search, "search", "", "match a title substring, keeping original Up Next positions in numbered output")
+}
+
+func (f listingFilters) validate() error {
+	if f.offset < 0 {
+		return fmt.Errorf("--offset must be nonnegative")
+	}
+	if f.unplayed && f.inProgress {
+		return fmt.Errorf("choose either --unplayed or --in-progress")
+	}
+	return nil
+}
+
+func (f listingFilters) page(snapshot pocketcasts.UpNextSnapshot) queuePage {
+	return newQueuePage(len(snapshot.Episodes), f.offset, f.limit, episodeFilter(snapshot, f.search, f.show, f.unplayed, f.inProgress))
+}
 
 // A page skips matches, not queue positions. A nil predicate lets us
 // slice directly without walking the skipped rows.

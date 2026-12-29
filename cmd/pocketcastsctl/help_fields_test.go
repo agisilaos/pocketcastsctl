@@ -12,6 +12,7 @@ import (
 
 func TestHelpFieldTypes(t *testing.T) {
 	reports := map[string]any{
+		"queue api stats":  queueStats{},
 		"queue api ls":     []pocketcasts.UpNextEpisode{},
 		"queue ls":         []browsercontrol.QueueItem{},
 		"queue api bump":   reorderPreview{},

@@ -85,6 +85,7 @@ short write. In v0.4.0, they can exit 0 with a partial script.
 
 | Command | Human | `--plain` | `--json` |
 | --- | --- | --- | --- |
+| `queue api stats` | labeled counts | metric and integer per line | [queue statistics](#summarize-up-next) |
 | `queue api ls` | numbered episodes | tab-separated rows | [episode array](#queue-output) |
 | `queue ls` | numbered Web Player episodes | tab-separated rows | Web Player queue items |
 | `now` | dashboard with Web Player playback details | key/value lines | full snapshot object |
@@ -274,6 +275,30 @@ Use `--count` alone as the output mode to print the number of matches
 on the page. A successful empty result prints `0`, including for `queue ls`.
 An unreadable API queue exits 1 with no count. Omit both paging flags to
 count all matches.
+
+### Summarize Up Next
+
+On main, `queue api stats` reads one Up Next snapshot with the same
+display cache policy and filters as `queue api ls`. The report contains
+only numbers and labels. It omits episode titles, IDs and audio URLs.
+
+```bash
+pocketcastsctl queue api stats
+pocketcastsctl queue api stats --search news --limit 20 --json
+pocketcastsctl queue api stats --in-progress --plain
+```
+
+All counts describe the selected page. `total` includes repeats, while
+`unique_episodes` counts each episode ID once. `repeated_entries` measures
+extra occurrences on that page. It can differ from a preview of deduplication
+across the whole queue. Each occurrence contributes to exactly one of
+`in_progress`, `unplayed` or `conflicting_progress`. Unlike the dashboard,
+these counts include repeats.
+
+`first_position` and `last_position` are one-based positions in Up Next.
+An empty selection returns zero for every metric. An unreadable queue fails
+without a report. Plain output uses the JSON keys followed by a tab and an
+integer. Run `pocketcastsctl help --fields stats` for the complete list.
 
 ### Interpret queue previews
 

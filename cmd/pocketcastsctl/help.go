@@ -8,7 +8,8 @@ import (
 
 const harReportUsage = " [--host host] [--method verb] [--path-prefix /path] [--min-count N] [--top N] [--json|--plain] (<file.har>|--stdin)"
 
-const queueListingUsage = " [--limit N] [--offset N] [--search q] [--show-id uuid] [--unplayed|--in-progress] [--json|--plain|--count|--raw]\n    --raw ignores --search and --limit. Omit show and progress filters and use zero offset with --raw."
+const queueFilterUsage = " [--limit N] [--offset N] [--search q] [--show-id uuid] [--unplayed|--in-progress]"
+const queueListingUsage = queueFilterUsage + " [--json|--plain|--count|--raw]\n    --raw ignores --search and --limit. Omit show and progress filters and use zero offset with --raw."
 
 var usageText = map[string]string{
 	"alias": "pocketcastsctl alias <bash|zsh|fish>",
@@ -32,6 +33,7 @@ var usageText = map[string]string{
 	"web prev":            "pocketcastsctl web prev [--browser <name>] [--browser-app <app>] [--url-contains needle]",
 	"web status":          "pocketcastsctl web status [--details] [--json|--plain] [--browser <name>] [--browser-app <app>] [--url-contains needle]",
 	"queue ls":            "pocketcastsctl queue ls [--json|--plain|--count] [--search q] [--offset N] [--limit N] [--browser <name>] [--browser-app <app>] [--url-contains needle]",
+	"queue api stats":     "pocketcastsctl queue api stats" + queueFilterUsage + " [--json|--plain]",
 	"queue api ls":        "pocketcastsctl queue api ls" + queueListingUsage,
 	"queue api add":       "pocketcastsctl queue api add (--uuid id [--podcast id] [--title t] [--published rfc3339] [--url audioUrl] | --episode-json json) [--raw]",
 	"queue api rm":        "pocketcastsctl queue api rm [--dry-run] [--force] [--no-input] [--raw] <episode-uuid...>\n    Non-interactive removal requires --force. Use --dry-run to preview without confirmation.",
@@ -63,7 +65,7 @@ var usageText = map[string]string{
 	"config":              "pocketcastsctl config <init|path|show|set>",
 	"web":                 "pocketcastsctl web <login|tabs|play|pause|toggle|next|prev|status> [--browser <name>] [--browser-app <app>]",
 	"queue":               "pocketcastsctl queue" + queueListingUsage,
-	"queue api":           "pocketcastsctl queue api <ls|add|rm|play|pick|bump|move|dedupe>",
+	"queue api":           "pocketcastsctl queue api <ls|stats|add|rm|play|pick|bump|move|dedupe>",
 	"local":               "pocketcastsctl local <pick|play|pause|resume|stop|status>",
 	"har":                 "pocketcastsctl har <summarize|graphql|redact>",
 }
@@ -314,6 +316,7 @@ Command reference:
   pocketcastsctl resume|stop              (local)
   `+usageText["queue ls"]+`
   `+usageText["queue api ls"]+`
+  `+usageText["queue api stats"]+`
   `+usageText["queue api add"]+`
   `+usageText["queue api rm"]+`
   `+usageText["queue api play"]+`
@@ -483,12 +486,12 @@ Flags:
 }
 
 func (cli commandHost) printQueueHelp() {
-	cli.printUsageList("queue", "queue ls", "queue api ls", "queue api add", "queue api rm", "queue api play", "queue api pick", "queue api bump", "queue api move", "queue api dedupe")
+	cli.printUsageList("queue", "queue ls", "queue api ls", "queue api stats", "queue api add", "queue api rm", "queue api play", "queue api pick", "queue api bump", "queue api move", "queue api dedupe")
 	fmt.Fprint(cli.stdout, queueReorderNotice)
 }
 
 func (cli commandHost) printQueueAPIHelp() {
-	cli.printUsageList("queue api ls", "queue api add", "queue api rm", "queue api play", "queue api pick", "queue api bump", "queue api move", "queue api dedupe")
+	cli.printUsageList("queue api ls", "queue api stats", "queue api add", "queue api rm", "queue api play", "queue api pick", "queue api bump", "queue api move", "queue api dedupe")
 	fmt.Fprint(cli.stdout, queueReorderNotice)
 }
 

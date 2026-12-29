@@ -14,6 +14,7 @@ func TestFishCompletionUsesExactCommandFlags(t *testing.T) {
 		command string
 		want    string
 	}{
+		{"queue api stats", "--json --plain --search --limit --offset --show-id --unplayed --in-progress"},
 		{"queue api ls", "--json --plain --raw --search --limit --offset --show-id --unplayed --in-progress --count"},
 		{"queue api pick", "--search --limit --recent --unplayed --in-progress --no-play --browser --browser-app --url-contains --web-base"},
 		{"auth status", "--json --plain"},

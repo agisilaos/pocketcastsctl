@@ -17,6 +17,20 @@ type fieldSection struct {
 // These paths describe successful JSON output. Shared fields are listed
 // once, and preview fields are scoped separately from no-op reports.
 var fieldGuide = []fieldSection{
+	{commands: []string{"queue api stats"}, fields: []jsonField{
+		{".total", "number", "Matching occurrences after paging, including repeated episodes."},
+		{".unique_episodes", "number", "Different episode IDs on the page, ignoring case and outer whitespace."},
+		{".repeated_entries", "number", "Occurrences after the first of each episode on this page."},
+		{".shows", "number", "Different nonempty podcast IDs, ignoring case and outer whitespace."},
+		{".missing_show", "number", "Entries without a podcast ID. These do not contribute to the distinct show count."},
+		{".unplayed", "number", "Entries with no positive saved position in this snapshot."},
+		{".in_progress", "number", "Entries with a saved position. Each repeated occurrence counts."},
+		{".conflicting_progress", "number", "Entries whose saved positions disagree. Neither progress filter includes these."},
+		{".missing_audio_url", "number", "Entries with a blank audio URL. A supplied URL may still be unplayable."},
+		{".missing_published", "number", "Entries with blank publication text. Nonempty dates are not validated."},
+		{".first_position", "number", "Original one-based position of the first match on the page, or zero when empty."},
+		{".last_position", "number", "Original one-based position of the last match on the page, or zero when empty."},
+	}},
 	{commands: []string{"queue api ls"}, fields: []jsonField{
 		{".[].uuid", "string", "Full episode ID as returned by the API. Repeated occurrences can share this ID."},
 		{".[].podcast", "string", "Podcast ID for --show-id. Can be empty when the show is unknown."},
