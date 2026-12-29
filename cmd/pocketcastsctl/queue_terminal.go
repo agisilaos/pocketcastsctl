@@ -8,28 +8,35 @@ import (
 	"unicode"
 
 	"github.com/rivo/uniseg"
+
+	"pocketcastsctl/internal/pocketcasts"
 )
 
 type terminalQueueRow struct {
-	queueOccurrence
-	id string
+	episode  *pocketcasts.UpNextEpisode
+	number   int
+	id, show string
 }
+
+const minMetaRoom = 10
+
+func queueIndent(lastNumber int) int { return max(2, len(strconv.Itoa(lastNumber))) + 2 }
 
 func (cli commandHost) printTerminalQueue(rows []terminalQueueRow, names map[string]string, width int) {
 	// Size columns from the visible list so filtered-out shows cannot take space.
-	indexWidth := max(2, len(strconv.Itoa(rows[len(rows)-1].QueueIndex+1)))
+	indexWidth := queueIndent(rows[len(rows)-1].number) - 2
 	room := width - indexWidth - 2
 	showWidth, metaWidth := 16, 0
 	wide := width >= 90
-	shows := make([]string, len(rows))
-	for i, row := range rows {
-		ep := row.Episode
+	for i := range rows {
+		row := &rows[i]
+		ep := row.episode
 		if len(names) > 0 {
-			shows[i] = names[ep.PodcastKey()]
+			row.show = names[ep.PodcastKey()]
 		}
-		shows[i] = cmp.Or(shows[i], "Unknown podcast")
-		if i == 0 || shows[i] != shows[i-1] {
-			showWidth = max(showWidth, queueWidth(shows[i]))
+		row.show = cmp.Or(row.show, "Unknown podcast")
+		if room >= minMetaRoom && (i == 0 || row.show != rows[i-1].show) {
+			showWidth = max(showWidth, queueWidth(row.show))
 		}
 		if !wide {
 			continue
@@ -45,17 +52,21 @@ func (cli commandHost) printTerminalQueue(rows []terminalQueueRow, names map[str
 		showWidth = min(showWidth, (room-metaWidth-4)*2/5)
 	}
 	indent := strings.Repeat(" ", indexWidth+2)
-	for i, row := range rows {
-		ep := row.Episode
-		number := strconv.Itoa(row.queueNumber())
+	for _, row := range rows {
+		ep := row.episode
+		number := strconv.Itoa(row.number)
 		prefix := indent[:max(0, indexWidth-len(number))] + number + ". "
 		title := queueText(ep.Title, "(untitled)")
-		show := shows[i]
+		show := row.show
 		short := row.id
 		if !wide {
-			fmt.Fprintln(cli.stdout, prefix+queueFit(title, room))
-			if room < 10 {
-				fmt.Fprintln(cli.stdout, indent+queueFit(show, room))
+			if _, err := fmt.Fprintln(cli.stdout, prefix+queueFit(title, room)); err != nil {
+				return
+			}
+			if room < minMetaRoom {
+				if _, err := fmt.Fprintln(cli.stdout, indent+queueFit(show, room)); err != nil {
+					return
+				}
 				continue
 			}
 		}
@@ -64,21 +75,25 @@ func (cli commandHost) printTerminalQueue(rows []terminalQueueRow, names map[str
 			meta += "  " + queueFit(queueDate(date), 10)
 		}
 		if wide {
-			fmt.Fprintln(cli.stdout, prefix+queueColumn(show, showWidth)+"  "+queueColumn(title, room-showWidth-4-metaWidth)+"  "+meta)
+			if _, err := fmt.Fprintln(cli.stdout, prefix+queueColumn(show, showWidth)+"  "+queueColumn(title, room-showWidth-4-metaWidth)+"  "+meta); err != nil {
+				return
+			}
 			continue
 		}
 		metaCells := queueWidth(meta)
-		if meta != short && room < metaCells+10 {
+		if meta != short && room < metaCells+minMetaRoom {
 			meta = short
 			metaCells = queueWidth(short)
 		}
 		var line string
-		if meta == "" || room < metaCells+10 {
+		if meta == "" || room < metaCells+minMetaRoom {
 			line = queueFit(show, room)
 		} else {
 			line = queueColumn(show, min(showWidth, room-2-metaCells)) + "  " + meta
 		}
-		fmt.Fprintln(cli.stdout, indent+line)
+		if _, err := fmt.Fprintln(cli.stdout, indent+line); err != nil {
+			return
+		}
 	}
 }
 

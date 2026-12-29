@@ -100,11 +100,13 @@ func (cli invocation) runQueueAPILS(args []string, cfg config.Config, ctx contex
 		return cli.renderJSON(fs.Name(), matches)
 	}
 
-	occurrences := make([]queueOccurrence, 0, capacity)
+	// Numbered output needs only the matching positions. Episode records
+	// stay in the snapshot for prefix checks and formatting.
+	positions := make([]int, 0, capacity)
 	for i := range matchingTitles(episodes, searchTitle, count) {
-		occurrences = append(occurrences, queueOccurrence{Episode: episodes[i], QueueIndex: i})
+		positions = append(positions, i)
 	}
-	if len(occurrences) == 0 {
+	if len(positions) == 0 {
 		if *plain {
 			return 0
 		}
@@ -127,38 +129,39 @@ func (cli invocation) runQueueAPILS(args []string, cfg config.Config, ctx contex
 	var names map[string]string
 	var rows []terminalQueueRow
 	if width > 0 {
-		visible := episodes[:len(occurrences)]
-		if searchTitle != "" {
-			visible = make([]pocketcasts.UpNextEpisode, len(occurrences))
-			for i, row := range occurrences {
-				visible[i] = row.Episode
+		visible := episodes[:len(positions)]
+		// Matches are strictly increasing. A leading run can borrow the snapshot.
+		if positions[len(positions)-1] != len(positions)-1 {
+			visible = make([]pocketcasts.UpNextEpisode, len(positions))
+			for i, pos := range positions {
+				visible[i] = episodes[pos]
 			}
 		}
 		names = client.PodcastNames(ctx, visible)
-		rows = make([]terminalQueueRow, 0, len(occurrences))
+		rows = make([]terminalQueueRow, 0, len(positions))
 	}
 
-	ids := displayedPrefixes(episodes, occurrences, width > 0)
+	showIDs := width == 0 || width-queueIndent(positions[len(positions)-1]+1) >= minMetaRoom
+	var ids map[string]prefixMatch
+	if showIDs {
+		ids = displayedPrefixes(episodes, positions, width > 0)
+	}
 	out := cli.checkedStdout()
-	for _, occurrence := range occurrences {
-		ep := occurrence.Episode
-		short := shortUUID(ep.UUID)
-		// A zero-padded numeric prefix can also designate a position.
-		var position int
-		if len(short) > 0 && short[0] >= '0' && short[0] <= '9' && strings.Trim(short, "0123456789") == "" {
-			position, _ = strconv.Atoi(short)
-		}
-		if (position > 0 && position <= len(episodes)) || (ids != nil && ids[strings.ToLower(short)].ambiguous) {
-			short = ep.UUID
+	for _, pos := range positions {
+		ep := &episodes[pos]
+		var short string
+		if showIDs {
+			short = listingID(ep.UUID, len(episodes), ids)
 		}
 		if width > 0 {
-			rows = append(rows, terminalQueueRow{occurrence, strings.TrimSpace(short)})
+			rows = append(rows, terminalQueueRow{episode: ep, number: pos + 1, id: strings.TrimSpace(short)})
 			continue
 		}
-		title := safeEpisodeTitle(ep)
+
+		title := safeEpisodeTitle(*ep)
 		published := queueDate(strings.TrimSpace(ep.Published))
 		if *plain {
-			fmt.Fprintf(out, "%d\t%s\t%s\t%s\n", occurrence.QueueIndex+1,
+			fmt.Fprintf(out, "%d\t%s\t%s\t%s\n", pos+1,
 				plainQueueField(title), plainQueueField(short), plainQueueField(published))
 			if out.err != nil {
 				return cli.plainStatus("queue api ls", out.err)
@@ -168,9 +171,9 @@ func (cli invocation) runQueueAPILS(args []string, cfg config.Config, ctx contex
 		title = displayField(title)
 		published = displayField(published)
 		if published != "" {
-			fmt.Fprintf(out, "%2d. %s  (%s)  %s\n", occurrence.QueueIndex+1, title, short, published)
+			fmt.Fprintf(out, "%2d. %s  (%s)  %s\n", pos+1, title, short, published)
 		} else {
-			fmt.Fprintf(out, "%2d. %s  (%s)\n", occurrence.QueueIndex+1, title, short)
+			fmt.Fprintf(out, "%2d. %s  (%s)\n", pos+1, title, short)
 		}
 		if out.err != nil {
 			break
@@ -181,6 +184,19 @@ func (cli invocation) runQueueAPILS(args []string, cfg config.Config, ctx contex
 		cli.printTerminalQueue(rows, names, width)
 	}
 	return cli.outputStatus(fs.Name(), out.err)
+}
+
+func listingID(uuid string, count int, ids map[string]prefixMatch) string {
+	short := shortUUID(uuid)
+	// A zero-padded numeric prefix can also designate a position.
+	var position int
+	if len(short) > 0 && short[0] >= '0' && short[0] <= '9' && strings.Trim(short, "0123456789") == "" {
+		position, _ = strconv.Atoi(short)
+	}
+	if (position > 0 && position <= count) || (ids != nil && ids[strings.ToLower(short)].ambiguous) {
+		short = uuid
+	}
+	return short
 }
 
 // Yield original queue positions. Stop folding titles once the limit is met.
@@ -224,15 +240,15 @@ type prefixMatch struct {
 	ambiguous bool
 }
 
-func displayedPrefixes(episodes []pocketcasts.UpNextEpisode, visible []queueOccurrence, terminal bool) map[string]prefixMatch {
+func displayedPrefixes(episodes []pocketcasts.UpNextEpisode, visible []int, terminal bool) map[string]prefixMatch {
 	if len(episodes) < 2 {
 		return nil
 	}
 	ids := make(map[string]prefixMatch, len(visible))
 	filtered := len(visible) < len(episodes)
 	if filtered {
-		for _, row := range visible {
-			id := row.Episode.UUID
+		for _, pos := range visible {
+			id := episodes[pos].UUID
 			if terminal {
 				id = strings.TrimSpace(id)
 			}

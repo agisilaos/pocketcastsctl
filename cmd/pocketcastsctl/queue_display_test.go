@@ -122,14 +122,14 @@ func TestHiddenQueuePrefixCollision(t *testing.T) {
 		{UUID: " ABCDEFGH-a "}, {UUID: "abcdefgh-A"}, {UUID: "unrelated"},
 	})
 	eps := []pocketcasts.UpNextEpisode{rows[0].Episode, rows[1].Episode, rows[2].Episode}
-	if ids := displayedPrefixes(eps, rows[1:2], true); len(ids) != 1 || ids["abcdefgh"].ambiguous {
+	if ids := displayedPrefixes(eps, []int{1}, true); len(ids) != 1 || ids["abcdefgh"].ambiguous {
 		t.Fatalf("unexpected terminal collision: %v", ids)
 	}
-	if ids := displayedPrefixes(eps, rows[1:2], false); len(ids) != 1 || !ids["abcdefgh"].ambiguous {
+	if ids := displayedPrefixes(eps, []int{1}, false); len(ids) != 1 || !ids["abcdefgh"].ambiguous {
 		t.Fatalf("missing wire collision: %v", ids)
 	}
 	eps[0].UUID = "abcdefgh-B"
-	if ids := displayedPrefixes(eps, rows[1:2], true); !ids["abcdefgh"].ambiguous {
+	if ids := displayedPrefixes(eps, []int{1}, true); !ids["abcdefgh"].ambiguous {
 		t.Fatalf("missed hidden collision: %v", ids)
 	}
 }
