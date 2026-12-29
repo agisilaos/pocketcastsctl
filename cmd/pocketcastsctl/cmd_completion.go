@@ -172,7 +172,7 @@ func completionTreeFor(codes doctorCatalog) completionCommand {
 		{name: "queue", options: listing, children: []completionCommand{
 			leaf("ls", slices.Concat(flags("json", "plain", "count"), table("queue ls"), []completionOption{value("search"), value("limit"), value("offset")}, browser)...),
 			{name: "api", children: []completionCommand{
-				leaf("ls", listing...), leaf("stats", slices.Concat(output, filters)...),
+				leaf("ls", listing...), leaf("shows", slices.Concat(output, filters, table("queue api shows"), []completionOption{value("min-count"), value("top")})...), leaf("stats", slices.Concat(output, filters)...),
 				leaf("add", add...),
 				withOperands("rm", remove...), withOperands("remove", remove...),
 				withOperands("play", slices.Concat([]completionOption{value("search"), value("web-base")}, flags("dry-run"), browser)...),

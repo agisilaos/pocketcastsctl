@@ -37,6 +37,7 @@ func TestHelpFieldTypes(t *testing.T) {
 		"setup verify":               setupReport{},
 		"auth verify":                verificationReport{},
 		"now":                        app.NowSnapshot{},
+		"queue api shows":            []showStats{},
 		"queue api stats":            queueStats{},
 		"queue api ls":               []pocketcasts.UpNextEpisode{},
 		"queue ls":                   []browsercontrol.QueueItem{},

@@ -14,6 +14,19 @@ type tableLayout struct {
 }
 
 var plainTables = map[string]tableLayout{
+	"queue api shows": {11, []plainField{
+		{"podcast", "Podcast ID using the first matching spelling, or an empty string for entries without an ID."},
+		{"total", "Entries in this group after paging, including repeats."},
+		{"unique_episodes", "Distinct episode IDs within this group, ignoring case and outer whitespace."},
+		{"repeated_entries", "Entries beyond the first occurrence of each episode in this group."},
+		{"unplayed", "Entries without positive saved progress."},
+		{"in_progress", "Entries with saved progress, including repeated occurrences."},
+		{"conflicting_progress", "Entries with conflicting progress, excluded by both progress filters."},
+		{"missing_audio_url", "Entries with no audio URL. Presence does not establish playability."},
+		{"missing_published", "Entries with no publication text. Nonempty values are not validated."},
+		{"first_position", "Original one-based position of the first matching entry in this group."},
+		{"last_position", "Original one-based position of the last matching entry in this group."},
+	}},
 	"queue api ls": {4, []plainField{{"position", "Original one-based Up Next position, retained after filtering and paging."},
 		{"title", "Display title with embedded tabs and line breaks collapsed."},
 		{"id", "Display ID, expanded for ambiguous prefixes. Select uuid for a full episode ID."},

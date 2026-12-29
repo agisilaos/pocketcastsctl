@@ -25,12 +25,21 @@ type queueStats struct {
 	LastPosition        int `json:"last_position"`
 }
 
-func (cli invocation) runQueueStats(ctx context.Context, cfg config.Config, args []string, serverModified string) int {
-	fs := cli.commandFlags("queue api stats")
+func (cli invocation) runQueueSummary(ctx context.Context, cfg config.Config, report string, args []string, serverModified string) int {
+	fs := cli.commandFlags("queue api " + report)
 	var filters listingFilters
 	filters.register(fs)
-	jsonOut := fs.Bool("json", false, "print a JSON object with all counts and matching positions")
-	plain := fs.Bool("plain", false, "print a metric name and integer separated by a tab per line")
+	var table *tableOptions
+	var top, minCount int
+	jsonHelp, plainHelp := "print a JSON object with all counts and matching positions", "print a metric name and integer separated by a tab per line"
+	if report == "shows" {
+		table = registerTable(fs)
+		fs.IntVar(&top, "top", 0, "show the N largest groups, breaking ties by first position")
+		fs.IntVar(&minCount, "min-count", 0, "only include groups with at least this many entries")
+		jsonHelp, plainHelp = "print an array of podcast groups", "print tab-separated podcast groups"
+	}
+	jsonOut := fs.Bool("json", false, jsonHelp)
+	plain := fs.Bool("plain", false, plainHelp)
 	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
 		return code
 	}
@@ -41,21 +50,39 @@ func (cli invocation) runQueueStats(ctx context.Context, cfg config.Config, args
 		cli.errf("%s: %v\n", fs.Name(), err)
 		return 2
 	}
+	if table != nil {
+		if minCount < 0 || top < 0 {
+			cli.errln("queue api shows: --top and --min-count must be nonnegative")
+			return 2
+		}
+		if err := table.selectPlain(plain, *jsonOut); err != nil {
+			cli.errf("%s: %v\n", fs.Name(), err)
+			return 2
+		}
+	}
 	if *jsonOut && *plain {
-		cli.errln("queue api stats: use only one of --json or --plain")
+		cli.errln(fs.Name() + ": use only one of --json or --plain")
 		return 2
 	}
 	ctx = upnextcache.ReadOnly(ctx, cfg, cli.listing)
 	snapshot, err := fetchUpNextWithRetry(ctx, cli.newAuthenticatedClient(cfg), serverModified)
 	if err != nil {
-		cli.printQueueError("queue api stats failed", err)
+		cli.printQueueError(fs.Name()+" failed", err)
 		return 1
 	}
 	if snapshot.RequireCompleteQueue() != nil {
-		cli.errln("queue api stats: could not read the Up Next queue. Use pocketcastsctl queue --raw to inspect the response.")
+		cli.errln(fs.Name() + ": could not read the Up Next queue. Use pocketcastsctl queue --raw to inspect the response.")
 		return 1
 	}
-	stats := summarizeQueue(snapshot, filters.page(snapshot))
+	page := filters.page(snapshot)
+	if table != nil {
+		rows := queueShows(snapshot, page, minCount, top)
+		if *jsonOut {
+			return cli.renderJSON(fs.Name(), rows)
+		}
+		return cli.printQueueShows(rows, table, *plain)
+	}
+	stats := summarizeQueue(snapshot, page)
 	if *jsonOut {
 		return cli.renderJSON(fs.Name(), stats)
 	}
@@ -67,38 +94,43 @@ func summarizeQueue(snapshot pocketcasts.UpNextSnapshot, page queuePage) queueSt
 	episodes := make(map[string]struct{})
 	shows := make(map[string]struct{})
 	for i := range page.indices() {
+		s.addEntry(&snapshot, i, episodes)
 		ep := &snapshot.Episodes[i]
-		if s.Total == 0 {
-			s.FirstPosition = i + 1
-		}
-		s.LastPosition = i + 1
-		s.Total++
-		id := ep.EpisodeKey()
-		episodes[id] = struct{}{}
 		if show := ep.PodcastKey(); show == "" {
 			s.MissingShow++
 		} else {
 			shows[show] = struct{}{}
-		}
-		switch snapshot.Progress[id].State {
-		case pocketcasts.ProgressMissing:
-			s.Unplayed++
-		case pocketcasts.ProgressSaved:
-			s.InProgress++
-		case pocketcasts.ProgressConflict:
-			s.ConflictingProgress++
-		}
-		if strings.TrimSpace(ep.URL) == "" {
-			s.MissingAudioURL++
-		}
-		if strings.TrimSpace(ep.Published) == "" {
-			s.MissingPublished++
 		}
 	}
 	s.UniqueEpisodes = len(episodes)
 	s.RepeatedEntries = s.Total - s.UniqueEpisodes
 	s.Shows = len(shows)
 	return s
+}
+
+func (s *queueStats) addEntry(snapshot *pocketcasts.UpNextSnapshot, i int, episodes map[string]struct{}) {
+	ep := &snapshot.Episodes[i]
+	if s.Total == 0 {
+		s.FirstPosition = i + 1
+	}
+	s.LastPosition = i + 1
+	s.Total++
+	id := ep.EpisodeKey()
+	episodes[id] = struct{}{}
+	switch snapshot.Progress[id].State {
+	case pocketcasts.ProgressMissing:
+		s.Unplayed++
+	case pocketcasts.ProgressSaved:
+		s.InProgress++
+	case pocketcasts.ProgressConflict:
+		s.ConflictingProgress++
+	}
+	if strings.TrimSpace(ep.URL) == "" {
+		s.MissingAudioURL++
+	}
+	if strings.TrimSpace(ep.Published) == "" {
+		s.MissingPublished++
+	}
 }
 
 func (cli commandHost) printQueueStats(s queueStats, plain bool) int {

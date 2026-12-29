@@ -70,6 +70,8 @@ func flagNote(command, flag string) string {
 		return "Choose plain columns in order from " + strings.Join(plainTables[command].names(), ", ") + "."
 	}
 	switch command + " " + flag {
+	case "queue api shows --min-count":
+		return "Hide podcast groups below this entry count after filtering and paging."
 	case "auth import-browser --browser":
 		return "Select Chrome, Dia or Safari as the API session source."
 	case "config init --force":

@@ -185,7 +185,7 @@ func TestQueueListingRequiresCompleteResponse(t *testing.T) {
 			}))
 			defer srv.Close()
 			writeSmokeConfig(t, srv.URL)
-			for _, cmd := range []string{"queue", "queue api ls --plain", "queue --json", "queue --header", "queue --columns uuid"} {
+			for _, cmd := range []string{"queue", "queue api ls --plain", "queue --json", "queue --header", "queue --columns uuid", "queue api shows --header"} {
 				code, out, stderr := runForTest(t, strings.Fields(cmd), "")
 				if code != 1 || out != "" || !strings.Contains(stderr, "--raw") {
 					t.Errorf("%s: %d %q %q", cmd, code, out, stderr)

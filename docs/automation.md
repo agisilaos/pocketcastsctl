@@ -140,6 +140,7 @@ short write. In v0.4.0, they can exit 0 with a partial script.
 
 | Command | Human | `--plain` | `--json` |
 | --- | --- | --- | --- |
+| `queue api shows` | podcast groups | [selectable counts](#compare-shows-in-up-next) | array of groups |
 | `queue api stats` | labeled counts | metric and integer per line | [queue statistics](#summarize-up-next) |
 | `queue api ls` | numbered episodes | tab-separated rows | [episode array](#queue-output) |
 | `queue ls` | numbered Web Player episodes | tab-separated rows | Web Player queue items |
@@ -394,7 +395,29 @@ on the page. A successful empty result prints `0`, including for `queue ls`.
 An unreadable API queue exits 1 with no count. Omit both paging flags to
 count all matches.
 
-### Summarize Up Next
+### Compare shows in Up Next
+
+On main, `queue api shows` reads one snapshot under the same cache policy
+as `queue api stats`. It groups by podcast ID without fetching podcast names
+or printing episode titles. IDs ignore case and outer whitespace. Each group
+uses its first matching spelling. Missing IDs form one group with a blank
+`podcast` value, excluded from the distinct show count in `stats`.
+
+```bash
+pocketcastsctl queue api shows --top 5
+pocketcastsctl queue api shows --unplayed --min-count 2 --columns podcast,total --header
+pocketcastsctl queue api shows --search news --limit 20 --json
+```
+
+Filtering and paging apply to entries before grouping. Counts include repeats
+unless marked unique. Episode uniqueness is local to each group. Position
+numbers refer to the original queue. Groups follow first appearance unless
+`--top N` ranks them by descending entry count with first appearance breaking
+ties. `--min-count` applies before ranking. Zero disables each option.
+No matches produce `[]` in JSON or no plain rows beyond any requested header.
+Use `help --layout shows --columns` for the default column order.
+
+## Summarize Up Next
 
 On main, `queue api stats` reads one Up Next snapshot with the same
 display cache policy and filters as `queue api ls`. The report contains

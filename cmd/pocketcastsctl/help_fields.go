@@ -15,9 +15,22 @@ type fieldSection struct {
 	fields   []jsonField
 }
 
+func showJSONFields() []jsonField {
+	var fields []jsonField
+	for _, field := range plainTables["queue api shows"].fields {
+		kind := "number"
+		if field.name == "podcast" {
+			kind = "string"
+		}
+		fields = append(fields, jsonField{".[]." + field.name, kind, field.note})
+	}
+	return fields
+}
+
 // Shared fields appear once. Modifiers distinguish reports with different
 // shapes, such as a single Doctor explanation and a list of diagnostics.
 var fieldGuide = []fieldSection{
+	{commands: []string{"queue api shows"}, fields: showJSONFields()},
 	{commands: []string{"help"}, modifier: "--json-layout", fields: []jsonField{
 		{".[].command", "string", "Canonical command path for the plain report."},
 		{".[].options", "array", "Output selectors for this layout. A command may also need operands."},

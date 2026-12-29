@@ -33,6 +33,7 @@ var usageText = map[string]string{
 	"web prev":            "pocketcastsctl web prev [--browser <name>] [--browser-app <app>] [--url-contains needle]",
 	"web status":          "pocketcastsctl web status [--details] [--json|--plain] [--browser <name>] [--browser-app <app>] [--url-contains needle]",
 	"queue ls":            "pocketcastsctl queue ls [--json|--plain|--count] [--columns names] [--header] [--search q] [--offset N] [--limit N] [--browser <name>] [--browser-app <app>] [--url-contains needle]",
+	"queue api shows":     "pocketcastsctl queue api shows" + queueFilterUsage + " [--min-count N] [--top N] [--json|--plain] [--columns names] [--header]",
 	"queue api stats":     "pocketcastsctl queue api stats" + queueFilterUsage + " [--json|--plain]",
 	"queue api ls":        "pocketcastsctl queue api ls" + queueListingUsage,
 	"queue api add":       "pocketcastsctl queue api add (--uuid id [--podcast id] [--title t] [--published rfc3339] [--url audioUrl] | --episode-json json) [--raw]",
@@ -66,7 +67,7 @@ var usageText = map[string]string{
 	"config":              "pocketcastsctl config <init|path|show|set>",
 	"web":                 "pocketcastsctl web <login|tabs|play|pause|toggle|next|prev|status> [--browser <name>] [--browser-app <app>]",
 	"queue":               "pocketcastsctl queue" + queueListingUsage,
-	"queue api":           "pocketcastsctl queue api <ls|stats|add|rm|play|pick|bump|move|dedupe>",
+	"queue api":           "pocketcastsctl queue api <ls|stats|shows|add|rm|play|pick|bump|move|dedupe>",
 	"local":               "pocketcastsctl local <pick|play|pause|resume|stop|status>",
 	"har":                 "pocketcastsctl har <summarize|graphql|hosts|redact>",
 }
@@ -318,6 +319,7 @@ Command reference:
   `+usageText["queue ls"]+`
   `+usageText["queue api ls"]+`
   `+usageText["queue api stats"]+`
+  `+usageText["queue api shows"]+`
   `+usageText["queue api add"]+`
   `+usageText["queue api rm"]+`
   `+usageText["queue api play"]+`
@@ -488,7 +490,7 @@ Flags:
 `, description, usageText[topic], example, example)
 }
 
-var queueAPITopics = []string{"queue api ls", "queue api stats", "queue api add", "queue api rm", "queue api play", "queue api pick", "queue api bump", "queue api move", "queue api dedupe"}
+var queueAPITopics = []string{"queue api ls", "queue api stats", "queue api shows", "queue api add", "queue api rm", "queue api play", "queue api pick", "queue api bump", "queue api move", "queue api dedupe"}
 
 func (cli commandHost) printQueueHelp() {
 	cli.printUsageList(append([]string{"queue", "queue ls"}, queueAPITopics...)...)

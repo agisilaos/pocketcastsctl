@@ -63,6 +63,7 @@ func TestUpNextDisplayCacheBoundaries(t *testing.T) {
 	check(ls, 1, "Alpha0")
 	check(ls+" --json --search Alpha", 0, "Alpha0")
 	check(ls+" --plain --limit 1", 0, "Alpha0")
+	check("queue api shows --search Alpha --columns total", 0, "1\n")
 	check("queue api stats --search Alpha --plain", 0, "total\t1\n")
 	check("now --json", 1, "Alpha0")
 	check("now --plain", 0, "Alpha0")
