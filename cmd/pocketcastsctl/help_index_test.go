@@ -29,6 +29,12 @@ func TestHelpDirectory(t *testing.T) {
 	if got := query("--fields", "--dry"); !strings.Contains(got, "No documented fields matched") {
 		t.Error(got)
 	}
+	if got := query("--fields", "--list", "code"); !strings.Contains(got, ".[].code") || strings.Contains(got, ".checks[]") {
+		t.Error(got)
+	}
+	if got := query("--fields", "now", "queue.in_progress_count"); !strings.Contains(got, "Distinct queued episode IDs") {
+		t.Error(got)
+	}
 	guide := query("--flags")
 	for _, flag := range []string{"--browser", "--browser-app"} {
 		if got := query("--flags", "web", "login", flag); !strings.Contains(got, "save") {

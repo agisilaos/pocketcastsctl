@@ -46,8 +46,8 @@ your own before running one.
 ### Look up JSON fields offline
 
 `pocketcastsctl help --fields` lists jq paths for account and browser queues,
-reorder previews, Web Player and local status, API session status and HAR
-reports. Search by command, field name, type or description. A question mark
+reorder previews, queue statistics, Web Player and local status, API session
+status and verification, the dashboard, setup, Doctor and HAR reports. Search by command, field name, type or description. A question mark
 after a type means the key can be absent. A question mark in a jq path
 makes that step optional. A missing value differs from zero or false.
 
@@ -56,7 +56,16 @@ pocketcastsctl help --fields queue uuid
 pocketcastsctl help --fields --dry-run removed
 pocketcastsctl help --fields auth seconds
 pocketcastsctl help --fields har variableKeys
+pocketcastsctl help --fields now queue.status
+pocketcastsctl help --fields doctor --list
+pocketcastsctl help --fields setup api_verified
 ```
+
+Check `.queue.status` before using `.queue.total` from `now --json`.
+A failed lookup can also give zero. In a Doctor report, `.status` summarizes
+the checks before repairs. Inspect `.applied_fixes[]?.status` separately
+and check the exit code. For diagnosis, `doctor explain --list --json`
+returns an array, while `doctor explain CODE --json` returns one object.
 
 Quote a path when passing it to jq so the shell leaves brackets intact.
 For example, `pocketcastsctl queue --json | jq -r '.[].podcast'` prints

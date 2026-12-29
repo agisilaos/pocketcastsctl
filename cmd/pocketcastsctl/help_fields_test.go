@@ -4,6 +4,9 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
+
+	"pocketcastsctl/internal/app"
 
 	"pocketcastsctl/internal/browsercontrol"
 	"pocketcastsctl/internal/har"
@@ -12,17 +15,27 @@ import (
 
 func TestHelpFieldTypes(t *testing.T) {
 	reports := map[string]any{
-		"queue api stats":  queueStats{},
-		"queue api ls":     []pocketcasts.UpNextEpisode{},
-		"queue ls":         []browsercontrol.QueueItem{},
-		"queue api bump":   reorderPreview{},
-		"queue api move":   reorderPreview{},
-		"queue api dedupe": reorderPreview{},
-		"local status":     localStatusReport{},
-		"web status":       browsercontrol.PlaybackSnapshot{},
-		"har summarize":    har.Summary{},
-		"har graphql":      har.GraphQLOpsSummary{},
-		"auth status":      authStatusReport{},
+		"doctor":                     doctorReport{},
+		"doctor explain":             doctorExplanation{},
+		"doctor explain --list":      []doctorListing{},
+		"setup":                      setupReport{},
+		"setup run":                  setupReport{},
+		"setup auth":                 setupReport{},
+		"setup check":                setupReport{},
+		"setup verify":               setupReport{},
+		"auth verify":                verificationReport{},
+		"now":                        app.NowSnapshot{},
+		"queue api stats":            queueStats{},
+		"queue api ls":               []pocketcasts.UpNextEpisode{},
+		"queue ls":                   []browsercontrol.QueueItem{},
+		"queue api bump --dry-run":   reorderPreview{},
+		"queue api move --dry-run":   reorderPreview{},
+		"queue api dedupe --dry-run": reorderPreview{},
+		"local status":               localStatusReport{},
+		"web status":                 browsercontrol.PlaybackSnapshot{},
+		"har summarize":              har.Summary{},
+		"har graphql":                har.GraphQLOpsSummary{},
+		"auth status":                authStatusReport{},
 	}
 	for name, report := range reports {
 		want := map[string]string{}
@@ -30,10 +43,11 @@ func TestHelpFieldTypes(t *testing.T) {
 		got := map[string]string{}
 		for _, section := range fieldGuide {
 			for _, cmd := range section.commands {
-				if reports[cmd] == nil || !strings.Contains(usageText[cmd], "--json") {
+				key := strings.TrimSpace(cmd + " " + section.modifier)
+				if reports[key] == nil || !strings.Contains(usageText[cmd], "--json") {
 					t.Fatalf("unrecognized report %s", cmd)
 				}
-				if name != cmd {
+				if name != key {
 					continue
 				}
 				for _, field := range section.fields {
@@ -58,6 +72,9 @@ func collectJSONFields(typ reflect.Type, prefix string, fields map[string]string
 	}
 	for i := range typ.NumField() {
 		f := typ.Field(i)
+		if !f.IsExported() {
+			continue
+		}
 		if f.Anonymous {
 			collectJSONFields(f.Type, prefix, fields)
 			continue
@@ -68,7 +85,12 @@ func collectJSONFields(typ reflect.Type, prefix string, fields map[string]string
 		if value.Kind() == reflect.Pointer {
 			value = value.Elem()
 		}
-		kind := map[reflect.Kind]string{reflect.Int: "number", reflect.Int64: "number", reflect.Float64: "number", reflect.String: "string", reflect.Bool: "boolean", reflect.Slice: "array"}[value.Kind()]
+		kind := map[reflect.Kind]string{reflect.Int: "number", reflect.Int64: "number", reflect.Float64: "number", reflect.String: "string", reflect.Bool: "boolean", reflect.Slice: "array", reflect.Struct: "object", reflect.Map: "object"}[value.Kind()]
+		if value == reflect.TypeFor[time.Time]() {
+			kind = "string"
+		} else if value.Kind() == reflect.Struct {
+			collectJSONFields(value, path, fields)
+		}
 		if opts == "omitempty" {
 			kind += "?"
 		}

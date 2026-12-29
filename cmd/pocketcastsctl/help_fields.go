@@ -10,12 +10,12 @@ type jsonField struct{ path, kind, note string }
 
 type fieldSection struct {
 	commands []string
-	preview  bool
+	modifier string
 	fields   []jsonField
 }
 
-// These paths describe successful JSON output. Shared fields are listed
-// once, and preview fields are scoped separately from no-op reports.
+// Shared fields appear once. Modifiers distinguish reports with different
+// shapes, such as a single Doctor explanation and a list of diagnostics.
 var fieldGuide = []fieldSection{
 	{commands: []string{"queue api stats"}, fields: []jsonField{
 		{".total", "number", "Matching occurrences after paging, including repeated episodes."},
@@ -55,7 +55,7 @@ var fieldGuide = []fieldSection{
 		{".player", "string?", "Local playback backend when active or paused."},
 		{".title", "string?", "Local episode title when active or paused."},
 	}},
-	{commands: []string{"queue api bump", "queue api move", "queue api dedupe"}, preview: true, fields: []jsonField{
+	{commands: []string{"queue api bump", "queue api move", "queue api dedupe"}, modifier: "--dry-run", fields: []jsonField{
 		{".action", "string", "Requested operation, one of bump, move or dedupe."},
 		{".changed", "boolean", "True if the proposed queue would differ. This does not confirm a write."},
 		{".current_count", "number", "Number of queue entries before the proposed operation, including repeats."},
@@ -107,11 +107,93 @@ var fieldGuide = []fieldSection{
 		{".token_seconds_remaining", "number?", "Seconds until expiry at inspection time. Can be negative and is omitted if unknown."},
 		{".url_contains", "string", "Configured substring for finding a Web Player tab."},
 	}},
+	{commands: []string{"now"}, fields: []jsonField{
+		{".generated_at", "string", "RFC3339 timestamp recorded when collection starts, before the probes finish."},
+		{".web", "object", "Web Player observation, separate from CLI-managed local playback."},
+		{".web.status", "string", "Web Player state. Check .web.error when the state is unknown."},
+		{".web.episode_title", "string?", "Episode name reported by the selected Web Player tab, when available."},
+		{".web.podcast_title", "string?", "Podcast name from the selected tab, when available."},
+		{".web.position_seconds", "number?", "Elapsed Web Player time in seconds. Zero is a reported position."},
+		{".web.duration_seconds", "number?", "Web episode length in seconds, omitted when unavailable."},
+		{".web.progress_percent", "number?", "Web Player progress in percentage points when available."},
+		{".web.error", "string?", "Problem reading the Web Player, such as a missing browser automation tool."},
+		{".local", "object", "Observation of the local player managed by this CLI."},
+		{".local.status", "string", "Local state such as playing, paused, stopped or error."},
+		{".local.title", "string?", "Trimmed title of the active or paused local episode when known."},
+		{".local.error", "string?", "Reason local playback could not be inspected. An error differs from stopped."},
+		{".queue", "object", "Account Up Next summary. Check its status before interpreting counts."},
+		{".queue.status", "string", "Ready and empty are known results. Unauthorized and unavailable are failures."},
+		{".queue.total", "number", "Up Next occurrences including repeats. Zero can also mean the queue was unreadable."},
+		{".queue.next_title", "string?", "Trimmed title of the first Up Next entry when available."},
+		{".queue.in_progress_count", "number", "Distinct queued episode IDs with saved progress. Repeats count once."},
+		{".queue.error", "string?", "Reason the account queue could not be loaded or parsed."},
+		{".auth", "object", "API credential state. Use --verify-auth to request a verification result."},
+		{".auth.status", "string", "Configured means credentials loaded. Verified requires a successful API check."},
+		{".auth.authorization_present", "boolean", "True when an API credential loaded, even if the server later rejected it."},
+		{".auth.source", "string?", "Selected API credential source, when available."},
+		{".auth.method", "string?", "Sign-in method recorded for the loaded API credential."},
+		{".auth.token_expiry_known", "boolean", "Whether a positive expiration time was found in the session."},
+		{".auth.token_expiry_unix", "number?", "Known expiration time in seconds since the Unix epoch."},
+		{".auth.error", "string?", "Reason credential lookup or requested verification failed."},
+		{".actions", "array", "Suggested commands for display. Review them before running any action."},
+		{".warnings", "array?", "Additional notices about local playback or rejected environment credentials."},
+		{".meta", "object?", "Dashboard metadata can include the configuration path. Redact it before sharing."},
+	}},
+	{commands: []string{"doctor"}, fields: []jsonField{
+		{".mode", "string", "Quick skips API validation. Full checks may refresh saved credentials."},
+		{".status", "string", "Most severe check result before repairs. Also inspect repair outcomes and the exit code."},
+		{".checks", "array", "Individual diagnostic results in report order."},
+		{".checks[].id", "string", "Name identifying the check that ran."},
+		{".checks[].status", "string", "Outcome of one check, reported as ok, warn or fail."},
+		{".checks[].code", "string?", "Diagnostic code for doctor explain, when assigned."},
+		{".checks[].message", "string", "Human-readable observation. Prefer code and status for branching."},
+		{".checks[].hint", "string?", "Suggested next step when the check has recovery guidance."},
+		{".counts", "object", "Check totals before repairs. Repair attempts have separate outcomes."},
+		{".counts.ok", "number", "Number of successful checks."},
+		{".counts.warn", "number", "Number of warnings. Warnings alone do not cause a failing exit."},
+		{".counts.fail", "number", "Number of failed checks, each of which makes Doctor exit unsuccessfully."},
+		{".suggested_fixes", "array", "Distinct suggested commands from nonpassing checks. A suggestion does not mean it ran."},
+		{".applied_fixes", "array?", "Repair attempts made with --fix --apply. Omitted when none were attempted."},
+		{".applied_fixes[]?.action", "string", "Identifier of the attempted repair."},
+		{".applied_fixes[]?.command", "string", "Command associated with the attempted repair."},
+		{".applied_fixes[]?.status", "string", "Repair outcome. A failed repair can produce exit 1 independently of check counts."},
+		{".applied_fixes[]?.message", "string", "Details of the repair outcome."},
+	}},
+	{commands: []string{"doctor explain"}, fields: []jsonField{
+		{".code", "string", "Diagnostic identifier supplied for the single-code lookup."},
+		{".title", "string", "Short label for the selected diagnostic."},
+		{".description", "string", "Meaning of the diagnostic, independent of the current check results."},
+		{".fix", "string", "Recovery advice for this code. Lookup does not apply the fix."},
+	}},
+	{commands: []string{"doctor explain"}, modifier: "--list", fields: []jsonField{
+		{".[].code", "string", "Matching identifier to pass to doctor explain for recovery advice."},
+		{".[].title", "string", "Short label for a matching diagnostic."},
+		{".[].description", "string", "Catalog description searched along with the code and title."},
+	}},
+	{commands: []string{"setup", "setup run", "setup auth", "setup check", "setup verify"}, fields: []jsonField{
+		{".command", "string", "Selected setup subcommand. Bare setup uses run."},
+		{".mode", "string", "Prompt policy. JSON output selects agentic mode without interactive prompts."},
+		{".status", "string", "Aggregate result. A warning or skipped step can yield warn even on exit 0."},
+		{".api_verified", "boolean?", "True for successful verification. Run and verify include this key even when verification fails or is skipped."},
+		{".steps", "array", "Completed or attempted steps in execution order."},
+		{".steps[].id", "string", "Step identifier, such as check, auth or verify."},
+		{".steps[].status", "string", "Individual outcome, including skip when a step did not run."},
+		{".steps[].message", "string", "Description of the step outcome."},
+		{".steps[].hint", "string?", "Step-specific recovery guidance when available."},
+		{".next", "array?", "Suggested follow-up commands for review. These are display strings."},
+		{".error", "string?", "Message of the failing step, omitted when no step failed."},
+	}},
+	{commands: []string{"auth verify"}, fields: []jsonField{
+		{".status", "string", "Verification outcome, one of ok, unauthorized, unverified or fail."},
+		{".verified", "boolean", "True only when verification returned ok."},
+		{".error", "string?", "Failure details when verification did not succeed."},
+		{".persistence_outcome", "string?", "Partial credential persistence outcome when saving refreshed credentials encountered a problem."},
+	}},
 }
 
 func (section fieldSection) modes() string {
-	if section.preview {
-		return "--dry-run --json"
+	if section.modifier != "" {
+		return section.modifier + " --json"
 	}
 	return "--json"
 }
