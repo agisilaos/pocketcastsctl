@@ -1,9 +1,8 @@
 package main
 
 import (
-	"cmp"
 	"fmt"
-	"slices"
+
 	"strconv"
 	"strings"
 
@@ -53,52 +52,17 @@ func queueShows(snapshot pocketcasts.UpNextSnapshot, page queuePage, minCount, t
 			MissingAudioURL: m.MissingAudioURL, MissingPublished: m.MissingPublished,
 			FirstPosition: m.FirstPosition, LastPosition: m.LastPosition})
 	}
-	slices.SortFunc(rows, func(a, b showStats) int {
-		if top > 0 && a.Total != b.Total {
-			return cmp.Compare(b.Total, a.Total)
-		}
-		return cmp.Compare(a.FirstPosition, b.FirstPosition)
-	})
-	if top > 0 {
-		return rows[:min(top, len(rows))]
-	}
-	return rows
+	return rankQueueGroups(rows, top, func(r showStats) (int, int) { return r.Total, r.FirstPosition })
 }
 
-func (cli commandHost) printQueueShows(rows []showStats, table *tableOptions, plain bool) int {
-	out := cli.checkedStdout()
-	if plain {
-		if err := table.writeHeader(out); err != nil {
-			return cli.plainStatus("queue api shows", err)
-		}
-		for _, r := range rows {
-			if err := table.writeRow(out, plainQueueField(r.Podcast),
-				strconv.Itoa(r.Total),
-				strconv.Itoa(r.UniqueEpisodes),
-				strconv.Itoa(r.RepeatedEntries),
-				strconv.Itoa(r.Unplayed),
-				strconv.Itoa(r.InProgress),
-				strconv.Itoa(r.ConflictingProgress),
-				strconv.Itoa(r.MissingAudioURL),
-				strconv.Itoa(r.MissingPublished),
-				strconv.Itoa(r.FirstPosition),
-				strconv.Itoa(r.LastPosition)); err != nil {
-				break
-			}
-		}
-		return cli.tableStatus(table, out.err)
+func (r showStats) cells() []string {
+	n := strconv.Itoa
+	return []string{plainQueueField(r.Podcast), n(r.Total), n(r.UniqueEpisodes), n(r.RepeatedEntries), n(r.Unplayed), n(r.InProgress), n(r.ConflictingProgress), n(r.MissingAudioURL), n(r.MissingPublished), n(r.FirstPosition), n(r.LastPosition)}
+}
+func (r showStats) summary() string {
+	name := displayField(r.Podcast)
+	if name == "" {
+		name = "(missing podcast ID)"
 	}
-	if len(rows) == 0 {
-		fmt.Fprintln(out, "No podcast groups matched.")
-	}
-	for _, r := range rows {
-		name := displayField(r.Podcast)
-		if name == "" {
-			name = "(missing podcast ID)"
-		}
-		if _, err := fmt.Fprintf(out, "%s  entries=%d distinct=%d repeats=%d unplayed=%d in_progress=%d conflicts=%d missing_audio=%d undated=%d first=%d last=%d\n", name, r.Total, r.UniqueEpisodes, r.RepeatedEntries, r.Unplayed, r.InProgress, r.ConflictingProgress, r.MissingAudioURL, r.MissingPublished, r.FirstPosition, r.LastPosition); err != nil {
-			break
-		}
-	}
-	return cli.outputStatus("queue api shows", out.err)
+	return fmt.Sprintf("%s  entries=%d distinct=%d repeats=%d unplayed=%d in_progress=%d conflicts=%d missing_audio=%d undated=%d first=%d last=%d", name, r.Total, r.UniqueEpisodes, r.RepeatedEntries, r.Unplayed, r.InProgress, r.ConflictingProgress, r.MissingAudioURL, r.MissingPublished, r.FirstPosition, r.LastPosition)
 }

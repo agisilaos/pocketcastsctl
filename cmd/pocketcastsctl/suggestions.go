@@ -188,6 +188,8 @@ func flagValueHint(command, name string) string {
 		return "Choose comma-separated names from " + strings.Join(plainTables[command].names(), ", ") + "."
 	case "since", "before":
 		return "Use a UTC calendar date such as 2026-01-01."
+	case "period":
+		return "Choose " + strings.Join(periodChoices, ", ") + ". Weeks use ISO week-years."
 	case "audio":
 		return "Choose present or missing."
 	case "publication":

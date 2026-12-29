@@ -44,6 +44,41 @@ var plainTables = map[string]tableLayout{
 		{"host", "Hostname for --by-host groups, otherwise blank in plain output."},
 		{"method", "Method for --by-method groups, blank in plain output if missing or not grouped."},
 	}},
+	"queue api periods": {15, []plainField{
+		{"period", "UTC calendar group or missing, invalid or date_only. Date-only entries use date_only only for hourly grouping."},
+		{"total", "Matching entries in this period, including repeated copies."},
+		{"unique_episodes", "Distinct normalized episode IDs within this period."},
+		{"repeated_entries", "Occurrences beyond the first per episode ID within this period."},
+		{"shows", "Distinct nonblank podcast IDs in this period."},
+		{"missing_show", "Entries without a podcast ID."},
+		{"unplayed", "Entries without saved progress."},
+		{"in_progress", "Entries with unambiguous saved progress."},
+		{"conflicting_progress", "Entries with conflicting saved progress."},
+		{"missing_audio_url", "Entries without a nonblank audio URL."},
+		{"missing_published", "Entries with blank publication text."},
+		{"first_position", "First original Up Next position in this period."},
+		{"last_position", "Last original Up Next position in this period."},
+		{"invalid_published", "Nonblank publication values that could not be parsed."},
+		{"missing_title", "Entries without a nonblank title."}}},
+	"queue api repeats": {18, []plainField{
+		{"uuid", "Full episode ID, using the spelling of the first matching copy."},
+		{"total", "Matching copies on the selected page, always at least two."},
+		{"repeated_entries", "Matching copies beyond the first on the page."},
+		{"first_position", "First selected position in the original queue, starting at one."},
+		{"last_position", "Last selected position in the original queue."},
+		{"positions", "Array of original one-based positions of matching copies in queue order."},
+		{"adjacent_pairs", "Consecutive pairs in the original queue. A run of three contributes two pairs."},
+		{"longest_run", "Most matching copies in a row at consecutive original positions."},
+		{"largest_gap", "Largest number of intervening entries between successive selected copies."},
+		{"title_variants", "Distinct trimmed nonblank titles, preserving case."},
+		{"shows", "Distinct nonblank podcast IDs across selected copies, ignoring case."},
+		{"published_variants", "Distinct trimmed, nonblank publication strings before date parsing."},
+		{"missing_title", "Selected copies with blank titles."},
+		{"missing_show", "Selected copies without a podcast ID."},
+		{"missing_audio_url", "Selected copies with no audio URL."},
+		{"missing_published", "Selected copies with no publication text."},
+		{"progress", "Full snapshot progress for the episode ID, either unplayed, in_progress or conflict."},
+		{"saved_seconds", "Saved whole seconds, blank or null without unambiguous positive progress."}}},
 	"queue api shows": {11, []plainField{
 		{"podcast", "Podcast ID using the first matching spelling, or an empty string for entries without an ID."},
 		{"total", "Entries in this group after paging, including repeats."},
@@ -234,13 +269,13 @@ func (t *tableOptions) sourceIndex(i int) int {
 
 func columnType(command, name string) string {
 	switch name {
-	case "missing", "zero", "position_from_end", "repeat_span":
+	case "missing_title", "missing_show", "invalid_published", "shows", "adjacent_pairs", "longest_run", "largest_gap", "title_variants", "published_variants", "missing", "zero", "position_from_end", "repeat_span":
 		return "number"
 	case "min", "mean", "p50", "p75", "p90", "p95", "p99", "max", "saved_seconds", "show_entries":
 		return "number|null"
 	case "is_repeat", "has_audio", "is_first", "is_last", "is_duplicate", "has_show", "has_title":
 		return "boolean"
-	case "hints", "variables":
+	case "positions", "hints", "variables":
 		return "array"
 	case "count":
 		if command == "har graphql" {

@@ -77,6 +77,8 @@ Command reference:
     --raw ignores --search and --limit. Omit other filters and use zero offset with --raw.
   pocketcastsctl queue api stats [--limit N] [--offset N] [--search q] [--show-id uuid] [--unplayed|--in-progress] [--since date] [--before date] [--publication state] [--occurrence kind] [--audio state] [--json|--plain]
   pocketcastsctl queue api shows [--limit N] [--offset N] [--search q] [--show-id uuid] [--unplayed|--in-progress] [--since date] [--before date] [--publication state] [--occurrence kind] [--audio state] [--min-count N] [--top N] [--json|--plain|--jsonl] [--columns names] [--header]
+  pocketcastsctl queue api periods [--period unit] [--limit N] [--offset N] [--search q] [--show-id uuid] [--unplayed|--in-progress] [--since date] [--before date] [--publication state] [--occurrence kind] [--audio state] [--min-count N] [--top N] [--json|--plain|--jsonl] [--columns names] [--header]
+  pocketcastsctl queue api repeats [--limit N] [--offset N] [--search q] [--show-id uuid] [--unplayed|--in-progress] [--since date] [--before date] [--publication state] [--occurrence kind] [--audio state] [--min-count N] [--top N] [--json|--plain|--jsonl] [--columns names] [--header]
   pocketcastsctl queue api add (--uuid id [--podcast id] [--title t] [--published rfc3339] [--url audioUrl] | --episode-json json) [--raw]
   pocketcastsctl queue api rm [--dry-run] [--force] [--no-input] [--raw] <episode-uuid...>
     Non-interactive removal requires --force. Use --dry-run to preview without confirmation.

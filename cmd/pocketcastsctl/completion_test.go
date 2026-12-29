@@ -269,7 +269,7 @@ func TestCompletionValuesAndScope(t *testing.T) {
 		{"directory nested option", []string{"help", "--list"}, "--epi", []string{"--episode-json"}},
 		{"help shortcut", []string{"help"}, "pla", []string{"play"}},
 		{"help nested group", []string{"help", "queue"}, "", []string{"api", "ls"}},
-		{"help alias", []string{"help", "queue", "api"}, "re", []string{"remove"}},
+		{"help alias", []string{"help", "queue", "api"}, "re", []string{"remove", "repeats"}},
 		{"help config leaf", []string{"help", "config", "set"}, "", nil},
 		{"help excludes version", []string{"help"}, "ver", nil},
 		{"help setup", []string{"help", "setup"}, "", []string{"run", "check", "auth", "verify"}},

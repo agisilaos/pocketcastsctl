@@ -9,6 +9,7 @@ import (
 const harReportUsage = " [--host host] [--method verb] [--status code|class|unknown] [--path-prefix /path] [--min-count N] [--top N] [--json|--plain|--jsonl] [--columns names] [--header] (<file.har>|--stdin)"
 
 const queueFilterUsage = " [--limit N] [--offset N] [--search q] [--show-id uuid] [--unplayed|--in-progress] [--since date] [--before date] [--publication state] [--occurrence kind] [--audio state]"
+const queueGroupUsage = " [--min-count N] [--top N] [--json|--plain|--jsonl] [--columns names] [--header]"
 const queueListingUsage = queueFilterUsage + " [--json|--plain|--jsonl|--count|--raw] [--columns names] [--header]\n    --raw ignores --search and --limit. Omit other filters and use zero offset with --raw."
 
 var usageText = map[string]string{
@@ -33,7 +34,9 @@ var usageText = map[string]string{
 	"web prev":            "pocketcastsctl web prev [--browser <name>] [--browser-app <app>] [--url-contains needle]",
 	"web status":          "pocketcastsctl web status [--details] [--json|--plain] [--browser <name>] [--browser-app <app>] [--url-contains needle]",
 	"queue ls":            "pocketcastsctl queue ls [--json|--plain|--jsonl|--count] [--columns names] [--header] [--search q] [--offset N] [--limit N] [--browser <name>] [--browser-app <app>] [--url-contains needle]",
-	"queue api shows":     "pocketcastsctl queue api shows" + queueFilterUsage + " [--min-count N] [--top N] [--json|--plain|--jsonl] [--columns names] [--header]",
+	"queue api periods":   "pocketcastsctl queue api periods [--period unit]" + queueFilterUsage + queueGroupUsage,
+	"queue api repeats":   "pocketcastsctl queue api repeats" + queueFilterUsage + queueGroupUsage,
+	"queue api shows":     "pocketcastsctl queue api shows" + queueFilterUsage + queueGroupUsage,
 	"queue api stats":     "pocketcastsctl queue api stats" + queueFilterUsage + " [--json|--plain]",
 	"queue api ls":        "pocketcastsctl queue api ls" + queueListingUsage,
 	"queue api add":       "pocketcastsctl queue api add (--uuid id [--podcast id] [--title t] [--published rfc3339] [--url audioUrl] | --episode-json json) [--raw]",
@@ -323,6 +326,8 @@ Command reference:
   `+usageText["queue api ls"]+`
   `+usageText["queue api stats"]+`
   `+usageText["queue api shows"]+`
+  `+usageText["queue api periods"]+`
+  `+usageText["queue api repeats"]+`
   `+usageText["queue api add"]+`
   `+usageText["queue api rm"]+`
   `+usageText["queue api play"]+`
@@ -496,7 +501,7 @@ Flags:
 `, description, usageText[topic], example, example)
 }
 
-var queueAPITopics = []string{"queue api ls", "queue api stats", "queue api shows", "queue api add", "queue api rm", "queue api play", "queue api pick", "queue api bump", "queue api move", "queue api dedupe"}
+var queueAPITopics = []string{"queue api ls", "queue api stats", "queue api shows", "queue api periods", "queue api repeats", "queue api add", "queue api rm", "queue api play", "queue api pick", "queue api bump", "queue api move", "queue api dedupe"}
 
 func (cli commandHost) printQueueHelp() {
 	cli.printUsageList(append([]string{"queue", "queue ls"}, queueAPITopics...)...)

@@ -42,6 +42,8 @@ var commandSummaries = map[string]string{
 	"queue api add":       "Add an episode to Up Next by UUID or episode JSON.",
 	"queue api bump":      "Preview moving one episode to the front of Up Next. Writes are blocked.",
 	"queue api dedupe":    "Preview removing duplicate occurrences while keeping the first. Writes are blocked.",
+	"queue api periods":   "Group Up Next by UTC publication period without printing episode details.",
+	"queue api repeats":   "Locate repeated episode IDs and compare their positions and metadata.",
 	"queue api shows":     "Group Up Next by podcast ID and compare episode counts and progress.",
 	"queue api stats":     "Count Up Next episodes, repeats, shows and progress without printing episode details.",
 	"queue api ls":        "List account Up Next episodes with their original queue positions.",

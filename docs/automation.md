@@ -140,6 +140,8 @@ short write. In v0.4.0, they can exit 0 with a partial script.
 
 | Command | Human | `--plain` | `--json` |
 | --- | --- | --- | --- |
+| `queue api periods` | publication groups | [period counts](#publication-periods-and-repeated-episodes) | array of periods |
+| `queue api repeats` | repeated IDs and positions | [copy details](#publication-periods-and-repeated-episodes) | array of repeated episodes |
 | `queue api shows` | podcast groups | [selectable counts](#compare-shows-in-up-next) | array of groups |
 | `queue api stats` | labeled counts | metric and integer per line | [queue statistics](#summarize-up-next) |
 | `queue api ls` | numbered episodes | tab-separated rows | [episode array](#queue-output) |
@@ -276,7 +278,7 @@ error may exit before any report is available.
 
 ## Export JSON Lines
 
-On main, add `--jsonl` to a queue listing, `queue api shows` or a HAR
+On main, add `--jsonl` to a queue listing, `queue api shows`, `queue api periods`, `queue api repeats` or a HAR
 report to write one compact object per table row. It uses the same
 display values and default columns as `--plain`. Use `--columns` to
 select keys. Key order is unspecified. Omit `--header` and other output
@@ -471,6 +473,38 @@ do not take these flags.
   copy. `first` and `last` each keep one position per ID, including singletons.
   These positions are determined before other filters. A title search can
   therefore exclude the first occurrence even when a later copy matches.
+
+## Publication periods and repeated episodes
+
+On main, both reports use the same read-only snapshot policy as `queue api stats`.
+They group the selected page after filtering and paging. The default order
+follows the first original position. `--min-count` filters by matching entries
+per group. A positive `--top` ranks the largest groups first, with ties in
+original order. `--json` returns an array, empty when nothing qualifies.
+Use `--header` for the full column list or `--columns` for a smaller export.
+
+```bash
+pocketcastsctl queue api periods --period year --columns period,total,unplayed --header
+pocketcastsctl queue api repeats --columns positions,longest_run,largest_gap --jsonl
+```
+
+`periods` uses the publication date, not the date added to Up Next.
+The default is `month`. Choose `year`, `quarter`, `week` (ISO), `day`, `weekday`
+or `hour` with `--period`. Times use UTC. `weekday` and `hour` combine all
+dates. The `missing` and `invalid` groups retain unusable dates. `date_only`
+holds calendar dates in hourly reports. Each period counts distinct episodes
+independently, so a repeated ID with different dates can appear in two groups.
+
+`repeats` lists an ID only if at least two copies remain on the page.
+A filter or page boundary can hide a copy. For a full inventory omit all
+filters and pagination. `--occurrence duplicate` on the regular listing
+instead returns individual matching rows for IDs repeated anywhere in the
+snapshot. `positions` contains one-based original positions as a JSON array,
+including in a TSV cell. For positions 2, 3 and 7, `adjacent_pairs` is 1,
+`longest_run` is 2 and `largest_gap` is 3. Title and publication variants
+count distinct trimmed nonblank strings. Progress describes the episode ID
+across the snapshot. Omit `uuid` with `--columns` to avoid printing IDs.
+Neither report removes or reorders episodes.
 
 ## Compare shows in Up Next
 

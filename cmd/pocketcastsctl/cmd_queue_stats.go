@@ -32,11 +32,18 @@ func (cli invocation) runQueueSummary(ctx context.Context, cfg config.Config, re
 	var table *tableOptions
 	var top, minCount int
 	jsonHelp, plainHelp := "print a JSON object with all counts and matching positions", "print a metric name and integer separated by a tab per line"
-	if report == "shows" {
+	period := "month"
+	if report == "periods" {
+		queueChoice(fs, "period", &period, periodChoices, "group by UTC publication period, default month")
+	}
+	if report != "stats" {
 		table = registerTable(fs)
 		fs.IntVar(&top, "top", 0, "show the N largest groups, breaking ties by first position")
 		fs.IntVar(&minCount, "min-count", 0, "only include groups with at least this many entries")
 		jsonHelp, plainHelp = "print an array of podcast groups", "print tab-separated podcast groups"
+		if report != "shows" {
+			jsonHelp, plainHelp = "print an array of groups", "print tab-separated groups"
+		}
 	}
 	jsonOut := fs.Bool("json", false, jsonHelp)
 	plain := fs.Bool("plain", false, plainHelp)
@@ -52,7 +59,7 @@ func (cli invocation) runQueueSummary(ctx context.Context, cfg config.Config, re
 	}
 	if table != nil {
 		if minCount < 0 || top < 0 {
-			cli.errln("queue api shows: --top and --min-count must be nonnegative")
+			cli.errln(fs.Name() + ": --top and --min-count must be nonnegative")
 			return 2
 		}
 		if err := table.selectRows(plain, *jsonOut); err != nil {
@@ -75,12 +82,13 @@ func (cli invocation) runQueueSummary(ctx context.Context, cfg config.Config, re
 		return 1
 	}
 	page := filters.page(snapshot)
-	if table != nil {
-		rows := queueShows(snapshot, page, minCount, top)
-		if *jsonOut {
-			return cli.renderJSON(fs.Name(), rows)
-		}
-		return cli.printQueueShows(rows, table, *plain)
+	switch report {
+	case "shows":
+		return printQueueGroups(cli.commandHost, queueShows(snapshot, page, minCount, top), table, *jsonOut, *plain, "No podcast groups matched.")
+	case "periods":
+		return printQueueGroups(cli.commandHost, queuePeriods(snapshot, page, period, minCount, top), table, *jsonOut, *plain, "No publication periods matched.")
+	case "repeats":
+		return printQueueGroups(cli.commandHost, queueRepeats(snapshot, page, minCount, top), table, *jsonOut, *plain, "No repeated episodes matched.")
 	}
 	stats := summarizeQueue(snapshot, page)
 	if *jsonOut {

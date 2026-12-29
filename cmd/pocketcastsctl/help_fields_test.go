@@ -38,6 +38,8 @@ func TestHelpFieldTypes(t *testing.T) {
 		"auth verify":                verificationReport{},
 		"now":                        app.NowSnapshot{},
 		"queue api shows":            []showStats{},
+		"queue api periods":          []periodStats{},
+		"queue api repeats":          []repeatStats{},
 		"queue api stats":            queueStats{},
 		"queue api ls":               []pocketcasts.UpNextEpisode{},
 		"queue ls":                   []browsercontrol.QueueItem{},
@@ -93,7 +95,7 @@ func collectJSONFields(typ reflect.Type, prefix string, fields map[string]string
 	}
 	for i := range typ.NumField() {
 		f := typ.Field(i)
-		if !f.IsExported() {
+		if !f.IsExported() && !(f.Anonymous && f.Type.Kind() == reflect.Struct) {
 			continue
 		}
 		if f.Anonymous {

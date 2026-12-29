@@ -155,6 +155,9 @@ func completionTreeFor(codes doctorCatalog) completionCommand {
 	}
 	add = append(add, completionOption{name: "raw"})
 	filters := append(flags("unplayed", "in-progress"), value("search"), value("limit"), value("offset"), value("show-id"), value("since"), value("before"), value("audio", audioChoices...), value("publication", publicationChoices...), value("occurrence", occurrenceChoices...))
+	group := func(name string, extra ...completionOption) completionCommand {
+		return leaf(name, slices.Concat(output, filters, table("queue api "+name), []completionOption{value("min-count"), value("top")}, extra)...)
+	}
 	listing := slices.Concat(flags("json", "raw", "plain", "count"), filters, table("queue api ls"))
 	tree := completionCommand{children: []completionCommand{
 		{name: "alias", values: shells},
@@ -183,7 +186,7 @@ func completionTreeFor(codes doctorCatalog) completionCommand {
 		{name: "queue", options: listing, children: []completionCommand{
 			leaf("ls", slices.Concat(flags("json", "plain", "count"), table("queue ls"), []completionOption{value("search"), value("limit"), value("offset")}, browser)...),
 			{name: "api", children: []completionCommand{
-				leaf("ls", listing...), leaf("shows", slices.Concat(output, filters, table("queue api shows"), []completionOption{value("min-count"), value("top")})...), leaf("stats", slices.Concat(output, filters)...),
+				leaf("ls", listing...), group("shows"), group("periods", value("period", periodChoices...)), group("repeats"), leaf("stats", slices.Concat(output, filters)...),
 				leaf("add", add...),
 				withOperands("rm", remove...), withOperands("remove", remove...),
 				withOperands("play", slices.Concat([]completionOption{value("search"), value("web-base")}, flags("dry-run"), browser)...),

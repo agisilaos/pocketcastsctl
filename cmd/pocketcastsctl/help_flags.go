@@ -15,6 +15,7 @@ var statsSectionNames = strings.Join(har.StatsSections(), ", ")
 // The command synopsis determines where a flag is available. These notes
 // describe its effect, including exceptions to the common meaning.
 var flagNotes = map[string]string{
+	"--period":      "Group publication times in UTC by year, quarter, month (default), week, day, weekday or hour.",
 	"--since":       "Include episodes published on or after the given UTC date.",
 	"--before":      "Exclude episodes published on or after the given UTC date. Undated entries are omitted.",
 	"--audio":       "Match a present or missing audio URL without checking reachability.",
@@ -94,6 +95,10 @@ func flagNote(command, flag string) string {
 		return "Hide indicators below this count. Use 1 to omit zeros."
 	case "har stats --top":
 		return "Keep the N most frequent indicators. Ties follow catalog order."
+	case "queue api periods --min-count":
+		return "Hide periods below this entry count after paging."
+	case "queue api repeats --min-count":
+		return "Require at least this many matching copies. The minimum is always two."
 	case "queue api shows --min-count":
 		return "Hide podcast groups below this entry count after filtering and paging."
 	case "auth import-browser --browser":

@@ -112,14 +112,7 @@ func (cli commandHost) writeQueueTable(out *checkedWriter, t *tableOptions, snap
 			case "published":
 				return plainQueueField(ep.Published)
 			case "progress":
-				switch progress.State {
-				case pocketcasts.ProgressSaved:
-					return "in_progress"
-				case pocketcasts.ProgressConflict:
-					return "conflict"
-				default:
-					return "unplayed"
-				}
+				return progressLabel(progress.State)
 			case "saved_seconds":
 				if progress.State == pocketcasts.ProgressSaved {
 					return strconv.Itoa(progress.Seconds)
