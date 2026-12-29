@@ -146,10 +146,22 @@ var fieldGuide = []fieldSection{
 		{".title", "string", "Selected episode title with an untitled fallback. Empty for dedupe."},
 		{".removed_uuids", "array|null", "Repeated IDs after the first occurrence in a dedupe preview. Null for moves and bumps."},
 	}},
-	{commands: []string{"har summarize", "har graphql", "har hosts"}, fields: []jsonField{
+	{commands: []string{"har summarize", "har graphql", "har hosts", "har statuses"}, fields: []jsonField{
 		{".hostFilter", "string", "Host filter supplied to the report. An empty string includes all hosts."},
 		{".total", "number", "Number of capture entries before filtering, including unusable URLs."},
 		{".matched", "number", "Requests accepted by host, method, status and path before grouping. Includes non-GraphQL traffic."},
+	}},
+	{commands: []string{"har statuses"}, fields: []jsonField{
+		{".byHost", "boolean", "True when each hostname forms a separate group per status."},
+		{".byMethod", "boolean", "True when each method forms a separate group per status."},
+		{".statuses", "array", "Status groups after threshold and ranking, with unknown sorting after numeric codes on ties."},
+		{".statuses[].status", "string", "Three-digit HTTP code as text or unknown for a missing or invalid code."},
+		{".statuses[].count", "number", "Matching entries in this status group."},
+		{".statuses[].hosts", "number", "Distinct lowercase hostnames without ports."},
+		{".statuses[].methods", "number", "Distinct nonempty methods after trimming and uppercasing."},
+		{".statuses[].paths", "number", "Distinct escaped paths, ignoring query, host and method. The empty path counts."},
+		{".statuses[].host", "string?", "Hostname for --by-host groups, otherwise blank in plain output."},
+		{".statuses[].method", "string?", "Method for --by-method groups, blank in plain output if missing or not grouped."},
 	}},
 	{commands: []string{"har hosts"}, fields: []jsonField{
 		{".hosts", "array", "Hosts left after minimum count and ranking, in hostname order unless ranked."},

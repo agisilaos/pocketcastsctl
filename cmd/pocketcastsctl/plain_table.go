@@ -14,6 +14,15 @@ type tableLayout struct {
 }
 
 var plainTables = map[string]tableLayout{
+	"har statuses": {7, []plainField{
+		{"status", "Three-digit HTTP code as text or unknown for a missing or invalid code."},
+		{"count", "Matching entries in this status group."},
+		{"hosts", "Distinct lowercase hostnames without ports."},
+		{"methods", "Distinct nonempty methods after trimming and uppercasing."},
+		{"paths", "Distinct escaped paths, ignoring query, host and method. The empty path counts."},
+		{"host", "Hostname for --by-host groups, otherwise blank in plain output."},
+		{"method", "Method for --by-method groups, blank in plain output if missing or not grouped."},
+	}},
 	"queue api shows": {11, []plainField{
 		{"podcast", "Podcast ID using the first matching spelling, or an empty string for entries without an ID."},
 		{"total", "Entries in this group after paging, including repeats."},

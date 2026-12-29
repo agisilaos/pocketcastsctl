@@ -11,7 +11,9 @@ import (
 // The command synopsis determines where a flag is available. These notes
 // describe its effect, including exceptions to the common meaning.
 var flagNotes = map[string]string{
-	"--header": "Start plain output with column names. Omit JSON, raw and count modes.",
+	"--by-host":   "Split status groups by hostname. This includes hostnames in the output.",
+	"--by-method": "Split status groups by normalized HTTP method.",
+	"--header":    "Start plain output with column names. Omit JSON, raw and count modes.",
 
 	"--count":          "Print only the number of matches on this page, including zero.",
 	"--offset":         "Skip N matches before applying the limit. Numbered rows retain original positions.",

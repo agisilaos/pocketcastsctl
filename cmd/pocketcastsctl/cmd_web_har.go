@@ -187,7 +187,7 @@ func (cli invocation) runHAR(args []string) int {
 	}
 
 	switch args[0] {
-	case "summarize", "graphql", "hosts":
+	case "summarize", "graphql", "hosts", "statuses":
 		return cli.runHARReport(args[0], args[1:])
 	case "redact":
 		return cli.runHARRedact(args[1:])
@@ -200,7 +200,12 @@ func (cli invocation) runHARReport(report string, args []string) int {
 	fs := cli.commandFlags("har " + report)
 	var opts har.ReportOptions
 	defaultHost := "api.pocketcasts.com"
-	if report == "hosts" {
+	var group har.StatusGrouping
+	if report == "statuses" {
+		fs.BoolVar(&group.ByHost, "by-host", false, "split each status by hostname and print the hostname")
+		fs.BoolVar(&group.ByMethod, "by-method", false, "split each status by HTTP method and print the method")
+	}
+	if report == "hosts" || report == "statuses" {
 		defaultHost = ""
 	}
 	fs.Func("status", "match an HTTP response code, class (4xx) or unknown", func(s string) error {
@@ -259,6 +264,17 @@ func (cli invocation) runHARReport(report string, args []string) int {
 	out := cli.checkedStdout()
 	if err := table.writeHeader(out); err != nil {
 		return cli.plainStatus(fs.Name(), err)
+	}
+	if report == "statuses" {
+		sum := har.Statuses(f, opts, group)
+		if *jsonOut {
+			return cli.renderJSON(fs.Name(), sum)
+		}
+		if *plain {
+			return cli.plainStatus(fs.Name(), table.writeStatusRows(out, sum))
+		}
+		out.WriteString(har.FormatStatusesText(sum))
+		return cli.outputStatus(fs.Name(), out.err)
 	}
 	if report == "hosts" {
 		sum := har.Hosts(f, opts)

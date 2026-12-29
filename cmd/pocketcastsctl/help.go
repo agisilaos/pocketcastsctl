@@ -49,6 +49,7 @@ var usageText = map[string]string{
 	"local resume":        "pocketcastsctl local resume",
 	"local stop":          "pocketcastsctl local stop",
 	"local status":        "pocketcastsctl local status [--json] [--plain]",
+	"har statuses":        "pocketcastsctl har statuses [--by-host] [--by-method]" + harReportUsage,
 	"har hosts":           "pocketcastsctl har hosts" + harReportUsage,
 	"har summarize":       "pocketcastsctl har summarize" + harReportUsage,
 	"har graphql":         "pocketcastsctl har graphql" + harReportUsage,
@@ -69,7 +70,7 @@ var usageText = map[string]string{
 	"queue":               "pocketcastsctl queue" + queueListingUsage,
 	"queue api":           "pocketcastsctl queue api <ls|stats|shows|add|rm|play|pick|bump|move|dedupe>",
 	"local":               "pocketcastsctl local <pick|play|pause|resume|stop|status>",
-	"har":                 "pocketcastsctl har <summarize|graphql|hosts|redact>",
+	"har":                 "pocketcastsctl har <summarize|graphql|hosts|statuses|redact>",
 }
 
 func (cli commandHost) printUsage(topic string) {
@@ -334,6 +335,7 @@ Command reference:
   `+usageText["har summarize"]+`   (use --host= to include all hosts)
   `+usageText["har graphql"]+`     (use --host= to include all hosts)
   `+usageText["har hosts"]+`   (all hosts by default)
+  `+usageText["har statuses"]+`   (all hosts by default)
   `+usageText["har redact"]+`
   `+usageText["config init"]+`
   `+usageText["config path"]+`
@@ -507,7 +509,7 @@ func (cli commandHost) printLocalHelp() {
 }
 
 func (cli commandHost) printHARHelp() {
-	cli.printUsageList("har summarize", "har graphql", "har hosts", "har redact")
+	cli.printUsageList("har summarize", "har graphql", "har hosts", "har statuses", "har redact")
 }
 
 func (cli commandHost) printCompletionHelp() {

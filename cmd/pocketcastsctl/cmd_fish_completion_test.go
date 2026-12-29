@@ -26,6 +26,7 @@ func TestFishCompletionUsesExactCommandFlags(t *testing.T) {
 		{"local pick", "--search --limit --recent --unplayed --in-progress --from-start"},
 		{"local status", "--json --plain"},
 		{"har summarize", "--header --columns --host --json --method --min-count --path-prefix --plain --status --stdin --top"},
+		{"har statuses", "--by-host --by-method --header --columns --host --json --method --min-count --path-prefix --plain --status --stdin --top"},
 		{"har hosts", "--header --columns --host --json --method --min-count --path-prefix --plain --status --stdin --top"},
 		{"har graphql", "--header --columns --host --json --method --min-count --path-prefix --plain --status --stdin --top"},
 		{"config show", "--json --saved --reveal-secrets"},

@@ -129,7 +129,27 @@ pocketcastsctl har summarize capture.har --status 429
 pocketcastsctl har graphql capture.har --status unknown --json
 ```
 
-All three reports accept a single capture on standard input with
+Use `har statuses` on main to count exact codes across all hosts. Each row
+reports the code as text (or `unknown`), request count, distinct hostnames,
+distinct nonempty methods and distinct escaped paths. Queries do not affect
+the path count. The same path on two hosts counts once within a group.
+An empty path and `/` count separately. The last two plain cells are host
+and method. They stay blank unless grouped and available.
+
+```bash
+pocketcastsctl har statuses capture.har --status 4xx --top 5
+pocketcastsctl har statuses capture.har --by-method --columns status,method,count
+pocketcastsctl har statuses --stdin --by-host --min-count 2 --json < capture.har
+```
+
+`--by-host` and `--by-method` split each code before ranking. Both can be
+used together. These options can expose hostnames and method text.
+A host filter also appears in JSON and human report headings. The report
+omits request paths and bodies. Rows sort by code (unknown last), then
+host and method. Ranked ties use that order. `matched` counts requests
+before applying `--min-count` or `--top`.
+
+All four reports accept a single capture on standard input with
 `--stdin` instead of a file path. The whole capture must fit in memory.
 `--method` compares HTTP methods without regard to case. `--path-prefix`
 matches the escaped path literally, including the first slash. Case matters

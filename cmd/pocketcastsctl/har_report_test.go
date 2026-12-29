@@ -27,6 +27,8 @@ func TestHARReportOutput(t *testing.T) {
 	}
 	for _, tc := range []struct{ command, want string }{
 		{"summarize input.har --plain", "api.pocketcasts.com\tPOST\t/g\t2\t[\"authz\",\"cookie\",\"csrf\",\"graphql\",\"json\"]\n"},
+		{"statuses input.har --columns status,count,hosts,methods,paths", "unknown\t3\t2\t2\t2\n"},
+		{"statuses input.har --by-host --by-method --columns method,count,host", "POST\t2\tapi.pocketcasts.com\nGET\t1\tother.invalid\n"},
 		{"hosts input.har --columns unknown,host --header", "unknown\thost\n2\tapi.pocketcasts.com\n1\tother.invalid\n"},
 		{"graphql --columns variables,operation input.har --plain --header", "variables\toperation\n[\"id\"]\tFetch\n"},
 		{"summarize --header input.har --columns hints,count", "hints\tcount\n[\"authz\",\"cookie\",\"csrf\",\"graphql\",\"json\"]\t2\n"},
@@ -46,7 +48,7 @@ func TestHARReportOutput(t *testing.T) {
 			}
 		})
 	}
-	for report, field := range map[string]string{"hosts": "hosts", "graphql": "ops", "summarize": "endpoints"} {
+	for report, field := range map[string]string{"statuses": "statuses", "hosts": "hosts", "graphql": "ops", "summarize": "endpoints"} {
 		code, out, diag := runForTest(t, []string{"har", report, "input.har", "--host=missing.invalid", "--json"}, "")
 		var result map[string]json.RawMessage
 		if code != 0 || diag != "" || json.Unmarshal([]byte(out), &result) != nil || string(result[field]) != "[]" || string(result["matched"]) != "0" || string(result["total"]) != "3" {
@@ -60,7 +62,7 @@ func TestHARReportFailures(t *testing.T) {
 	if err := os.WriteFile("broken.har", []byte("{"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	for _, report := range []string{"summarize", "graphql", "hosts"} {
+	for _, report := range []string{"summarize", "graphql", "hosts", "statuses"} {
 		for _, tc := range []struct {
 			args       string
 			code       int
@@ -166,7 +168,7 @@ func TestHostStatusReports(t *testing.T) {
 			t.Errorf("%s: %d %q %q", tc.args, code, out, diag)
 		}
 	}
-	for _, report := range []string{"hosts", "graphql", "summarize"} {
+	for _, report := range []string{"hosts", "graphql", "summarize", "statuses"} {
 		code, out, diag := runForTest(t, strings.Fields("har "+report+" --stdin --status=500 --json --method get --host pocketcasts.com --path-prefix /priv"), string(raw))
 		var result struct{ Total, Matched int }
 		if code != 0 || diag != "" || json.Unmarshal([]byte(out), &result) != nil || result.Total != 15 || result.Matched != 1 {

@@ -149,6 +149,7 @@ short write. In v0.4.0, they can exit 0 with a partial script.
 | `doctor` | checklist | tab-separated checks | structured checks + counts |
 | `doctor explain` | one explanation | code, title, description and fix | explanation object |
 | `doctor explain --list` | matching codes and titles | one code per line | diagnostic array |
+| `har statuses` | exact response codes | [status rows](troubleshooting.md#har-diagnostics) | report with grouping flags and totals |
 | `har hosts` | host response classes | [host rows](troubleshooting.md#har-diagnostics) | report with totals |
 | `har summarize` | endpoints and counts | [endpoint rows](troubleshooting.md#har-diagnostics) | report with totals |
 | `har graphql` | names and variable keys | [operation rows](troubleshooting.md#har-diagnostics) | report with totals |

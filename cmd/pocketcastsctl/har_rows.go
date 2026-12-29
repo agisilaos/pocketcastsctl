@@ -8,6 +8,15 @@ import (
 	"pocketcastsctl/internal/har"
 )
 
+func (t *tableOptions) writeStatusRows(out *checkedWriter, sum har.StatusReport) error {
+	for _, r := range sum.Statuses {
+		if err := t.writeRow(out, r.Status, strconv.Itoa(r.Count), strconv.Itoa(r.Hosts), strconv.Itoa(r.Methods), strconv.Itoa(r.Paths), displayField(r.Host), displayField(r.Method)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (t *tableOptions) writeHostRows(out *checkedWriter, sum har.HostReport) error {
 	for _, h := range sum.Hosts {
 		if err := t.writeRow(out, displayField(h.Host), strconv.Itoa(h.Count), strconv.Itoa(h.Informational), strconv.Itoa(h.Success), strconv.Itoa(h.Redirect), strconv.Itoa(h.ClientError), strconv.Itoa(h.ServerError), strconv.Itoa(h.Unknown)); err != nil {
