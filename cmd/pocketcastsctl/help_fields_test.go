@@ -25,6 +25,7 @@ func TestHelpFieldTypes(t *testing.T) {
 		"auth refresh":         authSuccessReport{},
 		"auth import-browser":  authSuccessReport{},
 		"auth logout":          logoutReport{},
+		"config sources":       []sourceRow{},
 		"config show --saved":  config.SavedConfig{},
 
 		"doctor":                     doctorReport{},

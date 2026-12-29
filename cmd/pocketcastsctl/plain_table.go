@@ -15,6 +15,13 @@ type tableLayout struct {
 }
 
 var plainTables = map[string]tableLayout{
+	"config sources": {4, []plainField{
+		{"setting", "Stable name accepted by --setting."},
+		{"source", "Selected layer or credential source before command flags. No availability check."},
+		{"saved", "File presence for profile, absent, empty or set for saved fields, n/a for derived settings."},
+		{"environment", "Variable name, even if inactive. Empty for saved-only settings."},
+		{"description", "What this setting controls."},
+	}},
 	"har measures": {12, []plainField{
 		{"key", "Group value or all. Host, path and method groups can expose captured text."},
 		{"count", "Usable samples, including measured zeros."},

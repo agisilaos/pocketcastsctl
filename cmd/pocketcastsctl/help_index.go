@@ -21,6 +21,7 @@ var commandSummaries = map[string]string{
 	"config init":         "Create a configuration file or replace it with --force.",
 	"config path":         "Print the location of the configuration file.",
 	"config set":          "Save the preferred browser for Web Player commands.",
+	"config sources":      "Trace settings to defaults, environment or saved configuration without printing values.",
 	"config show":         "Inspect saved or effective settings with sensitive values hidden by default.",
 	"continue":            "Resume an unfinished episode from saved progress in the Web Player or locally.",
 	"doctor":              "Diagnose setup problems and preview available repairs with --fix.",

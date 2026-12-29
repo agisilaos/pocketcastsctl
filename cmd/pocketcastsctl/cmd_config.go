@@ -29,6 +29,8 @@ func (cli invocation) runConfig(args []string) int {
 			return 2
 		}
 		return cli.plainStatus("config path", cli.writeLine(config.Path()))
+	case "sources":
+		return cli.runConfigSources(args[1:])
 	case "show":
 		return cli.runConfigShow(args[1:])
 	case "set":

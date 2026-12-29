@@ -17,6 +17,7 @@ var usageText = map[string]string{
 
 	"config init":         "pocketcastsctl config init [--force]",
 	"config path":         "pocketcastsctl config path",
+	"config sources":      "pocketcastsctl config sources [--setting name] [--overrides] [--json|--plain|--jsonl] [--columns names] [--header]",
 	"config show":         "pocketcastsctl config show [--saved] [--json] [--reveal-secrets]",
 	"config set":          "pocketcastsctl config set browser <name>",
 	"auth login":          "pocketcastsctl auth login [--email address] [--password-stdin] [--force] [--no-input] [--json|--plain]",
@@ -70,7 +71,7 @@ var usageText = map[string]string{
 	"completion":          "pocketcastsctl completion <bash|zsh|fish>",
 	"doctor":              "pocketcastsctl doctor [--json|--plain] [--quick|--full] [--fix [--apply]]",
 	"auth":                "pocketcastsctl auth <login|import-browser|refresh|status|verify|logout>",
-	"config":              "pocketcastsctl config <init|path|show|set>",
+	"config":              "pocketcastsctl config <init|path|show|sources|set>",
 	"web":                 "pocketcastsctl web <login|tabs|play|pause|toggle|next|prev|status> [--browser <name>] [--browser-app <app>]",
 	"queue":               "pocketcastsctl queue" + queueListingUsage,
 	"queue api":           "pocketcastsctl queue api <ls|stats|shows|periods|repeats|add|rm|play|pick|bump|move|dedupe>",
@@ -349,6 +350,7 @@ Command reference:
   `+usageText["config init"]+`
   `+usageText["config path"]+`
   `+usageText["config show"]+`
+  `+usageText["config sources"]+`
   `+usageText["config set"]+`
   `+usageText["completion"]+`
   pocketcastsctl help [command ...]
@@ -439,7 +441,7 @@ for one snapshot. With --interactive, press Enter to skip the suggested action.
 }
 
 func (cli commandHost) printConfigHelp() {
-	cli.printUsageList("config init", "config path", "config show", "config set")
+	cli.printUsageList("config init", "config path", "config show", "config sources", "config set")
 }
 
 func (cli commandHost) printAuthHelp() {

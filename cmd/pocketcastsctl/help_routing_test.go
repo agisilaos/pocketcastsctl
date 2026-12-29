@@ -16,7 +16,7 @@ import (
 
 func TestHelpExactUsageTopics(t *testing.T) {
 	topics := []string{
-		"config init", "config path", "config show", "config set",
+		"config init", "config path", "config show", "config sources", "config set",
 		"auth import-browser", "auth refresh",
 		"auth status", "auth verify", "auth logout",
 		"web login", "web tabs", "web play", "web pause", "web toggle", "web next", "web prev", "web status",
@@ -98,7 +98,7 @@ Queue reordering (preview only)
 		keys  []string
 		tail  string
 	}{
-		{"config", []string{"config init", "config path", "config show", "config set"}, ""},
+		{"config", []string{"config init", "config path", "config show", "config sources", "config set"}, ""},
 		{"auth", []string{"auth login", "auth import-browser", "auth refresh", "auth status", "auth verify", "auth logout"}, ""},
 		{"web", []string{"web login", "web tabs", "web play", "web pause", "web toggle", "web next", "web prev", "web status"}, ""},
 		{"queue", []string{"queue", "queue ls", "queue api ls", "queue api stats", "queue api shows", "queue api periods", "queue api repeats", "queue api add", "queue api rm", "queue api play", "queue api pick", "queue api bump", "queue api move", "queue api dedupe"}, previewNotice},

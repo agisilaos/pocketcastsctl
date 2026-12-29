@@ -118,6 +118,32 @@ pocketcastsctl help --json-fields now |
 pocketcastsctl help --json-fields --dry-run removed_uuids
 ```
 
+## Trace configuration without printing values
+
+`pocketcastsctl config sources` reads the selected file once. It does not create
+a missing file, open Keychain, verify credentials or contact the API. A broken
+file stops the report with exit 1. Check `config path` locally before sharing logs.
+
+`source` shows the layer selected before command-specific flags. For the four
+string settings, a nonempty environment variable wins over a nonempty saved
+string, then defaults apply. Whitespace counts. `environment` names the variable
+even when inactive. `--overrides` includes active variables even when there
+is no saved setting, including a custom profile path. With no matches,
+`--json` returns `[]` and `--jsonl` writes no lines.
+
+`saved` reports file presence for `profile`. For stored settings, `absent`
+includes null, `empty` marks an empty string or object with no populated
+known fields, and `set` indicates a populated field. An empty headers map
+still comes from the file. Derived settings use `n/a`. A `keychain` source
+means a session key was selected. Use `auth status` to check availability.
+A `queue_cache` environment source indicates opt-in, independent of cache hits.
+
+```sh
+pocketcastsctl config sources --overrides --columns setting,environment --header
+pocketcastsctl config sources --setting credential --json
+pocketcastsctl config sources --setting browser --columns source,saved --jsonl
+```
+
 ## Output modes
 
 Human queue listings, playback previews and dashboard rows collapse embedded
@@ -151,6 +177,7 @@ short write. In v0.4.0, they can exit 0 with a partial script.
 | `doctor` | checklist | tab-separated checks | structured checks + counts |
 | `doctor explain` | one explanation | code, title, description and fix | explanation object |
 | `doctor explain --list` | matching codes and titles | one code per line | diagnostic array |
+| `config sources` | setting origins without values | setting, source, saved, environment | array with descriptions |
 | `har measures` | timings and byte distributions | [measurement rows](troubleshooting.md#har-diagnostics) | measure, unit, grouping, totals and rows |
 | `har stats` | traffic indicators | [section, metric, count](troubleshooting.md#har-diagnostics) | metrics with definitions and totals |
 | `har statuses` | exact response codes | [status rows](troubleshooting.md#har-diagnostics) | report with grouping flags and totals |

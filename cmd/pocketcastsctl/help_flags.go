@@ -15,6 +15,8 @@ var statsSectionNames = strings.Join(har.StatsSections(), ", ")
 // The command synopsis determines where a flag is available. These notes
 // describe its effect, including exceptions to the common meaning.
 var flagNotes = map[string]string{
+	"--setting":     "Limit the source report to one setting. Run config sources to list names.",
+	"--overrides":   "Show only settings selected by the environment, even without saved values.",
 	"--period":      "Group publication times in UTC by year, quarter, month (default), week, day, weekday or hour.",
 	"--since":       "Include episodes published on or after the given UTC date.",
 	"--before":      "Exclude episodes published on or after the given UTC date. Undated entries are omitted.",

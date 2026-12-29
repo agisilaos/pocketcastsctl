@@ -101,6 +101,7 @@ Command reference:
   pocketcastsctl config init [--force]
   pocketcastsctl config path
   pocketcastsctl config show [--saved] [--json] [--reveal-secrets]
+  pocketcastsctl config sources [--setting name] [--overrides] [--json|--plain|--jsonl] [--columns names] [--header]
   pocketcastsctl config set browser <name>
   pocketcastsctl completion <bash|zsh|fish>
   pocketcastsctl help [command ...]

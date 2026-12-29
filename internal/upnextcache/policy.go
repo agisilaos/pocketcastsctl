@@ -27,6 +27,11 @@ type policy struct {
 	reuseDisplays bool
 }
 
+const EnvUpNextCache = "POCKETCASTS_UP_NEXT_CACHE"
+
+// DisplayOptIn reports the user's preference, independent of cache eligibility.
+func DisplayOptIn() bool { return os.Getenv(EnvUpNextCache) == "1" }
+
 func systemPolicy() policy {
 	profile, err := filepath.Abs(config.Path())
 	if err != nil {
@@ -36,7 +41,7 @@ func systemPolicy() policy {
 		profile:       profile,
 		root:          currentRoot(),
 		now:           time.Now,
-		reuseDisplays: os.Getenv("POCKETCASTS_UP_NEXT_CACHE") == "1",
+		reuseDisplays: DisplayOptIn(),
 	}
 }
 
