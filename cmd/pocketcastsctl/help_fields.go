@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"iter"
 	"slices"
 	"strings"
 )
@@ -198,22 +199,58 @@ func (section fieldSection) modes() string {
 	return "--json"
 }
 
+func (section fieldSection) matching(words []string) iter.Seq[jsonField] {
+	return func(yield func(jsonField) bool) {
+		names := strings.Join(section.commands, ", ")
+		modes := section.modes()
+		for _, field := range section.fields {
+			if len(words) > 0 && !matchesHelp(words, names+" "+field.path+" "+field.kind+" "+field.note, modes) {
+				continue
+			}
+			if !yield(field) {
+				return
+			}
+		}
+	}
+}
+
+type fieldDescription struct {
+	Commands    []string `json:"commands"`
+	Options     []string `json:"options"`
+	Path        string   `json:"path"`
+	Type        string   `json:"type"`
+	Optional    bool     `json:"optional"`
+	Nullable    bool     `json:"nullable"`
+	Description string   `json:"description"`
+}
+
+func (cli commandHost) exportFieldGuide(words []string) int {
+	rows := make([]fieldDescription, 0)
+	for _, section := range fieldGuide {
+		options := strings.Fields(section.modes())
+		for field := range section.matching(words) {
+			kind, optional := strings.CutSuffix(field.kind, "?")
+			kind, nullable := strings.CutSuffix(kind, "|null")
+			rows = append(rows, fieldDescription{
+				Commands: section.commands, Options: options, Path: field.path,
+				Type: kind, Optional: optional, Nullable: nullable, Description: field.note,
+			})
+		}
+	}
+	return cli.renderJSON("help", rows)
+}
+
 func (cli commandHost) printFieldGuide(words []string) int {
 	out := cli.checkedStdout()
 	found := false
 	for _, section := range fieldGuide {
-		names := strings.Join(section.commands, ", ")
-		modes := section.modes()
 		started := false
-		for _, field := range section.fields {
-			if !matchesHelp(words, names+" "+field.path+" "+field.kind+" "+field.note, modes) {
-				continue
-			}
+		for field := range section.matching(words) {
 			if !started {
 				if !found {
 					fmt.Fprintln(out, "JSON fields (jq paths, ? after a type means optional)")
 				}
-				fmt.Fprintf(out, "\n%s  (%s)\n", names, modes)
+				fmt.Fprintf(out, "\n%s  (%s)\n", strings.Join(section.commands, ", "), section.modes())
 				found, started = true, true
 			}
 			if _, err := fmt.Fprintf(out, "  %-27s %-11s %s\n", field.path, field.kind, field.note); err != nil {

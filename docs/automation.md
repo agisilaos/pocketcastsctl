@@ -72,6 +72,22 @@ For example, `pocketcastsctl queue --json | jq -r '.[].podcast'` prints
 podcast IDs. The guide reads no account data. Check actual output for
 optional fields before using their values.
 
+For scripts, `help --json-fields` takes the same terms and returns an
+array of definitions, or `[]` on no match. Each definition lists the
+`commands` sharing the field, the `options` identifying the report shape,
+a jq `path`, a JSON `type` and a `description`. The boolean `optional`
+means the key may be absent. `nullable` means an explicit JSON null
+is possible. Options describe the output format only. Commands can
+also require operands. The guide covers the reports above and never
+executes a command. Search words match substrings in descriptions too.
+For exact command selection, filter the `commands` array.
+
+```bash
+pocketcastsctl help --json-fields now |
+  jq -r '.[] | select(.optional and (.commands | index("now"))) | .path'
+pocketcastsctl help --json-fields --dry-run removed_uuids
+```
+
 ## Output modes
 
 Human queue listings, playback previews and dashboard rows collapse embedded

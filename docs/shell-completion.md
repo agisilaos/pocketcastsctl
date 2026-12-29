@@ -16,7 +16,7 @@ the first term. Add more terms by hand to narrow the results.
 After `help --examples `, Tab offers only commands and flags used in the
 examples. Try `help --examples --dr` for preview commands.
 
-After `help --fields `, Tab suggests covered command words, field names and
+After `help --fields ` or `help --json-fields `, Tab suggests covered command words, field names and
 report modes. Try `help --fields token_sec` to find the expiry countdown.
 
 Fish shows descriptions beside commands, help topics, diagnostic codes

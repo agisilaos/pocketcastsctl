@@ -87,7 +87,7 @@ func helpCompletion() completionCommand {
 		switch mode {
 		case "--examples":
 			values = exampleTerms()
-		case "--fields":
+		case "--fields", "--json-fields":
 			values = fieldTerms()
 		}
 		root.children = append(root.children, completionCommand{name: mode, values: values})

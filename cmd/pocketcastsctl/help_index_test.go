@@ -35,6 +35,16 @@ func TestHelpDirectory(t *testing.T) {
 	if got := query("--fields", "now", "queue.in_progress_count"); !strings.Contains(got, "Distinct queued episode IDs") {
 		t.Error(got)
 	}
+	var fields []fieldDescription
+	if err := json.Unmarshal([]byte(query("--json-fields", "--dry-run", "removed_uuids")), &fields); err != nil || len(fields) != 1 || fields[0].Path != ".removed_uuids" || fields[0].Type != "array" || !fields[0].Nullable || fields[0].Optional || !slices.Equal(fields[0].Options, []string{"--dry-run", "--json"}) {
+		t.Fatalf("preview fields: %v %+v", err, fields)
+	}
+	if err := json.Unmarshal([]byte(query("--json-fields", "now", "web.position_seconds")), &fields); err != nil || len(fields) != 1 || !fields[0].Optional || fields[0].Nullable || fields[0].Type != "number" || !slices.Equal(fields[0].Commands, []string{"now"}) {
+		t.Fatalf("dashboard fields: %v %+v", err, fields)
+	}
+	if query("--json-fields", "--raw") != "[]\n" {
+		t.Fatal("empty field export")
+	}
 	guide := query("--flags")
 	for _, flag := range []string{"--browser", "--browser-app"} {
 		if got := query("--flags", "web", "login", flag); !strings.Contains(got, "save") {
