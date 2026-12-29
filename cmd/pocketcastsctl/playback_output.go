@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 
 	"pocketcastsctl/internal/browsercontrol"
@@ -54,19 +55,19 @@ func playbackPercent(value *float64) string {
 	if value == nil {
 		return "unknown"
 	}
-	return fmt.Sprintf("%.1f%%", *value)
+	return playbackPercentNumber(value) + "%"
 }
 
 func playbackInteger(value *int64) string {
 	if value == nil {
 		return "unknown"
 	}
-	return fmt.Sprintf("%d", *value)
+	return strconv.FormatInt(*value, 10)
 }
 
 func playbackPercentNumber(value *float64) string {
 	if value == nil {
 		return "unknown"
 	}
-	return fmt.Sprintf("%.1f", *value)
+	return strconv.FormatFloat(*value, 'f', 1, 64)
 }

@@ -61,9 +61,10 @@ func (cli invocation) runNow(args []string, cfg config.Config, loadConfig config
 		return 2
 	}
 
+	clearScreen := *watch && cli.stdoutIsTTY()
 	renderHuman := func(s app.NowSnapshot) error {
 		out := cli.checkedStdout()
-		if *watch && cli.stdoutIsTTY() {
+		if clearScreen {
 			fmt.Fprint(out, "\033[H\033[2J")
 		}
 		view := cli
@@ -85,6 +86,7 @@ func (cli invocation) runNow(args []string, cfg config.Config, loadConfig config
 		defer unregister()
 		// Dispatch loaded the first snapshot's profile. Subsequent probes must
 		// observe logout without changing the selected browser or API endpoint.
+		baseURL := config.NormalizeAPIBaseURL(cfg.APIBaseURL)
 		first := true
 		err := watchNow(ctx, *interval, *maxUpdates, func(ctx context.Context) (app.NowSnapshot, error) {
 			if !first {
@@ -92,7 +94,7 @@ func (cli invocation) runNow(args []string, cfg config.Config, loadConfig config
 				if err != nil {
 					return app.NowSnapshot{}, fmt.Errorf("%w: %w", errWatchConfig, err)
 				}
-				if config.NormalizeAPIBaseURL(current.APIBaseURL) != config.NormalizeAPIBaseURL(cfg.APIBaseURL) {
+				if config.NormalizeAPIBaseURL(current.APIBaseURL) != baseURL {
 					return app.NowSnapshot{}, fmt.Errorf("%w: API base URL changed, restart watch", errWatchConfig)
 				}
 				cfg.Auth, cfg.APIHeaders = current.Auth, current.APIHeaders
@@ -137,6 +139,7 @@ func (cli invocation) runNow(args []string, cfg config.Config, loadConfig config
 }
 
 func watchNow(ctx context.Context, interval time.Duration, limit int, collect func(context.Context) (app.NowSnapshot, error), render func(app.NowSnapshot) error) error {
+	var timer *time.Timer
 	for updates := 1; ; updates++ {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -171,27 +174,27 @@ func watchNow(ctx context.Context, interval time.Duration, limit int, collect fu
 		wait := interval - elapsed%interval
 		// Keep at least half the interval idle even on near misses. This
 		// bounds the cadence increase over work + interval to 1.5x.
-		if wait < interval/2 {
-			wait = interval / 2
-		}
-		if remaining := interval - (elapsed - time.Duration(lastWrite.Load())); remaining > wait {
-			wait = remaining
-		}
+		remaining := interval - (elapsed - time.Duration(lastWrite.Load()))
+		wait = max(wait, interval/2, remaining)
 		if apiErr != nil || !s.Queue.Status.Known() {
 			// Failed probes retain the full post-render pause.
 			delay, ok := retryafter.Delay(apiErr, 0, time.Time{})
 			if !ok {
 				return errors.New("stopping watch because Retry-After is invalid or exceeds the safe wait")
 			}
-			wait = interval
-			if delay > wait {
-				wait = delay
-			}
+			wait = max(interval, delay)
+		}
+		if timer == nil {
+			timer = time.NewTimer(wait)
+			defer timer.Stop()
+		} else {
+			// The preceding select drained the timer before this iteration.
+			timer.Reset(wait)
 		}
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
-		case <-time.After(wait):
+		case <-timer.C:
 		}
 	}
 }
@@ -253,9 +256,9 @@ func (cli invocation) printNowHuman(s app.NowSnapshot, cfg config.Config) {
 	fmt.Fprintf(cli.stdout, "Local  : %s%s\n", local, formatInlineErr(s.Local.Error))
 	queue := strings.ToUpper(string(s.Queue.Status))
 	if s.Queue.Status.Known() {
-		queue += fmt.Sprintf(" (%d items", s.Queue.Total)
+		queue += " (" + strconv.Itoa(s.Queue.Total) + " items"
 		if s.Queue.InProgressCount > 0 {
-			queue += fmt.Sprintf(", %d in progress", s.Queue.InProgressCount)
+			queue += ", " + strconv.Itoa(s.Queue.InProgressCount) + " in progress"
 		}
 		queue += ")"
 		if title := strings.TrimSpace(s.Queue.NextTitle); title != "" {
@@ -268,13 +271,15 @@ func (cli invocation) printNowHuman(s app.NowSnapshot, cfg config.Config) {
 		authLine += " | source " + string(s.Auth.Source)
 	}
 	if s.Auth.TokenExpiryKnown {
-		authLine += fmt.Sprintf(" | expiry %s", formatRelativeExpiry(s.Auth.TokenExpiryUnix))
+		authLine += " | expiry " + formatRelativeExpiry(s.Auth.TokenExpiryUnix)
 	}
 	fmt.Fprintf(cli.stdout, "Auth   : %s%s\n", authLine, formatInlineErr(s.Auth.Error))
 	fmt.Fprintln(cli.stdout, strings.Repeat("-", 72))
 	fmt.Fprintln(cli.stdout, "Recommended next actions:")
-	for i, args := range s.SuggestedCommands() {
-		fmt.Fprintf(cli.stdout, "  %d. %s\n", i+1, cli.cliCommand(strings.Join(args, " ")))
+	// Display the same recommendations as JSON. Interactive dispatch still
+	// takes structured arguments from SuggestedCommands.
+	for i, action := range s.Actions {
+		fmt.Fprintf(cli.stdout, "  %d. %s\n", i+1, cli.cliCommand(strings.TrimPrefix(action, "pocketcastsctl ")))
 	}
 }
 

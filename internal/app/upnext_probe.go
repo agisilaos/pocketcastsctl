@@ -116,19 +116,29 @@ func (result upNextProbeResult) queueStatus() NowQueueStatus {
 	if len(result.snapshot.Episodes) == 0 {
 		return NowQueueStatus{Status: QueueEmpty}
 	}
-	inProgress := 0
-	seen := make(map[string]bool, len(result.snapshot.Episodes))
-	for _, episode := range result.snapshot.Episodes {
-		id := episode.EpisodeKey()
-		if !seen[id] && result.snapshot.Progress[id].State == pocketcasts.ProgressSaved {
-			inProgress++
-		}
-		seen[id] = true
-	}
 	return NowQueueStatus{
 		Status:          QueueReady,
 		Total:           len(result.snapshot.Episodes),
 		NextTitle:       strings.TrimSpace(result.snapshot.Episodes[0].Title),
-		InProgressCount: inProgress,
+		InProgressCount: countInProgress(result.snapshot),
 	}
+}
+
+// Count each queued episode once. Sync metadata can include unrelated IDs.
+func countInProgress(snapshot pocketcasts.UpNextSnapshot) int {
+	if len(snapshot.Progress) == 0 {
+		return 0
+	}
+	seen := make(map[string]struct{}, min(len(snapshot.Progress), len(snapshot.Episodes)))
+	for _, ep := range snapshot.Episodes {
+		id := ep.EpisodeKey()
+		if snapshot.Progress[id].State != pocketcasts.ProgressSaved {
+			continue
+		}
+		seen[id] = struct{}{}
+		if len(seen) == len(snapshot.Progress) {
+			break
+		}
+	}
+	return len(seen)
 }

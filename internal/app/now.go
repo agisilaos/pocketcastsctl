@@ -135,9 +135,6 @@ func collectNowSnapshot(ctx context.Context, configPath string, collectors nowCo
 	var web NowWebPlaybackSnapshot
 	var local NowLocalStatus
 	var localWarnings []string
-	var auth NowAuthStatus
-	var queue NowQueueStatus
-	var apiErr error
 	var wg sync.WaitGroup
 	wg.Go(func() {
 		web = collectors.web(ctx)
@@ -145,9 +142,8 @@ func collectNowSnapshot(ctx context.Context, configPath string, collectors nowCo
 	wg.Go(func() {
 		local, localWarnings = collectors.local(ctx)
 	})
-	wg.Go(func() {
-		auth, queue, apiErr = collectors.api(ctx)
-	})
+	// Use the caller for one probe while the other two run concurrently.
+	auth, queue, apiErr := collectors.api(ctx)
 	wg.Wait()
 
 	s := NowSnapshot{
@@ -164,8 +160,10 @@ func collectNowSnapshot(ctx context.Context, configPath string, collectors nowCo
 	if s.Auth.Source == authn.SourceEnvironment && s.Queue.Status == QueueUnauthorized {
 		s.Warnings = append(s.Warnings, RejectedEnvironmentHint)
 	}
-	for _, args := range s.SuggestedCommands() {
-		s.Actions = append(s.Actions, "pocketcastsctl "+strings.Join(args, " "))
+	commands := s.SuggestedCommands()
+	s.Actions = make([]string, len(commands))
+	for i, args := range commands {
+		s.Actions[i] = "pocketcastsctl " + strings.Join(args, " ")
 	}
 	return s, apiErr
 }
@@ -248,7 +246,8 @@ func probeNowAPI(ctx context.Context, cfg config.Config, opts NowOptions, manage
 // SuggestedCommands returns arguments for the interactive picker. The strings
 // in the JSON report are for display only and never parsed for execution.
 func (s NowSnapshot) SuggestedCommands() [][]string {
-	var actions [][]string
+	// At most two authentication, one web, one local and one queue action.
+	actions := make([][]string, 0, 5)
 	add := func(args ...string) { actions = append(actions, args) }
 
 	switch {
