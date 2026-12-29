@@ -2,6 +2,7 @@ package retryafter
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"testing"
 	"testing/synctest"
@@ -60,6 +61,41 @@ func TestPreserveRetryDecision(t *testing.T) {
 			delay, ok := Delay(preserved, time.Second, time.Time{})
 			if !errors.Is(preserved, cause) || delay != tc.want || ok != tc.retry {
 				t.Fatalf("error=%v delay=%v retry=%t", preserved, delay, ok)
+			}
+		})
+	}
+}
+
+func TestWrappedRetryLimits(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		values        []string
+		backoff, want time.Duration
+		retry         bool
+	}{
+		{"no hint", nil, time.Second, time.Second, true},
+		{"empty hint", []string{""}, time.Second, 0, false},
+		{"duplicate identical hints", []string{"2", "2"}, time.Second, 0, false},
+		{"optional whitespace", []string{" \t002\t "}, time.Second, 2 * time.Second, true},
+		{"fractional seconds", []string{"1.5"}, time.Second, 0, false},
+		{"unbounded context ceiling", []string{"20"}, 0, 20 * time.Second, true},
+		{"unbounded context over ceiling", []string{"21"}, 0, 0, false},
+		{"client backoff exceeds ceiling", []string{"1"}, 21 * time.Second, 0, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			original := errors.New("rate limited")
+			wrapped := fmt.Errorf("read: %w", Wrap(original, http.Header{"Retry-After": tc.values}))
+			if Present(wrapped) != (len(tc.values) > 0) || !errors.Is(wrapped, original) {
+				t.Fatalf("lost retry metadata or cause: %v", wrapped)
+			}
+			cause := errors.New("body failed")
+			replaced := Preserve(wrapped, cause)
+			if errors.Is(replaced, original) || !errors.Is(replaced, cause) || Present(replaced) != Present(wrapped) {
+				t.Fatalf("unexpected replacement: %v", replaced)
+			}
+			delay, ok := Delay(replaced, tc.backoff, time.Time{})
+			if delay != tc.want || ok != tc.retry {
+				t.Fatalf("delay=%v retry=%t", delay, ok)
 			}
 		})
 	}

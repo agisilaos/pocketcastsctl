@@ -43,3 +43,36 @@ func TestReadBudgetsByOperation(t *testing.T) {
 		})
 	}
 }
+
+func TestBeginPreservesCallerBudget(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		parent, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+		for _, policy := range []Policy{{}, Queue()} {
+			ctx, release := policy.Begin(parent)
+			deadline, ok := ctx.Deadline()
+			release()
+			if !ok || time.Until(deadline) != time.Second || parent.Err() != nil {
+				t.Fatalf("deadline=%v parent error=%v", deadline, parent.Err())
+			}
+		}
+	})
+}
+
+func TestReadAfterPreliminaryWork(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		policy := Verification()
+		ctx, cancel := policy.Begin(t.Context())
+		defer cancel()
+		time.Sleep(policy.Timeout - time.Second)
+		calls := 0
+		client := pocketcasts.New(pocketcasts.Options{HTTP: &http.Client{Transport: transport(func(*http.Request) (*http.Response, error) {
+			calls++
+			return response(429, "busy", "2"), nil
+		})}})
+		_, attempts, err := policy.Fetch(ctx, client, "0")
+		if Status(err) != 429 || attempts != 1 || calls != 1 || ctx.Err() != nil {
+			t.Fatalf("spent the budget again: attempts=%d calls=%d err=%v", attempts, calls, err)
+		}
+	})
+}

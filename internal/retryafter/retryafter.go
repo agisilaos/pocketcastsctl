@@ -54,8 +54,7 @@ func Present(err error) bool {
 // Preserve carries the server delay across a change of error cause, e.g.
 // when a deadline expires while reading the response body.
 func Preserve(original, cause error) error {
-	var h *hint
-	if errors.As(original, &h) {
+	if h, ok := errors.AsType[*hint](original); ok {
 		return &hint{error: cause, delay: h.delay, valid: h.valid}
 	}
 	return cause
@@ -64,8 +63,8 @@ func Preserve(original, cause error) error {
 // Delay never shortens either backoff. Don't hold a CLI command open
 // beyond its deadline (or indefinitely with a background context).
 func Delay(err error, backoff time.Duration, deadline time.Time) (time.Duration, bool) {
-	var h *hint
-	if !errors.As(err, &h) {
+	h, ok := errors.AsType[*hint](err)
+	if !ok {
 		return backoff, true
 	}
 	delay := max(backoff, h.delay)
