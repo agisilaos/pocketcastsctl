@@ -98,7 +98,7 @@ func (w *lockedWriter) initialize(force bool) (Config, Publication, error) {
 			return Config{}, NotPublished, err
 		}
 	}
-	doc, err := defaultDocument()
+	doc, _, err := defaultDocument()
 	if err != nil {
 		return Config{}, NotPublished, err
 	}
@@ -118,13 +118,16 @@ func (w documentWriter) updateBrowser(update BrowserUpdate) (Config, error) {
 }
 
 func (w *lockedWriter) updateBrowser(update BrowserUpdate) (Config, Publication, error) {
-	return w.updateDocument(func(doc document) error {
+	return w.updateDocument(func(doc document, _ Config) error {
 		if update.Browser != nil {
+			// Match the case folding used by encoding/json when it resolves fields.
+			deleteDocumentField(doc, "browser")
 			if err := setDocumentValue(doc, "browser", *update.Browser); err != nil {
 				return err
 			}
 		}
 		if update.BrowserApp != nil {
+			deleteDocumentField(doc, "browser_app")
 			if err := setDocumentValue(doc, "browser_app", *update.BrowserApp); err != nil {
 				return err
 			}
@@ -136,18 +139,18 @@ func (w *lockedWriter) updateBrowser(update BrowserUpdate) (Config, Publication,
 // ValidateAuthUpdate fails before issuer-bound network or Keychain work when
 // the saved document cannot safely accept auth metadata from apiBaseURL.
 func ValidateAuthUpdate(apiBaseURL string) error {
-	doc, err := readDocumentForUpdate(Path())
+	doc, saved, err := readDocumentForUpdate(Path())
 	if err != nil {
 		return err
 	}
-	return validateAuthUpdate(doc, apiBaseURL)
+	return validateAuthUpdate(doc, saved, apiBaseURL)
 }
 
 // UpdateAuth replaces known auth metadata and removes a legacy plaintext
 // Authorization header without changing unrelated persisted settings.
 func (w *lockedWriter) UpdateAuth(apiBaseURL string, auth AuthConfig) (Config, Publication, error) {
-	return w.updateDocument(func(doc document) error {
-		if err := validateAuthUpdate(doc, apiBaseURL); err != nil {
+	return w.updateDocument(func(doc document, saved Config) error {
+		if err := validateAuthUpdate(doc, saved, apiBaseURL); err != nil {
 			return err
 		}
 		deleteDocumentField(doc, "auth")
@@ -162,7 +165,7 @@ func (w *lockedWriter) UpdateAuth(apiBaseURL string, auth AuthConfig) (Config, P
 // Authorization header. Explicit logout is allowed to discard unknown auth
 // fields so older binaries cannot leave a newer saved session active.
 func (w *lockedWriter) ClearAuth() (Config, Publication, error) {
-	return w.updateDocument(func(doc document) error {
+	return w.updateDocument(func(doc document, _ Config) error {
 		deleteDocumentField(doc, "auth")
 		return removeAuthorizationHeader(doc)
 	})
@@ -202,34 +205,37 @@ func readDocument(path string) (document, bool, error) {
 	return doc, true, nil
 }
 
-func readDocumentForUpdate(path string) (document, error) {
+// Keep the saved (pre-environment) values alongside the raw document so
+// issuer checks use exactly the version already validated for the update.
+func readDocumentForUpdate(path string) (document, Config, error) {
 	doc, exists, err := readDocument(path)
 	if err != nil {
-		return nil, err
+		return nil, Config{}, err
 	}
-	if exists {
-		if _, err := resolve(doc, false); err != nil {
-			return nil, err
-		}
-		return doc, nil
+	if !exists {
+		return defaultDocument()
 	}
-	return defaultDocument()
+	saved, err := resolve(path, doc, false)
+	if err != nil {
+		return nil, Config{}, err
+	}
+	return doc, saved, nil
 }
 
-func (w *lockedWriter) updateDocument(change func(document) error) (Config, Publication, error) {
+func (w *lockedWriter) updateDocument(change func(document, Config) error) (Config, Publication, error) {
 	if w.writer == nil {
 		return Config{}, NotPublished, errors.New("config write outside session lock")
 	}
-	doc, err := readDocumentForUpdate(w.path)
+	doc, saved, err := readDocumentForUpdate(w.path)
 	if err != nil {
 		return Config{}, NotPublished, err
 	}
-	if err := change(doc); err != nil {
+	if err := change(doc, saved); err != nil {
 		return Config{}, NotPublished, err
 	}
 	// Resolve this update before rename. A later read could observe a different
 	// document or fail and make a published session look safe to roll back.
-	updated, err := resolve(doc, true)
+	updated, err := resolve(w.path, doc, true)
 	if err != nil {
 		return Config{}, NotPublished, err
 	}
@@ -240,16 +246,17 @@ func (w *lockedWriter) updateDocument(change func(document) error) (Config, Publ
 	return updated, state, err
 }
 
-func defaultDocument() (document, error) {
-	b, err := json.Marshal(Default())
+func defaultDocument() (document, Config, error) {
+	defaults := Default()
+	b, err := json.Marshal(defaults)
 	if err != nil {
-		return nil, err
+		return nil, Config{}, err
 	}
 	var doc document
 	if err := json.Unmarshal(b, &doc); err != nil {
-		return nil, err
+		return nil, Config{}, err
 	}
-	return doc, nil
+	return doc, defaults, nil
 }
 
 func setDocumentValue(doc document, key string, value any) error {
@@ -261,12 +268,8 @@ func setDocumentValue(doc document, key string, value any) error {
 	return nil
 }
 
-func validateAuthUpdate(doc document, apiBaseURL string) error {
-	saved, err := resolve(doc, false)
-	if err != nil {
-		return err
-	}
-	if NormalizeAPIBaseURL(saved.APIBaseURL) != NormalizeAPIBaseURL(apiBaseURL) {
+func validateAuthUpdate(doc document, saved Config, apiBaseURL string) error {
+	if saved.APIBaseURL != apiBaseURL && NormalizeAPIBaseURL(saved.APIBaseURL) != NormalizeAPIBaseURL(apiBaseURL) {
 		return ErrAPIBaseURLOverride
 	}
 	unknown, err := unknownAuthFields(doc)

@@ -53,7 +53,11 @@ func Path() string {
 	if p := os.Getenv(EnvConfigPath); p != "" {
 		return p
 	}
-	if path := defaultPath(); path != "" {
+	return profilePath(defaultPath())
+}
+
+func profilePath(path string) string {
+	if path != "" {
 		return path
 	}
 	return "pocketcastsctl-config.json"
@@ -71,8 +75,11 @@ func defaultPath() string {
 // A custom profile can live in a shared directory or itself be named
 // state.json. Scope both the record and its lock to the profile filename.
 func StatePath() string {
-	profile := Path()
 	def := defaultPath()
+	profile := os.Getenv(EnvConfigPath)
+	if profile == "" {
+		profile = profilePath(def)
+	}
 	if profile == def && def != "" {
 		return filepath.Join(filepath.Dir(def), "state.json")
 	}
@@ -115,7 +122,7 @@ func load(path string) (Config, error) {
 		applyEnvironment(&cfg)
 		return cfg, nil
 	}
-	return resolve(doc, true)
+	return resolve(path, doc, true)
 }
 
 // RequestBaseURL defaults only an omitted base. Clients must reject a
@@ -155,10 +162,10 @@ func applyEnvironment(cfg *Config) {
 	}
 }
 
-func resolve(doc document, environment bool) (Config, error) {
+func resolve(path string, doc document, environment bool) (Config, error) {
 	var cfg Config
 	if err := decodeKnown(doc, &cfg); err != nil {
-		return Config{}, fmt.Errorf("parse %s: %w", Path(), err)
+		return Config{}, fmt.Errorf("parse %s: %w", path, err)
 	}
 	defaults := Default()
 	if cfg.Browser == "" {
@@ -174,7 +181,7 @@ func resolve(doc document, environment bool) (Config, error) {
 		cfg.APIBaseURL = defaults.APIBaseURL
 	}
 	if cfg.APIHeaders == nil {
-		cfg.APIHeaders = map[string]string{}
+		cfg.APIHeaders = defaults.APIHeaders
 	}
 	if environment {
 		applyEnvironment(&cfg)

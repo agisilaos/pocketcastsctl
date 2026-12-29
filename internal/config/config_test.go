@@ -560,3 +560,40 @@ func (w documentWriter) updateAuth(apiBaseURL string, auth AuthConfig) (Config, 
 func ClearAuth() (Config, error) {
 	return filesystemWriter().standalone((*lockedWriter).ClearAuth)
 }
+
+func TestUpdateReplacesBrowserFieldAliases(t *testing.T) {
+	t.Setenv(EnvConfigPath, filepath.Join(t.TempDir(), "config.json"))
+	writeRawConfig(t, `{"browſer":"safari","browſer_app":"Safari","future":42}`)
+	browser, app := "chrome", ""
+	if _, err := UpdateBrowser(BrowserUpdate{Browser: &browser, BrowserApp: &app}); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := LoadSaved()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if saved.Browser == nil || saved.BrowserApp == nil {
+		t.Fatal("missing saved browser fields")
+	}
+	if *saved.Browser != browser || *saved.BrowserApp != app {
+		t.Errorf("saved %q %q", *saved.Browser, *saved.BrowserApp)
+	}
+	doc, _, _ := readDocument(Path())
+	if len(doc) != 3 || string(doc["future"]) != "42" {
+		t.Errorf("unexpected fields: %v", doc)
+	}
+}
+
+func TestParseErrorNamesOpenedProfile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "opened.json")
+	t.Setenv(EnvConfigPath, filepath.Join(t.TempDir(), "other.json"))
+	if err := os.WriteFile(path, []byte(`{"browser":true}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := load(path); err == nil || !strings.Contains(err.Error(), path) {
+		t.Errorf("read: %v", err)
+	}
+	if _, _, err := readDocumentForUpdate(path); err == nil || !strings.Contains(err.Error(), path) {
+		t.Errorf("update: %v", err)
+	}
+}
