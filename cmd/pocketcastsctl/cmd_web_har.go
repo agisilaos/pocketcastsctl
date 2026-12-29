@@ -242,7 +242,7 @@ func (cli invocation) runHARReport(report string, args []string) int {
 		cli.errf("%s: start --path-prefix with /, for example /api\n", fs.Name())
 		return 2
 	}
-	if err := table.selectPlain(plain, *jsonOut); err != nil {
+	if err := table.selectRows(plain, *jsonOut); err != nil {
 		cli.errf("%s: %v\n", fs.Name(), err)
 		return 2
 	}
@@ -271,7 +271,7 @@ func (cli invocation) runHARReport(report string, args []string) int {
 			return cli.renderJSON(fs.Name(), sum)
 		}
 		if *plain {
-			return cli.plainStatus(fs.Name(), table.writeStatusRows(out, sum))
+			return cli.tableStatus(table, table.writeStatusRows(out, sum))
 		}
 		out.WriteString(har.FormatStatusesText(sum))
 		return cli.outputStatus(fs.Name(), out.err)
@@ -282,7 +282,7 @@ func (cli invocation) runHARReport(report string, args []string) int {
 			return cli.renderJSON(fs.Name(), sum)
 		}
 		if *plain {
-			return cli.plainStatus(fs.Name(), table.writeHostRows(out, sum))
+			return cli.tableStatus(table, table.writeHostRows(out, sum))
 		}
 		out.WriteString(har.FormatHostsText(sum))
 		return cli.outputStatus(fs.Name(), out.err)
@@ -293,7 +293,7 @@ func (cli invocation) runHARReport(report string, args []string) int {
 			return cli.renderJSON("har graphql", sum)
 		}
 		if *plain {
-			return cli.plainStatus(fs.Name(), table.writeGraphQLRows(out, sum))
+			return cli.tableStatus(table, table.writeGraphQLRows(out, sum))
 		}
 		out.WriteString(har.FormatGraphQLOpsText(sum))
 		return cli.outputStatus(fs.Name(), out.err)
@@ -304,7 +304,7 @@ func (cli invocation) runHARReport(report string, args []string) int {
 		return cli.renderJSON("har summarize", sum)
 	}
 	if *plain {
-		return cli.plainStatus(fs.Name(), table.writeEndpointRows(out, sum))
+		return cli.tableStatus(table, table.writeEndpointRows(out, sum))
 	}
 	out.WriteString(har.FormatSummaryText(sum))
 	return cli.outputStatus(fs.Name(), out.err)

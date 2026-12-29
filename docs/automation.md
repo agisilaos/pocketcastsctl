@@ -272,11 +272,38 @@ Check the exit code before parsing. For example, `web status --plain`
 prints just the state, while `--details` switches to keyed lines. A usage
 error may exit before any report is available.
 
+## Export JSON Lines
+
+On main, add `--jsonl` to a queue listing, `queue api shows` or a HAR
+report to write one compact object per table row. It uses the same
+display values and default columns as `--plain`. Use `--columns` to
+select keys. Key order is unspecified. Omit `--header` and other output
+modes. This writes rows individually after loading the snapshot or capture.
+Check the exit code before relying on the complete export.
+
+```bash
+pocketcastsctl queue --jsonl --columns position,uuid,podcast,title
+pocketcastsctl queue api shows --jsonl --top 5
+pocketcastsctl har statuses capture.har --jsonl --columns status,count
+pocketcastsctl help --layout --jsonl graphql
+pocketcastsctl help --json-layout --jsonl queue
+```
+
+Use `--json` for original queue title separators or HAR report totals.
+JSON Lines keeps display IDs and HTTP status codes as strings, positions
+and counts as numbers, and hints and variable keys as arrays. An unnamed
+GraphQL row has a null count. Empty text cells are empty strings.
+Empty reports write no lines. A Web Player queue miss still exits 1.
+
+With `--jsonl` as a layout search term, the format is `jsonl` and
+`value_type` gives each key’s type. A `position` marks a default field.
+Fields without a position require `--columns`.
+
 ## Select tab-separated columns
 
 On main, `--columns` selects a comma-separated list in the requested
 order. `--header` adds the names as the first row. Either option selects
-plain output. You can also specify `--plain`. Omit `--raw`, `--count` and
+plain output by default. Column selection also works with `--jsonl`. You can also specify `--plain`. Omit `--raw`, `--count` and
 `--json`. Names are case sensitive. Empty, unknown and duplicate names
 are errors. Run `pocketcastsctl help --flags --columns` to see the choices.
 
@@ -314,7 +341,7 @@ A missing date leaves the fourth field empty, including the tab before it. Withi
 
 If your script used the fallback payload, switch to `queue api ls --raw` to inspect the response. Human-readable and `--plain` listings can display malformed JSON or unknown payloads for inspection. They reject incomplete or conflicting queues.
 
-On main, adding `--columns` or `--header` disables the fallback even with
+On main, adding `--columns`, `--jsonl` or `--header` disables the fallback even with
 `--plain`. An unreadable API queue exits 1 with empty stdout. A valid empty
 queue exits 0 and prints only the header if requested. Selected `uuid` and
 `podcast` values omit surrounding whitespace.

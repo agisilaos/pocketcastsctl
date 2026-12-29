@@ -159,24 +159,38 @@ type layoutEntry struct {
 	Options     []string `json:"options"`
 	Format      string   `json:"format"`
 	Name        string   `json:"name"`
+	ValueType   string   `json:"value_type,omitempty"`
 	Position    int      `json:"position,omitempty"`
 	Description string   `json:"description"`
 }
 
 func layoutMatches(words []string) []layoutEntry {
 	rows := make([]layoutEntry, 0)
+	jsonl := slices.Contains(words, "--jsonl")
 	for _, section := range plainLayouts() {
+		if jsonl && section.kind != "table" {
+			continue
+		}
 		modes := strings.TrimSpace("--plain " + section.modifier)
 		options := strings.Fields(modes)
 		if section.kind == "table" {
 			modes += " --header --columns"
 		}
+		if jsonl {
+			modes = "--jsonl --columns"
+			options = []string{"--jsonl"}
+		}
 		for _, cmd := range section.commands {
 			for i, field := range section.fields {
-				if len(words) > 0 && !matchesHelp(words, cmd+" "+section.kind+" "+field.name+" "+field.note, modes) {
+				kind, valueType := section.kind, ""
+				if jsonl {
+					kind = "jsonl"
+					valueType = columnType(cmd, field.name)
+				}
+				if len(words) > 0 && !matchesHelp(words, cmd+" "+kind+" "+field.name+" "+field.note+" "+valueType, modes) {
 					continue
 				}
-				entry := layoutEntry{Command: cmd, Options: options, Format: section.kind, Name: field.name, Description: field.note}
+				entry := layoutEntry{Command: cmd, Options: options, Format: kind, ValueType: valueType, Name: field.name, Description: field.note}
 				if section.kind == "row" || section.kind == "table" && i < plainTables[cmd].defaults {
 					entry.Position = i + 1
 				}
@@ -210,9 +224,12 @@ func (cli commandHost) printLayouts(words []string, export bool) int {
 			last = label
 		}
 		name := row.Name
+		if row.ValueType != "" {
+			name += " " + row.ValueType
+		}
 		if row.Position > 0 {
 			name = fmt.Sprintf("%d. %s", row.Position, name)
-		} else if row.Format == "table" {
+		} else if row.Format == "table" || row.Format == "jsonl" {
 			name += " (opt-in)"
 		}
 		if _, err := fmt.Fprintf(out, "  %-26s %s\n", name, row.Description); err != nil {
@@ -223,7 +240,7 @@ func (cli commandHost) printLayouts(words []string, export bool) int {
 }
 
 func layoutTerms() []string {
-	terms := []string{"--plain", "--columns", "--header"}
+	terms := []string{"--jsonl", "--plain", "--columns", "--header"}
 	for _, section := range plainLayouts() {
 		terms = append(terms, section.kind)
 		terms = append(terms, strings.Fields(section.modifier)...)

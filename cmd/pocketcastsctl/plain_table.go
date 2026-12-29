@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"flag"
 	"fmt"
 	"slices"
@@ -76,6 +77,8 @@ func (layout tableLayout) names() []string {
 
 type tableOptions struct {
 	header  bool
+	jsonl   bool
+	command string
 	names   []string
 	indices []int
 }
@@ -83,9 +86,10 @@ type tableOptions struct {
 func registerTable(fs *flag.FlagSet) *tableOptions {
 	layout := plainTables[fs.Name()]
 	names := layout.names()
-	t := &tableOptions{names: names[:layout.defaults]}
+	t := &tableOptions{command: fs.Name(), names: names[:layout.defaults]}
+	fs.BoolVar(&t.jsonl, "jsonl", false, "write one JSON object per table row (supports --columns)")
 	fs.BoolVar(&t.header, "header", false, "include column names on the first line (implies --plain)")
-	fs.Func("columns", "choose comma-separated columns in output order (implies --plain): "+strings.Join(names, ", "), func(raw string) error {
+	fs.Func("columns", "choose comma-separated columns in output order (plain or --jsonl): "+strings.Join(names, ", "), func(raw string) error {
 		selected := strings.Split(raw, ",")
 		indices := make([]int, 0, len(selected))
 		for i, name := range selected {
@@ -106,16 +110,19 @@ func registerTable(fs *flag.FlagSet) *tableOptions {
 	return t
 }
 
-func (t *tableOptions) enabled() bool { return t.header || t.indices != nil }
+func (t *tableOptions) enabled() bool { return t.jsonl || t.header || t.indices != nil }
 
-func (t *tableOptions) selectPlain(plain *bool, conflict bool) error {
+func (t *tableOptions) selectRows(rows *bool, conflict bool) error {
+	if t.jsonl && (*rows || t.header || conflict) {
+		return fmt.Errorf("use --jsonl without --header or other output modes")
+	}
 	if !t.enabled() {
 		return nil
 	}
 	if conflict {
 		return fmt.Errorf("use --columns and --header only with plain output")
 	}
-	*plain = true
+	*rows = true
 	return nil
 }
 
@@ -128,18 +135,70 @@ func (t *tableOptions) writeHeader(out *checkedWriter) error {
 
 // Source cells follow the layout order, with opt-in fields last.
 func (t *tableOptions) writeRow(out *checkedWriter, cells ...string) error {
+	if t.jsonl {
+		row := make(map[string]any, len(t.names))
+		for i, name := range t.names {
+			value := cells[t.sourceIndex(i)]
+			switch columnType(t.command, name) {
+			case "array":
+				row[name] = json.RawMessage(value)
+			case "number", "number|null":
+				if value == "" {
+					row[name] = nil
+				} else {
+					row[name] = json.Number(value)
+				}
+			default:
+				row[name] = value
+			}
+		}
+		if err := json.NewEncoder(out).Encode(row); err != nil {
+			if out.err == nil {
+				out.err = err
+			}
+			return err
+		}
+		return nil
+	}
 	var b strings.Builder
 	for i := range t.names {
 		if i > 0 {
 			b.WriteByte('\t')
 		}
-		idx := i
-		if t.indices != nil {
-			idx = t.indices[i]
-		}
-		b.WriteString(cells[idx])
+		b.WriteString(cells[t.sourceIndex(i)])
 	}
 	b.WriteByte('\n')
 	_, err := out.WriteString(b.String())
 	return err
+}
+
+func (t *tableOptions) sourceIndex(i int) int {
+	if t.indices != nil {
+		return t.indices[i]
+	}
+	return i
+}
+
+func columnType(command, name string) string {
+	switch name {
+	case "hints", "variables":
+		return "array"
+	case "count":
+		if command == "har graphql" {
+			return "number|null"
+		}
+		return "number"
+	case "position", "hosts", "methods", "paths", "informational", "success", "redirect", "client_error", "server_error", "unknown",
+		"total", "unique_episodes", "repeated_entries", "unplayed", "in_progress", "conflicting_progress", "missing_audio_url", "missing_published", "first_position", "last_position":
+		return "number"
+	default:
+		return "string"
+	}
+}
+
+func (cli commandHost) tableStatus(table *tableOptions, err error) int {
+	if table.jsonl {
+		return cli.outputStatus(table.command, err)
+	}
+	return cli.plainStatus(table.command, err)
 }

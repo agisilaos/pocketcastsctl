@@ -35,7 +35,7 @@ func (cli invocation) runQueueAPILS(args []string, cfg config.Config, ctx contex
 		cli.errf("%s: %v\n", fs.Name(), err)
 		return 2
 	}
-	if err := table.selectPlain(plain, *jsonOut || *raw || *countOnly); err != nil {
+	if err := table.selectRows(plain, *jsonOut || *raw || *countOnly); err != nil {
 		cli.errf("%s: %v\n", fs.Name(), err)
 		return 2
 	}
@@ -181,7 +181,7 @@ func (cli invocation) runQueueAPILS(args []string, cfg config.Config, ctx contex
 				plainQueueField(short), plainQueueField(published),
 				strings.TrimSpace(ep.UUID), plainQueueField(strings.TrimSpace(ep.Podcast)), plainQueueField(ep.Published))
 			if out.err != nil {
-				return cli.plainStatus("queue api ls", out.err)
+				return cli.tableStatus(table, out.err)
 			}
 			continue
 		}

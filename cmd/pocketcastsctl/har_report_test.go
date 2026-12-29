@@ -33,6 +33,9 @@ func TestHARReportOutput(t *testing.T) {
 		{"graphql --columns variables,operation input.har --plain --header", "variables\toperation\n[\"id\"]\tFetch\n"},
 		{"summarize --header input.har --columns hints,count", "hints\tcount\n[\"authz\",\"cookie\",\"csrf\",\"graphql\",\"json\"]\t2\n"},
 		{"graphql input.har --host=missing.invalid --header", "kind\tpath\toperation\tcount\tvariables\n"},
+		{"graphql input.har --columns variables,count --jsonl", "{\"count\":1,\"variables\":[\"id\"]}\n"},
+		{"statuses input.har --jsonl --columns status,count", "{\"count\":3,\"status\":\"unknown\"}\n"},
+		{"hosts input.har --jsonl --host missing.invalid", ""},
 		{"graphql --plain input.har", "named\t/g\tFetch\t1\t[\"id\"]\n"},
 		{"summarize input.har --host=other.invalid --plain", "other.invalid\tGET\t/feed\t1\t[]\n"},
 		{"graphql input.har --host=missing.invalid --plain", ""},
@@ -97,6 +100,16 @@ func TestGraphQLPlainRows(t *testing.T) {
 	want := "named\t/x\tRead More\t2\t[\"a,b\",\"x\\ty\"]\nunnamed\t/y\t\t\t[]\n"
 	if out.String() != want {
 		t.Fatalf("rows: %q", out.String())
+	}
+	var lines strings.Builder
+	jsonTable := tableOptions{command: "har graphql", names: table.names, jsonl: true}
+	if err := jsonTable.writeGraphQLRows(&checkedWriter{dst: &lines}, sum); err != nil {
+		t.Fatal(err)
+	}
+	var unnamed map[string]any
+	rows := strings.Split(strings.TrimSpace(lines.String()), "\n")
+	if len(rows) != 2 || json.Unmarshal([]byte(rows[1]), &unnamed) != nil || unnamed["kind"] != "unnamed" || unnamed["count"] != nil || len(unnamed) != 5 {
+		t.Fatal(rows)
 	}
 	for _, limit := range []int{1, 24, len(want) - 1} {
 		short := &shortWriter{limit: limit}

@@ -55,7 +55,7 @@ func (cli invocation) runQueueSummary(ctx context.Context, cfg config.Config, re
 			cli.errln("queue api shows: --top and --min-count must be nonnegative")
 			return 2
 		}
-		if err := table.selectPlain(plain, *jsonOut); err != nil {
+		if err := table.selectRows(plain, *jsonOut); err != nil {
 			cli.errf("%s: %v\n", fs.Name(), err)
 			return 2
 		}

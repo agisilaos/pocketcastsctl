@@ -68,7 +68,7 @@ func TestWebQueuePlainFields(t *testing.T) {
 
 func TestPlainColumnValidation(t *testing.T) {
 	for _, args := range [][]string{
-		{"queue", "--header", "--raw"}, {"queue", "--columns=uuid", "--count"}, {"queue", "--columns="}, {"queue", "--columns=title, title"},
+		{"queue", "--jsonl", "--raw"}, {"queue", "--jsonl", "--count"}, {"queue", "--jsonl", "--header"}, {"queue", "ls", "--jsonl", "--plain"}, {"queue", "--header", "--raw"}, {"queue", "--columns=uuid", "--count"}, {"queue", "--columns="}, {"queue", "--columns=title, title"},
 		{"queue", "ls", "--columns=uuid"}, {"queue", "ls", "--json", "--header"},
 		{"har", "hosts", "--columns=method", "absent.har"}, {"har", "graphql", "--columns=path,", "absent.har"}, {"har", "summarize", "--header", "--json", "absent.har"},
 	} {
@@ -89,8 +89,8 @@ func TestSelectedQueueIDsTrimPadding(t *testing.T) {
 
 func TestSelectedQueueColumnsRejectFallback(t *testing.T) {
 	queueFixture(t, "not JSON", func(http.ResponseWriter, *http.Request) { t.Error("unexpected podcast lookup") })
-	for _, flag := range []string{"--header", "--columns=uuid"} {
-		code, out, diag := runForTest(t, []string{"queue", "--plain", flag}, "")
+	for _, flag := range [][]string{{"--plain", "--header"}, {"--plain", "--columns=uuid"}, {"--jsonl"}} {
+		code, out, diag := runForTest(t, append([]string{"queue"}, flag...), "")
 		if code != 1 || out != "" || diag == "" {
 			t.Errorf("%s: %d %q %q", flag, code, out, diag)
 		}

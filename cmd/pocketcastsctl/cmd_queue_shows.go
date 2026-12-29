@@ -86,7 +86,7 @@ func (cli commandHost) printQueueShows(rows []showStats, table *tableOptions, pl
 				break
 			}
 		}
-		return cli.plainStatus("queue api shows", out.err)
+		return cli.tableStatus(table, out.err)
 	}
 	if len(rows) == 0 {
 		fmt.Fprintln(out, "No podcast groups matched.")

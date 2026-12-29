@@ -13,6 +13,7 @@ import (
 var flagNotes = map[string]string{
 	"--by-host":   "Split status groups by hostname. This includes hostnames in the output.",
 	"--by-method": "Split status groups by normalized HTTP method.",
+	"--jsonl":     "Write one JSON object per row. Use --columns to select keys and omit --header.",
 	"--header":    "Start plain output with column names. Omit JSON, raw and count modes.",
 
 	"--count":          "Print only the number of matches on this page, including zero.",
@@ -69,7 +70,7 @@ var flagNotes = map[string]string{
 
 func flagNote(command, flag string) string {
 	if flag == "--columns" {
-		return "Choose plain columns in order from " + strings.Join(plainTables[command].names(), ", ") + "."
+		return "Choose columns for plain or JSON Lines output from " + strings.Join(plainTables[command].names(), ", ") + "."
 	}
 	switch command + " " + flag {
 	case "queue api shows --min-count":

@@ -54,7 +54,7 @@ func (cli invocation) runQueue(args []string, cfg config.Config) int {
 		cli.errln("queue ls: --offset must be nonnegative")
 		return 2
 	}
-	if err := table.selectPlain(plain, *jsonOut || *countOnly); err != nil {
+	if err := table.selectRows(plain, *jsonOut || *countOnly); err != nil {
 		cli.errf("%s: %v\n", fs.Name(), err)
 		return 2
 	}
@@ -107,7 +107,7 @@ func (cli invocation) runQueue(args []string, cfg config.Config) int {
 		if *plain {
 			table.writeRow(out, strconv.Itoa(i+1), plainQueueField(trimmed), plainQueueField(strings.TrimSpace(it.Href)))
 			if out.err != nil {
-				return cli.plainStatus("queue ls", out.err)
+				return cli.tableStatus(table, out.err)
 			}
 			continue
 		}

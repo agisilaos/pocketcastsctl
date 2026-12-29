@@ -73,6 +73,9 @@ func TestHelpDirectory(t *testing.T) {
 			t.Errorf("%s: %v", cmd, names)
 		}
 	}
+	if err := json.Unmarshal([]byte(query("--json-layout", "--jsonl", "graphql", "number")), &layouts); err != nil || len(layouts) != 1 || layouts[0].Name != "count" || layouts[0].ValueType != "number|null" || !slices.Equal(layouts[0].Options, []string{"--jsonl"}) {
+		t.Fatalf("%v %+v", err, layouts)
+	}
 	if got := query("--layout", "GRAPHQL", "variables"); !strings.Contains(got, "5. variables") {
 		t.Error(got)
 	}

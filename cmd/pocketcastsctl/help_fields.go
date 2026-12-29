@@ -18,10 +18,7 @@ type fieldSection struct {
 func showJSONFields() []jsonField {
 	var fields []jsonField
 	for _, field := range plainTables["queue api shows"].fields {
-		kind := "number"
-		if field.name == "podcast" {
-			kind = "string"
-		}
+		kind := columnType("queue api shows", field.name)
 		fields = append(fields, jsonField{".[]." + field.name, kind, field.note})
 	}
 	return fields
@@ -34,8 +31,9 @@ var fieldGuide = []fieldSection{
 	{commands: []string{"help"}, modifier: "--json-layout", fields: []jsonField{
 		{".[].command", "string", "Canonical command path for the plain report."},
 		{".[].options", "array", "Output selectors for this layout. A command may also need operands."},
-		{".[].format", "string", "Table for selectable columns, row for fixed columns, keys for key/value pairs or line for a single value."},
+		{".[].format", "string", "Table for selectable columns, jsonl for JSON Lines, row for fixed columns, keys for key/value pairs or line for a single value."},
 		{".[].name", "string", "Column name, key pattern or label for an unkeyed value."},
+		{".[].value_type", "string?", "JSON Lines cell type when searching layouts with --jsonl. A nullable count can be null for unnamed operations."},
 		{".[].position", "number?", "One-based default column number. Absent for opt-in columns, keys and single values."},
 		{".[].description", "string", "How to read the cell or recognize an absent value."},
 	}},

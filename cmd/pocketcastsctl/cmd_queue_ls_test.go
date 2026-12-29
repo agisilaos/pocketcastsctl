@@ -45,7 +45,7 @@ func TestWebQueueListHelp(t *testing.T) {
 		args []string
 		want string
 	}{
-		{[]string{"help", "queue", "ls"}, "[--json|--plain|--count]"},
+		{[]string{"help", "queue", "ls"}, "[--json|--plain|--jsonl|--count]"},
 		{[]string{"queue", "ls", "--help"}, "cannot combine with --plain"},
 	} {
 		code, out, err := cli.runForTest(t, tt.args, "")

@@ -135,7 +135,7 @@ func completionTreeFor(codes doctorCatalog) completionCommand {
 
 	remove := flags("dry-run", "force", "no-input", "raw")
 	table := func(command string) []completionOption {
-		return []completionOption{value("columns", plainTables[command].names()...), {name: "header"}}
+		return []completionOption{value("columns", plainTables[command].names()...), {name: "header"}, {name: "jsonl"}}
 	}
 	report := slices.Concat([]completionOption{value("host"), value("status", "1xx", "2xx", "3xx", "4xx", "5xx", "unknown"), value("method", "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"), value("path-prefix"), value("min-count"), value("top")}, flags("stdin"), output)
 	harReport := func(name string, extra ...string) completionCommand {
@@ -309,12 +309,13 @@ func completionExclusions() []exclusion {
 		{"--in-progress", []string{"--unplayed", "--raw"}},
 		{"--watch", []string{"--interactive", "--json", "--plain"}},
 		{"--interactive", []string{"--watch", "--json", "--plain"}},
-		{"--header", []string{"--json", "--raw", "--count"}},
+		{"--header", []string{"--jsonl", "--json", "--raw", "--count"}},
+		{"--jsonl", []string{"--header", "--json", "--plain", "--raw", "--count"}},
 		{"--columns", []string{"--json", "--raw", "--count"}},
-		{"--json", []string{"--header", "--columns", "--plain", "--raw", "--count", "--watch", "--interactive"}},
-		{"--plain", []string{"--json", "--raw", "--count", "--watch", "--interactive"}},
-		{"--raw", []string{"--header", "--columns", "--json", "--plain", "--count", "--offset", "--show-id", "--unplayed", "--in-progress"}},
-		{"--count", []string{"--header", "--columns", "--json", "--plain", "--raw"}},
+		{"--json", []string{"--jsonl", "--header", "--columns", "--plain", "--raw", "--count", "--watch", "--interactive"}},
+		{"--plain", []string{"--jsonl", "--json", "--raw", "--count", "--watch", "--interactive"}},
+		{"--raw", []string{"--jsonl", "--header", "--columns", "--json", "--plain", "--count", "--offset", "--show-id", "--unplayed", "--in-progress"}},
+		{"--count", []string{"--jsonl", "--header", "--columns", "--json", "--plain", "--raw"}},
 		{"--offset", []string{"--raw"}},
 		{"--show-id", []string{"--raw"}},
 	}...)
