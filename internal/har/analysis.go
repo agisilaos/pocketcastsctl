@@ -57,24 +57,28 @@ const (
 	jsonHint
 )
 
+// Recognize common spellings directly so typical captures need no case conversion.
+func headerHint(name string) hintSet {
+	switch name {
+	case "Authorization", "authorization":
+		return authHint
+	case "Cookie", "cookie":
+		return cookieHint
+	case "X-CSRF-Token", "X-XSRF-Token", "x-csrf-token", "x-xsrf-token":
+		return csrfHint
+	}
+	return 0
+}
+
 func requestHints(req *Request, body operation) hintSet {
 	var hints hintSet
 	for _, h := range req.Headers {
 		name := strings.TrimSpace(h.Name)
-		// Skip allocating a lowercase copy for common header spellings.
-		switch name {
-		case "Authorization", "Cookie", "X-CSRF-Token", "X-XSRF-Token":
-		default:
-			name = strings.ToLower(name)
+		hint := headerHint(name)
+		if hint == 0 {
+			hint = headerHint(strings.ToLower(name))
 		}
-		switch name {
-		case "Authorization", "authorization":
-			hints |= authHint
-		case "Cookie", "cookie":
-			hints |= cookieHint
-		case "X-CSRF-Token", "X-XSRF-Token", "x-csrf-token", "x-xsrf-token":
-			hints |= csrfHint
-		}
+		hints |= hint
 	}
 	if len(req.Cookies) > 0 {
 		hints |= cookieHint
