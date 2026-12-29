@@ -354,7 +354,7 @@ Command reference:
   `+usageText["config set"]+`
   `+usageText["completion"]+`
   pocketcastsctl help [command ...]
-  pocketcastsctl help --list|--plain|--json|--examples|--flags|--fields|--json-fields|--json-flags|--json-examples|--layout|--json-layout [terms ...]
+  pocketcastsctl help --list|--plain|--json|--examples|--flags|--fields|--json-fields|--json-flags|--json-examples|--layout|--json-layout|--values|--json-values [terms ...]
   pocketcastsctl help --layout queue --columns   (find selectable columns)
   pocketcastsctl help --fields queue uuid   (find JSON paths)
   pocketcastsctl help --flags --force   (compare effects by command)

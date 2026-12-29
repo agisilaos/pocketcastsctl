@@ -36,6 +36,12 @@ func groupedJSONFields(command, prefix string) []jsonField {
 // Shared fields appear once. Modifiers distinguish reports with different
 // shapes, such as a single Doctor explanation and a list of diagnostics.
 var fieldGuide = []fieldSection{
+	{commands: []string{"help"}, modifier: "--json-values", fields: []jsonField{
+		{".[].flag", "string", "Long option accepting this choice."},
+		{".[].value", "string", "Literal argument to pass after the option."},
+		{".[].guidance", "string", "When to choose this value."},
+		{".[].commands", "array", "Canonical commands accepting this flag and value."},
+	}},
 	{commands: []string{"config sources"}, fields: groupedJSONFields("config sources", ".[].")},
 	{commands: []string{"queue api periods"}, fields: groupedJSONFields("queue api periods", ".[].")},
 	{commands: []string{"queue api repeats"}, fields: groupedJSONFields("queue api repeats", ".[].")},

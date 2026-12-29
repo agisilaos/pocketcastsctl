@@ -251,7 +251,7 @@ func TestCompletionValuesAndScope(t *testing.T) {
 		{"individual field hides JSON", []string{"queue", "api", "add", "--title", "hello"}, "--ep", nil},
 		{"explicit empty field still conflicts", []string{"queue", "api", "add", "--url="}, "--ep", nil},
 		{"literal title flag value", []string{"queue", "api", "add", "--title", "--episode-json"}, "--po", []string{"--podcast"}},
-		{"directory modes", []string{"help"}, "--", []string{"--list", "--plain", "--json", "--examples", "--flags", "--fields", "--json-fields", "--json-flags", "--json-examples", "--layout", "--json-layout"}},
+		{"directory modes", []string{"help"}, "--", []string{"--list", "--plain", "--json", "--examples", "--flags", "--fields", "--json-fields", "--json-flags", "--json-examples", "--layout", "--json-layout", "--values", "--json-values"}},
 		{"field option", []string{"help", "--fields"}, "--d", []string{"--dry-run"}},
 		{"layout key", []string{"help", "--layout"}, "queue_in", []string{"queue_in_progress"}},
 		{"layout selector", []string{"help", "--json-layout"}, "--col", []string{"--columns"}},

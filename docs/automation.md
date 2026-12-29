@@ -273,6 +273,22 @@ before retrying. Since v0.4.0, JSON and plain `auth` error reports include
 
 ## Look up plain output
 
+`help --values` compares choices for queue filters and periods, HAR measures,
+groups, ranks and statistics sections, and `config sources --setting`.
+It runs offline. Search by command word, exact flag, value fragment or use
+case. Words must all match the same row. The guide covers selected fixed
+lists. For free-form arguments and other options, use `help --flags`.
+
+```sh
+pocketcastsctl help --values queue --occurrence
+pocketcastsctl help --values --measure download
+pocketcastsctl help --json-values --rank p9
+```
+
+`--json-values` returns an array ordered by flag then value. Each item
+includes `flag`, `value`, `guidance` and the canonical `commands` that
+accept the choice. No matches produce `[]`.
+
 `help --layout` describes `--plain` output offline. Search by
 command, field, description or format. Options match whole tokens.
 Use `--columns` as a search term to find only selectable tables.

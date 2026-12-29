@@ -16,6 +16,10 @@ the first term. Add more terms by hand to narrow the results.
 After `help --examples ` or `help --json-examples `, Tab offers only commands and flags used in the
 examples. Try `help --examples --dr` for preview commands.
 
+After `help --values ` or `help --json-values `, Tab suggests covered flags
+and their literal choices. Try `help --values --occ`. For the config report,
+complete `config sources --setting ` to select one setting by name.
+
 After `help --layout ` or `help --json-layout `, Tab suggests command words,
 formats, field names and layout options. Type `queue --columns ` and press
 Tab for a first column name. Continue without spaces after each comma.
