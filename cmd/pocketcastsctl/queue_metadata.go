@@ -58,3 +58,28 @@ func publicationDate(raw string) (time.Time, string) {
 	}
 	return t.UTC(), "dated"
 }
+
+var periodChoices = []string{"month", "year", "quarter", "week", "day", "weekday", "hour"}
+
+func publicationPeriod(date time.Time, period string, dateOnly bool) string {
+	switch period {
+	case "year":
+		return date.Format("2006")
+	case "quarter":
+		return fmt.Sprintf("%04d-Q%d", date.Year(), (date.Month()-1)/3+1)
+	case "month":
+		return date.Format("2006-01")
+	case "week":
+		year, week := date.ISOWeek()
+		return fmt.Sprintf("%04d-W%02d", year, week)
+	case "day":
+		return date.Format(time.DateOnly)
+	case "weekday":
+		return date.Weekday().String()
+	case "hour":
+		if !dateOnly {
+			return date.Format("15")
+		}
+	}
+	return ""
+}

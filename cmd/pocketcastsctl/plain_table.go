@@ -72,6 +72,21 @@ var plainTables = map[string]tableLayout{
 		{"first_position", "First one-based position for this episode ID across the entire queue."},
 		{"last_position", "Last one-based position for this episode ID across the entire queue."},
 		{"show_entries", "Entries sharing this podcast ID in the full queue. Blank or null for a missing ID."},
+		{"publication_state", "Publication quality, either dated, invalid or missing."},
+		{"published_day", "UTC publication date in YYYY-MM-DD format, blank without a parsed date."},
+		{"published_month", "UTC year and month, blank without a parsed date."},
+		{"published_year", "UTC calendar year, blank without a parsed date."},
+		{"published_week", "ISO week-year and week in UTC, blank without a parsed date."},
+		{"published_weekday", "UTC weekday name in English, blank without a parsed date."},
+		{"published_quarter", "UTC year and quarter, blank without a parsed date."},
+		{"published_hour", "UTC hour from 00 to 23, blank for date-only or unusable values."},
+		{"is_first", "First appearance of this episode ID in the full queue, including singletons."},
+		{"is_last", "Last appearance of this episode ID in the full queue, including singletons."},
+		{"is_duplicate", "True for every copy of a repeated episode ID in the snapshot."},
+		{"has_show", "True when a nonblank podcast ID was supplied."},
+		{"has_title", "True when the entry supplies a nonblank title before display fallback."},
+		{"position_from_end", "One-based position counting back from the end of the entire queue."},
+		{"repeat_span", "Distance in positions between first and last occurrences, zero for singletons."},
 	}},
 	"queue ls": {3, []plainField{{"position", "Original one-based link position in the Web Player list."},
 		{"title", "Trimmed link title or (untitled) for an empty title."},
@@ -219,11 +234,11 @@ func (t *tableOptions) sourceIndex(i int) int {
 
 func columnType(command, name string) string {
 	switch name {
-	case "missing", "zero":
+	case "missing", "zero", "position_from_end", "repeat_span":
 		return "number"
 	case "min", "mean", "p50", "p75", "p90", "p95", "p99", "max", "saved_seconds", "show_entries":
 		return "number|null"
-	case "is_repeat", "has_audio":
+	case "is_repeat", "has_audio", "is_first", "is_last", "is_duplicate", "has_show", "has_title":
 		return "boolean"
 	case "hints", "variables":
 		return "array"

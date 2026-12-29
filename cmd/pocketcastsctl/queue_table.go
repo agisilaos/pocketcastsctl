@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"pocketcastsctl/internal/pocketcasts"
 )
@@ -16,7 +17,7 @@ func queueFrequencies(episodes []pocketcasts.UpNextEpisode, columns []string) (m
 	var shows map[string]int
 	for _, name := range columns {
 		switch name {
-		case "occurrences", "is_repeat", "first_position", "last_position":
+		case "occurrences", "is_repeat", "first_position", "last_position", "is_first", "is_last", "is_duplicate", "repeat_span":
 			if spans == nil {
 				spans = make(map[string]occurrenceSpan)
 			}
@@ -67,8 +68,35 @@ func (cli commandHost) writeQueueTable(out *checkedWriter, t *tableOptions, snap
 				progress = snapshot.Progress[key]
 			}
 		}
+		var published time.Time
+		var state string
 		err := t.writeSelected(out, func(i int) string {
 			switch t.names[i] {
+			case "is_first":
+				return strconv.FormatBool(span.first == pos+1)
+			case "is_last":
+				return strconv.FormatBool(span.last == pos+1)
+			case "is_duplicate":
+				return strconv.FormatBool(span.count > 1)
+			case "repeat_span":
+				return strconv.Itoa(span.last - span.first)
+			case "has_show":
+				return strconv.FormatBool(ep.PodcastKey() != "")
+			case "has_title":
+				return strconv.FormatBool(strings.TrimSpace(ep.Title) != "")
+			case "position_from_end":
+				return strconv.Itoa(len(episodes) - pos)
+			case "publication_state", "published_day", "published_month", "published_year", "published_week", "published_weekday", "published_quarter", "published_hour":
+				if state == "" {
+					published, state = publicationDate(ep.Published)
+				}
+				if t.names[i] == "publication_state" {
+					return state
+				}
+				if state != "dated" {
+					return ""
+				}
+				return publicationPeriod(published, strings.TrimPrefix(t.names[i], "published_"), len(strings.TrimSpace(ep.Published)) == len(time.DateOnly))
 			case "position":
 				return strconv.Itoa(pos + 1)
 			case "title":

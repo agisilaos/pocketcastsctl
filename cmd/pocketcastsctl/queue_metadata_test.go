@@ -21,6 +21,10 @@ func TestQueueMetadataFilters(t *testing.T) {
 			t.Errorf("%s: %d %q %q", flags, code, out, diag)
 		}
 	}
+	code, out, diag := runForTest(t, strings.Fields("queue --columns published_day,published_hour,is_first,is_last,repeat_span,position_from_end --limit 2 --plain"), "")
+	if code != 0 || out != "2026-01-01\t01\ttrue\tfalse\t2\t4\n2026-02-01\t\ttrue\ttrue\t0\t3\n" || diag != "" {
+		t.Error(code, out, diag)
+	}
 	for _, args := range []string{"--since 2026-02-29", "--before 2026-01-01 --since 2026-01-01", "--publication missing --since 2026-01-01", "--audio missing --raw", "--occurrence other"} {
 		code, out, diag := runForTest(t, strings.Fields("queue "+args), "")
 		if code != 2 || out != "" || diag == "" {

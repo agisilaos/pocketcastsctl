@@ -446,6 +446,13 @@ row can still have `is_repeat` set if a previous occurrence was skipped.
 `show_entries` is blank or null for a missing podcast ID. Use
 `queue api shows` for group counts restricted to the current page.
 
+Select `published_day`, `published_month`, `published_year`, `published_quarter`,
+`published_week`, `published_weekday` or `published_hour` for UTC components.
+The ISO week-year can differ from the calendar year. Date-only values leave
+the hour blank. `publication_state` distinguishes missing and invalid values.
+`is_first`, `is_last`, `is_duplicate`, `repeat_span` and `position_from_end` use
+the whole queue. `has_show` and `has_title` check for nonblank values.
+
 ## Filter by publication, copies or audio
 
 On main, account listings and queue summaries accept these filters before
