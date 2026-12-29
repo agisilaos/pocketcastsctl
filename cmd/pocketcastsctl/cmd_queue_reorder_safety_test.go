@@ -31,6 +31,8 @@ func TestQueueReorderReadOnly(t *testing.T) {
 		{"dedupe --dry-run --json", repeatedEpisodeQueue(), "plan"},
 		{"bump 1 --json", unique, "no-op"},
 		{"move 2 2 --json", unique, "no-op"},
+		{"move 1 2 --json", []pocketcasts.UpNextEpisode{episodes[0], episodes[0]}, "no-op"},
+		{"move 1 3 --json", []pocketcasts.UpNextEpisode{episodes[0], episodes[1], episodes[0]}, "blocked"},
 		{"dedupe --json", unique, "no-op"},
 		{"move 1 3", unique, "invalid"},
 		{"bump 2 --dry-run", unique, "redirect"},

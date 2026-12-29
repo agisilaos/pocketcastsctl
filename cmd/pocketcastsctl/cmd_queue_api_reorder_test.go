@@ -2,6 +2,7 @@ package main
 
 import (
 	"io"
+	"slices"
 	"strings"
 	"testing"
 
@@ -125,4 +126,33 @@ func episodeTitles(eps []pocketcasts.UpNextEpisode) string {
 		titles[i] = ep.Title
 	}
 	return strings.Join(titles, ",")
+}
+
+func TestMovePreservesOtherOccurrences(t *testing.T) {
+	input := repeatedEpisodeQueue()
+	input = append(input, input[0], pocketcasts.UpNextEpisode{UUID: "c"})
+	for from := range input {
+		for to := range input {
+			original := slices.Clone(input)
+			got := moveEpisodeToPosition(original, from, to)
+			if !slices.Equal(original, input) || len(got) != len(input) || got[to] != input[from] {
+				t.Fatalf("move %d to %d: changed input, count or selected occurrence", from, to)
+			}
+			// Removing the moved row from either sequence must leave identical neighbors.
+			if !slices.Equal(slices.Delete(got, to, to+1), slices.Delete(original, from, from+1)) {
+				t.Fatalf("move %d to %d: changed relative order", from, to)
+			}
+		}
+	}
+}
+
+func BenchmarkQueueMove(b *testing.B) {
+	eps := make([]pocketcasts.UpNextEpisode, 1000)
+	eps[1].Title = "selected"
+	b.ReportAllocs()
+	for b.Loop() {
+		if moveEpisodeToPosition(eps, 1, 2)[2].Title != "selected" {
+			b.Fatal("lost selected row")
+		}
+	}
 }

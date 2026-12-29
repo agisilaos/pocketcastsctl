@@ -69,7 +69,10 @@ func (cli invocation) runQueueAPIReorder(action string, args []string, cfg confi
 			return 2
 		}
 	}
-	reordered := moveEpisodeToPosition(eps, target.QueueIndex, toIndex-1)
+	reordered := eps
+	if target.QueueIndex != toIndex-1 {
+		reordered = moveEpisodeToPosition(eps, target.QueueIndex, toIndex-1)
+	}
 	return cli.finishQueueReorder(action, eps, reordered, queueReorderSummary{
 		Selector: fs.Arg(0),
 		From:     target.QueueIndex + 1,
@@ -152,8 +155,16 @@ func (cli commandHost) finishQueueReorder(action string, current, target []pocke
 }
 
 func moveEpisodeToPosition(eps []pocketcasts.UpNextEpisode, from, to int) []pocketcasts.UpNextEpisode {
-	out := slices.Delete(slices.Clone(eps), from, from+1)
-	return slices.Insert(out, to, eps[from])
+	// Shift only the intervening rows. Delete and insert would each move
+	// the entire suffix, even for an adjacent swap near the front.
+	out := slices.Clone(eps)
+	if from < to {
+		copy(out[from:to], eps[from+1:to+1])
+	} else {
+		copy(out[to+1:from+1], eps[to:from])
+	}
+	out[to] = eps[from]
+	return out
 }
 
 func parseOneBasedIndex(v string, max int) (int, error) {
