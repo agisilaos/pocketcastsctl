@@ -29,7 +29,7 @@ func TestVariableKeyPresence(t *testing.T) {
 		{[]string{missing, populated, empty}, []string{"id"}},
 		{[]string{populated, empty, populated}, []string{"id"}},
 	} {
-		got := GraphQLOps(graphqlCapture(tc.bodies...), GraphQLOpsOptions{})
+		got := GraphQLOps(graphqlCapture(tc.bodies...), ReportOptions{})
 		if len(got.Ops) != 1 || got.Ops[0].Count != len(tc.bodies) || !reflect.DeepEqual(got.Ops[0].VariableKeys, tc.want) {
 			t.Fatalf("bodies %q: got %#v, want keys %#v", tc.bodies, got, tc.want)
 		}
@@ -83,11 +83,11 @@ func FuzzGraphQLReport(f *testing.F) {
 		if len(want.Ops)+len(want.Unknown) > 0 {
 			hints = []string{"graphql", "json"}
 		}
-		summary := Summarize(capture, SummarizeOptions{})
+		summary := Summarize(capture, ReportOptions{})
 		if len(summary.Endpoints) != 1 || !reflect.DeepEqual(summary.Endpoints[0].Hints, hints) {
 			t.Fatalf("summary %#v, want hints %v", summary, hints)
 		}
-		got := GraphQLOps(capture, GraphQLOpsOptions{})
+		got := GraphQLOps(capture, ReportOptions{})
 		if !reflect.DeepEqual(got, want) {
 			t.Fatalf("got %#v, want %#v", got, want)
 		}
@@ -97,14 +97,14 @@ func FuzzGraphQLReport(f *testing.F) {
 func TestDuplicateVariableNames(t *testing.T) {
 	small := graphqlCapture(`{"operationName":"A","variables":{"x":0}}`)
 	large := graphqlCapture(`{"operationName":"A","variables":{` + strings.Repeat(`"x":0,`, 65536) + `"x":0}}`)
-	want := GraphQLOps(small, GraphQLOpsOptions{})
-	if got := GraphQLOps(large, GraphQLOpsOptions{}); !reflect.DeepEqual(got, want) {
+	want := GraphQLOps(small, ReportOptions{})
+	if got := GraphQLOps(large, ReportOptions{}); !reflect.DeepEqual(got, want) {
 		t.Fatalf("duplicate keys changed report: %#v", got)
 	}
 	// Input validation needs a larger byte buffer, but collecting one distinct
 	// name should not grow a slice or a set for every occurrence.
 	allocations := func(f File) float64 {
-		return testing.AllocsPerRun(5, func() { GraphQLOps(f, GraphQLOpsOptions{}) })
+		return testing.AllocsPerRun(5, func() { GraphQLOps(f, ReportOptions{}) })
 	}
 	if single, repeated := allocations(small), allocations(large); repeated > single+5 {
 		t.Fatalf("one key: %.0f allocations, same key repeated: %.0f", single, repeated)
@@ -125,7 +125,7 @@ func TestVariableNamesAcrossDecoderPaths(t *testing.T) {
 		{OperationName: "C", Path: "/graphql", Count: 1, VariableKeys: []string{"c"}},
 		{OperationName: "E", Path: "/graphql", Count: 1, VariableKeys: []string{}},
 	}
-	if got := GraphQLOps(f, GraphQLOpsOptions{}); !reflect.DeepEqual(got.Ops, want) {
+	if got := GraphQLOps(f, ReportOptions{}); !reflect.DeepEqual(got.Ops, want) {
 		t.Fatalf("got %#v, want %#v", got.Ops, want)
 	}
 }
@@ -139,7 +139,7 @@ func TestInterleavedRequestMetadata(t *testing.T) {
 	for i, name := range []string{"aUThorization", " Cookie ", "Content-Type", "X-Csrf-Token"} {
 		f.Log.Entries[i].Request.Headers = []Header{{Name: name}}
 	}
-	got := GraphQLOps(f, GraphQLOpsOptions{})
+	got := GraphQLOps(f, ReportOptions{})
 	want := []GraphQLOp{
 		{OperationName: "A", Path: "/graphql", Count: 4, VariableKeys: []string{"x"}},
 		{OperationName: "B", Path: "/graphql", Count: 2, VariableKeys: []string{"y"}},
@@ -147,7 +147,7 @@ func TestInterleavedRequestMetadata(t *testing.T) {
 	if !reflect.DeepEqual(got.Ops, want) {
 		t.Fatalf("ops = %#v", got.Ops)
 	}
-	sum := Summarize(f, SummarizeOptions{})
+	sum := Summarize(f, ReportOptions{})
 	if len(sum.Endpoints) != 1 || strings.Join(sum.Endpoints[0].Hints, ",") != "authz,cookie,csrf,graphql,json" {
 		t.Fatalf("summary = %#v", sum)
 	}

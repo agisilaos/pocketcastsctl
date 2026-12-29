@@ -176,6 +176,14 @@ func flagValueHint(command, name string) string {
 		return "Include a time unit and a positive duration, for example --interval 5s."
 	case "max-updates":
 		return "Choose a snapshot count such as --max-updates 3. Zero keeps watching."
+	case "method":
+		return "Use an HTTP method such as --method POST."
+	case "path-prefix":
+		return "Start with a slash, for example --path-prefix /api/."
+	case "min-count":
+		return "Use --min-count 2 to hide groups seen only once."
+	case "top":
+		return "Use --top 10 for the ten most frequent groups. Zero keeps the default order."
 	case "host":
 		return "Use a hostname without a scheme, for example --host pocketcasts.com. Use --host= for all hosts."
 	}

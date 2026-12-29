@@ -6,10 +6,6 @@ import (
 	"strings"
 )
 
-type GraphQLOpsOptions struct {
-	Host string
-}
-
 type GraphQLOpsSummary struct {
 	HostFilter string       `json:"hostFilter"`
 	Total      int          `json:"total"`
@@ -29,7 +25,7 @@ type GraphQLHit struct {
 	Path string `json:"path"`
 }
 
-func GraphQLOpsFile(path string, opts GraphQLOpsOptions) (GraphQLOpsSummary, error) {
+func GraphQLOpsFile(path string, opts ReportOptions) (GraphQLOpsSummary, error) {
 	f, err := ReadFile(path)
 	if err != nil {
 		return GraphQLOpsSummary{}, err
@@ -37,7 +33,7 @@ func GraphQLOpsFile(path string, opts GraphQLOpsOptions) (GraphQLOpsSummary, err
 	return GraphQLOps(f, opts), nil
 }
 
-func GraphQLOps(f File, opts GraphQLOpsOptions) GraphQLOpsSummary {
+func GraphQLOps(f File, opts ReportOptions) GraphQLOpsSummary {
 	hostFilter := strings.TrimSpace(opts.Host)
 	type key struct{ op, path string }
 	type group struct {
@@ -46,12 +42,14 @@ func GraphQLOps(f File, opts GraphQLOpsOptions) GraphQLOpsSummary {
 	}
 	groups := make(map[key]*group)
 	unknown := make(map[string]bool)
-	matched := scanRequests(f, hostFilter, bodyScanner{}, func(_ *Request, target destination, body operation) {
+	matched := scanRequests(f, opts, bodyScanner{}, func(_ *Request, target destination, body operation) {
 		switch body.kind {
 		case notGraphQL:
 			return
 		case unnamedGraphQL:
-			unknown[target.path] = true
+			if !opts.countedOnly() {
+				unknown[target.path] = true
+			}
 			return
 		}
 		k := key{body.name, target.path}
@@ -76,6 +74,9 @@ func GraphQLOps(f File, opts GraphQLOpsOptions) GraphQLOpsSummary {
 	})
 	out := make([]GraphQLOp, 0, len(groups))
 	for k, g := range groups {
+		if g.count < opts.MinCount {
+			continue
+		}
 		op := GraphQLOp{OperationName: k.op, Path: k.path, Count: g.count}
 		if g.keys != nil {
 			op.VariableKeys = make([]string, 0, len(g.keys))
@@ -87,6 +88,9 @@ func GraphQLOps(f File, opts GraphQLOpsOptions) GraphQLOpsSummary {
 		out = append(out, op)
 	}
 	slices.SortFunc(out, func(a, b GraphQLOp) int {
+		if order := opts.rank(a.Count, b.Count); order != 0 {
+			return order
+		}
 		if a.Path != b.Path {
 			return cmp.Compare(a.Path, b.Path)
 		}
@@ -106,7 +110,7 @@ func GraphQLOps(f File, opts GraphQLOpsOptions) GraphQLOpsSummary {
 		HostFilter: hostFilter,
 		Total:      len(f.Log.Entries),
 		Matched:    matched,
-		Ops:        out,
+		Ops:        out[:opts.size(len(out))],
 		Unknown:    unknownOut,
 	}
 }

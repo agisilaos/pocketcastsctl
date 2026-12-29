@@ -18,7 +18,7 @@ func TestSummarize(t *testing.T) {
 			},
 		},
 	}
-	s := Summarize(f, SummarizeOptions{Host: "play.pocketcasts.com"})
+	s := Summarize(f, ReportOptions{Host: "play.pocketcasts.com"})
 	if s.Total != 3 {
 		t.Fatalf("Total=%d", s.Total)
 	}
@@ -151,7 +151,7 @@ func TestRedactFile(t *testing.T) {
 		t.Fatalf("response status = %d, want 200", entry.Response.Status)
 	}
 
-	summary := Summarize(redacted, SummarizeOptions{Host: "play.pocketcasts.com"})
+	summary := Summarize(redacted, ReportOptions{Host: "play.pocketcasts.com"})
 	if summary.Matched != 1 || len(summary.Endpoints) != 1 || summary.Endpoints[0].Path != "/graphql" {
 		t.Fatalf("redacted HAR is not useful for endpoint summaries: %+v", summary)
 	}

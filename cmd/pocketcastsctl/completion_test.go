@@ -340,6 +340,8 @@ func TestCompletionValuesAndScope(t *testing.T) {
 		{"queue move flags between selectors", []string{"queue", "api", "move", "1", "--json", "2"}, "--d", []string{"--dry-run"}},
 		{"browser after selector", []string{"queue", "api", "play", "1", "--browser"}, "c", []string{"chrome"}},
 		{"local play flags after selector", []string{"local", "play", "1"}, "--f", []string{"--from-start"}},
+		{"har method", []string{"har", "summarize", "capture.har", "--method"}, "PO", []string{"POST"}},
+		{"har inline method", []string{"har", "graphql"}, "--method=PA", []string{"--method=PATCH"}},
 		{"har flags after file", []string{"har", "graphql", "capture.har"}, "--h", []string{"--host"}},
 		{"stop after unexpected positional", []string{"queue", "api", "add", "extra"}, "--r", nil},
 		{"stop after separator following selector", []string{"queue", "api", "rm", "uuid-one", "--"}, "--d", nil},

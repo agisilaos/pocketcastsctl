@@ -6,13 +6,37 @@ import (
 	"strings"
 )
 
+// Method and PathPrefix select requests. MinCount and Top apply only
+// to counted groups, leaving the matched request total unchanged.
+type ReportOptions struct {
+	Host, Method, PathPrefix string
+	MinCount, Top            int
+}
+
+func (opts ReportOptions) countedOnly() bool { return opts.MinCount > 0 || opts.Top > 0 }
+
+func (opts ReportOptions) rank(a, b int) int {
+	if opts.Top > 0 {
+		return b - a
+	}
+	return 0
+}
+
+func (opts ReportOptions) size(n int) int {
+	if opts.Top > 0 {
+		return min(n, opts.Top)
+	}
+	return n
+}
+
 type destination struct{ host, path string }
 
 // scanRequests shares URL filtering and body classification across reports.
 // Cache one accepted and one rejected URL for interleaved API calls.
 // Body strings borrow the input and must be copied if retained.
-func scanRequests(f File, filter string, scanner bodyScanner, visit func(*Request, destination, operation)) int {
-	filter = strings.ToLower(filter)
+func scanRequests(f File, opts ReportOptions, scanner bodyScanner, visit func(*Request, destination, operation)) int {
+	filter := strings.ToLower(strings.TrimSpace(opts.Host))
+	method := strings.TrimSpace(opts.Method)
 	suffix := "." + filter
 	var last, rejected string
 	var target destination
@@ -22,6 +46,9 @@ func scanRequests(f File, filter string, scanner bodyScanner, visit func(*Reques
 	matched := 0
 	for i := range f.Log.Entries {
 		req := &f.Log.Entries[i].Request
+		if method != "" && !strings.EqualFold(strings.TrimSpace(req.Method), method) {
+			continue
+		}
 		raw := strings.TrimSpace(req.URL)
 		if raw == "" || raw == rejected {
 			continue
@@ -37,8 +64,13 @@ func scanRequests(f File, filter string, scanner bodyScanner, visit func(*Reques
 				rejected = raw
 				continue
 			}
+			path := u.EscapedPath()
+			if !strings.HasPrefix(path, opts.PathPrefix) {
+				rejected = raw
+				continue
+			}
 			last = raw
-			target = destination{host, u.EscapedPath()}
+			target = destination{host, path}
 		}
 		matched++
 		var body operation

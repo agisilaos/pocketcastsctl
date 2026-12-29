@@ -30,12 +30,12 @@ func BenchmarkCapture(b *testing.B) {
 					for b.Loop() {
 						if disk {
 							var err error
-							s, err = GraphQLOpsFile(path, GraphQLOpsOptions{})
+							s, err = GraphQLOpsFile(path, ReportOptions{})
 							if err != nil {
 								b.Fatal(err)
 							}
 						} else {
-							s = GraphQLOps(f, GraphQLOpsOptions{})
+							s = GraphQLOps(f, ReportOptions{})
 						}
 					}
 					if s.Matched != n || len(s.Ops) != 1 || s.Ops[0].Count != n || len(s.Ops[0].VariableKeys) != width {
@@ -66,12 +66,12 @@ func BenchmarkMixed(b *testing.B) {
 		}
 		b.Run(fmt.Sprintf("GraphQL/%d", n), func(b *testing.B) {
 			for b.Loop() {
-				GraphQLOps(f, GraphQLOpsOptions{Host: "example.org"})
+				GraphQLOps(f, ReportOptions{Host: "example.org"})
 			}
 		})
 		b.Run(fmt.Sprintf("Summary/%d", n), func(b *testing.B) {
 			for b.Loop() {
-				Summarize(f, SummarizeOptions{Host: "example.org"})
+				Summarize(f, ReportOptions{Host: "example.org"})
 			}
 		})
 	}
@@ -80,7 +80,7 @@ func BenchmarkMixed(b *testing.B) {
 func BenchmarkDuplicateVariables(b *testing.B) {
 	f := graphqlCapture(`{"operationName":"A","variables":{` + strings.Repeat(`"x":0,`, 65536) + `"x":0}}`)
 	for b.Loop() {
-		GraphQLOps(f, GraphQLOpsOptions{})
+		GraphQLOps(f, ReportOptions{})
 	}
 }
 
@@ -91,6 +91,6 @@ func BenchmarkEscapedQueries(b *testing.B) {
 		f.Log.Entries = append(f.Log.Entries, graphqlCapture(body).Log.Entries[0])
 	}
 	for b.Loop() {
-		GraphQLOps(f, GraphQLOpsOptions{})
+		GraphQLOps(f, ReportOptions{})
 	}
 }

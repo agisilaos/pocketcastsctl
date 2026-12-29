@@ -4,6 +4,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"strings"
 	"time"
 
 	"pocketcastsctl/internal/browsercontrol"
@@ -197,27 +198,52 @@ func (cli invocation) runHAR(args []string) int {
 
 func (cli invocation) runHARReport(report string, args []string) int {
 	fs := cli.commandFlags("har " + report)
-	host := fs.String("host", "api.pocketcasts.com", "match this hostname and its subdomains (use --host= for all hosts)")
+	var opts har.ReportOptions
+	fs.StringVar(&opts.Host, "host", "api.pocketcasts.com", "match this hostname and its subdomains (use --host= for all hosts)")
+	fs.StringVar(&opts.Method, "method", "", "match an HTTP method, ignoring case")
+	fs.StringVar(&opts.PathPrefix, "path-prefix", "", "match the start of the escaped URL path, including the leading slash")
+	fs.IntVar(&opts.MinCount, "min-count", 0, "show counted groups with at least this many requests")
+	fs.IntVar(&opts.Top, "top", 0, "show the N most frequent counted groups")
+	stdin := fs.Bool("stdin", false, "read a HAR capture from standard input instead of a file")
 	jsonOut := fs.Bool("json", false, "include total and matched request counts in a JSON report")
 	plain := fs.Bool("plain", false, "write tab-separated rows without headings or totals")
 	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
 		return code
 	}
-	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 1); !ok {
-		return code
+	if *stdin && fs.NArg() != 0 {
+		cli.errf("%s: use either --stdin or a file path\n", fs.Name())
+		return 2
 	}
-
+	if !*stdin {
+		if ok, code := cli.requireExactPositionalArgsOrExit(fs, 1); !ok {
+			return code
+		}
+	}
+	if opts.Top < 0 || opts.MinCount < 0 {
+		cli.errf("%s: --top and --min-count must be nonnegative\n", fs.Name())
+		return 2
+	}
+	if opts.PathPrefix != "" && !strings.HasPrefix(opts.PathPrefix, "/") {
+		cli.errf("%s: start --path-prefix with /, for example /api\n", fs.Name())
+		return 2
+	}
 	if *jsonOut && *plain {
 		cli.errf("%s: use only one of --json or --plain\n", fs.Name())
 		return 2
 	}
-	f := fs.Arg(0)
+	var f har.File
+	var err error
+	if *stdin {
+		f, err = har.Read(cli.stdin)
+	} else {
+		f, err = har.ReadFile(fs.Arg(0))
+	}
+	if err != nil {
+		cli.errf("%s failed: %v\n", report, err)
+		return 1
+	}
 	if report == "graphql" {
-		sum, err := har.GraphQLOpsFile(f, har.GraphQLOpsOptions{Host: *host})
-		if err != nil {
-			fmt.Fprintf(cli.stderr, "graphql failed: %v\n", err)
-			return 1
-		}
+		sum := har.GraphQLOps(f, opts)
 		if *jsonOut {
 			return cli.renderJSON("har graphql", sum)
 		}
@@ -229,12 +255,7 @@ func (cli invocation) runHARReport(report string, args []string) int {
 		return cli.outputStatus(fs.Name(), out.err)
 	}
 
-	sum, err := har.SummarizeFile(f, har.SummarizeOptions{Host: *host})
-	if err != nil {
-		fmt.Fprintf(cli.stderr, "summarize failed: %v\n", err)
-		return 1
-	}
-
+	sum := har.Summarize(f, opts)
 	if *jsonOut {
 		return cli.renderJSON("har summarize", sum)
 	}

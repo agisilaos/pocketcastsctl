@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"slices"
 	"strconv"
@@ -65,16 +66,22 @@ func ReadFile(path string) (File, error) {
 	return parseFile(b)
 }
 
+// Read accepts a single complete capture, with the same trailing-data
+// checks as ReadFile.
+func Read(r io.Reader) (File, error) {
+	b, err := io.ReadAll(r)
+	if err != nil {
+		return File{}, err
+	}
+	return parseFile(b)
+}
+
 func parseFile(b []byte) (File, error) {
 	var f File
 	if err := json.Unmarshal(b, &f); err != nil {
 		return File{}, fmt.Errorf("parse HAR: %w", err)
 	}
 	return f, nil
-}
-
-type SummarizeOptions struct {
-	Host string
 }
 
 type Summary struct {
@@ -92,15 +99,7 @@ type EndpointCount struct {
 	Hints  []string `json:"hints,omitempty"`
 }
 
-func SummarizeFile(path string, opts SummarizeOptions) (Summary, error) {
-	f, err := ReadFile(path)
-	if err != nil {
-		return Summary{}, err
-	}
-	return Summarize(f, opts), nil
-}
-
-func Summarize(f File, opts SummarizeOptions) Summary {
+func Summarize(f File, opts ReportOptions) Summary {
 	type endpoint struct{ method, host, path string }
 	type counts struct {
 		count int
@@ -108,7 +107,7 @@ func Summarize(f File, opts SummarizeOptions) Summary {
 	}
 	groups := make(map[endpoint]*counts)
 	filter := strings.TrimSpace(opts.Host)
-	matched := scanRequests(f, filter, bodyScanner{skipVariables: true}, func(req *Request, target destination, body operation) {
+	matched := scanRequests(f, opts, bodyScanner{skipVariables: true}, func(req *Request, target destination, body operation) {
 		k := endpoint{strings.ToUpper(strings.TrimSpace(req.Method)), target.host, target.path}
 		group := groups[k]
 		if group == nil {
@@ -120,9 +119,15 @@ func Summarize(f File, opts SummarizeOptions) Summary {
 	})
 	out := make([]EndpointCount, 0, len(groups))
 	for k, g := range groups {
+		if g.count < opts.MinCount {
+			continue
+		}
 		out = append(out, EndpointCount{Method: k.method, Host: k.host, Path: k.path, Count: g.count, Hints: g.hints.names()})
 	}
 	slices.SortFunc(out, func(a, b EndpointCount) int {
+		if order := opts.rank(a.Count, b.Count); order != 0 {
+			return order
+		}
 		if a.Host != b.Host {
 			return cmp.Compare(a.Host, b.Host)
 		}
@@ -136,7 +141,7 @@ func Summarize(f File, opts SummarizeOptions) Summary {
 		HostFilter: filter,
 		Total:      len(f.Log.Entries),
 		Matched:    matched,
-		Endpoints:  out,
+		Endpoints:  out[:opts.size(len(out))],
 	}
 }
 

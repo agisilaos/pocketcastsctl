@@ -125,7 +125,7 @@ func (cli invocation) completionTree() completionCommand {
 	doctorCodes := slices.Sorted(maps.Keys(cli.doctorCodeCatalog("")))
 
 	remove := flags("dry-run", "force", "no-input", "raw")
-	report := append([]completionOption{value("host")}, output...)
+	report := slices.Concat([]completionOption{value("host"), value("method", "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"), value("path-prefix"), value("min-count"), value("top")}, flags("stdin"), output)
 	add := []completionOption{value("episode-json")}
 	for _, name := range episodeFieldFlags {
 		add = append(add, value(name))

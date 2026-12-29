@@ -40,8 +40,8 @@ func TestRequestHostFilteringIsShared(t *testing.T) {
 		{"missing.example", []string{}},
 	} {
 		t.Run(tc.filter, func(t *testing.T) {
-			s := Summarize(f, SummarizeOptions{Host: tc.filter})
-			g := GraphQLOps(f, GraphQLOpsOptions{Host: tc.filter})
+			s := Summarize(f, ReportOptions{Host: tc.filter})
+			g := GraphQLOps(f, ReportOptions{Host: tc.filter})
 			if s.Total != len(urls) || g.Total != s.Total || s.Matched != len(tc.paths) || g.Matched != s.Matched {
 				t.Fatalf("inconsistent counts: summary=%+v graphql=%+v", s, g)
 			}
@@ -92,8 +92,8 @@ func TestGraphQLClassificationIsShared(t *testing.T) {
 				Method: "POST", URL: "https://api.pocketcasts.com/graphql",
 				PostData: &PostData{MimeType: tc.mime, Text: tc.body},
 			}}}}}
-			s := Summarize(f, SummarizeOptions{})
-			g := GraphQLOps(f, GraphQLOpsOptions{})
+			s := Summarize(f, ReportOptions{})
+			g := GraphQLOps(f, ReportOptions{})
 			if s.Matched != 1 || g.Matched != 1 || len(s.Endpoints) != 1 {
 				t.Fatalf("valid request excluded: summary=%+v graphql=%+v", s, g)
 			}
@@ -125,8 +125,8 @@ func TestHARAnalysisAggregationAndDeterminism(t *testing.T) {
 			PostData: &PostData{MimeType: "application/json", Text: tc.body},
 		}})
 	}
-	s := Summarize(f, SummarizeOptions{})
-	g := GraphQLOps(f, GraphQLOpsOptions{})
+	s := Summarize(f, ReportOptions{})
+	g := GraphQLOps(f, ReportOptions{})
 	wantOps := []GraphQLOp{
 		{OperationName: "Alpha", Path: "/a", Count: 1},
 		{OperationName: "Beta", Path: "/a", Count: 1},
@@ -154,7 +154,7 @@ func TestHARAnalysisAggregationAndDeterminism(t *testing.T) {
 		f.Log.Entries[i], f.Log.Entries[j] = f.Log.Entries[j], f.Log.Entries[i]
 	}
 	for i := 0; i < 10; i++ {
-		after, err := json.Marshal([]any{Summarize(f, SummarizeOptions{}), GraphQLOps(f, GraphQLOpsOptions{})})
+		after, err := json.Marshal([]any{Summarize(f, ReportOptions{}), GraphQLOps(f, ReportOptions{})})
 		if err != nil {
 			t.Fatal(err)
 		}

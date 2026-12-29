@@ -111,6 +111,24 @@ Add `--json` for machine-readable output. In both views,
 `total` counts all HAR entries and `matched` counts valid URLs with a hostname
 that pass the filter, including requests without GraphQL bodies.
 
+On main, both reports accept a single capture on standard input with
+`--stdin` instead of a file path. The whole capture must fit in memory.
+`--method` compares HTTP methods without regard to case. `--path-prefix`
+matches the escaped path literally, including the first slash. Case matters
+and the query string is excluded. Combine these with `--host` to narrow
+`matched` before body analysis.
+
+Use `--min-count 2` to hide one-off groups or `--top 10` to list the ten
+most frequent groups. The threshold applies first. Ties follow the default
+order (host, path and method for endpoints, path and name for operations).
+These options leave `matched` unchanged. A positive value for either excludes
+unnamed GraphQL paths because they have no count. Zero disables each option.
+
+```bash
+pocketcastsctl har summarize capture.har --method POST --path-prefix /api/ --top 10
+pocketcastsctl har graphql --stdin --min-count 2 --json < capture.har
+```
+
 GraphQL analysis recognizes single JSON objects with a nonempty `operationName`
 or `query` string. Named operations include counts and top-level variable keys;
 queries without a name appear in `unknown` as distinct paths. Ordinary JSON,

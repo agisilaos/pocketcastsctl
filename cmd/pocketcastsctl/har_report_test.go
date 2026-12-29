@@ -63,6 +63,9 @@ func TestHARReportFailures(t *testing.T) {
 			diagnostic string
 		}{
 			{"", 2, "usage:"}, {"a.har b.har", 2, "usage:"}, {"--bad", 2, "flag provided"},
+			{"--stdin file", 2, "either --stdin"}, {"--stdin", 1, "parse HAR:"},
+			{"--top -1 missing.har", 2, "nonnegative"}, {"--min-count=-2 missing.har", 2, "nonnegative"},
+			{"--path-prefix api missing.har", 2, "start --path-prefix"},
 			{"missing.har --json --plain", 2, "use only one"}, {"missing.har", 1, report + " failed:"}, {"broken.har --json", 1, "parse HAR:"},
 		} {
 			t.Run(report+" "+tc.args, func(t *testing.T) {
@@ -92,6 +95,43 @@ func TestGraphQLPlainRows(t *testing.T) {
 		short := &shortWriter{limit: limit}
 		if err := writeGraphQLRows(&checkedWriter{dst: short}, sum); err == nil || short.buf.String() != want[:limit] {
 			t.Fatalf("limit %d: %v, %q", limit, err, short.buf.String())
+		}
+	}
+}
+
+func TestHARRequestFiltersAndRanking(t *testing.T) {
+	var capture har.File
+	for _, path := range []string{"/v/Z", "/v/A", "/v/Z", "/v/B", "/x?next=/v/", "/V/c", "/v%2Fc"} {
+		capture.Log.Entries = append(capture.Log.Entries, har.Entry{Request: har.Request{
+			URL: "https://api.pocketcasts.com" + path, Method: " Post ", PostData: &har.PostData{MimeType: "application/json", Text: "{\"operationName\":\"Fetch\"}"},
+		}})
+	}
+	capture.Log.Entries = append(capture.Log.Entries, har.Entry{Request: har.Request{
+		URL: "https://api.pocketcasts.com/v/A", Method: "GET",
+	}})
+	raw, err := json.Marshal(capture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, report := range []string{"summarize", "graphql"} {
+		for _, tc := range []struct{ flags, paths string }{
+			{"--top 2", "/v/Z /v/A"}, {"--top 0", "/v/A /v/B /v/Z"}, {"--min-count 2", "/v/Z"}, {"--min-count 3 --top 1", ""},
+		} {
+			code, out, diag := runForTest(t, strings.Fields("har "+report+" --stdin --json --method post --path-prefix /v/ "+tc.flags), string(raw))
+			var result struct {
+				Total, Matched int
+				Endpoints, Ops []struct{ Path string }
+			}
+			if code != 0 || diag != "" || json.Unmarshal([]byte(out), &result) != nil || result.Total != 8 || result.Matched != 4 {
+				t.Fatalf("%s %s: %d %q %q", report, tc.flags, code, out, diag)
+			}
+			var paths []string
+			for _, row := range append(result.Endpoints, result.Ops...) {
+				paths = append(paths, row.Path)
+			}
+			if strings.Join(paths, " ") != tc.paths {
+				t.Errorf("%s %s: got %v", report, tc.flags, paths)
+			}
 		}
 	}
 }
