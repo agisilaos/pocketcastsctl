@@ -20,7 +20,8 @@ pocketcastsctl help --json --json
 ```
 
 The last example returns commands whose synopsis includes `--json`.
-Omit all terms for the full list. Results use canonical command names
+Omit all terms for all runnable task topics. The directory excludes
+`help`, `version` and groups that only show usage. Results use canonical command names
 in alphabetical order. Plain output writes one name per line. JSON
 returns an array with `command`, `summary`, `usage` and optional `aliases`.
 No matches means exit 0 with no plain rows or an empty JSON array.

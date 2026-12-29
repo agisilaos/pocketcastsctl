@@ -418,6 +418,10 @@ func TestConfigRecoveryGuidance(t *testing.T) {
 	if code != 1 || !strings.Contains(diag, "back up") || !strings.Contains(diag, "--force") {
 		t.Errorf("malformed: %d %q", code, diag)
 	}
+	code, _, diag = runForTest(t, []string{"now", "--json"}, "")
+	if code != 1 || strings.Count(diag, "\n") != 1 || !strings.Contains(diag, "failed to load config:") {
+		t.Errorf("startup: %d %q", code, diag)
+	}
 	code, _, diag = runForTest(t, []string{"config", "init"}, "")
 	if code != 1 || !strings.Contains(diag, "config show --saved") || strings.Contains(diag, "--force") {
 		t.Errorf("exists: %d %q", code, diag)

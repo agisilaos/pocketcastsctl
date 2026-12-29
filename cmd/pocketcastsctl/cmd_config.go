@@ -65,6 +65,11 @@ func (cli commandHost) savedConfigStatus(name string, err error) int {
 	return 0
 }
 
+func (cli commandHost) configLoadFailure(err error) int {
+	cli.errf("failed to load config: %s\n", displayField(err.Error()))
+	return 1
+}
+
 func (cli invocation) runConfigShow(args []string) int {
 	fs := cli.commandFlags("config show")
 	jsonOut := fs.Bool("json", false, "output JSON")
@@ -104,8 +109,7 @@ func (cli invocation) runConfigShow(args []string) int {
 
 	cfg, err := config.Load()
 	if err != nil {
-		cli.errf("failed to load config: %s\n", displayField(err.Error()))
-		return 1
+		return cli.configLoadFailure(err)
 	}
 	outCfg := redactedConfig(cfg, *reveal)
 	if *jsonOut {
@@ -124,8 +128,7 @@ func (cli invocation) runConfigSet(args []string) int {
 	}
 	cfg, err := config.Load()
 	if err != nil {
-		cli.errf("failed to load config: %s\n", displayField(err.Error()))
-		return 1
+		return cli.configLoadFailure(err)
 	}
 	target := cli.newBrowserTarget(args[1], "", cfg.URLContains)
 	if err := target.Validate(); err != nil {

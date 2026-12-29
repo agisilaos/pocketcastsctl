@@ -73,8 +73,7 @@ func (cli invocation) runWithConfigLoader(args []string, loadConfig configLoader
 
 	cfg, err := loadConfig()
 	if err != nil {
-		fmt.Fprintf(cli.stderr, "failed to load config: %v\n", err)
-		return 1
+		return cli.configLoadFailure(err)
 	}
 	return cli.dispatch(args, cfg, loadConfig)
 }
