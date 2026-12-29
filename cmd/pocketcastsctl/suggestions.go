@@ -186,6 +186,14 @@ func flagValueHint(command, name string) string {
 		return "Choose a snapshot count such as --max-updates 3. Zero keeps watching."
 	case "columns":
 		return "Choose comma-separated names from " + strings.Join(plainTables[command].names(), ", ") + "."
+	case "since", "before":
+		return "Use a UTC calendar date such as 2026-01-01."
+	case "audio":
+		return "Choose present or missing."
+	case "publication":
+		return "Choose dated, missing or invalid. Date bounds require dated entries."
+	case "occurrence":
+		return "Choose unique, duplicate, first, repeat or last. Duplicate includes the first copy."
 	case "measure":
 		return "Choose from " + strings.Join(har.MeasureNames(), ", ") + "."
 	case "rank":

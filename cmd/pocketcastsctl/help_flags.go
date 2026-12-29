@@ -15,14 +15,19 @@ var statsSectionNames = strings.Join(har.StatsSections(), ", ")
 // The command synopsis determines where a flag is available. These notes
 // describe its effect, including exceptions to the common meaning.
 var flagNotes = map[string]string{
-	"--measure":   "Choose elapsed time (default), a timing phase or a byte measurement.",
-	"--group":     "Split measurements by host, method, status, class or path. The default all hides captured labels.",
-	"--rank":      "Rank groups descending by a statistic. Defaults to usable sample count.",
-	"--section":   "Limit traffic metrics to one section: " + statsSectionNames + ".",
-	"--by-host":   "Split status groups by hostname. This includes hostnames in the output.",
-	"--by-method": "Split status groups by normalized HTTP method.",
-	"--jsonl":     "Write one JSON object per row. Use --columns to select keys and omit --header.",
-	"--header":    "Start plain output with column names. Omit JSON, JSON Lines, raw and count modes.",
+	"--since":       "Include episodes published on or after the given UTC date.",
+	"--before":      "Exclude episodes published on or after the given UTC date. Undated entries are omitted.",
+	"--audio":       "Match a present or missing audio URL without checking reachability.",
+	"--publication": "Select dated, missing or invalid publication values.",
+	"--occurrence":  "Match episode IDs across the full queue before filtering or paging.",
+	"--measure":     "Choose elapsed time (default), a timing phase or a byte measurement.",
+	"--group":       "Split measurements by host, method, status, class or path. The default all hides captured labels.",
+	"--rank":        "Rank groups descending by a statistic. Defaults to usable sample count.",
+	"--section":     "Limit traffic metrics to one section: " + statsSectionNames + ".",
+	"--by-host":     "Split status groups by hostname. This includes hostnames in the output.",
+	"--by-method":   "Split status groups by normalized HTTP method.",
+	"--jsonl":       "Write one JSON object per row. Use --columns to select keys and omit --header.",
+	"--header":      "Start plain output with column names. Omit JSON, JSON Lines, raw and count modes.",
 
 	"--count":          "Print only the number of matches on this page, including zero.",
 	"--offset":         "Skip N matches before applying the limit. Numbered rows retain original positions.",

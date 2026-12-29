@@ -8,8 +8,8 @@ import (
 
 const harReportUsage = " [--host host] [--method verb] [--status code|class|unknown] [--path-prefix /path] [--min-count N] [--top N] [--json|--plain|--jsonl] [--columns names] [--header] (<file.har>|--stdin)"
 
-const queueFilterUsage = " [--limit N] [--offset N] [--search q] [--show-id uuid] [--unplayed|--in-progress]"
-const queueListingUsage = queueFilterUsage + " [--json|--plain|--jsonl|--count|--raw] [--columns names] [--header]\n    --raw ignores --search and --limit. Omit show and progress filters and use zero offset with --raw."
+const queueFilterUsage = " [--limit N] [--offset N] [--search q] [--show-id uuid] [--unplayed|--in-progress] [--since date] [--before date] [--publication state] [--occurrence kind] [--audio state]"
+const queueListingUsage = queueFilterUsage + " [--json|--plain|--jsonl|--count|--raw] [--columns names] [--header]\n    --raw ignores --search and --limit. Omit other filters and use zero offset with --raw."
 
 var usageText = map[string]string{
 	"alias": "pocketcastsctl alias <bash|zsh|fish>",

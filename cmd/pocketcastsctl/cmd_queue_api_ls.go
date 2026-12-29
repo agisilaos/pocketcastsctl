@@ -17,7 +17,7 @@ const emptyUpNextMessage = "Up Next is empty. Add an episode in Pocket Casts, th
 
 func (cli invocation) runQueueAPILS(args []string, cfg config.Config, ctx context.Context, serverModified string) int {
 	fs := cli.commandFlags("queue api ls")
-	raw := fs.Bool("raw", false, "fetch the original live response (ignores --search and --limit, incompatible with show, progress or nonzero offset)")
+	raw := fs.Bool("raw", false, "fetch the original live response (ignores --search and --limit, omit other filters and use zero offset)")
 	jsonOut := fs.Bool("json", false, "print an episode array with full UUIDs, or [] for no matches")
 	table := registerTable(fs)
 	plain := fs.Bool("plain", false, "print tab-separated position, title, ID and date (IDs expand when ambiguous)")
@@ -40,6 +40,10 @@ func (cli invocation) runQueueAPILS(args []string, cfg config.Config, ctx contex
 	}
 	if *countOnly && (*plain || *jsonOut || *raw) {
 		cli.errln("queue api ls: use --count without --plain, --json or --raw")
+		return 2
+	}
+	if *raw && filters.hasMetadataFilters() {
+		cli.errln("queue api ls: remove --raw to filter by publication, occurrence or audio")
 		return 2
 	}
 	if *raw && (filters.offset != 0 || filters.show != "" || filters.unplayed || filters.inProgress) {

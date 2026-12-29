@@ -6,17 +6,35 @@ import (
 	"iter"
 	"strconv"
 	"strings"
+	"time"
 
 	"pocketcastsctl/internal/pocketcasts"
 )
 
 type listingFilters struct {
-	search, show         string
-	limit, offset        int
-	unplayed, inProgress bool
+	since, before                  *time.Time
+	occurrence, publication, audio string
+	search, show                   string
+	limit, offset                  int
+	unplayed, inProgress           bool
 }
 
 func (f *listingFilters) register(fs *flag.FlagSet) {
+	date := func(name, usage string, dest **time.Time) {
+		fs.Func(name, usage, func(raw string) error {
+			day, err := time.Parse(time.DateOnly, raw)
+			if err != nil {
+				return fmt.Errorf("use a UTC date in YYYY-MM-DD format")
+			}
+			*dest = &day
+			return nil
+		})
+	}
+	date("since", "include episodes published on or after this UTC date (YYYY-MM-DD)", &f.since)
+	date("before", "include episodes published before this UTC date (YYYY-MM-DD)", &f.before)
+	queueChoice(fs, "occurrence", &f.occurrence, occurrenceChoices, "filter using the full queue")
+	queueChoice(fs, "publication", &f.publication, publicationChoices, "filter by publication date quality")
+	queueChoice(fs, "audio", &f.audio, audioChoices, "filter by audio URL presence without fetching it")
 	fs.IntVar(&f.offset, "offset", 0, "skip this many matches before applying the limit")
 	fs.Func("show-id", "match the full podcast UUID, ignoring case", func(value string) error {
 		f.show = strings.TrimSpace(value)
@@ -32,6 +50,12 @@ func (f *listingFilters) register(fs *flag.FlagSet) {
 }
 
 func (f listingFilters) validate() error {
+	if f.since != nil && f.before != nil && !f.since.Before(*f.before) {
+		return fmt.Errorf("--since must be earlier than --before")
+	}
+	if (f.since != nil || f.before != nil) && f.publication != "" && f.publication != "dated" {
+		return fmt.Errorf("date bounds require dated episodes, omit --publication %s", f.publication)
+	}
 	if f.offset < 0 {
 		return fmt.Errorf("--offset must be nonnegative")
 	}
@@ -42,7 +66,37 @@ func (f listingFilters) validate() error {
 }
 
 func (f listingFilters) page(snapshot pocketcasts.UpNextSnapshot) queuePage {
-	return newQueuePage(len(snapshot.Episodes), f.offset, f.limit, episodeFilter(snapshot, f.search, f.show, f.unplayed, f.inProgress))
+	base := episodeFilter(snapshot, f.search, f.show, f.unplayed, f.inProgress)
+	if !f.hasMetadataFilters() {
+		return newQueuePage(len(snapshot.Episodes), f.offset, f.limit, base)
+	}
+	var spans map[string]occurrenceSpan
+	if f.occurrence != "" {
+		spans, _ = queueFrequencies(snapshot.Episodes, []string{"occurrences"})
+	}
+	return newQueuePage(len(snapshot.Episodes), f.offset, f.limit, func(i int) bool {
+		if base != nil && !base(i) {
+			return false
+		}
+		ep := &snapshot.Episodes[i]
+		if f.audio != "" && (strings.TrimSpace(ep.URL) != "") != (f.audio == "present") {
+			return false
+		}
+		if spans != nil && !spans[ep.EpisodeKey()].matches(i+1, f.occurrence) {
+			return false
+		}
+		if f.since == nil && f.before == nil && f.publication == "" {
+			return true
+		}
+		date, state := publicationDate(ep.Published)
+		if f.publication != "" && f.publication != state {
+			return false
+		}
+		if state != "dated" {
+			return f.since == nil && f.before == nil
+		}
+		return (f.since == nil || !date.Before(*f.since)) && (f.before == nil || date.Before(*f.before))
+	})
 }
 
 // A page skips matches, not queue positions. A nil predicate lets us

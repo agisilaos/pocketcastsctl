@@ -446,6 +446,25 @@ row can still have `is_repeat` set if a previous occurrence was skipped.
 `show_entries` is blank or null for a missing podcast ID. Use
 `queue api shows` for group counts restricted to the current page.
 
+## Filter by publication, copies or audio
+
+On main, account listings and queue summaries accept these filters before
+`--offset` and `--limit`. Omit `--raw`. Browser listings and playback selectors
+do not take these flags.
+
+- `--since 2026-01-01 --before 2026-02-01` includes January in UTC. The start
+  is inclusive and the end exclusive. Bounds exclude absent and invalid dates.
+  Calendar dates use UTC midnight. Timestamps use RFC3339 with a time zone.
+- `--publication dated` accepts a parsed date. `missing` selects blank text
+  and `invalid` selects nonblank text that fails to parse.
+- `--audio present` checks for a nonblank audio URL. `missing` selects the
+  remaining entries. Neither option fetches audio.
+- `--occurrence unique` selects IDs seen once in the entire snapshot.
+  `duplicate` selects every copy of a repeated ID. `repeat` skips the first
+  copy. `first` and `last` each keep one position per ID, including singletons.
+  These positions are determined before other filters. A title search can
+  therefore exclude the first occurrence even when a later copy matches.
+
 ## Compare shows in Up Next
 
 On main, `queue api shows` reads one snapshot under the same cache policy

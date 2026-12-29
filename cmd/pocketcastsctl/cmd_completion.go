@@ -154,7 +154,7 @@ func completionTreeFor(codes doctorCatalog) completionCommand {
 		add = append(add, value(name))
 	}
 	add = append(add, completionOption{name: "raw"})
-	filters := append(flags("unplayed", "in-progress"), value("search"), value("limit"), value("offset"), value("show-id"))
+	filters := append(flags("unplayed", "in-progress"), value("search"), value("limit"), value("offset"), value("show-id"), value("since"), value("before"), value("audio", audioChoices...), value("publication", publicationChoices...), value("occurrence", occurrenceChoices...))
 	listing := slices.Concat(flags("json", "raw", "plain", "count"), filters, table("queue api ls"))
 	tree := completionCommand{children: []completionCommand{
 		{name: "alias", values: shells},
@@ -322,10 +322,11 @@ func completionExclusions() []exclusion {
 		{"--columns", []string{"--json", "--raw", "--count"}},
 		{"--json", []string{"--jsonl", "--header", "--columns", "--plain", "--raw", "--count", "--watch", "--interactive"}},
 		{"--plain", []string{"--jsonl", "--json", "--raw", "--count", "--watch", "--interactive"}},
-		{"--raw", []string{"--jsonl", "--header", "--columns", "--json", "--plain", "--count", "--offset", "--show-id", "--unplayed", "--in-progress"}},
+		{"--raw", []string{"--jsonl", "--header", "--columns", "--json", "--plain", "--count", "--offset", "--show-id", "--unplayed", "--in-progress", "--since", "--before", "--publication", "--occurrence", "--audio"}},
 		{"--count", []string{"--jsonl", "--header", "--columns", "--json", "--plain", "--raw"}},
 		{"--offset", []string{"--raw"}},
 		{"--show-id", []string{"--raw"}},
+		{"--since", []string{"--raw"}}, {"--before", []string{"--raw"}}, {"--publication", []string{"--raw"}}, {"--occurrence", []string{"--raw"}}, {"--audio", []string{"--raw"}},
 	}...)
 }
 
