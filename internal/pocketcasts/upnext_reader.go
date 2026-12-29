@@ -133,6 +133,9 @@ func (r *queueReader) detachStrings() {
 		e.Published = strings.Clone(e.Published)
 		e.URL = strings.Clone(e.URL)
 	}
+	if len(r.progress) == 0 {
+		return
+	}
 	progress := make(map[string]EpisodeProgress, len(r.progress))
 	for id, n := range r.progress {
 		progress[strings.Clone(id)] = n
@@ -154,11 +157,14 @@ func queueCapacity(s string) int {
 
 func (r *queueReader) rows(queue bool) bool {
 	r.space()
+	if r.take(']') {
+		if queue {
+			r.episodes = []UpNextEpisode{}
+		}
+		return true
+	}
 	if queue {
 		r.episodes = make([]UpNextEpisode, 0, queueCapacity(r.rest))
-	}
-	if r.take(']') {
-		return true
 	}
 	for {
 		if !r.take('{') {
@@ -359,6 +365,8 @@ func (r *queueReader) seconds() (int, bool) {
 // complexText handles non-ASCII text and ordinary escaped punctuation.
 // Leave Unicode escapes and invalid UTF-8 replacement to encoding/json.
 func (r *queueReader) complexText(i int) (string, bool) {
+	// text already checked the ASCII prefix.
+	complexStart := i
 	var b strings.Builder
 	start := 0
 	for ; i < len(r.rest); i++ {
@@ -366,7 +374,7 @@ func (r *queueReader) complexText(i int) (string, bool) {
 		switch {
 		case c == '"':
 			value := r.rest[:i]
-			if !utf8.ValidString(value) {
+			if !utf8.ValidString(value[complexStart:]) {
 				return "", false
 			}
 			if start > 0 {
@@ -387,6 +395,10 @@ func (r *queueReader) complexText(i int) (string, bool) {
 			switch r.rest[i] {
 			case '"', '/', '\\':
 				b.WriteByte(r.rest[i])
+			case 'b':
+				b.WriteByte('\b')
+			case 'f':
+				b.WriteByte('\f')
 			case 'n':
 				b.WriteByte('\n')
 			case 't':

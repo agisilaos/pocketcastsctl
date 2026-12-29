@@ -99,12 +99,19 @@ func (s UpNextSnapshot) checkedQueue() (checkedQueue, error) {
 }
 
 func checkedEpisodeID(obj map[string]any) string {
-	id := uuidKey(episodeID(obj))
-	if id == "" {
-		return ""
-	}
+	var id string
 	for _, key := range episodeIDKeys {
-		if obj[key] != nil && !strings.EqualFold(strings.TrimSpace(episodeField(obj, key)), id) {
+		value := obj[key]
+		if value == nil {
+			continue
+		}
+		candidate := strings.TrimSpace(episodeString(value))
+		if id == "" {
+			if !validEpisodeUUID(candidate) {
+				return ""
+			}
+			id = strings.ToLower(candidate)
+		} else if !strings.EqualFold(candidate, id) {
 			return ""
 		}
 	}

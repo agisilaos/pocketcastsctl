@@ -102,7 +102,7 @@ func TestUpNextAliasesAndDuplicateKeys(t *testing.T) {
 func FuzzUpNextRows(f *testing.F) {
 	const id = "94c87775-4f63-42db-9684-e3b1b5fbac08"
 	const row = `{"uuid":"` + id + `","title":"A","playedUpTo":3}`
-	for _, seed := range []string{row, row + "," + row, "", row + ",", strings.Replace(row, "A", `a\n\"中文`, 1), strings.Replace(row, "A", "\xff", 1), `{"uuid":"` + id + `","podcast":{"uuid":"show"},"title":"B","other":null}`} {
+	for _, seed := range []string{row, row + "," + row, "", row + ",", strings.Replace(row, "A", `a\n\"\b\f中文`, 1), strings.Replace(row, "A", "\xff", 1), `{"uuid":"` + id + `","podcast":{"uuid":"show"},"title":"B","other":null}`} {
 		f.Add(seed)
 	}
 	f.Fuzz(func(t *testing.T, rows string) {

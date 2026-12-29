@@ -36,14 +36,8 @@ func (s UpNextSnapshot) ContinueProgress() (map[string]SavedProgress, error) {
 		return nil, err
 	}
 	rows := queue.rows
-	byID := make(map[string]continueState, len(rows))
-	for i, ep := range s.Episodes {
-		id := ep.EpisodeKey()
-		if _, seen := byID[id]; !seen {
-			byID[id] = continueState{position: i + 1}
-		}
-	}
-	groups := [][]any{rows}
+	groups := make([][]any, 1, 3)
+	groups[0] = rows
 	for _, obj := range []map[string]any{queue.envelope, queue.nested} {
 		if raw, exists := obj["episodeSync"]; exists && raw != nil {
 			sync, ok := raw.([]any)
@@ -54,16 +48,26 @@ func (s UpNextSnapshot) ContinueProgress() (map[string]SavedProgress, error) {
 		}
 	}
 
-	for _, group := range groups {
-		for _, item := range group {
+	byID := make(map[string]continueState, len(rows))
+	for groupIndex, group := range groups {
+		for i, item := range group {
 			obj, _ := item.(map[string]any)
-			id := checkedEpisodeID(obj)
-			if id == "" {
-				return nil, ErrUnknownUpNextShape
+			var id string
+			if groupIndex == 0 {
+				// checkedQueue already verified each row against this episode.
+				id = s.Episodes[i].EpisodeKey()
+			} else {
+				id = checkedEpisodeID(obj)
+				if id == "" {
+					return nil, ErrUnknownUpNextShape
+				}
 			}
 			st, member := byID[id]
 			if !member {
-				continue
+				if groupIndex != 0 {
+					continue
+				}
+				st.position = i + 1
 			}
 			if reason := st.merge(obj); reason != "" {
 				return nil, &ProgressError{position: st.position, reason: reason}

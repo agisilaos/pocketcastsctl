@@ -93,24 +93,28 @@ func (q *queueSearch) visit(value any) {
 	switch v := value.(type) {
 	case []any:
 		for _, child := range v {
-			q.visit(child)
+			switch child.(type) {
+			case []any, map[string]any:
+				q.visit(child)
+			}
 		}
 	case map[string]any:
-		if id := checkedEpisodeID(v); id != "" {
-			q.recordEpisodeProgress(id, v)
-		}
+		q.recordEpisodeProgress(v)
 		if q.discover && !q.hasMetadata && episodeID(v) != "" {
 			q.hasMetadata = episodeField(v, "title", "episodeTitle", "episode_title") != ""
 		}
 		for _, child := range v {
-			q.visit(child)
+			switch child.(type) {
+			case []any, map[string]any:
+				q.visit(child)
+			}
 		}
 	}
 }
 
-func (q *queueSearch) recordEpisodeProgress(id string, obj map[string]any) {
+func (q *queueSearch) recordEpisodeProgress(obj map[string]any) {
 	var selected float64
-	var hasExplicit bool
+	var hasExplicit, conflict bool
 	for _, key := range [...]string{"playedUpTo", "played_up_to", "playedTo"} {
 		n, ok := obj[key].(float64)
 		if !ok {
@@ -121,8 +125,8 @@ func (q *queueSearch) recordEpisodeProgress(id string, obj map[string]any) {
 			continue
 		}
 		if selected > 0 && selected != n {
-			q.progress[id] = EpisodeProgress{State: ProgressConflict}
-			return
+			conflict = true
+			break
 		}
 		selected = n
 	}
@@ -130,7 +134,18 @@ func (q *queueSearch) recordEpisodeProgress(id string, obj map[string]any) {
 	if !hasExplicit {
 		selected, _ = obj["position"].(float64)
 	}
-	if selected <= 0 || q.progress[id].State == ProgressConflict {
+	if selected <= 0 {
+		return
+	}
+	id := checkedEpisodeID(obj)
+	if id == "" {
+		return
+	}
+	if conflict {
+		q.progress[id] = EpisodeProgress{State: ProgressConflict}
+		return
+	}
+	if q.progress[id].State == ProgressConflict {
 		return
 	}
 	// Keep the first offset at source precision even when the usable
@@ -160,13 +175,17 @@ func episodeFromObject(obj map[string]any) UpNextEpisode {
 	}
 }
 
+func episodeString(value any) string {
+	if nested, ok := value.(map[string]any); ok {
+		value = nested["uuid"]
+	}
+	s, _ := value.(string)
+	return s
+}
+
 func episodeField(obj map[string]any, keys ...string) string {
 	for _, key := range keys {
-		v := obj[key]
-		if nested, ok := v.(map[string]any); ok {
-			v = nested["uuid"]
-		}
-		if s, ok := v.(string); ok && strings.TrimSpace(s) != "" {
+		if s := episodeString(obj[key]); s != "" && strings.TrimSpace(s) != "" {
 			return s
 		}
 	}

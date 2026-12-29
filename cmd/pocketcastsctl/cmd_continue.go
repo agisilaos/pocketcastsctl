@@ -209,8 +209,10 @@ func continueCandidates(snapshot pocketcasts.UpNextSnapshot) ([]continueCandidat
 	if err != nil {
 		return nil, err
 	}
-	var rows []continueCandidate
-
+	if len(progress) == 0 {
+		return nil, nil
+	}
+	rows := make([]continueCandidate, 0, len(progress))
 	for i, ep := range snapshot.Episodes {
 		ep.UUID = ep.EpisodeKey()
 		p, ok := progress[ep.UUID]
@@ -220,6 +222,9 @@ func continueCandidates(snapshot pocketcasts.UpNextSnapshot) ([]continueCandidat
 		rows = append(rows, continueCandidate{queueOccurrence: queueOccurrence{Episode: ep, QueueIndex: i}, progress: p})
 		// Repeated occurrences share one saved position.
 		delete(progress, ep.UUID)
+		if len(progress) == 0 {
+			break
+		}
 	}
 	return rows, nil
 }

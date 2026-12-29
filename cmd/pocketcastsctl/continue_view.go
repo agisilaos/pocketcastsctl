@@ -28,7 +28,8 @@ func (cli commandHost) newContinueView(client *pocketcasts.Client, rows []contin
 	if v.width <= 0 {
 		v.width = 80
 	}
-	v.styled = cli.getenv("NO_COLOR") == "" && cli.getenv("TERM") != "" && cli.getenv("TERM") != "dumb"
+	termName := cli.getenv("TERM")
+	v.styled = cli.getenv("NO_COLOR") == "" && termName != "" && termName != "dumb"
 	if local {
 		v.route = "Local"
 	}
@@ -88,8 +89,13 @@ func (v continueView) details(ep pocketcasts.UpNextEpisode, p pocketcasts.SavedP
 	space := max(0, v.width-uniseg.StringWidth(text))
 	indent = indent[:min(len(indent), space)]
 	available := space - len(indent) - 3
-	text = strings.ReplaceAll(text, " · ", v.separator())
-	if name := v.names[ep.PodcastKey()]; name != "" && available >= 2 {
+	if v.styled {
+		text = strings.ReplaceAll(text, " · ", v.separator())
+	}
+	if available < 2 || len(v.names) == 0 {
+		return indent + text
+	}
+	if name := v.names[ep.PodcastKey()]; name != "" {
 		return indent + v.dim(queueFit(name, available)) + v.separator() + text
 	}
 	return indent + text
