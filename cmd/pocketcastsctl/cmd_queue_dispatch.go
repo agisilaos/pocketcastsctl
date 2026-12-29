@@ -14,8 +14,7 @@ import (
 
 func (cli invocation) runQueue(args []string, cfg config.Config) int {
 	if len(args) == 0 || isHelpArg(args[0]) {
-		cli.printQueueHelp()
-		return 0
+		return cli.runHelp([]string{"queue"})
 	}
 	if args[0] == "api" {
 		return cli.runQueueAPI(args[1:], cfg)
@@ -102,18 +101,20 @@ func (cli invocation) runQueue(args []string, cfg config.Config) int {
 			continue
 		}
 		if it.Href != "" {
-			fmt.Fprintf(cli.stdout, "%2d. %s  %s\n", it.number, title, it.Href)
+			fmt.Fprintf(out, "%2d. %s  %s\n", it.number, title, it.Href)
 		} else {
-			fmt.Fprintf(cli.stdout, "%2d. %s\n", it.number, title)
+			fmt.Fprintf(out, "%2d. %s\n", it.number, title)
+		}
+		if out.err != nil {
+			break
 		}
 	}
-	return 0
+	return cli.outputStatus(fs.Name(), out.err)
 }
 
 func (cli invocation) runQueueAPI(args []string, cfg config.Config) int {
 	if len(args) == 0 || isHelpArg(args[0]) {
-		cli.printQueueAPIHelp()
-		return 0
+		return cli.runHelp([]string{"queue", "api"})
 	}
 
 	// Interactive commands bound each operation separately so human input does

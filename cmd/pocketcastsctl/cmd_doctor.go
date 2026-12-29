@@ -94,55 +94,55 @@ func (cli invocation) runDoctor(args []string, cfg config.Config) int {
 			fmt.Fprintf(out, "%s\tdoctor_fix\t%s\t%s\n", fx.Status, plainQueueField(fx.Action), plainQueueField(fx.Message))
 		}
 		writeErr = out.err
+	} else {
+		out := cli.checkedStdout()
+		fmt.Fprintln(out, "doctor status:", strings.ToUpper(overall))
+		if includeAPIValidation {
+			fmt.Fprintln(out, "doctor mode: FULL")
+		} else {
+			fmt.Fprintln(out, "doctor mode: QUICK")
+		}
+		fmt.Fprintf(out, "checks: %d ok, %d warn, %d fail\n", okCount, warnCount, failCount)
+		for _, c := range checks {
+			fmt.Fprintf(out, "[%s] %s: %s\n", strings.ToUpper(c.Status), c.ID, c.Message)
+			if strings.TrimSpace(c.Hint) != "" {
+				fmt.Fprintf(out, "      next: %s\n", c.Hint)
+			}
+		}
+		if *fix {
+			if len(fixes) > 0 {
+				fmt.Fprintln(out, "suggested fixes (dry guidance):")
+				for _, cmd := range fixes {
+					fmt.Fprintln(out, "  ", cmd)
+				}
+			} else {
+				fmt.Fprintln(out, "suggested fixes: none")
+			}
+			if *apply {
+				if len(appliedFixes) == 0 {
+					fmt.Fprintln(out, "applied fixes: none")
+				} else {
+					fmt.Fprintln(out, "applied fixes:")
+					for _, fx := range appliedFixes {
+						fmt.Fprintf(out, "  [%s] %s - %s\n", strings.ToUpper(fx.Status), fx.Command, fx.Message)
+					}
+				}
+			}
+		}
+		writeErr = out.err
 	}
 	if writeErr != nil {
+		format := reportFormat(*jsonOut, *plain)
 		if len(appliedFixes) > 0 {
-			cli.errf("doctor: failed to write %s after attempting repairs: %v. Check config show --saved before retrying.\n", reportFormat(*jsonOut), writeErr)
+			cli.errf("doctor: failed to write %s after attempting repairs: %v. Check config show --saved before retrying.\n", format, writeErr)
 		} else {
-			cli.errf("doctor: failed to write %s: %v\n", reportFormat(*jsonOut), writeErr)
+			cli.errf("doctor: failed to write %s: %v\n", format, writeErr)
 		}
 		return 1
 	}
 	exitCode := 0
 	if failCount > 0 || hasFailedDoctorFix(appliedFixes) {
 		exitCode = 1
-	}
-	if *jsonOut || *plain {
-		return exitCode
-	}
-
-	fmt.Fprintln(cli.stdout, "doctor status:", strings.ToUpper(overall))
-	if includeAPIValidation {
-		fmt.Fprintln(cli.stdout, "doctor mode: FULL")
-	} else {
-		fmt.Fprintln(cli.stdout, "doctor mode: QUICK")
-	}
-	fmt.Fprintf(cli.stdout, "checks: %d ok, %d warn, %d fail\n", okCount, warnCount, failCount)
-	for _, c := range checks {
-		fmt.Fprintf(cli.stdout, "[%s] %s: %s\n", strings.ToUpper(c.Status), c.ID, c.Message)
-		if strings.TrimSpace(c.Hint) != "" {
-			fmt.Fprintf(cli.stdout, "      next: %s\n", c.Hint)
-		}
-	}
-	if *fix {
-		if len(fixes) > 0 {
-			fmt.Fprintln(cli.stdout, "suggested fixes (dry guidance):")
-			for _, cmd := range fixes {
-				fmt.Fprintln(cli.stdout, "  ", cmd)
-			}
-		} else {
-			fmt.Fprintln(cli.stdout, "suggested fixes: none")
-		}
-		if *apply {
-			if len(appliedFixes) == 0 {
-				fmt.Fprintln(cli.stdout, "applied fixes: none")
-			} else {
-				fmt.Fprintln(cli.stdout, "applied fixes:")
-				for _, fx := range appliedFixes {
-					fmt.Fprintf(cli.stdout, "  [%s] %s - %s\n", strings.ToUpper(fx.Status), fx.Command, fx.Message)
-				}
-			}
-		}
 	}
 	return exitCode
 }
@@ -484,11 +484,12 @@ func (cli invocation) runDoctorExplain(args []string) int {
 		}
 		return cli.renderJSON("doctor explain", out)
 	}
-	fmt.Fprintf(cli.stdout, "code: %s\n", code)
-	fmt.Fprintf(cli.stdout, "title: %s\n", entry.Title)
-	fmt.Fprintf(cli.stdout, "description: %s\n", entry.Description)
-	fmt.Fprintf(cli.stdout, "fix: %s\n", entry.Hint)
-	return 0
+	out := cli.checkedStdout()
+	fmt.Fprintf(out, "code: %s\n", code)
+	fmt.Fprintf(out, "title: %s\n", entry.Title)
+	fmt.Fprintf(out, "description: %s\n", entry.Description)
+	fmt.Fprintf(out, "fix: %s\n", entry.Hint)
+	return cli.outputStatus(fs.Name(), out.err)
 }
 
 // doctorCodeEntry owns remediation metadata; probes only report observations.

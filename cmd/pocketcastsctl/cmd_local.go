@@ -19,8 +19,7 @@ const localPlaybackOperationTimeout = 5 * time.Second
 
 func (cli invocation) runLocal(args []string, cfg config.Config) int {
 	if len(args) == 0 || isHelpArg(args[0]) {
-		cli.printLocalHelp()
-		return 0
+		return cli.runHelp([]string{"local"})
 	}
 	switch args[0] {
 	case "pick":
@@ -281,11 +280,11 @@ func (cli invocation) runLocalStatus(args []string) int {
 		return cli.plainStatus("local status", out.err)
 	}
 	if snapshot.Status == localplayback.StatusStopped {
-		fmt.Fprintln(cli.stdout, "stopped")
-		return 0
+		return cli.outputStatus(fs.Name(), cli.writeLine("stopped"))
 	}
-	fmt.Fprintf(cli.stdout, "%s: %s (%s)\n", snapshot.Status, title, snapshot.Player)
-	return 0
+	out := cli.checkedStdout()
+	fmt.Fprintf(out, "%s: %s (%s)\n", snapshot.Status, title, snapshot.Player)
+	return cli.outputStatus(fs.Name(), out.err)
 }
 
 func (cli invocation) newLocalPlaybackController() (*localplayback.Controller, error) {

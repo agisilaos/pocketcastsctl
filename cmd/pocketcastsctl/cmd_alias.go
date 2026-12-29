@@ -8,8 +8,7 @@ import (
 // shell, where aliases and functions are visible, before defining pc.
 func (cli commandHost) runAlias(args []string) int {
 	if len(args) == 0 || isHelpArg(args[0]) {
-		cli.printAliasHelp()
-		return 0
+		return cli.runHelp([]string{"alias"})
 	}
 	if len(args) == 1 {
 		switch args[0] {

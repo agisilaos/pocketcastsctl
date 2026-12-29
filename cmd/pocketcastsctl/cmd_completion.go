@@ -11,8 +11,7 @@ import (
 
 func (cli invocation) runCompletion(args []string) int {
 	if len(args) == 0 || isHelpArg(args[0]) {
-		cli.printCompletionHelp()
-		return 0
+		return cli.runHelp([]string{"completion"})
 	}
 	if len(args) != 1 {
 		fmt.Fprintln(cli.stderr, "usage: pocketcastsctl completion <bash|zsh|fish>")

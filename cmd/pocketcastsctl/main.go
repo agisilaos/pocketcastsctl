@@ -31,8 +31,7 @@ func (cli invocation) run(args []string) int {
 
 func (cli invocation) runWithConfigLoader(args []string, loadConfig configLoader) int {
 	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" {
-		cli.printRootHelp()
-		return 0
+		return cli.runHelp(nil)
 	}
 	if args[0] == "help" {
 		return cli.runHelp(args[1:])

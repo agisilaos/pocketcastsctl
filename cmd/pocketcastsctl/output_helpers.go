@@ -53,11 +53,22 @@ func (cli commandHost) writeLine(line string) error {
 	return err
 }
 
-func reportFormat(jsonOut bool) string {
+func reportFormat(jsonOut, plain bool) string {
 	if jsonOut {
 		return "JSON"
 	}
-	return "plain output"
+	if plain {
+		return "plain output"
+	}
+	return "output"
+}
+
+func (cli commandHost) outputStatus(command string, err error) int {
+	if err == nil {
+		return 0
+	}
+	cli.errf("%s: failed to write output: %v\n", command, err)
+	return 1
 }
 
 func (cli commandHost) plainStatus(command string, err error) int {

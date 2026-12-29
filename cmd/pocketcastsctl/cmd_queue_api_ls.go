@@ -76,8 +76,7 @@ func (cli invocation) runQueueAPILS(args []string, cfg config.Config, ctx contex
 			if *plain {
 				return cli.plainStatus("queue api ls", cli.writeLine(string(diagnostic)))
 			}
-			fmt.Fprintln(cli.stdout, string(diagnostic))
-			return 0
+			return cli.outputStatus(fs.Name(), cli.writeLine(string(diagnostic)))
 		}
 		fmt.Fprintf(cli.stderr, "queue api ls: %v. Use --raw to inspect the response.\n", err)
 		return 1
@@ -106,12 +105,11 @@ func (cli invocation) runQueueAPILS(args []string, cfg config.Config, ctx contex
 		if *plain {
 			return 0
 		}
-		if len(episodes) == 0 {
-			fmt.Fprintln(cli.stdout, emptyUpNextMessage)
-		} else {
-			fmt.Fprintln(cli.stdout, "No episodes matched your search. Run pocketcastsctl queue api ls to see all of Up Next.")
+		message := emptyUpNextMessage
+		if len(episodes) > 0 {
+			message = "No episodes matched your search. Run pocketcastsctl queue api ls to see all of Up Next."
 		}
-		return 0
+		return cli.outputStatus(fs.Name(), cli.writeLine(message))
 	}
 
 	width := 0
@@ -183,15 +181,19 @@ func (cli invocation) runQueueAPILS(args []string, cfg config.Config, ctx contex
 			continue
 		}
 		if published != "" {
-			fmt.Fprintf(cli.stdout, "%2d. %s  (%s)  %s\n", occurrence.QueueIndex+1, title, short, published)
+			fmt.Fprintf(out, "%2d. %s  (%s)  %s\n", occurrence.QueueIndex+1, title, short, published)
 		} else {
-			fmt.Fprintf(cli.stdout, "%2d. %s  (%s)\n", occurrence.QueueIndex+1, title, short)
+			fmt.Fprintf(out, "%2d. %s  (%s)\n", occurrence.QueueIndex+1, title, short)
+		}
+		if out.err != nil {
+			break
 		}
 	}
 	if width > 0 {
+		cli.stdout = out
 		cli.printTerminalQueue(rows, names, width)
 	}
-	return 0
+	return cli.outputStatus(fs.Name(), out.err)
 }
 
 // Yield original queue positions. Stop folding titles once the limit is met.

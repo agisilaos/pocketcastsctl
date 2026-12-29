@@ -362,26 +362,33 @@ func (cli invocation) setupStepVerify(cfg config.Config) setupOutcome {
 }
 
 func (cli commandHost) renderSetupOutput(report setupReport, opts setupOptions, exitCode int) int {
-	if opts.jsonOut || opts.plainOut {
-		var writeErr error
-		if opts.jsonOut {
-			writeErr = cli.printJSON(report)
-		} else {
-			writeErr = cli.printSetupPlain(report)
-		}
-		if writeErr != nil {
-			cli.errf("setup: failed to write %s: %v\n", reportFormat(opts.jsonOut), writeErr)
-			// Verification can refresh saved credentials before output fails.
-			for _, step := range report.Steps {
-				if step.ID == "verify" {
-					cli.errln(authOutputRecoveryHint)
-					break
-				}
-			}
-			return 1
-		}
-		return exitCode
+	var writeErr error
+	if opts.jsonOut {
+		writeErr = cli.printJSON(report)
+	} else if opts.plainOut {
+		writeErr = cli.printSetupPlain(report)
+	} else {
+		out := cli.checkedStdout()
+		cli.stdout = out
+		cli.printSetupHuman(report, exitCode)
+		writeErr = out.err
 	}
+	if writeErr != nil {
+		format := reportFormat(opts.jsonOut, opts.plainOut)
+		cli.errf("setup: failed to write %s: %v\n", format, writeErr)
+		// Verification can refresh saved credentials before output fails.
+		for _, step := range report.Steps {
+			if step.ID == "verify" {
+				cli.errln(authOutputRecoveryHint)
+				break
+			}
+		}
+		return 1
+	}
+	return exitCode
+}
+
+func (cli commandHost) printSetupHuman(report setupReport, exitCode int) {
 	if exitCode == 0 {
 		if report.APIVerified != nil && *report.APIVerified {
 			fmt.Fprintln(cli.stdout, "API session verified.")
@@ -390,7 +397,7 @@ func (cli commandHost) renderSetupOutput(report setupReport, opts setupOptions, 
 			fmt.Fprintln(cli.stdout, "Run pocketcastsctl setup in a terminal.")
 			fmt.Fprintln(cli.stdout, "For unattended sign-in, see pocketcastsctl help auth login.")
 			fmt.Fprintln(cli.stdout, "Check the session with pocketcastsctl auth verify --json.")
-			return 0
+			return
 		}
 		for _, n := range report.Next {
 			fmt.Fprintln(cli.stdout, "Next:", n)
@@ -404,7 +411,6 @@ func (cli commandHost) renderSetupOutput(report setupReport, opts setupOptions, 
 			fmt.Fprintln(cli.stderr, "next:", last.Hint)
 		}
 	}
-	return exitCode
 }
 
 func (cli commandHost) printSetupPlain(report setupReport) error {

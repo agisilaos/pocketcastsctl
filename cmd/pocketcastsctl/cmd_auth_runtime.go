@@ -196,7 +196,7 @@ func (cli commandHost) renderAuthCommandError(command, code string, err error, m
 		return exitCode
 	}
 	if writeErr != nil {
-		format := reportFormat(mode == authOutputJSON)
+		format := reportFormat(mode == authOutputJSON, mode == authOutputPlain)
 		if applied {
 			cli.errf("%s: %s (%s), failed to write %s: %v. %s\n", command, code, partial.Outcome, format, writeErr, authOutputRecoveryHint)
 		} else {
@@ -208,7 +208,7 @@ func (cli commandHost) renderAuthCommandError(command, code string, err error, m
 
 func (cli commandHost) authSuccessStatus(command string, mode authOutputMode, err error) int {
 	if err != nil {
-		cli.errf("%s succeeded, but writing %s failed: %v. %s\n", command, reportFormat(mode == authOutputJSON), err, authOutputRecoveryHint)
+		cli.errf("%s succeeded, but writing %s failed: %v. %s\n", command, reportFormat(mode == authOutputJSON, mode == authOutputPlain), err, authOutputRecoveryHint)
 		return 1
 	}
 	return 0

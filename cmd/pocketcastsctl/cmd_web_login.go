@@ -54,6 +54,9 @@ func (cli invocation) runWebLogin(args []string, cfg config.Config) int {
 			return 1
 		}
 	}
-	fmt.Fprintf(cli.stdout, "opened Pocket Casts in %s\n", target.AppName)
+	if err := cli.writeLine("opened Pocket Casts in " + target.AppName); err != nil {
+		cli.errf("web login: browser opened, but writing the confirmation failed: %v. Check the browser and config show --saved before retrying.\n", err)
+		return 1
+	}
 	return 0
 }

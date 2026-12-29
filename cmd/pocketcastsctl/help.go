@@ -116,10 +116,12 @@ func (cli commandHost) runHelp(args []string) int {
 			return cli.unknownHelpTopic(args)
 		}
 	}
+	out := cli.checkedStdout()
+	cli.stdout = out
 	if len(args) == 1 {
 		if target, ok := playbackShortcuts[args[0]]; ok {
 			cli.printPlaybackShortcut(args[0], target)
-			return 0
+			return cli.outputStatus("help", out.err)
 		}
 	}
 	canonical, _ := resolveCompatibilityAlias(args)
@@ -131,7 +133,7 @@ func (cli commandHost) runHelp(args []string) int {
 	} else {
 		return cli.unknownHelpTopic(args)
 	}
-	return 0
+	return cli.outputStatus("help", out.err)
 }
 
 func (cli commandHost) unknownHelpTopic(args []string) int {

@@ -14,13 +14,11 @@ import (
 
 func (cli invocation) runConfig(args []string) int {
 	if len(args) == 0 || isHelpArg(args[0]) {
-		cli.printConfigHelp()
-		return 0
+		return cli.runHelp([]string{"config"})
 	}
 
 	if len(args) == 2 && (args[0] == "set" || args[0] == "path") && (args[1] == "-h" || args[1] == "--help") {
-		cli.printUsage("config " + args[0])
-		return 0
+		return cli.runHelp([]string{"config", args[0]})
 	}
 
 	switch args[0] {
@@ -58,7 +56,14 @@ func (cli invocation) runConfigInit(args []string) int {
 		fmt.Fprintf(cli.stderr, "failed to write config: %v\n", err)
 		return 1
 	}
-	fmt.Fprintln(cli.stdout, "wrote config:", config.Path())
+	return cli.savedConfigStatus(fs.Name(), cli.writeLine("wrote config: "+config.Path()))
+}
+
+func (cli commandHost) savedConfigStatus(name string, err error) int {
+	if err != nil {
+		cli.errf("%s: config saved, but writing the confirmation failed: %v. Check config show --saved before retrying.\n", name, err)
+		return 1
+	}
 	return 0
 }
 
@@ -88,8 +93,10 @@ func (cli invocation) runConfigShow(args []string) int {
 		if *jsonOut {
 			return cli.renderJSON("config show", outCfg)
 		}
+		out := cli.checkedStdout()
+		cli.stdout = out
 		cli.printSavedConfig(outCfg)
-		return 0
+		return cli.outputStatus(fs.Name(), out.err)
 	}
 
 	cfg, err := config.Load()
@@ -101,8 +108,10 @@ func (cli invocation) runConfigShow(args []string) int {
 	if *jsonOut {
 		return cli.renderJSON("config show", outCfg)
 	}
+	out := cli.checkedStdout()
+	cli.stdout = out
 	cli.printEffectiveConfig(outCfg)
-	return 0
+	return cli.outputStatus(fs.Name(), out.err)
 }
 
 func (cli invocation) runConfigSet(args []string) int {
@@ -130,8 +139,9 @@ func (cli invocation) runConfigSet(args []string) int {
 		fmt.Fprintf(cli.stderr, "config set failed: %v\n", err)
 		return 1
 	}
-	fmt.Fprintln(cli.stdout, "browser:", target.Name)
-	fmt.Fprintln(cli.stdout, "saved:", redactUserPath(config.Path()))
+	out := cli.checkedStdout()
+	fmt.Fprintln(out, "browser:", target.Name)
+	fmt.Fprintln(out, "saved:", redactUserPath(config.Path()))
 	if !target.Dedicated {
 		fmt.Fprintln(cli.stderr, "warning: Safari, Chrome, and Dia are the supported automation targets; other browsers are best effort")
 	}
@@ -141,8 +151,8 @@ func (cli invocation) runConfigSet(args []string) int {
 	if override := strings.TrimSpace(cli.getenv(config.EnvBrowserApp)); override != "" {
 		fmt.Fprintf(cli.stderr, "warning: %s=%s overrides the saved browser application in this shell\n", config.EnvBrowserApp, override)
 	}
-	fmt.Fprintln(cli.stdout, "next:", cli.cliCommand("doctor --quick"))
-	return 0
+	fmt.Fprintln(out, "next:", cli.cliCommand("doctor --quick"))
+	return cli.savedConfigStatus("config set", out.err)
 }
 
 func (cli commandHost) printEffectiveConfig(cfg config.Config) {

@@ -6,7 +6,7 @@
 
 ## Output modes
 
-- Primary command output is written to `stdout`.
+- Primary command output is written to `stdout`. Check the exit code before using redirected output. If a confirmation is cut off, inspect saved settings with `pocketcastsctl config show --saved` before retrying a change.
 - Diagnostics, warnings, prompts, and errors are written to `stderr`.
 - For scripting:
   - Prefer `--json` where available for structured output.

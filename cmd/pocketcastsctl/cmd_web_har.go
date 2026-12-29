@@ -13,8 +13,7 @@ import (
 
 func (cli invocation) runWeb(args []string, cfg config.Config) int {
 	if len(args) == 0 || isHelpArg(args[0]) {
-		cli.printWebHelp()
-		return 0
+		return cli.runHelp([]string{"web"})
 	}
 
 	switch args[0] {
@@ -188,8 +187,7 @@ func (cli commandHost) runWebAction(ctx context.Context, controller *browsercont
 
 func (cli invocation) runHAR(args []string) int {
 	if len(args) == 0 || isHelpArg(args[0]) {
-		cli.printHARHelp()
-		return 0
+		return cli.runHelp([]string{"har"})
 	}
 
 	switch args[0] {
@@ -224,8 +222,9 @@ func (cli invocation) runHARReport(report string, args []string) int {
 		if *jsonOut {
 			return cli.renderJSON("har graphql", sum)
 		}
-		fmt.Fprint(cli.stdout, har.FormatGraphQLOpsText(sum))
-		return 0
+		out := cli.checkedStdout()
+		fmt.Fprint(out, har.FormatGraphQLOpsText(sum))
+		return cli.outputStatus(fs.Name(), out.err)
 	}
 
 	sum, err := har.SummarizeFile(f, har.SummarizeOptions{Host: *host})
@@ -237,8 +236,9 @@ func (cli invocation) runHARReport(report string, args []string) int {
 	if *jsonOut {
 		return cli.renderJSON("har summarize", sum)
 	}
-	fmt.Fprint(cli.stdout, har.FormatSummaryText(sum))
-	return 0
+	out := cli.checkedStdout()
+	fmt.Fprint(out, har.FormatSummaryText(sum))
+	return cli.outputStatus(fs.Name(), out.err)
 }
 
 func (cli invocation) runHARRedact(args []string) int {

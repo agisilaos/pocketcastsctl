@@ -8,8 +8,7 @@ import (
 
 func (cli invocation) runAuth(args []string, cfg config.Config) int {
 	if len(args) == 0 || isHelpArg(args[0]) {
-		cli.printAuthHelp()
-		return 0
+		return cli.runHelp([]string{"auth"})
 	}
 
 	switch args[0] {

@@ -357,3 +357,59 @@ func TestShellScriptOutputFailure(t *testing.T) {
 		}
 	}
 }
+
+func TestHumanReportOutputFailure(t *testing.T) {
+	cli := outputFixture(t)
+	t.Chdir(t.TempDir())
+	if err := os.WriteFile("sample.har", []byte(`{"log":{"entries":[]}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("OSASCRIPT_OUT", `[{"title":"Example","href":"example"}]`)
+	for _, cmd := range []string{"--help", "help play", "help doctor", "queue api --help", "config path --help", "doctor explain doctor.config.missing", "doctor --quick", "config show", "config show --saved", "queue", "local status", "queue ls", "har summarize sample.har", "har graphql sample.har", "auth status", "auth verify", "setup verify"} {
+		t.Run(cmd, func(t *testing.T) {
+			args := strings.Fields(cmd)
+			code, out, diag := cli.runForTest(t, args, "")
+			if code != 0 || out == "" {
+				t.Fatalf("writable stdout: %d %q %q", code, out, diag)
+			}
+			checkWriteFailure(t, cli, args, 1)
+			checkShortWrite(t, cli, args, out[:1])
+		})
+	}
+}
+
+func TestQueueReportOutputFailure(t *testing.T) {
+	for _, body := range []string{continueOne, "not JSON"} {
+		cli := newInvocation("pc")
+		cli.continueFixture(t, body)
+		checkWriteFailure(t, cli, []string{"queue"}, 1)
+		checkWriteFailure(t, cli, []string{"queue", "--search", "no such show"}, 1)
+	}
+}
+
+func TestSavedChangeOutputFailure(t *testing.T) {
+	for _, cmd := range []string{"config init", "config set browser chrome", "web login --browser chrome"} {
+		t.Run(cmd, func(t *testing.T) {
+			cli := newInvocation("pc")
+			cli.isolateBrowserSettings(t)
+			cli.applicationAvailable = func(string) bool { return true }
+			cli.openWebLoginBrowser = func(string, string, ...string) error { return nil }
+			diag := checkWriteFailure(t, cli, strings.Fields(cmd), 1)
+			if !strings.Contains(diag, "config show --saved") {
+				t.Errorf("missing recovery guidance: %s", diag)
+			}
+			if _, err := os.Stat(config.Path()); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestDoctorRepairHumanOutputFailure(t *testing.T) {
+	cli := newInvocation("pc")
+	cli.setupEnvironmentForTest(t, false, false)
+	diag := checkWriteFailure(t, cli, strings.Fields("doctor --quick --fix --apply"), 1)
+	if !strings.Contains(diag, "after attempting repairs") {
+		t.Errorf("missing repair outcome: %s", diag)
+	}
+}
