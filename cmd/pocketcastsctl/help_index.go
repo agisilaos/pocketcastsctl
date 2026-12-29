@@ -84,6 +84,13 @@ func helpAliases() map[string][]string {
 	return aliases
 }
 
+var helpListModes = []string{"--list", "--plain", "--json"}
+
+func synopsisTokens(usage string) []string {
+	synopsis, _, _ := strings.Cut(usage, "\n")
+	return strings.FieldsFunc(synopsis, func(r rune) bool { return strings.ContainsRune(" []()|", r) })
+}
+
 func (entry helpEntry) matches(words []string) bool {
 	if len(words) == 0 {
 		return true
@@ -94,8 +101,7 @@ func (entry helpEntry) matches(words []string) bool {
 	for _, word := range words {
 		if strings.HasPrefix(word, "--") {
 			if options == nil {
-				synopsis, _, _ := strings.Cut(entry.Usage, "\n")
-				options = strings.FieldsFunc(synopsis+" "+aliases, func(r rune) bool { return strings.ContainsRune(" []()|", r) })
+				options = append(synopsisTokens(entry.Usage), strings.Fields(aliases)...)
 			}
 			if !slices.Contains(options, word) {
 				return false

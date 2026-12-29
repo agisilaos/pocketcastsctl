@@ -70,7 +70,22 @@ func helpCompletion() completionCommand {
 		}
 		return node
 	}
-	return branch("", "help")
+	root := branch("", "help")
+	// A directory query treats options as literal search terms.
+	terms := slices.Clone(children[""])
+	for name := range commandSummaries {
+		for _, token := range synopsisTokens(usageText[name]) {
+			if strings.HasPrefix(token, "--") {
+				terms = append(terms, token)
+			}
+		}
+	}
+	slices.Sort(terms)
+	terms = slices.Compact(terms)
+	for _, mode := range helpListModes {
+		root.children = append(root.children, completionCommand{name: mode, values: terms})
+	}
+	return root
 }
 
 func (cli invocation) completionTree() completionCommand {
