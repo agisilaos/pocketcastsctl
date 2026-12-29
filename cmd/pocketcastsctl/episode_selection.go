@@ -174,7 +174,8 @@ func (cli commandHost) selectPlayback(queue, rows []queueOccurrence, selector st
 	}
 	const shown = 8
 	limit := shown + 1 // One more signals truncation in the diagnostic.
-	if !dryRun && cli.playbackTerminal() {
+	interactive := !dryRun && cli.playbackTerminal()
+	if interactive {
 		limit = 0
 	}
 	var matches []queueOccurrence
@@ -195,7 +196,7 @@ func (cli commandHost) selectPlayback(queue, rows []queueOccurrence, selector st
 	case 1:
 		return matches[0], false, nil
 	}
-	if limit == 0 {
+	if interactive {
 		chosen, err := promptTitle(matches, cli.stdin, cli.stderr)
 		return chosen, true, err
 	}

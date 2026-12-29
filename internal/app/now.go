@@ -33,6 +33,9 @@ type nowCollectorFuncs struct {
 	api   func(context.Context) (NowAuthStatus, NowQueueStatus, error)
 }
 
+// NowActionPrefix is the canonical command prefix in dashboard reports.
+const NowActionPrefix = "pocketcastsctl "
+
 type NowSnapshot struct {
 	GeneratedAt time.Time              `json:"generated_at"`
 	Web         NowWebPlaybackSnapshot `json:"web"`
@@ -163,7 +166,7 @@ func collectNowSnapshot(ctx context.Context, configPath string, collectors nowCo
 	commands := s.SuggestedCommands()
 	s.Actions = make([]string, len(commands))
 	for i, args := range commands {
-		s.Actions[i] = "pocketcastsctl " + strings.Join(args, " ")
+		s.Actions[i] = NowActionPrefix + strings.Join(args, " ")
 	}
 	return s, apiErr
 }

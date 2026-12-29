@@ -279,7 +279,7 @@ func (cli invocation) printNowHuman(s app.NowSnapshot, cfg config.Config) {
 	// Display the same recommendations as JSON. Interactive dispatch still
 	// takes structured arguments from SuggestedCommands.
 	for i, action := range s.Actions {
-		fmt.Fprintf(cli.stdout, "  %d. %s\n", i+1, cli.cliCommand(strings.TrimPrefix(action, "pocketcastsctl ")))
+		fmt.Fprintf(cli.stdout, "  %d. %s\n", i+1, cli.cliCommand(strings.TrimPrefix(action, app.NowActionPrefix)))
 	}
 }
 
