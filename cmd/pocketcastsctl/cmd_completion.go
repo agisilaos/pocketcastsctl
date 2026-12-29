@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"sort"
 	"strings"
 
 	"pocketcastsctl/internal/browsercontrol"
@@ -75,16 +74,15 @@ func (cli invocation) completionTree() completionCommand {
 	tabs := []completionOption{value("browser", browsers...), value("browser-app"), {name: "json"}, {name: "plain"}}
 	reorder := flags("dry-run", "json", "raw")
 	picker := []completionOption{value("search"), value("limit"), {name: "recent"}, {name: "unplayed"}, {name: "in-progress"}}
-	var doctorCodes []string
-	for code := range cli.doctorCodeCatalog("") {
-		doctorCodes = append(doctorCodes, code)
-	}
-	sort.Strings(doctorCodes)
+	doctorCodes := slices.Sorted(maps.Keys(cli.doctorCodeCatalog("")))
+	shells := []string{"bash", "zsh", "fish"}
+	remove := flags("dry-run", "force", "no-input", "raw")
+	report := []completionOption{value("host"), {name: "json"}}
 	listing := append(flags("json", "raw", "plain"), value("search"), value("limit"))
 	tree := completionCommand{children: []completionCommand{
-		{name: "alias", values: []string{"bash", "zsh", "fish"}},
+		{name: "alias", values: shells},
 		{name: "help"}, {name: "version"},
-		{name: "completion", values: []string{"bash", "zsh", "fish"}},
+		{name: "completion", values: shells},
 		leaf("continue", slices.Concat(flags("local", "dry-run"), browser, []completionOption{value("web-base")})...),
 		leaf("now", append(flags("json", "plain", "watch", "interactive", "verify-auth"), value("interval"), value("max-updates"))...),
 		{name: "doctor", options: flags("json", "plain", "quick", "full", "fix", "apply"), children: []completionCommand{
@@ -110,7 +108,7 @@ func (cli invocation) completionTree() completionCommand {
 			{name: "api", children: []completionCommand{
 				leaf("ls", listing...),
 				leaf("add", value("episode-json"), value("uuid"), value("podcast"), value("title"), value("published"), value("url"), completionOption{name: "raw"}),
-				withOperands("rm", flags("dry-run", "force", "no-input", "raw")...), withOperands("remove", flags("dry-run", "force", "no-input", "raw")...),
+				withOperands("rm", remove...), withOperands("remove", remove...),
 				withOperands("play", slices.Concat([]completionOption{value("search"), value("web-base")}, flags("dry-run"), browser)...),
 				leaf("pick", slices.Concat(picker, flags("no-play"), browser, []completionOption{value("web-base")})...),
 				withOperands("bump", reorder...), withOperands("move", reorder...), leaf("dedupe", reorder...),
@@ -120,7 +118,7 @@ func (cli invocation) completionTree() completionCommand {
 			leaf("pick", slices.Concat(picker, flags("from-start"))...),
 			withOperands("play", flags("from-start", "dry-run")...), leaf("pause"), leaf("resume"), leaf("stop"), leaf("status", output...),
 		}},
-		{name: "har", children: []completionCommand{withOperands("summarize", value("host"), completionOption{name: "json"}), withOperands("graphql", value("host"), completionOption{name: "json"}), leaf("redact")}},
+		{name: "har", children: []completionCommand{withOperands("summarize", report...), withOperands("graphql", report...), leaf("redact")}},
 	}}
 	// Reuse canonical flag scopes, including browser values and trailing flags.
 	paths := map[string]completionCommand{}
@@ -141,19 +139,24 @@ func (cli invocation) completionTree() completionCommand {
 func walkCompletion(node completionCommand, path string, visit func(completionCommand, string)) {
 	visit(node, path)
 	for _, child := range node.children {
-		childPath := strings.TrimSpace(path + " " + child.name)
+		childPath := child.name
+		if path != "" {
+			childPath = path + " " + child.name
+		}
 		walkCompletion(child, childPath, visit)
 	}
 }
 
 func (node completionCommand) completionTokens() (children, options, valueOptions []string) {
-	for _, child := range node.children {
-		children = append(children, child.name)
+	children = make([]string, len(node.children))
+	for i, child := range node.children {
+		children[i] = child.name
 	}
-	for _, option := range node.options {
-		options = append(options, "--"+option.name)
+	options = make([]string, len(node.options))
+	for i, option := range node.options {
+		options[i] = "--" + option.name
 		if option.takesValue {
-			valueOptions = append(valueOptions, "--"+option.name)
+			valueOptions = append(valueOptions, options[i])
 		}
 	}
 	return children, options, valueOptions
@@ -171,15 +174,31 @@ func completionQuote(value string) string {
 }
 
 func completionFishQuote(value string) string {
-	return "'" + strings.NewReplacer("\\", "\\\\", "'", "\\'").Replace(value) + "'"
+	// Most command words need neither escape.
+	value = strings.ReplaceAll(value, "\\", "\\\\")
+	return "'" + strings.ReplaceAll(value, "'", "\\'") + "'"
 }
 
 func completionWords(words []string, quote func(string) string) string {
-	quoted := make([]string, len(words))
-	for i, word := range words {
-		quoted[i] = quote(word)
+	if len(words) == 0 {
+		return ""
 	}
-	return strings.Join(quoted, " ")
+	if len(words) == 1 {
+		return quote(words[0])
+	}
+	var b strings.Builder
+	size := 3*len(words) - 1
+	for _, word := range words {
+		size += len(word)
+	}
+	b.Grow(size)
+	for i, word := range words {
+		if i > 0 {
+			b.WriteByte(' ')
+		}
+		b.WriteString(quote(word))
+	}
+	return b.String()
 }
 
 // Local status accepts both formats with JSON taking precedence. Only
@@ -206,8 +225,11 @@ var completionExclusions = []struct {
 
 // Both array-based shells use the same resolver. The small adapters below
 // handle their different word indexing and candidate-registration APIs.
-func renderArrayCompletion(tree completionCommand) string {
-	var b strings.Builder
+func renderArrayCompletion(tree completionCommand, header, adapter string) string {
+	var b, choices strings.Builder
+	// The generated scripts currently span 18–26 KiB.
+	b.Grow(18 << 10)
+	b.WriteString(header)
 	b.WriteString(`_pocketcastsctl_unquote() {
   local part="$1" prefix='' quote
   if [[ "$part" == -?*=* ]]; then
@@ -242,6 +264,11 @@ _pocketcastsctl_candidates() {
 	walkCompletion(tree, "", func(node completionCommand, path string) {
 		children, options, valueOptions := node.completionTokens()
 		fmt.Fprintf(&b, "      %s) children=(%s); option_names=(%s); value_options=(%s); values=(%s); after_arguments=%d ;;\n", completionQuote(path), completionWords(children, completionQuote), completionWords(options, completionQuote), completionWords(valueOptions, completionQuote), completionWords(node.values, completionQuote), completionBool(node.flagsAfterArguments))
+		for _, option := range node.options {
+			if len(option.values) > 0 {
+				fmt.Fprintf(&choices, "      %s) choices=(%s) ;;\n", completionQuote(path+"|--"+option.name), completionWords(option.values, completionQuote))
+			}
+		}
 	})
 	b.WriteString(`      *) return ;;
     esac
@@ -294,13 +321,7 @@ _pocketcastsctl_candidates() {
     choices=()
     case "$command_path|$pending" in
 `)
-	walkCompletion(tree, "", func(node completionCommand, path string) {
-		for _, option := range node.options {
-			if len(option.values) > 0 {
-				fmt.Fprintf(&b, "      %s) choices=(%s) ;;\n", completionQuote(path+"|--"+option.name), completionWords(option.values, completionQuote))
-			}
-		}
-	})
+	b.WriteString(choices.String())
 	b.WriteString(`    esac
   elif [[ $end_options -eq 1 ]]; then
     choices=("${values[@]}")
@@ -316,11 +337,14 @@ _pocketcastsctl_candidates() {
   return 0
 }
 `)
+	b.WriteString(adapter)
 	return b.String()
 }
 
 func renderFishCompletion(tree completionCommand) string {
-	var b strings.Builder
+	var b, choices strings.Builder
+	// The generated scripts currently span 18–26 KiB.
+	b.Grow(18 << 10)
 	b.WriteString(`function __pocketcastsctl_candidates
     set -l tokens (commandline -opc)
     set -e tokens[1]
@@ -350,6 +374,11 @@ func renderFishCompletion(tree completionCommand) string {
 	walkCompletion(tree, "", func(node completionCommand, path string) {
 		children, options, valueOptions := node.completionTokens()
 		fmt.Fprintf(&b, "            case %s\n                set children %s\n                set option_names %s\n                set value_options %s\n                set values %s\n                set after_arguments %d\n", completionFishQuote(path), completionWords(children, completionFishQuote), completionWords(options, completionFishQuote), completionWords(valueOptions, completionFishQuote), completionWords(node.values, completionFishQuote), completionBool(node.flagsAfterArguments))
+		for _, option := range node.options {
+			if len(option.values) > 0 {
+				fmt.Fprintf(&choices, "            case %s\n                set choices %s\n", completionFishQuote(path+"|--"+option.name), completionWords(option.values, completionFishQuote))
+			}
+		}
 	})
 	b.WriteString(`            case '*'
                 return
@@ -424,13 +453,7 @@ func renderFishCompletion(tree completionCommand) string {
         set choices
         switch "$command_path|$pending"
 `)
-	walkCompletion(tree, "", func(node completionCommand, path string) {
-		for _, option := range node.options {
-			if len(option.values) > 0 {
-				fmt.Fprintf(&b, "            case %s\n                set choices %s\n", completionFishQuote(path+"|--"+option.name), completionWords(option.values, completionFishQuote))
-			}
-		}
-	})
+	b.WriteString(choices.String())
 	b.WriteString(`        end
     else if test $end_options -eq 1
         set choices $values
@@ -455,7 +478,7 @@ complete -c pocketcastsctl -f -a '(__pocketcastsctl_candidates)'
 func (cli invocation) completionScript(shell string) (string, bool) {
 	switch shell {
 	case "bash":
-		return "#!/usr/bin/env bash\n" + renderArrayCompletion(cli.completionTree()) + `_pocketcastsctl_completions() {
+		return renderArrayCompletion(cli.completionTree(), "#!/usr/bin/env bash\n", `_pocketcastsctl_completions() {
   # Bash through 4.2 reports COMP_POINT in bytes. Newer Bash reports
   # characters, so leave the active locale in place for its string offsets.
   if (( BASH_VERSINFO[0] < 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] <= 2) )); then
@@ -517,9 +540,9 @@ func (cli invocation) completionScript(shell string) (string, bool) {
   )
 }
 complete -F _pocketcastsctl_completions pocketcastsctl
-`, true
+`), true
 	case "zsh":
-		return "#compdef pocketcastsctl\n" + renderArrayCompletion(cli.completionTree()) + `_pocketcastsctl_completions() {
+		return renderArrayCompletion(cli.completionTree(), "#compdef pocketcastsctl\n", `_pocketcastsctl_completions() {
   local output unquoted cur="${(Q)words[CURRENT]}"
   local -a candidates prior
   if (( CURRENT > 2 )); then prior=("${(@Q)words[2,CURRENT-1]}"); fi
@@ -534,7 +557,7 @@ complete -F _pocketcastsctl_completions pocketcastsctl
   compadd -a candidates
 }
 _pocketcastsctl_completions "$@"
-`, true
+`), true
 	case "fish":
 		return renderFishCompletion(cli.completionTree()), true
 	default:
