@@ -41,7 +41,19 @@ func (w *checkedWriter) Write(p []byte) (int, error) {
 		return 0, w.err
 	}
 	n, err := w.dst.Write(p)
-	if err == nil && n != len(p) {
+	return w.record(n, len(p), err)
+}
+
+func (w *checkedWriter) WriteString(s string) (int, error) {
+	if w.err != nil {
+		return 0, w.err
+	}
+	n, err := io.WriteString(w.dst, s)
+	return w.record(n, len(s), err)
+}
+
+func (w *checkedWriter) record(n, size int, err error) (int, error) {
+	if err == nil && n != size {
 		err = io.ErrShortWrite
 	}
 	w.err = err
@@ -49,7 +61,7 @@ func (w *checkedWriter) Write(p []byte) (int, error) {
 }
 
 func (cli commandHost) writeLine(line string) error {
-	_, err := fmt.Fprintln(cli.checkedStdout(), line)
+	_, err := cli.checkedStdout().WriteString(line + "\n")
 	return err
 }
 

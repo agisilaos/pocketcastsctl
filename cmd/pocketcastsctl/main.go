@@ -62,7 +62,7 @@ func (cli invocation) runWithConfigLoader(args []string, loadConfig configLoader
 		}
 		if help, ok := cli.probeDirectFlagHelp(args, topic, argumentStart); ok {
 			out := cli.checkedStderr()
-			fmt.Fprint(out, help)
+			out.WriteString(help)
 			if hasLocalVariant(shortcut) && args[0] != "local" {
 				fmt.Fprintf(out, "\nFor local playback use pocketcastsctl %s --local. See pocketcastsctl help %s.\n", shortcut, shortcut)
 			}

@@ -434,3 +434,22 @@ func TestHumanSessionOutputFailure(t *testing.T) {
 		})
 	}
 }
+
+type shortStringWriter struct{ bytes.Buffer }
+
+func (w *shortStringWriter) WriteString(s string) (int, error) {
+	return w.Buffer.WriteString(s[:1])
+}
+
+func TestCheckedWriterMixedShortWrite(t *testing.T) {
+	var dst shortStringWriter
+	out := &checkedWriter{dst: &dst}
+	if n, err := io.WriteString(out, "abc"); n != 1 || err != io.ErrShortWrite {
+		t.Fatalf("short write = %d, %v", n, err)
+	}
+	out.Write([]byte("d"))
+	out.WriteString("ef")
+	if dst.String() != "a" || out.err != io.ErrShortWrite {
+		t.Fatalf("output = %q, err = %v", dst.String(), out.err)
+	}
+}

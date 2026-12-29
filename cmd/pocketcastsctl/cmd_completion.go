@@ -23,7 +23,7 @@ func (cli invocation) runCompletion(args []string) int {
 		fmt.Fprintf(cli.stderr, "unknown shell: %s (supported: bash, zsh, fish)\n", shell)
 		return 2
 	}
-	_, err := fmt.Fprint(cli.checkedStdout(), script)
+	_, err := cli.checkedStdout().WriteString(script)
 	return cli.plainStatus("completion", err)
 }
 

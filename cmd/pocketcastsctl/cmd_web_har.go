@@ -219,7 +219,7 @@ func (cli invocation) runHARReport(report string, args []string) int {
 			return cli.renderJSON("har graphql", sum)
 		}
 		out := cli.checkedStdout()
-		fmt.Fprint(out, har.FormatGraphQLOpsText(sum))
+		out.WriteString(har.FormatGraphQLOpsText(sum))
 		return cli.outputStatus(fs.Name(), out.err)
 	}
 
@@ -233,7 +233,7 @@ func (cli invocation) runHARReport(report string, args []string) int {
 		return cli.renderJSON("har summarize", sum)
 	}
 	out := cli.checkedStdout()
-	fmt.Fprint(out, har.FormatSummaryText(sum))
+	out.WriteString(har.FormatSummaryText(sum))
 	return cli.outputStatus(fs.Name(), out.err)
 }
 
