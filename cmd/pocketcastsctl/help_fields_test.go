@@ -2,19 +2,30 @@ package main
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"pocketcastsctl/internal/app"
-
 	"pocketcastsctl/internal/browsercontrol"
+	"pocketcastsctl/internal/config"
 	"pocketcastsctl/internal/har"
 	"pocketcastsctl/internal/pocketcasts"
 )
 
 func TestHelpFieldTypes(t *testing.T) {
 	reports := map[string]any{
+		"help --json":          []helpEntry{},
+		"help --json-flags":    []flagDescription{},
+		"help --json-examples": []exampleDescription{},
+		"help --json-fields":   []fieldDescription{},
+		"auth login":           authSuccessReport{},
+		"auth refresh":         authSuccessReport{},
+		"auth import-browser":  authSuccessReport{},
+		"auth logout":          logoutReport{},
+		"config show --saved":  config.SavedConfig{},
+
 		"doctor":                     doctorReport{},
 		"doctor explain":             doctorExplanation{},
 		"doctor explain --list":      []doctorListing{},
@@ -45,7 +56,11 @@ func TestHelpFieldTypes(t *testing.T) {
 		for _, section := range fieldGuide {
 			for _, cmd := range section.commands {
 				key := strings.TrimSpace(cmd + " " + section.modifier)
-				if reports[key] == nil || !strings.Contains(usageText[cmd], "--json") {
+				supported := strings.Contains(usageText[cmd], "--json")
+				if cmd == "help" {
+					supported = slices.Contains(helpListModes, section.modifier) && section.modes() == section.modifier
+				}
+				if reports[key] == nil || !supported {
 					t.Fatalf("unrecognized report %s", cmd)
 				}
 				if name != key {

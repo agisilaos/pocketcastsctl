@@ -62,6 +62,19 @@ pocketcastsctl help --json-examples --dry-run |
 
 ### Look up JSON fields offline
 
+Look up help exports using the exact mode as a search term. To check
+the stored configuration shape, include `--saved`. Session metadata
+can include account identifiers and email even with headers masked.
+The login, import, refresh and logout entries describe success output.
+On failure check the exit code before relying on any fields.
+
+```bash
+pocketcastsctl help --fields help --json-flags
+pocketcastsctl help --fields --json-examples
+pocketcastsctl help --fields --saved
+pocketcastsctl help --fields logout warning
+```
+
 `pocketcastsctl help --fields` lists jq paths for account and browser queues,
 reorder previews, queue statistics, Web Player and local status, API session
 status and verification, the dashboard, setup, Doctor and HAR reports. Search by command, field name, type or description. A question mark

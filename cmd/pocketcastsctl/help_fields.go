@@ -18,6 +18,62 @@ type fieldSection struct {
 // Shared fields appear once. Modifiers distinguish reports with different
 // shapes, such as a single Doctor explanation and a list of diagnostics.
 var fieldGuide = []fieldSection{
+	{commands: []string{"help"}, modifier: "--json", fields: []jsonField{
+		{".[].command", "string", "Canonical command path, excluding the executable and shortcuts."},
+		{".[].summary", "string", "Short task description used when searching help."},
+		{".[].usage", "string", "Command synopsis, which can include additional lines of usage guidance."},
+		{".[].aliases", "array?", "Alternative invocation paths, including shortcuts with a mode flag. Deprecated spellings are excluded."},
+	}},
+	{commands: []string{"help"}, modifier: "--json-flags", fields: []jsonField{
+		{".[].flag", "string", "Long option name including both leading hyphens."},
+		{".[].description", "string", "Effect of the option within this group of commands."},
+		{".[].commands", "array", "Sorted canonical commands matching this flag meaning and the current search."},
+		{".[].takes_value", "boolean", "True if the option expects an argument. Boolean switches can stand alone."},
+		{".[].value_hint", "string?", "Human guidance on supplying an argument, absent for switches."},
+	}},
+	{commands: []string{"help"}, modifier: "--json-examples", fields: []jsonField{
+		{".[].task", "string", "Goal of the example, searchable alongside its arguments."},
+		{".[].args", "array", "Ordered literal arguments without the executable. Replace sample inputs before use."},
+	}},
+	{commands: []string{"help"}, modifier: "--json-fields", fields: []jsonField{
+		{".[].commands", "array", "Canonical commands sharing the report field."},
+		{".[].options", "array", "Output selectors for this report shape. Required operands are separate."},
+		{".[].path", "string", "jq expression relative to the complete report, including any array iteration."},
+		{".[].type", "string", "JSON type when the value is present and non-null."},
+		{".[].optional", "boolean", "True if the key can be absent from its parent."},
+		{".[].nullable", "boolean", "True if an explicit JSON null is a documented value."},
+		{".[].description", "string", "Meaning of the value and any relevant units or interpretation limits."},
+	}},
+	{commands: []string{"auth login", "auth refresh", "auth import-browser", "auth logout"}, modifier: "", fields: []jsonField{
+		{".command", "string", "Authentication operation that completed successfully."},
+		{".status", "string", "The value ok indicates success. Check the process exit code for failures."},
+	}},
+	{commands: []string{"auth login", "auth refresh", "auth import-browser"}, modifier: "", fields: []jsonField{
+		{".method", "string", "Sign-in method recorded for the resulting session."},
+		{".scope", "string", "Access scope reported for the resulting session."},
+		{".email", "string?", "Session email when available. Remove personal data before sharing."},
+		{".expires_at", "number?", "Positive Unix expiry timestamp in seconds. Omission does not establish permanent access."},
+		{".browser", "string?", "Browser selected as the session source during import only."},
+		{".profile", "string?", "Browser profile name reported by an import when available."},
+	}},
+	{commands: []string{"auth logout"}, modifier: "", fields: []jsonField{
+		{".warning", "string?", "A token from the environment still overrides saved sessions after logout."},
+	}},
+	{commands: []string{"config show"}, modifier: "--saved", fields: []jsonField{
+		{".browser", "string?", "Stored browser choice before defaults and environment overrides."},
+		{".browser_app", "string?", "Saved macOS application name. An empty string differs from an absent key."},
+		{".url_contains", "string?", "Stored substring for selecting a Web Player tab."},
+		{".api_base_url", "string?", "Saved API address. Sensitive or invalid addresses can be masked."},
+		{".api_headers", "object?", "Stored header names with nonblank values masked by default."},
+		{".auth", "object?", "Stored session metadata. Its presence does not verify API access."},
+		{".auth.session_key", "string?", "Credential store reference for the saved session. This is not a bearer token."},
+		{".auth.account_id", "string?", "Stored account identifier, which can be personal information."},
+		{".auth.email", "string?", "Stored account address. Redaction of API headers does not hide this field."},
+		{".auth.method", "string?", "Method recorded when saving the session."},
+		{".auth.scope", "string?", "Stored scope, which can differ from the active environment session."},
+		{".auth.expires_at", "number?", "Saved Unix expiry time in seconds, independent of the current credential source."},
+	}},
+
 	{commands: []string{"queue api stats"}, fields: []jsonField{
 		{".total", "number", "Matching occurrences after paging, including repeated episodes."},
 		{".unique_episodes", "number", "Different episode IDs on the page, ignoring case and outer whitespace."},
@@ -204,6 +260,9 @@ var fieldGuide = []fieldSection{
 }
 
 func (section fieldSection) modes() string {
+	if section.commands[0] == "help" {
+		return section.modifier
+	}
 	if section.modifier != "" {
 		return section.modifier + " --json"
 	}
