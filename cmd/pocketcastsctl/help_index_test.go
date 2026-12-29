@@ -234,3 +234,16 @@ func TestHelpDirectory(t *testing.T) {
 		t.Error(got)
 	}
 }
+
+func TestHARMinCountFlagNotes(t *testing.T) {
+	const threshold = "Hide groups below a request count."
+	for _, command := range []string{"har hosts", "har statuses", "har summarize"} {
+		if got := flagNote(command, "--min-count"); got != threshold {
+			t.Errorf("%s --min-count: got %q, want %q", command, got, threshold)
+		}
+	}
+	const graphql = threshold + " Positive thresholds exclude unnamed paths."
+	if got := flagNote("har graphql", "--min-count"); got != graphql {
+		t.Errorf("har graphql --min-count: got %q, want %q", got, graphql)
+	}
+}

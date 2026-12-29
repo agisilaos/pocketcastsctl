@@ -55,7 +55,7 @@ var flagNotes = map[string]string{
 	"--max-updates":    "Stop watch mode after N snapshots. Zero keeps watching.",
 	"--status":         "Match an HTTP code (404), class (4xx) or unknown for missing or out-of-range responses.",
 	"--method":         "Match an HTTP method such as POST without regard to case.",
-	"--min-count":      "Hide groups below a request count. Positive thresholds exclude unnamed paths.",
+	"--min-count":      "Hide groups below a request count.",
 	"--no-input":       "Disable interactive prompts.",
 	"--no-play":        "Print the chosen episode UUID without opening the Web Player.",
 	"--password-stdin": "Read the password from standard input so it stays out of command arguments.",
@@ -87,6 +87,8 @@ func flagNote(command, flag string) string {
 		return "Choose columns for plain or JSON Lines output from " + strings.Join(plainTables[command].names(), ", ") + "."
 	}
 	switch command + " " + flag {
+	case "har graphql --min-count":
+		return flagNotes[flag] + " Positive thresholds exclude unnamed paths."
 	case "har measures --min-count":
 		return "Require this many usable samples per group, ignoring missing measurements."
 	case "har measures --top":
