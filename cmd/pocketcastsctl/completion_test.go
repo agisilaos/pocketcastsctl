@@ -235,6 +235,16 @@ func TestCompletionValuesAndScope(t *testing.T) {
 		cur   string
 		want  []string
 	}{
+		{"json episode hides individual fields", []string{"queue", "api", "add", "--episode-json", "{}"}, "--", []string{"--episode-json", "--raw"}},
+		{"individual field hides JSON", []string{"queue", "api", "add", "--title", "hello"}, "--ep", nil},
+		{"explicit empty field still conflicts", []string{"queue", "api", "add", "--url="}, "--ep", nil},
+		{"literal title flag value", []string{"queue", "api", "add", "--title", "--episode-json"}, "--po", []string{"--podcast"}},
+		{"help shortcut", []string{"help"}, "pla", []string{"play"}},
+		{"help nested group", []string{"help", "queue"}, "", []string{"api", "ls"}},
+		{"help alias", []string{"help", "queue", "api"}, "re", []string{"remove"}},
+		{"help config leaf", []string{"help", "config", "set"}, "", nil},
+		{"help excludes version", []string{"help"}, "ver", nil},
+		{"help setup", []string{"help", "setup"}, "", []string{"run", "check", "auth", "verify"}},
 		{"local status formats", []string{"local", "status", "--json"}, "--p", []string{"--plain"}},
 		{"local shortcut formats", []string{"status", "--local", "--plain"}, "--j", []string{"--json"}},
 		{"web status formats", []string{"status", "--json"}, "--p", nil},

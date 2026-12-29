@@ -43,6 +43,49 @@ type completionOption struct {
 	values     []string
 }
 
+// Help accepts topic words, not the command's flags or operands. Only
+// branches need resolver entries. Leaves are final word suggestions.
+func helpCompletion() completionCommand {
+	children := make(map[string][]string)
+	add := func(topic string) {
+		parent, word := "", topic
+		if split := strings.LastIndexByte(topic, ' '); split >= 0 {
+			parent, word = topic[:split], topic[split+1:]
+		}
+		children[parent] = append(children[parent], word)
+	}
+	for topic := range usageText {
+		add(topic)
+	}
+	for shortcut := range playbackShortcuts {
+		add(shortcut)
+	}
+	for _, alias := range compatibilityAliases {
+		if !alias.deprecated {
+			add(strings.Join(alias.name, " "))
+		}
+	}
+	var branch func(string, string) completionCommand
+	branch = func(path, name string) completionCommand {
+		node := completionCommand{name: name}
+		words := children[path]
+		slices.Sort(words)
+		for _, word := range words {
+			next := word
+			if path != "" {
+				next = path + " " + word
+			}
+			if len(children[next]) > 0 {
+				node.children = append(node.children, branch(next, word))
+			} else {
+				node.values = append(node.values, word)
+			}
+		}
+		return node
+	}
+	return branch("", "help")
+}
+
 func (cli invocation) completionTree() completionCommand {
 	browsers := browsercontrol.BrowserNames()
 	imports := []string{"chrome", "dia", "safari"}
@@ -80,7 +123,7 @@ func (cli invocation) completionTree() completionCommand {
 	listing := append(flags("json", "raw", "plain"), value("search"), value("limit"))
 	tree := completionCommand{children: []completionCommand{
 		{name: "alias", values: shells},
-		{name: "help"}, {name: "version"},
+		helpCompletion(), {name: "version"},
 		{name: "completion", values: shells},
 		leaf("continue", slices.Concat(flags("local", "dry-run"), browser, []completionOption{value("web-base")})...),
 		leaf("now", append(flags("json", "plain", "watch", "interactive", "verify-auth"), value("interval"), value("max-updates"))...),
@@ -120,8 +163,13 @@ func (cli invocation) completionTree() completionCommand {
 		{name: "har", children: []completionCommand{withOperands("summarize", report...), withOperands("graphql", report...), leaf("redact")}},
 	}}
 	// Reuse canonical flag scopes, including browser values and trailing flags.
-	paths := map[string]completionCommand{}
-	walkCompletion(tree, "", func(node completionCommand, path string) { paths[path] = node })
+	paths := make(map[string]completionCommand, len(playbackShortcuts)+3)
+	for _, group := range tree.children {
+		switch group.name {
+		case "web", "local", "queue":
+			walkCompletion(group, group.name, func(node completionCommand, path string) { paths[path] = node })
+		}
+	}
 	for _, name := range slices.Sorted(maps.Keys(playbackShortcuts)) {
 		node := paths[playbackShortcuts[name]]
 		node.name = name
@@ -195,7 +243,13 @@ func completionWords(words []string, quote func(string) string) string {
 		if i > 0 {
 			b.WriteByte(' ')
 		}
-		b.WriteString(quote(word))
+		if strings.ContainsAny(word, "'\\") {
+			b.WriteString(quote(word))
+		} else {
+			b.WriteByte('\'')
+			b.WriteString(word)
+			b.WriteByte('\'')
+		}
 	}
 	return b.String()
 }
@@ -206,6 +260,12 @@ var completionExclusions = []struct {
 	option string
 	hides  []string
 }{
+	{"--episode-json", []string{"--uuid", "--podcast", "--title", "--published", "--url"}},
+	{"--uuid", []string{"--episode-json"}},
+	{"--podcast", []string{"--episode-json"}},
+	{"--title", []string{"--episode-json"}},
+	{"--published", []string{"--episode-json"}},
+	{"--url", []string{"--episode-json"}},
 	{"--local", []string{"--browser", "--browser-app", "--url-contains", "--web-base"}},
 	{"--browser", []string{"--local"}},
 	{"--browser-app", []string{"--local"}},
@@ -330,8 +390,9 @@ _pocketcastsctl_candidates() {
     choices=("${option_names[@]}" "${values[@]}")
   fi
   for candidate in "${choices[@]}"; do
+    [[ "$candidate" == "$cur"* ]] || continue
     _pocketcastsctl_has_word "$candidate" "${excluded[@]}" && continue
-    [[ "$candidate" == "$cur"* ]] && printf '%s\n' "$prefix$candidate"
+    printf '%s\n' "$prefix$candidate"
   done
   return 0
 }
@@ -421,7 +482,7 @@ func renderFishCompletion(tree completionCommand) string {
                 end
                 continue
             end
-            set -a active "$option"
+            contains -- "$option" $active; or set -a active "$option"
             continue
         end
         if test $after_arguments -eq 0

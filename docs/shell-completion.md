@@ -4,8 +4,13 @@
 
 Generate a script with `pocketcastsctl completion bash`, `zsh`, or `fish`.
 Completions suggest flags for the current command, browser names where
-supported, and diagnostic codes for `doctor explain`. After upgrading, regenerate
-the script and reload your shell to pick up the new checks for incompatible flags.
+supported, and diagnostic codes for `doctor explain`. Type `pocketcastsctl help `
+and press Tab for help topics. Keep going after `help queue api ` to see the
+operations for that group. Help completion stops at the last topic word.
+Use the command itself to complete flags.
+
+After upgrading, regenerate the script and reload your shell to pick up
+the new checks for incompatible flags.
 
 **For automated setup**, write the script to a temporary file. Check that
 `alias` or `completion` exited 0 before loading it or replacing a working
@@ -56,6 +61,12 @@ Try pressing Tab after `pocketcastsctl queue api rm <episode-uuid> --d` (replace
 
 After `pocketcastsctl doctor --quick --f`, Tab should offer `--fix` and omit
 `--full`. Completion also hides incompatible `now` modes and picker filters.
+
+To check the two input forms for `queue api add`, type
+`pocketcastsctl queue api add --uuid= --` and press Tab. The shell
+should omit `--episode-json`. With `--episode-json` supplied, it should
+omit the individual episode fields. Press Ctrl-C to discard the line.
+These checks require no sign-in.
 
 ## Optional pc alias
 
