@@ -85,6 +85,8 @@ func helpCompletion() completionCommand {
 	for _, mode := range helpListModes {
 		values := terms
 		switch mode {
+		case "--layout", "--json-layout":
+			values = layoutTerms()
 		case "--examples", "--json-examples":
 			values = exampleTerms()
 		case "--fields", "--json-fields":

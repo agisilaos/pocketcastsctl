@@ -18,6 +18,14 @@ type fieldSection struct {
 // Shared fields appear once. Modifiers distinguish reports with different
 // shapes, such as a single Doctor explanation and a list of diagnostics.
 var fieldGuide = []fieldSection{
+	{commands: []string{"help"}, modifier: "--json-layout", fields: []jsonField{
+		{".[].command", "string", "Canonical command path for the plain report."},
+		{".[].options", "array", "Output selectors for this layout. A command may also need operands."},
+		{".[].format", "string", "Table for selectable columns, row for fixed columns, keys for key/value pairs or line for a single value."},
+		{".[].name", "string", "Column name, key pattern or label for an unkeyed value."},
+		{".[].position", "number?", "One-based default column number. Absent for opt-in columns, keys and single values."},
+		{".[].description", "string", "How to read the cell or recognize an absent value."},
+	}},
 	{commands: []string{"help"}, modifier: "--json", fields: []jsonField{
 		{".[].command", "string", "Canonical command path, excluding the executable and shortcuts."},
 		{".[].summary", "string", "Short task description used when searching help."},

@@ -9,6 +9,8 @@ import (
 
 var completionTopics = map[string]string{
 	"help --json-flags":    "Export flag meanings and value hints as JSON.",
+	"help --layout":        "Find plain output columns and keys.",
+	"help --json-layout":   "Export plain output layouts as JSON.",
 	"help --json-examples": "Export tasks and argument lists as JSON.",
 	"help --json-fields":   "Export matching field definitions as JSON.",
 	"help --fields":        "Find JSON paths, types and optional fields.",

@@ -238,6 +238,38 @@ before retrying. Since v0.4.0, JSON and plain `auth` error reports include
 | `install_durability_uncertain`, `refresh_durability_uncertain`, `logout_durability_uncertain` | The config was replaced but the final directory sync failed. |
 | `install_cleanup_failed`, `logout_cleanup_failed` | The active session changed or was cleared but the previous Keychain item could not be removed. |
 
+## Look up plain output
+
+On main, `help --layout` describes `--plain` output offline. Search by
+command, field, description or format. Options match whole tokens.
+Use `--columns` as a search term to find only selectable tables.
+
+```bash
+pocketcastsctl help --layout queue --columns
+pocketcastsctl help --layout --details
+pocketcastsctl help --layout setup step_N
+pocketcastsctl help --json-layout --columns |
+  jq -r '.[] | select(.command == "queue api ls") | .name'
+```
+
+The JSON export uses `[]` for no matches. Each entry has a canonical
+`command`, output `options`, `format`, `name` and `description`.
+Options identify a layout and can omit required operands. Reports
+can include more than one layout. For instance, `doctor --fix --apply`
+can append repair rows to the check rows. Check the second column
+for `doctor_fix` before interpreting the third.
+
+| Format | How to parse it |
+| --- | --- |
+| `table` | Split on tabs. `position` is one-based in the default order. Fields without a position require `--columns`. |
+| `row` | Split on tabs using the fixed one-based `position`. These labels cannot be passed to `--columns`. |
+| `keys` | Split each line at its first tab. Match by key, independent of order. Uppercase N denotes a one-based number. Some keys appear only on failure or when data is available. |
+| `line` | Read the entire line as one value. The documented name is a label, absent from the output. |
+
+Check the exit code before parsing. For example, `web status --plain`
+prints just the state, while `--details` switches to keyed lines. A usage
+error may exit before any report is available.
+
 ## Select tab-separated columns
 
 On main, `--columns` selects a comma-separated list in the requested

@@ -20,6 +20,65 @@ func TestHelpDirectory(t *testing.T) {
 		}
 		return out
 	}
+	var layouts []layoutEntry
+	if err := json.Unmarshal([]byte(query("--json-layout")), &layouts); err != nil {
+		t.Fatal(err)
+	}
+	covered := map[string]bool{}
+	seen := map[string]bool{}
+	for _, row := range layouts {
+		key := row.Command + " " + strings.Join(row.Options, " ") + " " + row.Name
+		if seen[key] || row.Description == "" || row.Name == "" {
+			t.Error(key)
+		}
+		seen[key] = true
+		covered[row.Command] = true
+		if row.Command != "help" {
+			for _, option := range row.Options {
+				if !slices.Contains(synopsisTokens(usageText[row.Command]), option) {
+					t.Error(key)
+				}
+			}
+		}
+	}
+	for name := range commandSummaries {
+		if covered[name] != slices.Contains(synopsisTokens(usageText[name]), "--plain") {
+			t.Errorf("plain coverage: %s", name)
+		}
+	}
+	for _, args := range [][]string{{"--json-layout", "--raw"}, {"--json-layout", "--col"}, {"--json-layout", "setup", "check", "api_verified"}} {
+		if got := query(args...); got != "[]\n" {
+			t.Errorf("%v: %s", args, got)
+		}
+	}
+	if err := json.Unmarshal([]byte(query("--json-layout", "--columns")), &layouts); err != nil {
+		t.Fatal(err)
+	}
+	for cmd, table := range plainTables {
+		var names []string
+		for _, row := range layouts {
+			if row.Command != cmd {
+				continue
+			}
+			names = append(names, row.Name)
+			pos := len(names)
+			if pos > table.defaults {
+				pos = 0
+			}
+			if row.Format != "table" || row.Position != pos {
+				t.Error(row)
+			}
+		}
+		if !slices.Equal(names, table.names()) {
+			t.Errorf("%s: %v", cmd, names)
+		}
+	}
+	if got := query("--layout", "GRAPHQL", "variables"); !strings.Contains(got, "5. variables") {
+		t.Error(got)
+	}
+	if got := query("--layout", "--details", "progress_percent"); !strings.Contains(got, "web status --plain --details") || strings.Contains(got, "web_progress_percent") {
+		t.Error(got)
+	}
 	if got := query("--fields", "HAR", "variablekeys"); !strings.Contains(got, ".ops[].variableKeys") || strings.Contains(got, ".total") {
 		t.Error(got)
 	}
