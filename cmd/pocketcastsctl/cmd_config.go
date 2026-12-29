@@ -187,27 +187,31 @@ func (cli commandHost) printSavedString(name string, value *string) {
 }
 
 func (cli commandHost) printAPIHeaders(headers map[string]string) {
-	fmt.Fprintln(cli.stdout, "api_headers:")
+	if _, err := fmt.Fprintln(cli.stdout, "api_headers:"); err != nil {
+		return
+	}
+	if len(headers) == 0 {
+		fmt.Fprintln(cli.stdout, "  (none)")
+		return
+	}
 	keys := make([]string, 0, len(headers))
 	for key := range headers {
 		keys = append(keys, key)
 	}
 	sort.Strings(keys)
-	if len(keys) == 0 {
-		fmt.Fprintln(cli.stdout, "  (none)")
-		return
-	}
 	for _, key := range keys {
-		fmt.Fprintf(cli.stdout, "  %s: %s\n", displayField(key), displayField(headers[key]))
+		if _, err := fmt.Fprintf(cli.stdout, "  %s: %s\n", displayField(key), displayField(headers[key])); err != nil {
+			return
+		}
 	}
 }
 
 func redactedConfig(cfg config.Config, reveal bool) config.Config {
 	out := cfg
-	if out.APIHeaders == nil {
-		out.APIHeaders = map[string]string{}
-	}
 	if reveal {
+		if out.APIHeaders == nil {
+			out.APIHeaders = map[string]string{}
+		}
 		return out
 	}
 	out.APIBaseURL = redactedAPIBaseURL(out.APIBaseURL)
@@ -234,9 +238,12 @@ func redactedAPIBaseURL(raw string) string {
 	if raw == "" {
 		return ""
 	}
+	if strings.ContainsAny(raw, "?#") {
+		return "[redacted]"
+	}
 	u, err := url.Parse(raw)
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Hostname() == "" ||
-		u.User != nil || strings.ContainsAny(raw, "?#") {
+		u.User != nil {
 		return "[redacted]"
 	}
 	return raw
