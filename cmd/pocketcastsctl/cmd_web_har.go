@@ -197,8 +197,9 @@ func (cli invocation) runHAR(args []string) int {
 
 func (cli invocation) runHARReport(report string, args []string) int {
 	fs := cli.commandFlags("har " + report)
-	host := fs.String("host", "api.pocketcasts.com", "filter requests by host (empty = no filter)")
-	jsonOut := fs.Bool("json", false, "output JSON")
+	host := fs.String("host", "api.pocketcasts.com", "match this hostname and its subdomains (use --host= for all hosts)")
+	jsonOut := fs.Bool("json", false, "include total and matched request counts in a JSON report")
+	plain := fs.Bool("plain", false, "write tab-separated rows without headings or totals")
 	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
 		return code
 	}
@@ -206,6 +207,10 @@ func (cli invocation) runHARReport(report string, args []string) int {
 		return code
 	}
 
+	if *jsonOut && *plain {
+		cli.errf("%s: use only one of --json or --plain\n", fs.Name())
+		return 2
+	}
 	f := fs.Arg(0)
 	if report == "graphql" {
 		sum, err := har.GraphQLOpsFile(f, har.GraphQLOpsOptions{Host: *host})
@@ -215,6 +220,9 @@ func (cli invocation) runHARReport(report string, args []string) int {
 		}
 		if *jsonOut {
 			return cli.renderJSON("har graphql", sum)
+		}
+		if *plain {
+			return cli.plainStatus(fs.Name(), writeGraphQLRows(cli.checkedStdout(), sum))
 		}
 		out := cli.checkedStdout()
 		out.WriteString(har.FormatGraphQLOpsText(sum))
@@ -229,6 +237,9 @@ func (cli invocation) runHARReport(report string, args []string) int {
 
 	if *jsonOut {
 		return cli.renderJSON("har summarize", sum)
+	}
+	if *plain {
+		return cli.plainStatus(fs.Name(), writeEndpointRows(cli.checkedStdout(), sum))
 	}
 	out := cli.checkedStdout()
 	out.WriteString(har.FormatSummaryText(sum))

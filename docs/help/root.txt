@@ -85,8 +85,8 @@ Command reference:
   pocketcastsctl local play [--from-start] [--dry-run] <index|uuid|title>
   pocketcastsctl local pause|resume|stop
   pocketcastsctl local status [--json] [--plain]
-  pocketcastsctl har summarize [--host host] [--json] <file.har>   (use --host= to disable filtering)
-  pocketcastsctl har graphql [--host host] [--json] <file.har>     (use --host= to disable filtering)
+  pocketcastsctl har summarize [--host host] [--json|--plain] <file.har>   (use --host= to disable filtering)
+  pocketcastsctl har graphql [--host host] [--json|--plain] <file.har>     (use --host= to disable filtering)
   pocketcastsctl har redact <in.har> <out.har>
   pocketcastsctl config init [--force]
   pocketcastsctl config path

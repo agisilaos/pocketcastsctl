@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"pocketcastsctl/internal/config"
+	"pocketcastsctl/internal/har"
 )
 
 func TestHARReportOutput(t *testing.T) {
@@ -25,6 +26,10 @@ func TestHARReportOutput(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct{ command, want string }{
+		{"summarize input.har --plain", "api.pocketcasts.com\tPOST\t/g\t2\t[\"authz\",\"cookie\",\"csrf\",\"graphql\",\"json\"]\n"},
+		{"graphql --plain input.har", "named\t/g\tFetch\t1\t[\"id\"]\n"},
+		{"summarize input.har --host=other.invalid --plain", "other.invalid\tGET\t/feed\t1\t[]\n"},
+		{"graphql input.har --host=missing.invalid --plain", ""},
 		{"summarize input.har", "Total entries: 3\nMatched host \"api.pocketcasts.com\": 2\n\nEndpoints:\n- api.pocketcasts.com POST /g [authz,cookie,csrf,graphql,json] (2)\n"},
 		{"graphql input.har --host=", "Total entries: 3\nMatched: 3\n\nGraphQL operations:\n- /g Fetch (1) vars=id\n"},
 		{"summarize input.har --host missing.invalid", "Total entries: 3\nMatched host \"missing.invalid\": 0\n"},
@@ -58,7 +63,7 @@ func TestHARReportFailures(t *testing.T) {
 			diagnostic string
 		}{
 			{"", 2, "usage:"}, {"a.har b.har", 2, "usage:"}, {"--bad", 2, "flag provided"},
-			{"missing.har", 1, report + " failed:"}, {"broken.har --json", 1, "parse HAR:"},
+			{"missing.har --json --plain", 2, "use only one"}, {"missing.har", 1, report + " failed:"}, {"broken.har --json", 1, "parse HAR:"},
 		} {
 			t.Run(report+" "+tc.args, func(t *testing.T) {
 				code, out, diag := runForTest(t, strings.Fields("har "+report+" "+tc.args), "")
@@ -66,6 +71,27 @@ func TestHARReportFailures(t *testing.T) {
 					t.Fatalf("exit %d, stdout %q, stderr %q", code, out, diag)
 				}
 			})
+		}
+	}
+}
+
+func TestGraphQLPlainRows(t *testing.T) {
+	var out strings.Builder
+	sum := har.GraphQLOpsSummary{
+		Ops:     []har.GraphQLOp{{OperationName: "Read\nMore", Path: "/x", Count: 2, VariableKeys: []string{"a,b", "x\ty"}}},
+		Unknown: []har.GraphQLHit{{Path: "/y"}},
+	}
+	if err := writeGraphQLRows(&checkedWriter{dst: &out}, sum); err != nil {
+		t.Fatal(err)
+	}
+	want := "named\t/x\tRead More\t2\t[\"a,b\",\"x\\ty\"]\nunnamed\t/y\t\t\t[]\n"
+	if out.String() != want {
+		t.Fatalf("rows: %q", out.String())
+	}
+	for _, limit := range []int{1, 24, len(want) - 1} {
+		short := &shortWriter{limit: limit}
+		if err := writeGraphQLRows(&checkedWriter{dst: short}, sum); err == nil || short.buf.String() != want[:limit] {
+			t.Fatalf("limit %d: %v, %q", limit, err, short.buf.String())
 		}
 	}
 }

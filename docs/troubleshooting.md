@@ -120,6 +120,19 @@ In variable lists, an empty key appears as `""` and a key containing a comma
 is quoted as a single name. Use `--json` to read names without display quoting.
 Summary hints use the same classification. Query text and variable values are never printed.
 
+In builds from main, use `--plain` for headerless tab-separated rows.
+`har summarize` writes host, method, path, count and a JSON array of hints.
+`har graphql` writes kind, path, operation name, count and a JSON array
+of variable names. Named operations come first. Each distinct unnamed
+path gets one `unnamed` row with blank name and count fields and `[]`.
+Empty reports write no rows. Use `--json` for totals and exact names
+when controls in a text field would otherwise split a row.
+
+```bash
+pocketcastsctl har summarize capture.har --plain
+pocketcastsctl har graphql capture.har --plain
+```
+
 For filenames starting with a hyphen, use relative paths such as
 `pocketcastsctl har redact ./-input.har ./-output.har`. This also works on
 v0.3.0 and v0.4.0.

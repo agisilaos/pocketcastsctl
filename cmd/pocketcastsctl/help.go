@@ -42,8 +42,8 @@ var usageText = map[string]string{
 	"local resume":        "pocketcastsctl local resume",
 	"local stop":          "pocketcastsctl local stop",
 	"local status":        "pocketcastsctl local status [--json] [--plain]",
-	"har summarize":       "pocketcastsctl har summarize [--host host] [--json] <file.har>",
-	"har graphql":         "pocketcastsctl har graphql [--host host] [--json] <file.har>",
+	"har summarize":       "pocketcastsctl har summarize [--host host] [--json|--plain] <file.har>",
+	"har graphql":         "pocketcastsctl har graphql [--host host] [--json|--plain] <file.har>",
 	"har redact":          "pocketcastsctl har redact <in.har> <out.har>",
 	"doctor explain":      "pocketcastsctl doctor explain (<code> | --list [terms ...]) [--json|--plain]",
 	"setup":               setupUsage,
@@ -321,8 +321,8 @@ Command reference:
   `+usageText["local play"]+`
   pocketcastsctl local pause|resume|stop
   `+usageText["local status"]+`
-  pocketcastsctl har summarize [--host host] [--json] <file.har>   (use --host= to disable filtering)
-  pocketcastsctl har graphql [--host host] [--json] <file.har>     (use --host= to disable filtering)
+  pocketcastsctl har summarize [--host host] [--json|--plain] <file.har>   (use --host= to disable filtering)
+  pocketcastsctl har graphql [--host host] [--json|--plain] <file.har>     (use --host= to disable filtering)
   `+usageText["har redact"]+`
   `+usageText["config init"]+`
   `+usageText["config path"]+`
