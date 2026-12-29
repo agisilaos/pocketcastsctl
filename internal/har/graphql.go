@@ -122,9 +122,9 @@ func FormatGraphQLOpsText(s GraphQLOpsSummary) string {
 	}
 	for _, op := range s.Ops {
 		b.WriteString("- ")
-		b.WriteString(op.Path)
+		b.WriteString(reportField(op.Path))
 		b.WriteByte(' ')
-		b.WriteString(op.OperationName)
+		b.WriteString(reportField(op.OperationName))
 		writeCount(&b, op.Count)
 		if len(op.VariableKeys) > 0 {
 			b.WriteString(" vars=")
@@ -136,7 +136,7 @@ func FormatGraphQLOpsText(s GraphQLOpsSummary) string {
 		b.WriteString("\nGraphQL-like JSON without operationName:\n")
 		for _, u := range s.Unknown {
 			b.WriteString("- ")
-			b.WriteString(u.Path)
+			b.WriteString(reportField(u.Path))
 			b.WriteByte('\n')
 		}
 	}

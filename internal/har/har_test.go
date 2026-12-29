@@ -347,3 +347,18 @@ func TestRedactMetadata(t *testing.T) {
 		}
 	}
 }
+
+func TestReportCellBoundaries(t *testing.T) {
+	summary := FormatSummaryText(Summary{Endpoints: []EndpointCount{{Method: "GET\nPOST", Host: "host\u2028next", Path: "/x\tpath", Count: 1}}})
+	ops := FormatGraphQLOpsText(GraphQLOpsSummary{Ops: []GraphQLOp{{OperationName: "Read\x1b[0m", Path: "/g\rql", VariableKeys: []string{"", "a,b", "c\nd", "id"}}}, Unknown: []GraphQLHit{{Path: "/missing\npath"}}})
+	for _, want := range []string{"\"GET\\nPOST\"", "\"host\\u2028next\"", "\"/x\\tpath\""} {
+		if !strings.Contains(summary, want) {
+			t.Errorf("missing %s in %q", want, summary)
+		}
+	}
+	for _, want := range []string{"\"Read\\x1b[0m\"", "\"/g\\rql\"", "\"/missing\\npath\"", "vars=\"\",\"a,b\",\"c\\nd\",id"} {
+		if !strings.Contains(ops, want) {
+			t.Errorf("missing %s in %q", want, ops)
+		}
+	}
+}

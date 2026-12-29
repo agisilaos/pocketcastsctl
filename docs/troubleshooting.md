@@ -103,6 +103,9 @@ GraphQL analysis recognizes single JSON objects with a nonempty `operationName`
 or `query` string. Named operations include counts and top-level variable keys;
 queries without a name appear in `unknown` as distinct paths. Ordinary JSON,
 malformed bodies, and batch arrays are not reported as GraphQL operations.
+Human reports quote fields containing control characters, quotes or backslashes.
+In variable lists, an empty key appears as `""` and a key containing a comma
+is quoted as a single name. Use `--json` to read names without display quoting.
 Summary hints use the same classification. Query text and variable values are never printed.
 
 For filenames starting with a hyphen, use relative paths such as

@@ -163,11 +163,11 @@ func FormatSummaryText(s Summary) string {
 	b.WriteString("\nEndpoints:\n")
 	for _, e := range s.Endpoints {
 		b.WriteString("- ")
-		b.WriteString(e.Host)
+		b.WriteString(reportField(e.Host))
 		b.WriteByte(' ')
-		b.WriteString(e.Method)
+		b.WriteString(reportField(e.Method))
 		b.WriteByte(' ')
-		b.WriteString(e.Path)
+		b.WriteString(reportField(e.Path))
 		if len(e.Hints) > 0 {
 			b.WriteString(" [")
 			writeCommaList(&b, e.Hints)
@@ -179,12 +179,26 @@ func FormatSummaryText(s Summary) string {
 	return b.String()
 }
 
+// Quote ambiguous fields so names from a capture cannot split report rows.
+func reportField(value string) string {
+	for _, r := range value {
+		if !strconv.IsPrint(r) || r == '"' || r == '\\' {
+			return strconv.Quote(value)
+		}
+	}
+	return value
+}
+
 func writeCommaList(b *strings.Builder, items []string) {
 	for i, item := range items {
 		if i > 0 {
 			b.WriteByte(',')
 		}
-		b.WriteString(item)
+		if item == "" || strings.Contains(item, ",") {
+			b.WriteString(strconv.Quote(item))
+		} else {
+			b.WriteString(reportField(item))
+		}
 	}
 }
 
