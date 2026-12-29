@@ -59,7 +59,7 @@ var plainTables = map[string]tableLayout{
 		{"first_position", "First original Up Next position in this period."},
 		{"last_position", "Last original Up Next position in this period."},
 		{"invalid_published", "Nonblank publication values that could not be parsed."},
-		{"missing_title", "Entries without a nonblank title."}}},
+		{"date_only", "Entries with a calendar date but no publication time."}}},
 	"queue api repeats": {18, []plainField{
 		{"uuid", "Full episode ID, using the spelling of the first matching copy."},
 		{"total", "Matching copies on the selected page, always at least two."},
@@ -73,7 +73,7 @@ var plainTables = map[string]tableLayout{
 		{"title_variants", "Distinct trimmed nonblank titles, preserving case."},
 		{"shows", "Distinct nonblank podcast IDs across selected copies, ignoring case."},
 		{"published_variants", "Distinct trimmed, nonblank publication strings before date parsing."},
-		{"missing_title", "Selected copies with blank titles."},
+		{"audio_variants", "Distinct trimmed nonblank audio URL strings without printing the URLs."},
 		{"missing_show", "Selected copies without a podcast ID."},
 		{"missing_audio_url", "Selected copies with no audio URL."},
 		{"missing_published", "Selected copies with no publication text."},
@@ -119,7 +119,7 @@ var plainTables = map[string]tableLayout{
 		{"is_last", "Last appearance of this episode ID in the full queue, including singletons."},
 		{"is_duplicate", "True for every copy of a repeated episode ID in the snapshot."},
 		{"has_show", "True when a nonblank podcast ID was supplied."},
-		{"has_title", "True when the entry supplies a nonblank title before display fallback."},
+		{"has_time", "True for a parsed publication timestamp with a time of day."},
 		{"position_from_end", "One-based position counting back from the end of the entire queue."},
 		{"repeat_span", "Distance in positions between first and last occurrences, zero for singletons."},
 	}},
@@ -269,11 +269,11 @@ func (t *tableOptions) sourceIndex(i int) int {
 
 func columnType(command, name string) string {
 	switch name {
-	case "missing_title", "missing_show", "invalid_published", "shows", "adjacent_pairs", "longest_run", "largest_gap", "title_variants", "published_variants", "missing", "zero", "position_from_end", "repeat_span":
+	case "date_only", "audio_variants", "missing_show", "invalid_published", "shows", "adjacent_pairs", "longest_run", "largest_gap", "title_variants", "published_variants", "missing", "zero", "position_from_end", "repeat_span":
 		return "number"
 	case "min", "mean", "p50", "p75", "p90", "p95", "p99", "max", "saved_seconds", "show_entries":
 		return "number|null"
-	case "is_repeat", "has_audio", "is_first", "is_last", "is_duplicate", "has_show", "has_title":
+	case "is_repeat", "has_audio", "is_first", "is_last", "is_duplicate", "has_show", "has_time":
 		return "boolean"
 	case "positions", "hints", "variables":
 		return "array"

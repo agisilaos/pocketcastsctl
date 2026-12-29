@@ -5,7 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"slices"
+
 	"strings"
 	"time"
 
@@ -203,35 +203,18 @@ func (cli invocation) runHARReport(report string, args []string) int {
 	var opts har.ReportOptions
 	defaultHost := "api.pocketcasts.com"
 	var group har.StatusGrouping
-	choice := func(name string, values []string, dst *string, usage string) {
-		options := strings.Join(values, ", ")
-		if *dst != "" {
-			usage += " (default " + *dst + ")"
-		}
-		fs.Func(name, usage+": "+options, func(v string) error {
-			if !slices.Contains(values, v) {
-				label := name
-				if name == "section" {
-					label = "a section"
-				}
-				return fmt.Errorf("choose %s from %s", label, options)
-			}
-			*dst = v
-			return nil
-		})
-	}
 	var section string
 	var selection har.MeasureOptions
 	minHelp, topHelp := "show counted groups with at least this many requests", "show the N most frequent counted groups"
 	switch report {
 	case "measures":
 		selection = har.MeasureOptions{Measure: "time", Group: "all", Rank: "count"}
-		choice("measure", har.MeasureNames(), &selection.Measure, "select timing or byte measurement")
-		choice("group", har.MeasureGroups(), &selection.Group, "group samples and print group keys")
-		choice("rank", har.MeasureRanks(), &selection.Rank, "sort descending by statistic")
+		registerChoice(fs, "measure", &selection.Measure, har.MeasureNames(), "select timing or byte measurement")
+		registerChoice(fs, "group", &selection.Group, har.MeasureGroups(), "group samples and print group keys")
+		registerChoice(fs, "rank", &selection.Rank, har.MeasureRanks(), "sort descending by statistic")
 		minHelp, topHelp = flagNote(fs.Name(), "--min-count"), flagNote(fs.Name(), "--top")
 	case "stats":
-		choice("section", har.StatsSections(), &section, "limit metrics to one section")
+		registerChoice(fs, "section", &section, har.StatsSections(), "limit metrics to one section")
 	}
 	if report == "statuses" {
 		fs.BoolVar(&group.ByHost, "by-host", false, "split each status by hostname and print the hostname")

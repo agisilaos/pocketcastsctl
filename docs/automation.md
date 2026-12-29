@@ -453,7 +453,7 @@ Select `published_day`, `published_month`, `published_year`, `published_quarter`
 The ISO week-year can differ from the calendar year. Date-only values leave
 the hour blank. `publication_state` distinguishes missing and invalid values.
 `is_first`, `is_last`, `is_duplicate`, `repeat_span` and `position_from_end` use
-the whole queue. `has_show` and `has_title` check for nonblank values.
+the whole queue. `has_show` checks for a podcast ID. `has_time` indicates a parsed publication timestamp with a time of day.
 
 ## Filter by publication, copies or audio
 
@@ -501,7 +501,7 @@ filters and pagination. `--occurrence duplicate` on the regular listing
 instead returns individual matching rows for IDs repeated anywhere in the
 snapshot. `positions` contains one-based original positions as a JSON array,
 including in a TSV cell. For positions 2, 3 and 7, `adjacent_pairs` is 1,
-`longest_run` is 2 and `largest_gap` is 3. Title and publication variants
+`longest_run` is 2 and `largest_gap` is 3. Title, audio URL and publication variants
 count distinct trimmed nonblank strings. Progress describes the episode ID
 across the snapshot. Omit `uuid` with `--columns` to avoid printing IDs.
 Neither report removes or reorders episodes.

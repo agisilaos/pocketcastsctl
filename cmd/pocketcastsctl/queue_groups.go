@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"pocketcastsctl/internal/pocketcasts"
 )
@@ -16,7 +15,7 @@ type periodStats struct {
 	Period string `json:"period"`
 	queueStats
 	InvalidPublished int `json:"invalid_published"`
-	MissingTitle     int `json:"missing_title"`
+	DateOnly         int `json:"date_only"`
 }
 
 func queuePeriods(snapshot pocketcasts.UpNextSnapshot, page queuePage, period string, minCount, top int) []periodStats {
@@ -27,10 +26,10 @@ func queuePeriods(snapshot pocketcasts.UpNextSnapshot, page queuePage, period st
 	groups := make(map[string]*group)
 	for i := range page.indices() {
 		ep := &snapshot.Episodes[i]
-		date, state := publicationDate(ep.Published)
+		date, state, dateOnly := publicationDate(ep.Published)
 		key := state
 		if state == "dated" {
-			key = publicationPeriod(date, period, len(strings.TrimSpace(ep.Published)) == len(time.DateOnly))
+			key = publicationPeriod(date, period, dateOnly)
 			if key == "" {
 				key = "date_only"
 			}
@@ -49,8 +48,8 @@ func queuePeriods(snapshot pocketcasts.UpNextSnapshot, page queuePage, period st
 		if state == "invalid" {
 			g.row.InvalidPublished++
 		}
-		if strings.TrimSpace(ep.Title) == "" {
-			g.row.MissingTitle++
+		if dateOnly {
+			g.row.DateOnly++
 		}
 	}
 	rows := make([]periodStats, 0, len(groups))
@@ -95,7 +94,7 @@ type repeatStats struct {
 	TitleVariants     int    `json:"title_variants"`
 	Shows             int    `json:"shows"`
 	PublishedVariants int    `json:"published_variants"`
-	MissingTitle      int    `json:"missing_title"`
+	AudioVariants     int    `json:"audio_variants"`
 	MissingShow       int    `json:"missing_show"`
 	MissingAudioURL   int    `json:"missing_audio_url"`
 	MissingPublished  int    `json:"missing_published"`
@@ -116,6 +115,7 @@ func queueRepeats(snapshot pocketcasts.UpNextSnapshot, page queuePage, minCount,
 		}
 		r := repeatStats{UUID: strings.TrimSpace(snapshot.Episodes[positions[0]-1].UUID), Total: len(positions), RepeatedEntries: len(positions) - 1, Positions: positions, FirstPosition: positions[0], LastPosition: positions[len(positions)-1]}
 		titles, shows, dates := map[string]struct{}{}, map[string]struct{}{}, map[string]struct{}{}
+		audio := map[string]struct{}{}
 		run := 1
 		for i, pos := range positions {
 			ep := &snapshot.Episodes[pos-1]
@@ -130,11 +130,7 @@ func queueRepeats(snapshot pocketcasts.UpNextSnapshot, page queuePage, minCount,
 				}
 			}
 			r.LongestRun = max(r.LongestRun, run)
-			if title := strings.TrimSpace(ep.Title); title != "" {
-				titles[title] = struct{}{}
-			} else {
-				r.MissingTitle++
-			}
+			titles[strings.TrimSpace(ep.Title)] = struct{}{}
 			if show := ep.PodcastKey(); show != "" {
 				shows[show] = struct{}{}
 			} else {
@@ -145,10 +141,13 @@ func queueRepeats(snapshot pocketcasts.UpNextSnapshot, page queuePage, minCount,
 			} else {
 				r.MissingPublished++
 			}
-			if strings.TrimSpace(ep.URL) == "" {
+			if url := strings.TrimSpace(ep.URL); url != "" {
+				audio[url] = struct{}{}
+			} else {
 				r.MissingAudioURL++
 			}
 		}
+		r.AudioVariants = len(audio)
 		r.TitleVariants, r.Shows, r.PublishedVariants = len(titles), len(shows), len(dates)
 		progress := snapshot.Progress[id]
 		r.Progress = progressLabel(progress.State)
@@ -173,7 +172,7 @@ func progressLabel(state pocketcasts.ProgressState) string {
 
 func (r periodStats) cells() []string {
 	n := strconv.Itoa
-	return []string{r.Period, n(r.Total), n(r.UniqueEpisodes), n(r.RepeatedEntries), n(r.Shows), n(r.MissingShow), n(r.Unplayed), n(r.InProgress), n(r.ConflictingProgress), n(r.MissingAudioURL), n(r.MissingPublished), n(r.FirstPosition), n(r.LastPosition), n(r.InvalidPublished), n(r.MissingTitle)}
+	return []string{r.Period, n(r.Total), n(r.UniqueEpisodes), n(r.RepeatedEntries), n(r.Shows), n(r.MissingShow), n(r.Unplayed), n(r.InProgress), n(r.ConflictingProgress), n(r.MissingAudioURL), n(r.MissingPublished), n(r.FirstPosition), n(r.LastPosition), n(r.InvalidPublished), n(r.DateOnly)}
 }
 func (r periodStats) summary() string {
 	return fmt.Sprintf("%s  entries=%d distinct=%d shows=%d unplayed=%d in_progress=%d conflicts=%d", r.Period, r.Total, r.UniqueEpisodes, r.Shows, r.Unplayed, r.InProgress, r.ConflictingProgress)
@@ -186,7 +185,7 @@ func (r repeatStats) cells() []string {
 		seconds = strconv.Itoa(*r.SavedSeconds)
 	}
 	n := strconv.Itoa
-	return []string{plainQueueField(r.UUID), n(r.Total), n(r.RepeatedEntries), n(r.FirstPosition), n(r.LastPosition), string(positions), n(r.AdjacentPairs), n(r.LongestRun), n(r.LargestGap), n(r.TitleVariants), n(r.Shows), n(r.PublishedVariants), n(r.MissingTitle), n(r.MissingShow), n(r.MissingAudioURL), n(r.MissingPublished), r.Progress, seconds}
+	return []string{plainQueueField(r.UUID), n(r.Total), n(r.RepeatedEntries), n(r.FirstPosition), n(r.LastPosition), string(positions), n(r.AdjacentPairs), n(r.LongestRun), n(r.LargestGap), n(r.TitleVariants), n(r.Shows), n(r.PublishedVariants), n(r.AudioVariants), n(r.MissingShow), n(r.MissingAudioURL), n(r.MissingPublished), r.Progress, seconds}
 }
 func (r repeatStats) summary() string {
 	return fmt.Sprintf("%s  copies=%d positions=%v progress=%s", displayField(r.UUID), r.Total, r.Positions, r.Progress)

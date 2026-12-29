@@ -73,7 +73,7 @@ var usageText = map[string]string{
 	"config":              "pocketcastsctl config <init|path|show|set>",
 	"web":                 "pocketcastsctl web <login|tabs|play|pause|toggle|next|prev|status> [--browser <name>] [--browser-app <app>]",
 	"queue":               "pocketcastsctl queue" + queueListingUsage,
-	"queue api":           "pocketcastsctl queue api <ls|stats|shows|add|rm|play|pick|bump|move|dedupe>",
+	"queue api":           "pocketcastsctl queue api <ls|stats|shows|periods|repeats|add|rm|play|pick|bump|move|dedupe>",
 	"local":               "pocketcastsctl local <pick|play|pause|resume|stop|status>",
 	"har":                 "pocketcastsctl har <summarize|graphql|hosts|statuses|stats|measures|redact>",
 }

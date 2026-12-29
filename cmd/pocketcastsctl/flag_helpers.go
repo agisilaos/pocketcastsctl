@@ -119,3 +119,21 @@ func (cli commandHost) requireExactPositionalArgsOrExit(fs *flag.FlagSet, n int)
 	}
 	return true, 0
 }
+
+func registerChoice(fs *flag.FlagSet, name string, dst *string, choices []string, usage string) {
+	options := strings.Join(choices, ", ")
+	if *dst != "" {
+		usage += " (default " + *dst + ")"
+	}
+	fs.Func(name, usage+": "+options, func(v string) error {
+		if !slices.Contains(choices, v) {
+			label := name
+			if name == "section" {
+				label = "a section"
+			}
+			return fmt.Errorf("choose %s from %s", label, options)
+		}
+		*dst = v
+		return nil
+	})
+}

@@ -34,7 +34,7 @@ func (cli invocation) runQueueSummary(ctx context.Context, cfg config.Config, re
 	jsonHelp, plainHelp := "print a JSON object with all counts and matching positions", "print a metric name and integer separated by a tab per line"
 	period := "month"
 	if report == "periods" {
-		queueChoice(fs, "period", &period, periodChoices, "group by UTC publication period, default month")
+		registerChoice(fs, "period", &period, periodChoices, "group by UTC publication period")
 	}
 	if report != "stats" {
 		table = registerTable(fs)

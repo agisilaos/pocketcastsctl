@@ -70,6 +70,7 @@ func (cli commandHost) writeQueueTable(out *checkedWriter, t *tableOptions, snap
 		}
 		var published time.Time
 		var state string
+		var dateOnly bool
 		err := t.writeSelected(out, func(i int) string {
 			switch t.names[i] {
 			case "is_first":
@@ -82,13 +83,14 @@ func (cli commandHost) writeQueueTable(out *checkedWriter, t *tableOptions, snap
 				return strconv.Itoa(span.last - span.first)
 			case "has_show":
 				return strconv.FormatBool(ep.PodcastKey() != "")
-			case "has_title":
-				return strconv.FormatBool(strings.TrimSpace(ep.Title) != "")
 			case "position_from_end":
 				return strconv.Itoa(len(episodes) - pos)
-			case "publication_state", "published_day", "published_month", "published_year", "published_week", "published_weekday", "published_quarter", "published_hour":
+			case "has_time", "publication_state", "published_day", "published_month", "published_year", "published_week", "published_weekday", "published_quarter", "published_hour":
 				if state == "" {
-					published, state = publicationDate(ep.Published)
+					published, state, dateOnly = publicationDate(ep.Published)
+				}
+				if t.names[i] == "has_time" {
+					return strconv.FormatBool(state == "dated" && !dateOnly)
 				}
 				if t.names[i] == "publication_state" {
 					return state
@@ -96,7 +98,7 @@ func (cli commandHost) writeQueueTable(out *checkedWriter, t *tableOptions, snap
 				if state != "dated" {
 					return ""
 				}
-				return publicationPeriod(published, strings.TrimPrefix(t.names[i], "published_"), len(strings.TrimSpace(ep.Published)) == len(time.DateOnly))
+				return publicationPeriod(published, strings.TrimPrefix(t.names[i], "published_"), dateOnly)
 			case "position":
 				return strconv.Itoa(pos + 1)
 			case "title":

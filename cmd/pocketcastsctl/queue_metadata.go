@@ -1,9 +1,8 @@
 package main
 
 import (
-	"flag"
 	"fmt"
-	"slices"
+
 	"strings"
 	"time"
 )
@@ -11,17 +10,6 @@ import (
 var occurrenceChoices = []string{"unique", "duplicate", "first", "repeat", "last"}
 var publicationChoices = []string{"dated", "missing", "invalid"}
 var audioChoices = []string{"present", "missing"}
-
-func queueChoice(fs *flag.FlagSet, name string, dst *string, choices []string, usage string) {
-	options := strings.Join(choices, ", ")
-	fs.Func(name, usage+" ("+options+")", func(v string) error {
-		if !slices.Contains(choices, v) {
-			return fmt.Errorf("choose %s from %s", name, options)
-		}
-		*dst = v
-		return nil
-	})
-}
 
 func (f listingFilters) hasMetadataFilters() bool {
 	return f.since != nil || f.before != nil || f.occurrence != "" || f.publication != "" || f.audio != ""
@@ -43,10 +31,10 @@ func (s occurrenceSpan) matches(position int, choice string) bool {
 	return false
 }
 
-func publicationDate(raw string) (time.Time, string) {
+func publicationDate(raw string) (time.Time, string, bool) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
-		return time.Time{}, "missing"
+		return time.Time{}, "missing", false
 	}
 	layout := time.RFC3339
 	if len(raw) == len(time.DateOnly) {
@@ -54,9 +42,22 @@ func publicationDate(raw string) (time.Time, string) {
 	}
 	t, err := time.Parse(layout, raw)
 	if err != nil {
-		return time.Time{}, "invalid"
+		return time.Time{}, "invalid", false
 	}
-	return t.UTC(), "dated"
+	// time.Parse also accepts a one-digit hour, a comma before fractional
+	// seconds and offsets with hour 24 or minute 60.
+	if layout == time.RFC3339 {
+		if raw[12] == ':' || strings.Contains(raw, ",") {
+			return time.Time{}, "invalid", false
+		}
+		if !strings.HasSuffix(raw, "Z") {
+			zone := raw[len(raw)-6:]
+			if zone[1:3] > "23" || zone[4:] > "59" {
+				return time.Time{}, "invalid", false
+			}
+		}
+	}
+	return t.UTC(), "dated", layout == time.DateOnly
 }
 
 var periodChoices = []string{"month", "year", "quarter", "week", "day", "weekday", "hour"}

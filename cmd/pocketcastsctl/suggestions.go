@@ -138,6 +138,9 @@ func suggestFlagValue(fs *flag.FlagSet, message string) {
 }
 
 func flagValueHint(command, name string) string {
+	if command == "queue api repeats" && name == "min-count" {
+		return "Use --min-count 3 to require at least three matching copies."
+	}
 	if command == "har measures" && (name == "min-count" || name == "top") {
 		return flagNote(command, "--"+name)
 	}

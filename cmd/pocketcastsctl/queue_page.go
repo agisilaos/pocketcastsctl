@@ -32,9 +32,9 @@ func (f *listingFilters) register(fs *flag.FlagSet) {
 	}
 	date("since", "include episodes published on or after this UTC date (YYYY-MM-DD)", &f.since)
 	date("before", "include episodes published before this UTC date (YYYY-MM-DD)", &f.before)
-	queueChoice(fs, "occurrence", &f.occurrence, occurrenceChoices, "filter using the full queue")
-	queueChoice(fs, "publication", &f.publication, publicationChoices, "filter by publication date quality")
-	queueChoice(fs, "audio", &f.audio, audioChoices, "filter by audio URL presence without fetching it")
+	registerChoice(fs, "occurrence", &f.occurrence, occurrenceChoices, "filter using the full queue")
+	registerChoice(fs, "publication", &f.publication, publicationChoices, "filter by publication date quality")
+	registerChoice(fs, "audio", &f.audio, audioChoices, "filter by audio URL presence without fetching it")
 	fs.IntVar(&f.offset, "offset", 0, "skip this many matches before applying the limit")
 	fs.Func("show-id", "match the full podcast UUID, ignoring case", func(value string) error {
 		f.show = strings.TrimSpace(value)
@@ -88,7 +88,7 @@ func (f listingFilters) page(snapshot pocketcasts.UpNextSnapshot) queuePage {
 		if f.since == nil && f.before == nil && f.publication == "" {
 			return true
 		}
-		date, state := publicationDate(ep.Published)
+		date, state, _ := publicationDate(ep.Published)
 		if f.publication != "" && f.publication != state {
 			return false
 		}

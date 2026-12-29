@@ -35,7 +35,7 @@ var helpExamples = []struct{ task, args string }{
 	{"Find the span of repeated episodes without reordering anything.", "queue api ls --columns uuid,occurrences,first_position,last_position --header"},
 	{"Extract just the matching Web Player links as JSON Lines.", "queue ls --search news --columns href --jsonl"},
 	{"Count episodes published in January 2026 using UTC bounds.", "queue --since 2026-01-01 --before 2026-02-01 --count"},
-	{"Find original positions with missing audio links.", "queue --audio missing --columns position,has_title --header"},
+	{"Find original positions with missing audio links.", "queue --audio missing --columns position,has_time --header"},
 	{"Inspect malformed dates without printing titles.", "queue --publication invalid --columns position,published --jsonl"},
 	{"Count entries without publication text.", "queue --publication missing --count"},
 	{"Compare the first and last positions of later copies.", "queue --occurrence repeat --columns position,first_position,last_position --header"},
