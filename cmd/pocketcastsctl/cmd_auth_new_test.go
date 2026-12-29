@@ -552,3 +552,23 @@ func TestAuthInstallReportsValidatedMetadata(t *testing.T) {
 		})
 	}
 }
+
+type multilineLookupStore struct{ authn.Store }
+
+func (multilineLookupStore) Load(context.Context, string) (authn.Credentials, error) {
+	return authn.Credentials{}, errors.New("lookup failed\nretry later")
+}
+
+func TestAuthStatusLookupRow(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+	t.Setenv(config.EnvAccessToken, "")
+	t.Setenv(config.EnvConfigPath, filepath.Join(t.TempDir(), "config.json"))
+	cfg := config.Default()
+	cfg.Auth.SessionKey = "active"
+	writeEffectiveConfigForTest(t, cfg)
+	cli.credentialStoreFactory = func() authn.Store { return multilineLookupStore{} }
+	code, out, diag := cli.runForTest(t, []string{"auth", "status"}, "")
+	if code != 0 || !strings.Contains(out, "lookup failed retry later") {
+		t.Fatalf("status %d: %q, %q", code, out, diag)
+	}
+}

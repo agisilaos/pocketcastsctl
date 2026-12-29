@@ -8,9 +8,9 @@
 
 Human queue listings, playback previews and dashboard rows collapse embedded
 control characters and line separators in titles. Human configuration and
-account summaries also keep individual fields on one line. Use `--json`
-when you need the original text, including whitespace. Normal redaction
-still applies.
+account summaries also keep individual fields on one line. For episode titles with
+embedded whitespace, use `pocketcastsctl queue api ls --json`. Dashboard
+and local status titles may have surrounding whitespace trimmed.
 
 - Primary command output is written to `stdout`. Check the exit code before using redirected output. If output stops while you’re changing settings, check `pocketcastsctl config show --saved` before retrying a change.
 - Diagnostics, warnings, prompts, and errors are written to `stderr`.

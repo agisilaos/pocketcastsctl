@@ -48,10 +48,7 @@ func (cli invocation) runWithConfigLoader(args []string, loadConfig configLoader
 	args = rewriteAliases(args)
 
 	if _, known := usageText[args[0]]; !known || strings.Contains(args[0], " ") {
-		fmt.Fprintf(cli.stderr, "unknown command: %s\n\n", args[0])
-		cli.suggestTopic("", args[0])
-		cli.printRootHelp()
-		return 2
+		return cli.unknownCommand(args[0])
 	}
 	if !requiresConfig(args) {
 		return cli.dispatch(args, config.Default(), loadConfig)
@@ -109,11 +106,15 @@ func (cli invocation) dispatch(args []string, cfg config.Config, loadConfig conf
 	case "completion":
 		return cli.runCompletion(args[1:])
 	default:
-		fmt.Fprintf(cli.stderr, "unknown command: %s\n\n", args[0])
-		cli.suggestTopic("", args[0])
-		cli.printRootHelp()
-		return 2
+		return cli.unknownCommand(args[0])
 	}
+}
+
+func (cli commandHost) unknownCommand(word string) int {
+	fmt.Fprintf(cli.stderr, "unknown command: %s\n\n", word)
+	cli.suggestTopic("", word)
+	cli.printRootHelp()
+	return 2
 }
 
 func requiresConfig(args []string) bool {

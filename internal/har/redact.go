@@ -58,8 +58,8 @@ func redactMetadata(v any) error {
 					sensitive = true
 					break
 				}
-				if strings.EqualFold(name, key) {
-					return fmt.Errorf("%s has noncanonical casing", name)
+				if err := rejectCaseAlias(key, name); err != nil {
+					return err
 				}
 			}
 			if sensitive {
@@ -112,13 +112,20 @@ func writeRedactedFile(path string, root any) error {
 	return os.Rename(tmpPath, path)
 }
 
+func rejectCaseAlias(actual, canonical string) error {
+	if actual != canonical && strings.EqualFold(actual, canonical) {
+		return fmt.Errorf("%s has noncanonical casing", canonical)
+	}
+	return nil
+}
+
 // encoding/json accepts case aliases when reading structs, but map lookups
 // below are exact. Reject aliases even when the canonical key is also present.
 func rejectCaseAliases(m map[string]any, keys ...string) error {
 	for actual := range m {
 		for _, key := range keys {
-			if actual != key && strings.EqualFold(actual, key) {
-				return fmt.Errorf("%s has noncanonical casing", key)
+			if err := rejectCaseAlias(actual, key); err != nil {
+				return err
 			}
 		}
 	}

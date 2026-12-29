@@ -119,7 +119,7 @@ func (cli invocation) runAuthStatus(args []string, cfg config.Config) int {
 		fmt.Fprintln(out, "      next: pocketcastsctl auth import-browser --browser dia")
 	default:
 		fmt.Fprintln(out, "[WARN] authorization: unavailable")
-		fmt.Fprintf(out, "[WARN] credential_source: %v\n", loadErr)
+		fmt.Fprintf(out, "[WARN] credential_source: %s\n", displayField(loadErr.Error()))
 		fmt.Fprintln(out, "      next:", credentialRecoveryHint(loadErr, credentialRetryHint))
 	}
 	fmt.Fprintf(out, "[OK] api_headers_count: %v\n", count)
