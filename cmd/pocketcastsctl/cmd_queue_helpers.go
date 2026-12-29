@@ -166,12 +166,15 @@ type webQueueRow struct {
 	number int
 }
 
-func filterQueueItems(items []browsercontrol.QueueItem, search string) []webQueueRow {
+func filterQueueItems(items []browsercontrol.QueueItem, search string, limit int) []webQueueRow {
 	search = foldTitle(strings.TrimSpace(search))
-	out := make([]webQueueRow, 0, len(items))
+	out := make([]webQueueRow, 0, limitedCount(len(items), limit))
 	for i, it := range items {
 		if search == "" || strings.Contains(foldTitle(it.Title), search) {
 			out = append(out, webQueueRow{QueueItem: it, number: i + 1})
+			if len(out) == limit {
+				break
+			}
 		}
 	}
 	return out

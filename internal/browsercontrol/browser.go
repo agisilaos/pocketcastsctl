@@ -48,26 +48,20 @@ func IsStandardApp(app string) bool {
 	return false
 }
 
+var browserAliases = func() map[string]Target {
+	aliases := make(map[string]Target, 2*len(browsers))
+	for _, b := range browsers {
+		aliases[b.Name] = b
+		aliases[normalize(b.AppName)] = b
+	}
+	return aliases
+}()
+
 // ResolveBrowser accepts short names and macOS application names as aliases.
 // Custom apps retain their spelling and use Chromium-style scripting.
 func ResolveBrowser(name, override string) Target {
-	name = strings.TrimSpace(name)
-	key := normalize(name)
-	if key == "" {
-		key = "chrome"
-	}
-	target := Target{Name: name, AppName: name, kind: kindChromium}
-	if key == "chromium" {
-		target = Target{Name: "chromium", kind: kindChromium}
-	} else {
-		for _, b := range browsers {
-			if key == b.Name || key == normalize(b.AppName) {
-				target = b
-				break
-			}
-		}
-	}
-	if app := strings.TrimSpace(override); app != "" {
+	app := strings.TrimSpace(override)
+	if app != "" {
 		// A known application determines the scripting dictionary and
 		// playback checks even when the configured browser differs.
 		for _, b := range browsers {
@@ -75,6 +69,21 @@ func ResolveBrowser(name, override string) Target {
 				return b
 			}
 		}
+	}
+	name = strings.TrimSpace(name)
+	key := normalize(name)
+	if key == "" {
+		key = "chrome"
+	}
+	target, known := browserAliases[key]
+	if !known {
+		if key == "chromium" {
+			target = Target{Name: "chromium", kind: kindChromium}
+		} else {
+			target = Target{Name: name, AppName: name, kind: kindChromium}
+		}
+	}
+	if app != "" {
 		target.AppName = app
 	}
 	return target
@@ -96,15 +105,13 @@ func parseBrowser(name, appOverride string) (browser, error) {
 }
 
 func normalize(s string) string {
-	out := make([]rune, 0, len(s))
-	for _, r := range s {
+	return strings.Map(func(r rune) rune {
 		if r == ' ' || r == '-' || r == '_' {
-			continue
+			return -1
 		}
 		if 'A' <= r && r <= 'Z' {
-			r += 'a' - 'A'
+			return r + 'a' - 'A'
 		}
-		out = append(out, r)
-	}
-	return string(out)
+		return r
+	}, s)
 }

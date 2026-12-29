@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -60,15 +61,15 @@ func detectDiaProcess(appName string) diaProcessState {
 	if err != nil {
 		return diaUnknown
 	}
-	appBundleMarker := "/" + appName + ".app/Contents/MacOS/"
+	appBundleMarker := []byte("/" + appName + ".app/Contents/MacOS/")
 	state := diaNotRunning
-	for _, command := range strings.Split(string(output), "\n") {
-		if !strings.Contains(command, appBundleMarker) {
+	for command := range bytes.SplitSeq(output, []byte("\n")) {
+		if !bytes.Contains(command, appBundleMarker) {
 			continue
 		}
 		state = diaJavaScriptDisabled
-		for _, arg := range strings.Fields(command) {
-			if arg == diaJavaScriptLaunchFlag {
+		for arg := range bytes.FieldsSeq(command) {
+			if string(arg) == diaJavaScriptLaunchFlag {
 				return diaJavaScriptEnabled
 			}
 		}
@@ -125,24 +126,31 @@ func (t browserTarget) printFailure(stderr io.Writer, operation string, err erro
 	}
 }
 
+type tabMissingError interface {
+	error
+	TabMissing() bool
+}
+
 func (t browserTarget) failure(err error) (string, string) {
 	appName := t.AppName
-	var actionErr *browsercontrol.ActionNotAppliedError
-	if errors.As(err, &actionErr) {
+	if _, ok := errors.AsType[*browsercontrol.ActionNotAppliedError](err); ok {
 		return t.fallbackAdvice(fmt.Sprintf("%s did not apply the Web Player playback action", appName),
 			"use Safari or Chrome for Web Player playback actions")
 	}
 
+	if miss, ok := errors.AsType[tabMissingError](err); ok && miss.TabMissing() {
+		return t.missingTabFailure()
+	}
 	raw := "browser automation failed"
-	if err != nil && strings.TrimSpace(err.Error()) != "" {
-		raw = strings.TrimSpace(err.Error())
+	if err != nil {
+		if message := strings.TrimSpace(err.Error()); message != "" {
+			raw = message
+		}
 	}
 	lower := strings.ToLower(raw)
-	// Script and dashboard errors lose the native type. Their URL filter
-	// can contain arbitrary launch or permission diagnostics.
-	var miss interface{ TabMissing() bool }
-	tabMiss := "no tab found in " + strings.ToLower(appName) + " with url containing: "
-	if (errors.As(err, &miss) && miss.TabMissing()) || strings.Contains(lower, tabMiss) {
+	// String-only diagnostics can contain a URL filter that itself looks
+	// like a launch or permission error. Check the full prefix first.
+	if strings.Contains(lower, "no tab found in ") && strings.Contains(lower, "no tab found in "+strings.ToLower(appName)+" with url containing: ") {
 		return t.missingTabFailure()
 	}
 	if strings.Contains(lower, diaJavaScriptLaunchFlag) {

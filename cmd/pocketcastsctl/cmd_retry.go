@@ -76,8 +76,7 @@ func isRetryableTransientError(err error) bool {
 	}
 	// A native miss includes the user-supplied filter, which may itself
 	// contain words like "parse" or "unknown".
-	var miss interface{ TabMissing() bool }
-	if errors.As(err, &miss) {
+	if miss, ok := errors.AsType[tabMissingError](err); ok {
 		return miss.TabMissing()
 	}
 	s := strings.ToLower(err.Error())

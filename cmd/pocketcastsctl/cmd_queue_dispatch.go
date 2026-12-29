@@ -73,10 +73,10 @@ func (cli invocation) runQueue(args []string, cfg config.Config) int {
 		target.printFailure(cli.stderr, "queue ls", err)
 		return 1
 	}
-	rows := filterQueueItems(items, *search)
-	if *limit > 0 && *limit < len(rows) {
-		rows = rows[:*limit]
+	if *jsonOut && strings.TrimSpace(*search) == "" && len(items) > 0 {
+		return cli.renderJSON(fs.Name(), items[:limitedCount(len(items), *limit)])
 	}
+	rows := filterQueueItems(items, *search, *limit)
 	if len(rows) == 0 {
 		fmt.Fprintln(cli.stderr, "queue ls: no items matched")
 		return 1
@@ -89,12 +89,14 @@ func (cli invocation) runQueue(args []string, cfg config.Config) int {
 	out := cli.checkedStdout()
 	for _, it := range rows {
 		title := it.Title
-		if strings.TrimSpace(title) == "" {
+		trimmed := strings.TrimSpace(title)
+		if trimmed == "" {
 			title = "(untitled)"
+			trimmed = title
 		}
 		if *plain {
 			fmt.Fprintf(out, "%d\t%s\t%s\n", it.number,
-				plainQueueField(strings.TrimSpace(title)), plainQueueField(strings.TrimSpace(it.Href)))
+				plainQueueField(trimmed), plainQueueField(strings.TrimSpace(it.Href)))
 			if out.err != nil {
 				return cli.plainStatus("queue ls", out.err)
 			}
