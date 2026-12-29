@@ -32,8 +32,10 @@ func completionTopic(path string) string {
 	if name, ok := strings.CutSuffix(path, " --local"); ok && hasLocalVariant(name) {
 		return "local " + name
 	}
-	if path == "queue api remove" {
-		return "queue api rm"
+	for _, alias := range compatibilityAliases {
+		if !alias.deprecated && strings.Join(alias.name, " ") == path {
+			return strings.Join(alias.target, " ")
+		}
 	}
 	return path
 }

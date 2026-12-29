@@ -403,6 +403,7 @@ _pocketcastsctl_candidates() {
     pending="${cur%%=*}"; prefix="$pending="; cur="${cur#*=}"
     [[ "$pending" == --* ]] || pending="-$pending"
   fi
+  if [[ $positional -eq 1 && "$command_path" == 'har '* ]]; then excluded+=(--stdin); fi
   if [[ "$command_path" == 'auth import-browser' ]]; then
     [[ "$import_browser" =~ ^[[:space:]]*[sS][aA][fF][aA][rR][iI][[:space:]]*$ ]] && excluded+=(--profile)
     [[ "$import_profile" == *[![:space:]]* ]] && excluded+=(safari)
@@ -555,6 +556,9 @@ func renderFishCompletion(tree completionCommand, codes doctorCatalog) string {
         end
     end
     set -l excluded
+    if test $positional -eq 1; and string match -q 'har *' -- "$command_path"
+        set -a excluded --stdin
+    end
     if test "$command_path" = 'auth import-browser'
         string match -qri -- '^[[:space:]]*safari[[:space:]]*$' "$import_browser"; and set -a excluded --profile
         string match -qr -- '[^[:space:]]' "$import_profile"; and set -a excluded safari

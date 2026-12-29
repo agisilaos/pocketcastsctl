@@ -21,6 +21,11 @@ func TestHelpDirectory(t *testing.T) {
 		return out
 	}
 	guide := query("--flags")
+	for _, flag := range []string{"--browser", "--browser-app"} {
+		if got := query("--flags", "web", "login", flag); !strings.Contains(got, "save") {
+			t.Error(got)
+		}
+	}
 	for flag, note := range flagNotes {
 		if !strings.Contains(guide, flag+"  "+note+"\n") {
 			t.Errorf("unused note: %s", flag)

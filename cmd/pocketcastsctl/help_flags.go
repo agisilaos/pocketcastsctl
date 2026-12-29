@@ -19,7 +19,7 @@ var flagNotes = map[string]string{
 	"--email":          "Set the sign-in address without prompting for it.",
 	"--episode-json":   "Pass one quoted episode object instead of individual fields.",
 	"--fix":            "Preview suggested repairs. Add --apply to make supported changes.",
-	"--force":          "Skip account replacement confirmation. Environment credentials still take precedence.",
+	"--force":          "Skip account replacement confirmation. Unset POCKETCASTS_ACCESS_TOKEN first.",
 	"--from-start":     "Play from the beginning even when a saved position exists.",
 	"--full":           "Run default checks including API validation, which can refresh credentials.",
 	"--host":           "Include a hostname and its subdomains. Use --host= for all hosts.",
@@ -53,7 +53,7 @@ var flagNotes = map[string]string{
 	"--unplayed":       "Show episodes without saved progress, excluding conflicting positions.",
 	"--url":            "Provide the direct episode audio URL.",
 	"--url-contains":   "Target a browser tab by a substring of its URL.",
-	"--uuid":           "Supply the episode UUID. Queue positions are not accepted.",
+	"--uuid":           "Supply an episode UUID. The CLI does not resolve queue positions.",
 	"--verify-auth":    "Check the active session against the API when loading the dashboard.",
 	"--watch":          "Refresh the dashboard repeatedly until interrupted or the snapshot limit is reached.",
 	"--web-base":       "Set the Web Player base URL used to build episode links.",
@@ -72,11 +72,15 @@ func flagNote(command, flag string) string {
 	case "continue --dry-run":
 		return "List unfinished episodes and positions without choosing a target."
 	case "queue api bump --dry-run", "queue api move --dry-run", "queue api dedupe --dry-run":
-		return "Preview the resulting queue. Reorder writes are blocked."
+		return "Preview the proposed changes. Reorder writes are blocked."
 	case "queue api ls --raw":
 		return "Fetch the full live response, ignoring search and limit."
 	case "queue api bump --raw", "queue api move --raw", "queue api dedupe --raw":
 		return "Accepted for compatibility only. Preview output stays unchanged."
+	case "web login --browser":
+		return "Open the Web Player and save the selected browser preference."
+	case "web login --browser-app":
+		return "Open the named macOS application and save the app preference."
 	case "web login --url":
 		return "Open this page instead of the default Web Player sign-in page."
 	case "queue api play --search":

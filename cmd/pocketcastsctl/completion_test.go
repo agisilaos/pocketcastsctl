@@ -343,6 +343,8 @@ func TestCompletionValuesAndScope(t *testing.T) {
 		{"local play flags after selector", []string{"local", "play", "1"}, "--f", []string{"--from-start"}},
 		{"har method", []string{"har", "summarize", "capture.har", "--method"}, "PO", []string{"POST"}},
 		{"har inline method", []string{"har", "graphql"}, "--method=PA", []string{"--method=PATCH"}},
+		{"har file excludes stdin", []string{"har", "graphql", "capture.har"}, "--std", nil},
+		{"har stdin after file can only be false", []string{"har", "summarize", "capture.har"}, "--stdin=", []string{"--stdin=false"}},
 		{"har flags after file", []string{"har", "graphql", "capture.har"}, "--h", []string{"--host"}},
 		{"stop after unexpected positional", []string{"queue", "api", "add", "extra"}, "--r", nil},
 		{"stop after separator following selector", []string{"queue", "api", "rm", "uuid-one", "--"}, "--d", nil},
