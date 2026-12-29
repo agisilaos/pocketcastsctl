@@ -241,6 +241,10 @@ func TestHelpSnapshots(t *testing.T) {
 	}
 
 	for name, tc := range map[string]struct{ registry, want string }{
+		"non-help command":   {"root.txt\thelp\nsetup.txt\tversion\n", "invalid help snapshot command"},
+		"help flag":          {"root.txt\thelp\nsetup.txt\thelp --setup\n", "invalid help snapshot command"},
+		"same command":       {"root.txt\thelp\nsetup.txt\thelp\n", "duplicate help snapshot command"},
+		"case collision":     {"root.txt\thelp\nsetup.txt\thelp setup\nRoot.txt\thelp extra\n", "duplicate help snapshot filename"},
 		"empty":              {"# no entries\n", "error:"},
 		"missing separator":  {"root.txt help\n", "error:"},
 		"missing command":    {"root.txt\t\n", "error:"},
@@ -273,7 +277,7 @@ func TestHelpSnapshots(t *testing.T) {
 	t.Run("failed generation preserves snapshots", func(t *testing.T) {
 		t.Parallel()
 		repo := setupHelpSnapshotsRepo(t)
-		mustWriteFile(t, filepath.Join(repo, "scripts/help-snapshots.txt"), "root.txt\thelp\nsetup.txt\tinvalid\n")
+		mustWriteFile(t, filepath.Join(repo, "scripts/help-snapshots.txt"), "root.txt\thelp\nsetup.txt\thelp invalid\n")
 		mustWriteFile(t, filepath.Join(repo, "docs/help/root.txt"), "OLD HELP\n")
 		if out, err := runCmd(repo, "bash", "scripts/update-help.sh"); err == nil {
 			t.Fatalf("expected generation failure: %s", out)
@@ -282,6 +286,44 @@ func TestHelpSnapshots(t *testing.T) {
 			t.Fatalf("failed generation changed snapshot: %q", got)
 		}
 	})
+
+	t.Run("reject output mistakes", func(t *testing.T) {
+		t.Parallel()
+		repo := setupHelpSnapshotsRepo(t)
+		if err := os.Symlink(filepath.Join(repo, "docs/help"), filepath.Join(repo, "linked")); err != nil {
+			t.Fatal(err)
+		}
+		for _, path := range []string{"linked/", "--check", "go.mod"} {
+			out, err := runCmd(repo, "bash", "scripts/update-help.sh", "--out-dir", path)
+			if err == nil || !strings.Contains(out, "error:") {
+				t.Errorf("path %q: %v %s", path, err, out)
+			}
+		}
+	})
+
+	t.Run("all stale entries", func(t *testing.T) {
+		t.Parallel()
+		repo := setupHelpSnapshotsRepo(t)
+		for _, f := range []string{"root.txt", "setup.txt"} {
+			mustWriteFile(t, filepath.Join(repo, "docs/help", f), "old\n")
+		}
+		out, err := runCmd(repo, "bash", "scripts/update-help.sh", "--check")
+		if err == nil || !strings.Contains(out, "drift detected in root.txt") || !strings.Contains(out, "drift detected in setup.txt") || strings.Count(out, "run: scripts/update-help.sh") != 1 {
+			t.Fatalf("%v %s", err, out)
+		}
+	})
+
+	for _, topic := range []string{"silent", "warning"} {
+		t.Run("bad help "+topic, func(t *testing.T) {
+			t.Parallel()
+			repo := setupHelpSnapshotsRepo(t)
+			mustWriteFile(t, filepath.Join(repo, "scripts/help-snapshots.txt"), "root.txt\thelp\nsetup.txt\thelp "+topic+"\n")
+			out, err := runCmd(repo, "bash", "scripts/update-help.sh")
+			if err == nil || !strings.Contains(out, "setup.txt") || mustReadFile(t, filepath.Join(repo, "docs/help/setup.txt")) != "HELP SETUP\n" {
+				t.Fatalf("%v %s", err, out)
+			}
+		})
+	}
 
 	t.Run("scratch output directory", func(t *testing.T) {
 		t.Parallel()
@@ -392,6 +434,11 @@ func main() {
 		fmt.Println("HELP SETUP")
 	case len(os.Args) == 3 && os.Args[1] == "help" && os.Args[2] == "extra":
 		fmt.Println("HELP EXTRA")
+	case len(os.Args) == 3 && os.Args[2] == "silent":
+		return
+	case len(os.Args) == 3 && os.Args[2] == "warning":
+		fmt.Println("HELP")
+		fmt.Fprintln(os.Stderr,"warning")
 	default:
 		fmt.Fprintln(os.Stderr, "invalid command")
 		os.Exit(2)
