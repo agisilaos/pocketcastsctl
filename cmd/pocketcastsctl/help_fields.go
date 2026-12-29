@@ -69,17 +69,28 @@ var fieldGuide = []fieldSection{
 		{".title", "string", "Selected episode title with an untitled fallback. Empty for dedupe."},
 		{".removed_uuids", "array|null", "Repeated IDs after the first occurrence in a dedupe preview. Null for moves and bumps."},
 	}},
-	{commands: []string{"har summarize", "har graphql"}, fields: []jsonField{
+	{commands: []string{"har summarize", "har graphql", "har hosts"}, fields: []jsonField{
 		{".hostFilter", "string", "Host filter supplied to the report. An empty string includes all hosts."},
 		{".total", "number", "Number of capture entries before filtering, including unusable URLs."},
-		{".matched", "number", "Requests accepted by host, method and path before grouping. Includes non-GraphQL traffic."},
+		{".matched", "number", "Requests accepted by host, method, status and path before grouping. Includes non-GraphQL traffic."},
+	}},
+	{commands: []string{"har hosts"}, fields: []jsonField{
+		{".hosts", "array", "Hosts left after minimum count and ranking, in hostname order unless ranked."},
+		{".hosts[].host", "string", "Lowercase hostname shared by all ports and schemes."},
+		{".hosts[].count", "number", "All matching entries for this host, including unknown responses."},
+		{".hosts[].informational", "number", "Responses with an informational status (100–199)."},
+		{".hosts[].success", "number", "Successful HTTP responses (200–299). Application errors can still occur."},
+		{".hosts[].redirect", "number", "Redirection statuses (300–399), including 304 Not Modified."},
+		{".hosts[].clientError", "number", "Client errors (400–499), including rate limiting with 429."},
+		{".hosts[].serverError", "number", "Server errors (500–599), including gateway failures."},
+		{".hosts[].unknown", "number", "Entries without a status or with one outside 100–599."},
 	}},
 	{commands: []string{"har summarize"}, fields: []jsonField{
 		{".endpoints", "array", "Array of endpoint groups after any count threshold and ranking."},
 		{".endpoints[].host", "string", "Lowercase hostname without the port."},
 		{".endpoints[].method", "string", "HTTP method normalized to uppercase."},
 		{".endpoints[].path", "string", "Escaped URL path without the query or fragment."},
-		{".endpoints[].count", "number", "Number of requests for this host, method and path."},
+		{".endpoints[].count", "number", "Number of requests for this host, method, status and path."},
 		{".endpoints[].hints", "array?", "Optional list of indicators observed across the group. No header values are included."},
 	}},
 	{commands: []string{"har graphql"}, fields: []jsonField{

@@ -6,10 +6,11 @@ import (
 	"strings"
 )
 
-// Method and PathPrefix select requests. MinCount and Top apply only
+// Status, Method and PathPrefix select requests. MinCount and Top apply only
 // to counted groups, leaving the matched request total unchanged.
 type ReportOptions struct {
 	Host, Method, PathPrefix string
+	Status                   StatusFilter
 	MinCount, Top            int
 }
 
@@ -31,21 +32,20 @@ func (opts ReportOptions) size(n int) int {
 
 type destination struct{ host, path string }
 
-// scanRequests shares URL filtering and body classification across reports.
 // Cache one accepted and one rejected URL for interleaved API calls.
-// Body strings borrow the input and must be copied if retained.
-func scanRequests(f File, opts ReportOptions, scanner bodyScanner, visit func(*Request, destination, operation)) int {
+func scanEntries(f File, opts ReportOptions, visit func(*Entry, destination)) int {
 	filter := strings.ToLower(strings.TrimSpace(opts.Host))
 	method := strings.TrimSpace(opts.Method)
 	suffix := "." + filter
 	var last, rejected string
 	var target destination
-	var lastMIME, lastText string
-	var isJSON bool
-	var previous operation
 	matched := 0
 	for i := range f.Log.Entries {
-		req := &f.Log.Entries[i].Request
+		entry := &f.Log.Entries[i]
+		if !opts.Status.matches(entry.Response.Status) {
+			continue
+		}
+		req := &entry.Request
 		if method != "" && !strings.EqualFold(strings.TrimSpace(req.Method), method) {
 			continue
 		}
@@ -73,6 +73,18 @@ func scanRequests(f File, opts ReportOptions, scanner bodyScanner, visit func(*R
 			target = destination{host, path}
 		}
 		matched++
+		visit(entry, target)
+	}
+	return matched
+}
+
+// Body strings borrow the input and must be copied if retained.
+func scanRequests(f File, opts ReportOptions, scanner bodyScanner, visit func(*Request, destination, operation)) int {
+	var lastMIME, lastText string
+	var isJSON bool
+	var previous operation
+	return scanEntries(f, opts, func(entry *Entry, target destination) {
+		req := &entry.Request
 		var body operation
 		if post := req.PostData; post != nil {
 			if post.MimeType != lastMIME {
@@ -90,8 +102,7 @@ func scanRequests(f File, opts ReportOptions, scanner bodyScanner, visit func(*R
 			}
 		}
 		visit(req, target, body)
-	}
-	return matched
+	})
 }
 
 type hintSet uint8

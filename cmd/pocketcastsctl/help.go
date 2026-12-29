@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-const harReportUsage = " [--host host] [--method verb] [--path-prefix /path] [--min-count N] [--top N] [--json|--plain] (<file.har>|--stdin)"
+const harReportUsage = " [--host host] [--method verb] [--status code|class|unknown] [--path-prefix /path] [--min-count N] [--top N] [--json|--plain] (<file.har>|--stdin)"
 
 const queueFilterUsage = " [--limit N] [--offset N] [--search q] [--show-id uuid] [--unplayed|--in-progress]"
 const queueListingUsage = queueFilterUsage + " [--json|--plain|--count|--raw]\n    --raw ignores --search and --limit. Omit show and progress filters and use zero offset with --raw."
@@ -48,6 +48,7 @@ var usageText = map[string]string{
 	"local resume":        "pocketcastsctl local resume",
 	"local stop":          "pocketcastsctl local stop",
 	"local status":        "pocketcastsctl local status [--json] [--plain]",
+	"har hosts":           "pocketcastsctl har hosts" + harReportUsage,
 	"har summarize":       "pocketcastsctl har summarize" + harReportUsage,
 	"har graphql":         "pocketcastsctl har graphql" + harReportUsage,
 	"har redact":          "pocketcastsctl har redact <in.har> <out.har>",
@@ -67,7 +68,7 @@ var usageText = map[string]string{
 	"queue":               "pocketcastsctl queue" + queueListingUsage,
 	"queue api":           "pocketcastsctl queue api <ls|stats|add|rm|play|pick|bump|move|dedupe>",
 	"local":               "pocketcastsctl local <pick|play|pause|resume|stop|status>",
-	"har":                 "pocketcastsctl har <summarize|graphql|redact>",
+	"har":                 "pocketcastsctl har <summarize|graphql|hosts|redact>",
 }
 
 func (cli commandHost) printUsage(topic string) {
@@ -330,6 +331,7 @@ Command reference:
   `+usageText["local status"]+`
   `+usageText["har summarize"]+`   (use --host= to include all hosts)
   `+usageText["har graphql"]+`     (use --host= to include all hosts)
+  `+usageText["har hosts"]+`   (all hosts by default)
   `+usageText["har redact"]+`
   `+usageText["config init"]+`
   `+usageText["config path"]+`
@@ -502,7 +504,7 @@ func (cli commandHost) printLocalHelp() {
 }
 
 func (cli commandHost) printHARHelp() {
-	cli.printUsageList("har summarize", "har graphql", "har redact")
+	cli.printUsageList("har summarize", "har graphql", "har hosts", "har redact")
 }
 
 func (cli commandHost) printCompletionHelp() {

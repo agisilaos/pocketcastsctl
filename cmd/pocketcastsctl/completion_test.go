@@ -349,6 +349,7 @@ func TestCompletionValuesAndScope(t *testing.T) {
 		{"queue move flags between selectors", []string{"queue", "api", "move", "1", "--json", "2"}, "--d", []string{"--dry-run"}},
 		{"browser after selector", []string{"queue", "api", "play", "1", "--browser"}, "c", []string{"chrome"}},
 		{"local play flags after selector", []string{"local", "play", "1"}, "--f", []string{"--from-start"}},
+		{"host status class", []string{"har", "hosts", "--status"}, "4", []string{"4xx"}},
 		{"har method", []string{"har", "summarize", "capture.har", "--method"}, "PO", []string{"POST"}},
 		{"har inline method", []string{"har", "graphql"}, "--method=PA", []string{"--method=PATCH"}},
 		{"har file excludes stdin", []string{"har", "graphql", "capture.har"}, "--std", nil},

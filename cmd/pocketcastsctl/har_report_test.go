@@ -42,7 +42,7 @@ func TestHARReportOutput(t *testing.T) {
 			}
 		})
 	}
-	for report, field := range map[string]string{"graphql": "ops", "summarize": "endpoints"} {
+	for report, field := range map[string]string{"hosts": "hosts", "graphql": "ops", "summarize": "endpoints"} {
 		code, out, diag := runForTest(t, []string{"har", report, "input.har", "--host=missing.invalid", "--json"}, "")
 		var result map[string]json.RawMessage
 		if code != 0 || diag != "" || json.Unmarshal([]byte(out), &result) != nil || string(result[field]) != "[]" || string(result["matched"]) != "0" || string(result["total"]) != "3" {
@@ -56,7 +56,7 @@ func TestHARReportFailures(t *testing.T) {
 	if err := os.WriteFile("broken.har", []byte("{"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	for _, report := range []string{"summarize", "graphql"} {
+	for _, report := range []string{"summarize", "graphql", "hosts"} {
 		for _, tc := range []struct {
 			args       string
 			code       int
@@ -64,7 +64,7 @@ func TestHARReportFailures(t *testing.T) {
 		}{
 			{"", 2, "usage:"}, {"a.har b.har", 2, "usage:"}, {"--bad", 2, "flag provided"},
 			{"--stdin file", 2, "either --stdin"}, {"--stdin", 1, "parse HAR:"},
-			{"--top -1 missing.har", 2, "nonnegative"}, {"--min-count=-2 missing.har", 2, "nonnegative"},
+			{"--status 600 missing.har", 2, "--status"}, {"--top -1 missing.har", 2, "nonnegative"}, {"--min-count=-2 missing.har", 2, "nonnegative"},
 			{"--path-prefix api missing.har", 2, "start --path-prefix"},
 			{"missing.har --json --plain", 2, "use only one"}, {"missing.har", 1, report + " failed:"}, {"broken.har --json", 1, "parse HAR:"},
 		} {
@@ -132,6 +132,40 @@ func TestHARRequestFiltersAndRanking(t *testing.T) {
 			if strings.Join(paths, " ") != tc.paths {
 				t.Errorf("%s %s: got %v", report, tc.flags, paths)
 			}
+		}
+	}
+}
+
+func TestHostStatusReports(t *testing.T) {
+	var f har.File
+	for _, status := range []int{-1, 0, 100, 199, 200, 299, 300, 399, 400, 499, 500, 599, 600} {
+		host := "API.PocketCasts.com:443"
+		if status%2 == 0 {
+			host = "api.pocketcasts.com"
+		}
+		f.Log.Entries = append(f.Log.Entries, har.Entry{Request: har.Request{URL: "https://" + host + "/private?key=private", Method: "GET"}, Response: har.Response{Status: status}})
+	}
+	f.Log.Entries = append(f.Log.Entries, har.Entry{Request: har.Request{URL: "https://other.invalid/private"}}, har.Entry{})
+	raw, err := json.Marshal(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ args, want string }{
+		{"--plain", "api.pocketcasts.com\t13\t2\t2\t2\t2\t2\t3\nother.invalid\t1\t0\t0\t0\t0\t0\t1\n"},
+		{"--plain --status unknown --min-count 2", "api.pocketcasts.com\t3\t0\t0\t0\t0\t0\t3\n"},
+		{"--plain --status 4XX --top 1", "api.pocketcasts.com\t2\t0\t0\t0\t2\t0\t0\n"},
+		{"--plain --status 401", ""},
+	} {
+		code, out, diag := runForTest(t, strings.Fields("har hosts --stdin "+tc.args), string(raw))
+		if code != 0 || out != tc.want || diag != "" {
+			t.Errorf("%s: %d %q %q", tc.args, code, out, diag)
+		}
+	}
+	for _, report := range []string{"hosts", "graphql", "summarize"} {
+		code, out, diag := runForTest(t, strings.Fields("har "+report+" --stdin --status=500 --json --method get --host pocketcasts.com --path-prefix /priv"), string(raw))
+		var result struct{ Total, Matched int }
+		if code != 0 || diag != "" || json.Unmarshal([]byte(out), &result) != nil || result.Total != 15 || result.Matched != 1 {
+			t.Errorf("%s: %d %q %q", report, code, out, diag)
 		}
 	}
 }

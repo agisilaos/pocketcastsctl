@@ -25,6 +25,7 @@ var commandSummaries = map[string]string{
 	"continue":            "Resume an unfinished episode from saved progress in the Web Player or locally.",
 	"doctor":              "Diagnose setup problems and preview available repairs with --fix.",
 	"doctor explain":      "Look up a diagnostic code, suggested fix and follow-up check.",
+	"har hosts":           "Count requests and HTTP response classes by hostname across a capture.",
 	"har graphql":         "List GraphQL operations and variable names from a network capture.",
 	"har redact":          "Write a masked HAR copy for inspection before sharing.",
 	"har summarize":       "Count requests by endpoint and inspect authentication hints in a HAR file.",

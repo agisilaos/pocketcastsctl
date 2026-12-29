@@ -180,6 +180,8 @@ func flagValueHint(command, name string) string {
 		return "Include a time unit and a positive duration, for example --interval 5s."
 	case "max-updates":
 		return "Choose a snapshot count such as --max-updates 3. Zero keeps watching."
+	case "status":
+		return "Choose an HTTP code such as 404, a class such as 4xx or unknown."
 	case "method":
 		return "Use an HTTP method such as --method POST."
 	case "path-prefix":

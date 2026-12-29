@@ -34,6 +34,7 @@ var flagNotes = map[string]string{
 	"--list":           "Browse diagnostic codes or filter by code, title and description.",
 	"--local":          "Resume with mpv instead of the Web Player. Omit browser flags.",
 	"--max-updates":    "Stop watch mode after N snapshots. Zero keeps watching.",
+	"--status":         "Match an HTTP code (404), class (4xx) or unknown for missing or out-of-range responses.",
 	"--method":         "Match an HTTP method such as POST without regard to case.",
 	"--min-count":      "Hide groups below a request count. Positive thresholds exclude unnamed paths.",
 	"--no-input":       "Disable interactive prompts.",

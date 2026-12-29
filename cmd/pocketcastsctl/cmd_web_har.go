@@ -187,7 +187,7 @@ func (cli invocation) runHAR(args []string) int {
 	}
 
 	switch args[0] {
-	case "summarize", "graphql":
+	case "summarize", "graphql", "hosts":
 		return cli.runHARReport(args[0], args[1:])
 	case "redact":
 		return cli.runHARRedact(args[1:])
@@ -199,7 +199,16 @@ func (cli invocation) runHAR(args []string) int {
 func (cli invocation) runHARReport(report string, args []string) int {
 	fs := cli.commandFlags("har " + report)
 	var opts har.ReportOptions
-	fs.StringVar(&opts.Host, "host", "api.pocketcasts.com", "match this hostname and its subdomains (use --host= for all hosts)")
+	defaultHost := "api.pocketcasts.com"
+	if report == "hosts" {
+		defaultHost = ""
+	}
+	fs.Func("status", "match an HTTP response code, class (4xx) or unknown", func(s string) error {
+		status, err := har.ParseStatus(s)
+		opts.Status = status
+		return err
+	})
+	fs.StringVar(&opts.Host, "host", defaultHost, "match this hostname and its subdomains (use --host= for all hosts)")
 	fs.StringVar(&opts.Method, "method", "", "match an HTTP method, ignoring case")
 	fs.StringVar(&opts.PathPrefix, "path-prefix", "", "match the start of the escaped URL path, including the leading slash")
 	fs.IntVar(&opts.MinCount, "min-count", 0, "show counted groups with at least this many requests")
@@ -241,6 +250,23 @@ func (cli invocation) runHARReport(report string, args []string) int {
 	if err != nil {
 		cli.errf("%s failed: %v\n", report, err)
 		return 1
+	}
+	if report == "hosts" {
+		sum := har.Hosts(f, opts)
+		if *jsonOut {
+			return cli.renderJSON(fs.Name(), sum)
+		}
+		out := cli.checkedStdout()
+		if *plain {
+			for _, h := range sum.Hosts {
+				if _, err := fmt.Fprintf(out, "%s\t%d\t%d\t%d\t%d\t%d\t%d\t%d\n", displayField(h.Host), h.Count, h.Informational, h.Success, h.Redirect, h.ClientError, h.ServerError, h.Unknown); err != nil {
+					break
+				}
+			}
+			return cli.plainStatus(fs.Name(), out.err)
+		}
+		out.WriteString(har.FormatHostsText(sum))
+		return cli.outputStatus(fs.Name(), out.err)
 	}
 	if report == "graphql" {
 		sum := har.GraphQLOps(f, opts)

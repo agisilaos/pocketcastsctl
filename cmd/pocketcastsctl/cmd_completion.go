@@ -132,7 +132,7 @@ func completionTreeFor(codes doctorCatalog) completionCommand {
 	doctorCodes := slices.Sorted(maps.Keys(codes))
 
 	remove := flags("dry-run", "force", "no-input", "raw")
-	report := slices.Concat([]completionOption{value("host"), value("method", "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"), value("path-prefix"), value("min-count"), value("top")}, flags("stdin"), output)
+	report := slices.Concat([]completionOption{value("host"), value("status", "1xx", "2xx", "3xx", "4xx", "5xx", "unknown"), value("method", "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"), value("path-prefix"), value("min-count"), value("top")}, flags("stdin"), output)
 	add := []completionOption{value("episode-json")}
 	for _, name := range episodeFieldFlags {
 		add = append(add, value(name))
@@ -179,7 +179,7 @@ func completionTreeFor(codes doctorCatalog) completionCommand {
 			leaf("pick", slices.Concat(picker, flags("from-start"))...),
 			withOperands("play", flags("from-start", "dry-run")...), leaf("pause"), leaf("resume"), leaf("stop"), leaf("status", output...),
 		}},
-		{name: "har", children: []completionCommand{withOperands("summarize", report...), withOperands("graphql", report...), leaf("redact")}},
+		{name: "har", children: []completionCommand{withOperands("summarize", report...), withOperands("graphql", report...), withOperands("hosts", report...), leaf("redact")}},
 	}}
 	// Reuse canonical flag scopes, including browser values and trailing flags.
 	paths := make(map[string]completionCommand, len(playbackShortcuts)+3)

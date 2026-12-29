@@ -111,7 +111,25 @@ Add `--json` for machine-readable output. In both views,
 `total` counts all HAR entries and `matched` counts valid URLs with a hostname
 that pass the filter, including requests without GraphQL bodies.
 
-On main, both reports accept a single capture on standard input with
+On main, `har hosts` groups all hosts by default. It folds case and combines
+ports and schemes. Hostnames can still identify private services. This
+report omits paths, query strings, headers and bodies. Rows sort by hostname
+unless ranked by count. The plain columns are hostname, count, 1xx, 2xx,
+3xx, 4xx, 5xx and unknown. The last six counts sum to the row count.
+
+Use `--status` with any report to match one code from 100 through 599,
+a whole class such as `4xx` or `unknown` for absent or out-of-range codes.
+This filters before grouping, so other classes show zero in a filtered
+host row. HTTP success does not establish GraphQL success.
+
+```bash
+pocketcastsctl har hosts capture.har --top 10
+pocketcastsctl har hosts capture.har --status 5xx --plain
+pocketcastsctl har summarize capture.har --status 429
+pocketcastsctl har graphql capture.har --status unknown --json
+```
+
+All three reports accept a single capture on standard input with
 `--stdin` instead of a file path. The whole capture must fit in memory.
 `--method` compares HTTP methods without regard to case. `--path-prefix`
 matches the escaped path literally, including the first slash. Case matters
