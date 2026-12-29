@@ -485,13 +485,15 @@ Flags:
 `, description, usageText[topic], example, example)
 }
 
+var queueAPITopics = []string{"queue api ls", "queue api stats", "queue api add", "queue api rm", "queue api play", "queue api pick", "queue api bump", "queue api move", "queue api dedupe"}
+
 func (cli commandHost) printQueueHelp() {
-	cli.printUsageList("queue", "queue ls", "queue api ls", "queue api stats", "queue api add", "queue api rm", "queue api play", "queue api pick", "queue api bump", "queue api move", "queue api dedupe")
+	cli.printUsageList(append([]string{"queue", "queue ls"}, queueAPITopics...)...)
 	fmt.Fprint(cli.stdout, queueReorderNotice)
 }
 
 func (cli commandHost) printQueueAPIHelp() {
-	cli.printUsageList("queue api ls", "queue api stats", "queue api add", "queue api rm", "queue api play", "queue api pick", "queue api bump", "queue api move", "queue api dedupe")
+	cli.printUsageList(queueAPITopics...)
 	fmt.Fprint(cli.stdout, queueReorderNotice)
 }
 

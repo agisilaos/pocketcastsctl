@@ -25,7 +25,7 @@ type queueStats struct {
 	LastPosition        int `json:"last_position"`
 }
 
-func (cli invocation) runQueueStats(ctx context.Context, cfg config.Config, args []string) int {
+func (cli invocation) runQueueStats(ctx context.Context, cfg config.Config, args []string, serverModified string) int {
 	fs := cli.commandFlags("queue api stats")
 	var filters listingFilters
 	filters.register(fs)
@@ -45,9 +45,14 @@ func (cli invocation) runQueueStats(ctx context.Context, cfg config.Config, args
 		cli.errln("queue api stats: use only one of --json or --plain")
 		return 2
 	}
-	snapshot, err := cli.loadCompleteQueue(upnextcache.ReadOnly(ctx, cfg, cli.listing), cfg)
+	ctx = upnextcache.ReadOnly(ctx, cfg, cli.listing)
+	snapshot, err := fetchUpNextWithRetry(ctx, cli.newAuthenticatedClient(cfg), serverModified)
 	if err != nil {
 		cli.printQueueError("queue api stats failed", err)
+		return 1
+	}
+	if snapshot.RequireCompleteQueue() != nil {
+		cli.errln("queue api stats: could not read the Up Next queue. Use pocketcastsctl queue --raw to inspect the response.")
 		return 1
 	}
 	stats := summarizeQueue(snapshot, filters.page(snapshot))

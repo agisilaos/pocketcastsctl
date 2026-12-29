@@ -144,7 +144,7 @@ func (cli invocation) runQueueAPI(args []string, cfg config.Config) int {
 	case "bump", "move", "dedupe":
 		return cli.runQueueAPIReorder(args[0], args[1:], cfg, ctx)
 	case "stats":
-		return cli.runQueueStats(ctx, cfg, args[1:])
+		return cli.runQueueStats(ctx, cfg, args[1:], serverModified())
 	case "ls":
 		return cli.runQueueAPILS(args[1:], cfg, ctx, serverModified())
 	case "add":
