@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"slices"
-	"strings"
 
 	"pocketcastsctl/internal/authutil"
 	"pocketcastsctl/internal/config"
@@ -80,13 +79,7 @@ func (cli invocation) runConfigSources(args []string) int {
 	plain := fs.Bool("plain", false, "write tab-separated sources")
 	overrides := fs.Bool("overrides", false, "only show settings selected by the environment")
 	var setting string
-	fs.Func("setting", "limit output to one setting", func(name string) error {
-		if !slices.Contains(sourceSettings, name) {
-			return fmt.Errorf("choose from %s", strings.Join(sourceSettings, ", "))
-		}
-		setting = name
-		return nil
-	})
+	registerChoice(fs, "setting", &setting, sourceSettings, "limit output to one setting")
 	table := registerTable(fs)
 	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
 		return code
@@ -102,7 +95,7 @@ func (cli invocation) runConfigSources(args []string) int {
 		cli.errf("%s: %v\n", fs.Name(), err)
 		return 2
 	}
-	saved, err := config.LoadSaved()
+	saved, err := config.LoadSourceInputs()
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		cli.errf("%s: cannot read or parse configuration. Check config path and the saved file.\n", fs.Name())
 		return 1

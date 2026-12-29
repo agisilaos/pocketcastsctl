@@ -58,6 +58,16 @@ func syncDirectory(path string) error {
 }
 
 func LoadSaved() (SavedConfig, error) {
+	return loadSaved(false)
+}
+
+// LoadSourceInputs retains field presence while matching runtime null handling
+// when a file contains multiple spellings of a known key.
+func LoadSourceInputs() (SavedConfig, error) {
+	return loadSaved(true)
+}
+
+func loadSaved(runtimeNulls bool) (SavedConfig, error) {
 	path := Path()
 	doc, exists, err := readDocument(path)
 	if err != nil {
@@ -67,6 +77,15 @@ func LoadSaved() (SavedConfig, error) {
 		return SavedConfig{}, fmt.Errorf("read %s: %w", path, os.ErrNotExist)
 	}
 
+	if runtimeNulls {
+		// JSON null leaves strings and structs untouched in Config, but clears
+		// pointers in SavedConfig. A map is cleared in both representations.
+		for key, raw := range doc {
+			if string(raw) == "null" && !strings.EqualFold(key, "api_headers") {
+				delete(doc, key)
+			}
+		}
+	}
 	var saved SavedConfig
 	if err := decodeKnown(doc, &saved); err != nil {
 		return SavedConfig{}, fmt.Errorf("parse %s: %w", path, err)

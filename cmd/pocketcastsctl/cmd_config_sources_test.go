@@ -62,6 +62,12 @@ func TestConfigSources(t *testing.T) {
 	if b, err := os.ReadFile(path); err != nil || string(b) != data {
 		t.Fatal("file changed", err)
 	}
+	t.Setenv(config.EnvAccessToken, "")
+	t.Setenv(config.EnvBrowser, "")
+	write(`{"Auth":{"session_key":"PRIVATE"},"auth":null,"Browser":"PRIVATE","browser":null,"API_HEADERS":{"X":"PRIVATE"},"api_headers":null}`)
+	if got := run("--columns setting,source", 0); !strings.Contains(got, "credential\tkeychain\n") || !strings.Contains(got, "browser\tsaved\n") || !strings.Contains(got, "api_headers\tdefault\n") {
+		t.Fatal(got)
+	}
 	write(`{"browser":42,"PRIVATE":true}`)
 	run("--json", 1)
 	for _, bad := range []string{"--setting unknown", "--plain --json", "--header --jsonl", "--json --columns setting", "extra"} {
