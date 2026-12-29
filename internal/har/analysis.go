@@ -30,7 +30,10 @@ func (opts ReportOptions) size(n int) int {
 	return n
 }
 
-type destination struct{ host, path string }
+type destination struct {
+	host, path, scheme string
+	port, query        bool
+}
 
 // Cache one accepted and one rejected URL for interleaved API calls.
 func scanEntries(f File, opts ReportOptions, visit func(*Entry, destination)) int {
@@ -70,7 +73,7 @@ func scanEntries(f File, opts ReportOptions, visit func(*Entry, destination)) in
 				continue
 			}
 			last = raw
-			target = destination{host, path}
+			target = destination{host: host, path: path, scheme: u.Scheme, port: u.Port() != "", query: u.RawQuery != ""}
 		}
 		matched++
 		visit(entry, target)
