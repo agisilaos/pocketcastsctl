@@ -9,6 +9,12 @@ import (
 	"pocketcastsctl/internal/config"
 )
 
+type logoutReport struct {
+	Command string `json:"command"`
+	Status  string `json:"status"`
+	Warning string `json:"warning,omitempty"`
+}
+
 func (cli invocation) runAuthLogout(args []string, cfg config.Config) int {
 	fs := cli.commandFlags("auth logout")
 	mode, ok, code := cli.parseAuthFlags(fs, args)
@@ -27,10 +33,7 @@ func (cli invocation) runAuthLogout(args []string, cfg config.Config) int {
 	var writeErr error
 	switch mode {
 	case authOutputJSON:
-		result := map[string]any{"status": "ok", "command": "auth logout"}
-		if warning != "" {
-			result["warning"] = warning
-		}
+		result := logoutReport{Command: "auth logout", Status: "ok", Warning: warning}
 		writeErr = cli.printJSON(result)
 	case authOutputPlain:
 		out := cli.checkedStdout()

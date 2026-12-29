@@ -12,6 +12,24 @@ import (
 	"pocketcastsctl/internal/config"
 )
 
+type authStatusReport struct {
+	AccountID             string  `json:"account_id,omitempty"`
+	APIHeadersCount       int     `json:"api_headers_count"`
+	AuthorizationPresent  bool    `json:"authorization_present"`
+	AuthorizationVerified bool    `json:"authorization_verified"`
+	Browser               string  `json:"browser"`
+	ConfigPath            string  `json:"config_path"`
+	Email                 string  `json:"email,omitempty"`
+	Error                 *string `json:"error,omitempty"`
+	Method                string  `json:"method,omitempty"`
+	Scope                 string  `json:"scope,omitempty"`
+	Source                string  `json:"source"`
+	TokenExpiryKnown      bool    `json:"token_expiry_known"`
+	TokenExpiryUnix       int64   `json:"token_expiry_unix,omitempty"`
+	TokenSecondsRemaining *int64  `json:"token_seconds_remaining,omitempty"`
+	URLContains           string  `json:"url_contains"`
+}
+
 func (cli invocation) runAuthStatus(args []string, cfg config.Config) int {
 	fs := cli.commandFlags("auth status")
 	mode, ok, code := cli.parseAuthFlags(fs, args)
@@ -40,35 +58,18 @@ func (cli invocation) runAuthStatus(args []string, cfg config.Config) int {
 	}
 
 	if mode != authOutputHuman {
-		status := map[string]any{
-			"config_path":            path,
-			"api_headers_count":      count,
-			"authorization_present":  authHeader,
-			"authorization_verified": false,
-			"token_expiry_known":     false,
-			"browser":                cfg.Browser,
-			"url_contains":           cfg.URLContains,
-			"source":                 string(session.Source),
-		}
-		if session.Method != "" {
-			status["method"] = session.Method
-		}
-		if session.Scope != "" {
-			status["scope"] = session.Scope
-		}
-		if session.Email != "" {
-			status["email"] = session.Email
-		}
-		if session.AccountID != "" {
-			status["account_id"] = session.AccountID
+		status := authStatusReport{
+			AccountID: session.AccountID, APIHeadersCount: count, AuthorizationPresent: authHeader,
+			Browser: cfg.Browser, ConfigPath: path, Email: session.Email,
+			Method: session.Method, Scope: session.Scope, Source: string(session.Source), URLContains: cfg.URLContains,
 		}
 		if loadErr != nil && !missingOnly {
-			status["error"] = loadErr.Error()
+			status.Error = new(loadErr.Error())
 		}
 		if exp > 0 {
-			status["token_expiry_known"] = true
-			status["token_expiry_unix"] = exp
-			status["token_seconds_remaining"] = remaining
+			status.TokenExpiryKnown = true
+			status.TokenExpiryUnix = exp
+			status.TokenSecondsRemaining = &remaining
 		}
 		if mode == authOutputJSON {
 			return cli.renderJSON("auth status", status)
@@ -128,30 +129,23 @@ func (cli invocation) runAuthStatus(args []string, cfg config.Config) int {
 	return cli.outputStatus(fs.Name(), out.err)
 }
 
-func (cli commandHost) plainAuthStatus(status map[string]any) int {
+func (cli commandHost) plainAuthStatus(status authStatusReport) int {
 	out := cli.checkedStdout()
-	keys := []string{
-		"config_path",
-		"api_headers_count",
-		"authorization_present",
-		"authorization_verified",
-		"token_expiry_known",
-		"source",
-		"browser",
-		"url_contains",
-		"account_id", "email", "method", "scope", "error", "token_expiry_unix", "token_seconds_remaining",
+	fmt.Fprintf(out, "config_path\t%s\napi_headers_count\t%d\n", plainQueueField(status.ConfigPath), status.APIHeadersCount)
+	fmt.Fprintf(out, "authorization_present\t%t\nauthorization_verified\t%t\ntoken_expiry_known\t%t\n", status.AuthorizationPresent, status.AuthorizationVerified, status.TokenExpiryKnown)
+	fmt.Fprintf(out, "source\t%s\nbrowser\t%s\nurl_contains\t%s\n", plainQueueField(status.Source), plainQueueField(status.Browser), plainQueueField(status.URLContains))
+	for _, field := range [...]struct{ key, value string }{
+		{"account_id", status.AccountID}, {"email", status.Email}, {"method", status.Method}, {"scope", status.Scope},
+	} {
+		if field.value != "" {
+			fmt.Fprintf(out, "%s\t%s\n", field.key, plainQueueField(field.value))
+		}
 	}
-	for _, key := range keys {
-		value, ok := status[key]
-		if !ok {
-			continue
-		}
-		if text, ok := value.(string); ok {
-			value = plainQueueField(text)
-		}
-		if _, err := fmt.Fprintf(out, "%s\t%v\n", key, value); err != nil {
-			break
-		}
+	if status.Error != nil {
+		fmt.Fprintf(out, "error\t%s\n", plainQueueField(*status.Error))
+	}
+	if status.TokenSecondsRemaining != nil {
+		fmt.Fprintf(out, "token_expiry_unix\t%d\ntoken_seconds_remaining\t%d\n", status.TokenExpiryUnix, *status.TokenSecondsRemaining)
 	}
 	return cli.plainStatus("auth status", out.err)
 }
@@ -191,6 +185,13 @@ func (cli invocation) runAuthVerify(args []string, cfg config.Config) int {
 	return 0
 }
 
+type verificationReport struct {
+	Error              *string                   `json:"error,omitempty"`
+	PersistenceOutcome *authn.PersistenceOutcome `json:"persistence_outcome,omitempty"`
+	Status             string                    `json:"status"`
+	Verified           bool                      `json:"verified"`
+}
+
 func (cli commandHost) writeVerificationReport(mode authOutputMode, err error, partial *authn.PartialPersistenceError) error {
 	result := "fail"
 	switch app.KindOf(err) {
@@ -206,12 +207,12 @@ func (cli commandHost) writeVerificationReport(mode authOutputMode, err error, p
 		message = strings.TrimSpace(err.Error())
 	}
 	if mode == authOutputJSON {
-		status := map[string]any{"verified": result == "ok", "status": result}
+		status := verificationReport{Status: result, Verified: result == "ok"}
 		if partial != nil {
-			status["persistence_outcome"] = partial.Outcome
+			status.PersistenceOutcome = &partial.Outcome
 		}
 		if err != nil {
-			status["error"] = message
+			status.Error = &message
 		}
 		return cli.printJSON(status)
 	}

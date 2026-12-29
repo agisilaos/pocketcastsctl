@@ -198,3 +198,13 @@ func TestAuthPlainFieldBoundaries(t *testing.T) {
 		t.Errorf("plain output contains a split field: %q", rendered.String())
 	}
 }
+
+func TestMissingAuthStatusOmitsMetadata(t *testing.T) {
+	cli := newInvocation("pc")
+	cli.isolateBrowserSettings(t)
+	t.Setenv("POCKETCASTS_ACCESS_TOKEN", "")
+	code, out, diag := cli.runForTest(t, []string{"auth", "status", "--json"}, "")
+	if code != 0 || strings.Contains(out, "\"method\"") || strings.Contains(out, "\"scope\"") {
+		t.Fatalf("%d %s %s", code, out, diag)
+	}
+}

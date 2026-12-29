@@ -194,15 +194,23 @@ func (cli commandHost) confirmSessionReplacement(current authn.ResolvedSession, 
 	return true, nil
 }
 
+type authErrorReport struct {
+	Code               string                    `json:"code"`
+	Command            string                    `json:"command"`
+	Error              string                    `json:"error"`
+	PersistenceOutcome *authn.PersistenceOutcome `json:"persistence_outcome,omitempty"`
+	Status             string                    `json:"status"`
+}
+
 func (cli commandHost) renderAuthCommandError(command, code string, err error, mode authOutputMode, exitCode int) int {
 	message := strings.TrimSpace(err.Error())
 	partial, applied := errors.AsType[*authn.PartialPersistenceError](err)
 	var writeErr error
 	switch mode {
 	case authOutputJSON:
-		result := map[string]any{"status": "error", "command": command, "code": code, "error": message}
+		result := authErrorReport{Code: code, Command: command, Error: message, Status: "error"}
 		if applied {
-			result["persistence_outcome"] = partial.Outcome
+			result.PersistenceOutcome = &partial.Outcome
 		}
 		writeErr = cli.printJSON(result)
 	case authOutputPlain:
@@ -238,26 +246,26 @@ func (cli commandHost) authSuccessStatus(command string, mode authOutputMode, er
 	return 0
 }
 
+type authSuccessReport struct {
+	Browser   string `json:"browser,omitempty"`
+	Command   string `json:"command"`
+	Email     string `json:"email,omitempty"`
+	ExpiresAt int64  `json:"expires_at,omitempty"`
+	Method    string `json:"method"`
+	Profile   string `json:"profile,omitempty"`
+	Scope     string `json:"scope"`
+	Status    string `json:"status"`
+}
+
 func (cli commandHost) renderAuthSuccess(command string, session authn.SessionMetadata, source, profile string, mode authOutputMode) int {
 	switch mode {
 	case authOutputJSON:
-		result := map[string]any{
-			"status":  "ok",
-			"command": command,
-			"method":  session.Method,
-			"scope":   session.Scope,
-		}
-		if session.Email != "" {
-			result["email"] = session.Email
+		result := authSuccessReport{
+			Browser: source, Command: command, Email: session.Email,
+			Method: session.Method, Profile: profile, Scope: session.Scope, Status: "ok",
 		}
 		if session.ExpiresAt > 0 {
-			result["expires_at"] = session.ExpiresAt
-		}
-		if source != "" {
-			result["browser"] = source
-		}
-		if profile != "" {
-			result["profile"] = profile
+			result.ExpiresAt = session.ExpiresAt
 		}
 		return cli.authSuccessStatus(command, mode, cli.printJSON(result))
 	case authOutputPlain:
