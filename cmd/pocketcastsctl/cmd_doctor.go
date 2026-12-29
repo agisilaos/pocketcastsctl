@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -483,9 +484,18 @@ type doctorExplanation struct {
 
 func (cli invocation) runDoctorExplain(args []string) int {
 	fs := cli.commandFlags("doctor explain")
-	jsonOut := fs.Bool("json", false, "output JSON")
+	list := fs.Bool("list", false, "list diagnostic codes, optionally matching words in the code, title or description")
+	plain := fs.Bool("plain", false, "print codes only with --list, or one tab-separated explanation")
+	jsonOut := fs.Bool("json", false, "print one explanation or an array of matching diagnostics")
 	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
 		return code
+	}
+	if *jsonOut && *plain {
+		cli.errln("doctor explain: use only one of --json or --plain")
+		return 2
+	}
+	if *list {
+		return cli.listDoctorCodes(fs.Args(), *jsonOut, *plain)
 	}
 	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 1); !ok {
 		return code
@@ -501,6 +511,8 @@ func (cli invocation) runDoctorExplain(args []string) int {
 		fmt.Fprintf(cli.stderr, "doctor explain: unknown code %q\n", code)
 		if match := spellingHint(code, maps.Keys(catalog)); match != "" {
 			cli.errf("hint: Try pocketcastsctl doctor explain %s\n", match)
+		} else {
+			cli.errln("hint: Run pocketcastsctl doctor explain --list to find a diagnostic code.")
 		}
 		return 2
 	}
@@ -509,12 +521,65 @@ func (cli invocation) runDoctorExplain(args []string) int {
 		return cli.renderJSON("doctor explain", out)
 	}
 	out := cli.checkedStdout()
+	if *plain {
+		fmt.Fprintf(out, "%s\t%s\t%s\t%s\n", code, plainQueueField(entry.Title), plainQueueField(entry.Description), plainQueueField(entry.Hint))
+		return cli.plainStatus(fs.Name(), out.err)
+	}
 	fmt.Fprintf(out, "code: %s\n", code)
 	fmt.Fprintf(out, "title: %s\n", entry.Title)
 	fmt.Fprintf(out, "description: %s\n", entry.Description)
 	fmt.Fprintf(out, "fix: %s\n", entry.Hint)
 	fmt.Fprintf(out, "check: %s\n", entry.Check)
 	return cli.outputStatus(fs.Name(), out.err)
+}
+
+// Directory entries describe the problem without probing installed browsers
+// or selecting a machine-specific fix.
+type doctorListing struct {
+	Code        string `json:"code"`
+	Title       string `json:"title"`
+	Description string `json:"description"`
+}
+
+func (cli invocation) listDoctorCodes(args []string, jsonOut, plain bool) int {
+	words := strings.Fields(strings.ToLower(strings.Join(args, " ")))
+	if len(args) > 0 && len(words) == 0 {
+		cli.errln("doctor explain: supply search words or omit them to list all codes")
+		return 2
+	}
+	catalog := cli.doctorCodeCatalog("")
+	rows := make([]doctorListing, 0, len(catalog))
+	for _, code := range slices.Sorted(maps.Keys(catalog)) {
+		entry := catalog[code]
+		if len(words) > 0 {
+			text := strings.ToLower(code + " " + entry.Title + " " + entry.Description)
+			if slices.ContainsFunc(words, func(word string) bool { return !strings.Contains(text, word) }) {
+				continue
+			}
+		}
+		rows = append(rows, doctorListing{Code: code, Title: entry.Title, Description: entry.Description})
+	}
+	if jsonOut {
+		return cli.renderJSON("doctor explain", rows)
+	}
+	out := cli.checkedStdout()
+	if len(rows) == 0 && !plain {
+		fmt.Fprintln(out, "No diagnostics matched. Run pocketcastsctl doctor explain --list to see all codes.")
+	}
+	for _, row := range rows {
+		if plain {
+			fmt.Fprintln(out, row.Code)
+		} else {
+			fmt.Fprintf(out, "%-40s  %s\n", row.Code, row.Title)
+		}
+		if out.err != nil {
+			break
+		}
+	}
+	if plain {
+		return cli.plainStatus("doctor explain", out.err)
+	}
+	return cli.outputStatus("doctor explain", out.err)
 }
 
 // doctorCodeEntry owns remediation metadata; probes only report observations.

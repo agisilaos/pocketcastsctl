@@ -53,7 +53,7 @@ Command reference:
   pocketcastsctl version
   pocketcastsctl now [--watch [--interval duration] [--max-updates N] | --interactive | --json | --plain] [--verify-auth]
   pocketcastsctl doctor [--json|--plain] [--quick|--full] [--fix [--apply]]
-  pocketcastsctl doctor explain <code> [--json]
+  pocketcastsctl doctor explain (<code> | --list [terms ...]) [--json|--plain]
   pocketcastsctl setup [run|check|auth|verify] [--json|--plain] [--no-input]
   pocketcastsctl auth login [--email address] [--password-stdin] [--force] [--no-input] [--json|--plain]
   pocketcastsctl auth import-browser --browser <chrome|dia|safari> [--profile name] [--force] [--no-input] [--json|--plain]

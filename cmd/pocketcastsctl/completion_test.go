@@ -331,7 +331,7 @@ func TestCompletionValuesAndScope(t *testing.T) {
 		{"doctor picker code", []string{"doctor", "explain"}, "doctor.picker.", []string{"doctor.picker.fzf_missing"}},
 		{"doctor code after separator", []string{"doctor", "explain", "--"}, "doctor.config.", []string{"doctor.config.missing"}},
 		{"doctor flags suppressed after separator", []string{"doctor", "explain", "--", "doctor.config.missing"}, "--", nil},
-		{"doctor flags after code", []string{"doctor", "explain", "doctor.auth.invalid"}, "--", []string{"--json"}},
+		{"doctor flags after code", []string{"doctor", "explain", "doctor.auth.invalid"}, "--", []string{"--json", "--plain", "--list"}},
 		{"queue play flags after selector", []string{"queue", "api", "play", "1"}, "--d", []string{"--dry-run"}},
 		{"queue remove flags after selectors", []string{"queue", "api", "rm", "uuid-one", "uuid-two"}, "--d", []string{"--dry-run"}},
 		{"queue move flags between selectors", []string{"queue", "api", "move", "1", "--json", "2"}, "--d", []string{"--dry-run"}},

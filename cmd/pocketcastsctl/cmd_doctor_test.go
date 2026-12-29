@@ -406,3 +406,51 @@ func TestDoctorHumanChecks(t *testing.T) {
 		}
 	}
 }
+
+func TestDoctorDirectory(t *testing.T) {
+	cli := newInvocation("pc")
+	cli.applicationAvailable = func(string) bool { t.Fatal("directory probed applications"); return false }
+	run := func(want int, args ...string) string {
+		t.Helper()
+		code, out, diag := cli.runForTestWithRunner(t, append([]string{"doctor", "explain"}, args...), "", func(cli invocation, args []string) int {
+			return cli.runWithConfigLoader(args, func() (config.Config, error) { t.Fatal("read config"); return config.Config{}, nil })
+		})
+		if code != want || want == 0 && diag != "" || want != 0 && out != "" {
+			t.Fatalf("%v: %d %q %q", args, code, out, diag)
+		}
+		return out
+	}
+	var rows []doctorListing
+	if err := json.Unmarshal([]byte(run(0, "--json", "--list")), &rows); err != nil {
+		t.Fatal(err)
+	}
+	catalog := cli.doctorCodeCatalog("")
+	if len(rows) != len(catalog) {
+		t.Fatal(rows)
+	}
+	var names []string
+	for _, row := range rows {
+		entry := catalog[row.Code]
+		if entry.Title != row.Title || entry.Description != row.Description {
+			t.Fatal(row)
+		}
+		names = append(names, row.Code)
+	}
+	if !sort.StringsAreSorted(names) || run(0, "--list", "--plain") != strings.Join(names, "\n")+"\n" {
+		t.Fatal("missing or reordered codes")
+	}
+	if got := run(0, "--list", "AUTH", "network", "--plain"); got != "doctor.auth.network.timeout\ndoctor.auth.network.unreachable\n" {
+		t.Error(got)
+	}
+	if !strings.Contains(run(0, "--list", "osascript"), "doctor.macos.automation.missing") {
+		t.Error("description search failed")
+	}
+	if run(0, "--list", "absentword", "--json") != "[]\n" || run(0, "--list", "absentword", "--plain") != "" {
+		t.Error("no matches")
+	}
+	if got := run(0, "doctor.config.missing", "--plain"); strings.Count(got, "\t") != 3 || strings.Count(got, "\n") != 1 {
+		t.Error(got)
+	}
+	run(2, "--list", " ")
+	run(2, "--list", "--plain", "--json")
+}

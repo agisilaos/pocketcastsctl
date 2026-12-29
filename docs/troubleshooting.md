@@ -23,7 +23,19 @@ pocketcastsctl doctor --fix --apply   # apply supported in-tool fixes
 pocketcastsctl doctor --json
 ```
 
-`doctor explain <code>` explains specific doctor failure/warning codes and the fastest fix:
+On main, search the diagnostic directory without loading your profile or
+running checks. All words must match the code, title or description. Use
+`--plain` for one code per line or `--json` for an array of matching entries.
+No matches produces zero plain rows or `[]` and exits successfully.
+
+```bash
+pocketcastsctl doctor explain --list
+pocketcastsctl doctor explain --list auth network --plain
+pocketcastsctl doctor explain --list browser --json
+```
+
+Look up one code for a suggested fix. With a single code, `--plain` prints
+the code, title, description and fix separated by tabs.
 
 ```bash
 pocketcastsctl doctor explain doctor.auth.invalid

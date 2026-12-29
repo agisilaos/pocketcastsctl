@@ -45,7 +45,7 @@ var usageText = map[string]string{
 	"har summarize":       "pocketcastsctl har summarize [--host host] [--json] <file.har>",
 	"har graphql":         "pocketcastsctl har graphql [--host host] [--json] <file.har>",
 	"har redact":          "pocketcastsctl har redact <in.har> <out.har>",
-	"doctor explain":      "pocketcastsctl doctor explain <code> [--json]",
+	"doctor explain":      "pocketcastsctl doctor explain (<code> | --list [terms ...]) [--json|--plain]",
 	"setup":               setupUsage,
 	"setup run":           "pocketcastsctl setup run [--json|--plain] [--no-input]",
 	"setup check":         "pocketcastsctl setup check [--json|--plain] [--no-input]",
