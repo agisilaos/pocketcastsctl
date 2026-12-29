@@ -49,6 +49,7 @@ func TestHelpFieldTypes(t *testing.T) {
 		"har summarize":              har.Summary{},
 		"har statuses":               har.StatusReport{},
 		"har stats":                  har.StatsReport{},
+		"har measures":               har.MeasureReport{},
 		"har hosts":                  har.HostReport{},
 		"har graphql":                har.GraphQLOpsSummary{},
 		"auth status":                authStatusReport{},
@@ -114,7 +115,7 @@ func collectJSONFields(typ reflect.Type, prefix string, fields map[string]string
 		if opts == "omitempty" {
 			kind += "?"
 		}
-		if path == ".removed_uuids" {
+		if path == ".removed_uuids" || (f.Type.Kind() == reflect.Pointer && opts != "omitempty") {
 			kind += "|null"
 		}
 		fields[path] = kind

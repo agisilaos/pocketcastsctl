@@ -158,6 +158,14 @@ var fieldGuide = []fieldSection{
 		{".total", "number", "Number of capture entries before filtering, including unusable URLs."},
 		{".matched", "number", "Requests accepted by host, method, status and path before grouping. Includes non-GraphQL traffic."},
 	}},
+	{commands: []string{"har measures"}, fields: append([]jsonField{
+		{".total", "number", "Capture entries before filters."},
+		{".matched", "number", "Entries passing filters, including missing samples and groups hidden by ranking."},
+		{".measure", "string", "Selected duration or byte measurement."},
+		{".unit", "string", "ms for durations or bytes for sizes."},
+		{".group", "string", "Grouping dimension or all for an aggregate."},
+		{".rows", "array", "Groups after sample thresholds and ranking. Statistics are null without usable samples."},
+	}, groupedJSONFields("har measures", ".rows[].")...)},
 	{commands: []string{"har stats"}, fields: append([]jsonField{
 		{".total", "number", "Capture entries before filtering, including unusable URLs."},
 		{".matched", "number", "Entries matching request filters before metric selection and ranking."},

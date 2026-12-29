@@ -26,6 +26,21 @@ func renderHAR[T any](dest harOutput, report T, rows func(*checkedWriter, T) err
 	return dest.cli.outputStatus(dest.table.command, dest.out.err)
 }
 
+func (t *tableOptions) writeMeasureRows(out *checkedWriter, s har.MeasureReport) error {
+	number := func(v *float64) string {
+		if v == nil {
+			return ""
+		}
+		return strconv.FormatFloat(*v, 'g', -1, 64)
+	}
+	for _, r := range s.Rows {
+		if err := t.writeRow(out, displayField(r.Key), strconv.Itoa(r.Count), strconv.Itoa(r.Missing), strconv.Itoa(r.Zero), number(r.Min), number(r.Mean), number(r.P50), number(r.P75), number(r.P90), number(r.P95), number(r.P99), number(r.Max)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (t *tableOptions) writeMetricRows(out *checkedWriter, sum har.StatsReport) error {
 	for _, r := range sum.Metrics {
 		if err := t.writeRow(out, r.Section, r.Name, strconv.Itoa(r.Count), r.Description); err != nil {

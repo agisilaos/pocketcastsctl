@@ -15,6 +15,20 @@ type tableLayout struct {
 }
 
 var plainTables = map[string]tableLayout{
+	"har measures": {12, []plainField{
+		{"key", "Group value or all. Host, path and method groups can expose captured text."},
+		{"count", "Usable samples, including measured zeros."},
+		{"missing", "Matched entries without a usable sample."},
+		{"zero", "Usable samples equal to zero."},
+		{"min", "Smallest measured value."},
+		{"mean", "Arithmetic mean of usable samples."},
+		{"p50", "Nearest-rank median, taking the lower middle sample for even counts."},
+		{"p75", "Nearest-rank 75th percentile."},
+		{"p90", "Nearest-rank 90th percentile."},
+		{"p95", "Nearest-rank 95th percentile."},
+		{"p99", "Nearest-rank 99th percentile."},
+		{"max", "Largest measured value."},
+	}},
 	"har stats": {3, []plainField{
 		{"section", "Metric family, such as method or response."},
 		{"metric", "Fixed metric name. Metrics may overlap."},
@@ -205,7 +219,9 @@ func (t *tableOptions) sourceIndex(i int) int {
 
 func columnType(command, name string) string {
 	switch name {
-	case "saved_seconds", "show_entries":
+	case "missing", "zero":
+		return "number"
+	case "min", "mean", "p50", "p75", "p90", "p95", "p99", "max", "saved_seconds", "show_entries":
 		return "number|null"
 	case "is_repeat", "has_audio":
 		return "boolean"

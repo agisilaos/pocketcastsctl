@@ -181,7 +181,38 @@ with `--columns` for definitions. JSON includes `total`, `matched` and
 zero counts in catalog order. Use `--min-count 1` to omit them.
 Ranked ties keep catalog order.
 
-All five reports accept a single capture on standard input with
+On main, `har measures` summarizes elapsed time across all hosts by default.
+Use `--measure` to select one recorded value per request. Measurements
+remain in milliseconds or bytes. The JSON report includes the unit.
+
+```bash
+pocketcastsctl har measures capture.har --json
+pocketcastsctl har measures capture.har --measure wait --group class --rank p95 --header
+pocketcastsctl har measures capture.har --measure response_body --columns key,count,missing,mean,max --plain
+```
+
+- **Timing** uses `time`, `blocked`, `dns`, `connect`, `ssl`, `send`, `wait` or `receive`.
+  Connection setup can include TLS. Avoid adding the phases to reconstruct elapsed time.
+- **Bytes** uses `request_headers`, `request_body`, `response_headers`,
+  `response_body` or `content`. `request` and `response` combine headers and body
+  on one side. `bodies` adds the two bodies. `exchange` includes all four components.
+  Missing components invalidate the sum. `content` is the reported response content size.
+- **Grouping** defaults to `all`. `status` and `class` use `unknown` for invalid
+  codes. `host`, `method` and `path` can reveal private text. Paths omit query
+  strings and combine identical escaped paths across hosts.
+- **Samples** exclude missing, negative and nonnumeric values. Byte samples require
+  integer literals and totals below 2^53. A measured zero counts. `--min-count` applies
+  to usable samples. With no usable samples, statistics are null in JSON or blank
+  in TSV. With no matching entries there are no rows.
+- **Ranking** sorts descending by `count` unless `--rank` selects another numeric
+  column. Missing statistics sort last and ties use the group key. `--top` limits
+  the result. Percentiles use nearest rank, so p50 takes the lower middle of
+  two values. Check the sample count before comparing small groups.
+
+Plain rows contain `key`, `count`, `missing`, `zero`, `min`, `mean`, `p50`, `p75`,
+`p90`, `p95`, `p99` and `max`. Use `--header` for names.
+
+All six reports accept a single capture on standard input with
 `--stdin` instead of a file path. The whole capture must fit in memory.
 `--method` compares HTTP methods without regard to case. `--path-prefix`
 matches the escaped path literally, including the first slash. Case matters

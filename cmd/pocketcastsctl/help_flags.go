@@ -15,6 +15,9 @@ var statsSectionNames = strings.Join(har.StatsSections(), ", ")
 // The command synopsis determines where a flag is available. These notes
 // describe its effect, including exceptions to the common meaning.
 var flagNotes = map[string]string{
+	"--measure":   "Choose elapsed time (default), a timing phase or a byte measurement.",
+	"--group":     "Split measurements by host, method, status, class or path. The default all hides captured labels.",
+	"--rank":      "Rank groups descending by a statistic. Defaults to usable sample count.",
 	"--section":   "Limit traffic metrics to one section: " + statsSectionNames + ".",
 	"--by-host":   "Split status groups by hostname. This includes hostnames in the output.",
 	"--by-method": "Split status groups by normalized HTTP method.",
@@ -78,6 +81,10 @@ func flagNote(command, flag string) string {
 		return "Choose columns for plain or JSON Lines output from " + strings.Join(plainTables[command].names(), ", ") + "."
 	}
 	switch command + " " + flag {
+	case "har measures --min-count":
+		return "Require this many usable samples per group, ignoring missing measurements."
+	case "har measures --top":
+		return "Keep the first N groups after ranking. Zero includes all qualifying groups."
 	case "har stats --min-count":
 		return "Hide indicators below this count. Use 1 to omit zeros."
 	case "har stats --top":

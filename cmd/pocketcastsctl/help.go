@@ -49,6 +49,7 @@ var usageText = map[string]string{
 	"local resume":        "pocketcastsctl local resume",
 	"local stop":          "pocketcastsctl local stop",
 	"local status":        "pocketcastsctl local status [--json] [--plain]",
+	"har measures":        "pocketcastsctl har measures [--measure name] [--group dimension] [--rank statistic]" + harReportUsage,
 	"har stats":           "pocketcastsctl har stats [--section name]" + harReportUsage,
 	"har statuses":        "pocketcastsctl har statuses [--by-host] [--by-method]" + harReportUsage,
 	"har hosts":           "pocketcastsctl har hosts" + harReportUsage,
@@ -71,7 +72,7 @@ var usageText = map[string]string{
 	"queue":               "pocketcastsctl queue" + queueListingUsage,
 	"queue api":           "pocketcastsctl queue api <ls|stats|shows|add|rm|play|pick|bump|move|dedupe>",
 	"local":               "pocketcastsctl local <pick|play|pause|resume|stop|status>",
-	"har":                 "pocketcastsctl har <summarize|graphql|hosts|statuses|stats|redact>",
+	"har":                 "pocketcastsctl har <summarize|graphql|hosts|statuses|stats|measures|redact>",
 }
 
 func (cli commandHost) printUsage(topic string) {
@@ -338,6 +339,7 @@ Command reference:
   `+usageText["har hosts"]+`   (all hosts by default)
   `+usageText["har statuses"]+`   (all hosts by default)
   `+usageText["har stats"]+`   (all hosts, counts only)
+  `+usageText["har measures"]+`   (all hosts, elapsed milliseconds by default)
   `+usageText["har redact"]+`
   `+usageText["config init"]+`
   `+usageText["config path"]+`
@@ -511,7 +513,7 @@ func (cli commandHost) printLocalHelp() {
 }
 
 func (cli commandHost) printHARHelp() {
-	cli.printUsageList("har summarize", "har graphql", "har hosts", "har statuses", "har stats", "har redact")
+	cli.printUsageList("har summarize", "har graphql", "har hosts", "har statuses", "har stats", "har measures", "har redact")
 }
 
 func (cli commandHost) printCompletionHelp() {

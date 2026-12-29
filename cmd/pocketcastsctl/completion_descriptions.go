@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"pocketcastsctl/internal/browsercontrol"
+	"pocketcastsctl/internal/har"
 )
 
 var completionTopics = map[string]string{
@@ -129,6 +130,14 @@ func completionDescriptions(tree completionCommand, codes doctorCatalog) map[str
 			add(flag, flagNote(command, flag))
 			for _, value := range opt.values {
 				switch opt.name {
+				case "measure":
+					add(flag+"|"+value, har.MeasureNote(value))
+				case "rank":
+					for _, field := range plainTables[command].fields {
+						if field.name == value {
+							add(flag+"|"+value, field.note)
+						}
+					}
 				case "method", "status":
 					add(flag+"|"+value, harFilterNotes[value])
 				case "browser":

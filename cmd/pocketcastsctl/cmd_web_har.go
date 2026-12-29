@@ -4,6 +4,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 	"time"
@@ -188,7 +189,7 @@ func (cli invocation) runHAR(args []string) int {
 	}
 
 	switch args[0] {
-	case "summarize", "graphql", "hosts", "statuses", "stats":
+	case "summarize", "graphql", "hosts", "statuses", "stats", "measures":
 		return cli.runHARReport(args[0], args[1:])
 	case "redact":
 		return cli.runHARRedact(args[1:])
@@ -202,6 +203,23 @@ func (cli invocation) runHARReport(report string, args []string) int {
 	var opts har.ReportOptions
 	defaultHost := "api.pocketcasts.com"
 	var group har.StatusGrouping
+	var selection har.MeasureOptions
+	if report == "measures" {
+		choice := func(name string, values []string, dst *string, usage string) {
+			*dst = values[0]
+			options := strings.Join(values, ", ")
+			fs.Func(name, usage+" (default "+*dst+"): "+options, func(v string) error {
+				if !slices.Contains(values, v) {
+					return fmt.Errorf("choose %s from %s", name, options)
+				}
+				*dst = v
+				return nil
+			})
+		}
+		choice("measure", har.MeasureNames(), &selection.Measure, "select timing or byte measurement")
+		choice("group", har.MeasureGroups(), &selection.Group, "group samples and print group keys")
+		choice("rank", har.MeasureRanks(), &selection.Rank, "sort descending by statistic")
+	}
 	var section string
 	if report == "stats" {
 		sections := har.StatsSections()
@@ -218,7 +236,7 @@ func (cli invocation) runHARReport(report string, args []string) int {
 		fs.BoolVar(&group.ByHost, "by-host", false, "split each status by hostname and print the hostname")
 		fs.BoolVar(&group.ByMethod, "by-method", false, "split each status by HTTP method and print the method")
 	}
-	if report == "hosts" || report == "statuses" || report == "stats" {
+	if report == "hosts" || report == "statuses" || report == "stats" || report == "measures" {
 		defaultHost = ""
 	}
 	fs.Func("status", "match an HTTP response code, class (4xx) or unknown", func(s string) error {
@@ -264,8 +282,21 @@ func (cli invocation) runHARReport(report string, args []string) int {
 		return 2
 	}
 	var f har.File
+	var measurements har.MeasureReport
 	var err error
-	if *stdin {
+	if report == "measures" {
+		input := cli.stdin
+		if !*stdin {
+			file, openErr := os.Open(fs.Arg(0))
+			if openErr != nil {
+				cli.errf("%s failed: %v\n", report, openErr)
+				return 1
+			}
+			defer file.Close()
+			input = file
+		}
+		measurements, err = har.ReadMeasures(input, opts, selection)
+	} else if *stdin {
 		f, err = har.Read(cli.stdin)
 	} else {
 		f, err = har.ReadFile(fs.Arg(0))
@@ -280,6 +311,8 @@ func (cli invocation) runHARReport(report string, args []string) int {
 	}
 	dest := harOutput{cli: cli.commandHost, table: table, out: out, json: *jsonOut, plain: *plain}
 	switch report {
+	case "measures":
+		return renderHAR(dest, measurements, table.writeMeasureRows, har.FormatMeasuresText)
 	case "stats":
 		return renderHAR(dest, har.Stats(f, opts, section), table.writeMetricRows, har.FormatStatsText)
 	case "statuses":

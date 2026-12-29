@@ -4,6 +4,7 @@ import (
 	"flag"
 	"fmt"
 	"iter"
+	"pocketcastsctl/internal/har"
 	"slices"
 	"strings"
 )
@@ -182,6 +183,12 @@ func flagValueHint(command, name string) string {
 		return "Choose a snapshot count such as --max-updates 3. Zero keeps watching."
 	case "columns":
 		return "Choose comma-separated names from " + strings.Join(plainTables[command].names(), ", ") + "."
+	case "measure":
+		return "Choose from " + strings.Join(har.MeasureNames(), ", ") + "."
+	case "rank":
+		return "Choose from " + strings.Join(har.MeasureRanks(), ", ") + "."
+	case "group":
+		return "Choose from " + strings.Join(har.MeasureGroups(), ", ") + "."
 	case "section":
 		return "Choose a section from " + statsSectionNames + ". For example, --section status."
 	case "status":

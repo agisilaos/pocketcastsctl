@@ -67,7 +67,7 @@ func TestHARReportFailures(t *testing.T) {
 	if err := os.WriteFile("broken.har", []byte("{"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	for _, report := range []string{"summarize", "graphql", "hosts", "statuses", "stats"} {
+	for _, report := range []string{"summarize", "graphql", "hosts", "statuses", "stats", "measures"} {
 		for _, tc := range []struct {
 			args       string
 			code       int
@@ -183,7 +183,7 @@ func TestHostStatusReports(t *testing.T) {
 			t.Errorf("%s: %d %q %q", tc.args, code, out, diag)
 		}
 	}
-	for _, report := range []string{"hosts", "graphql", "summarize", "statuses", "stats"} {
+	for _, report := range []string{"hosts", "graphql", "summarize", "statuses", "stats", "measures"} {
 		code, out, diag := runForTest(t, strings.Fields("har "+report+" --stdin --status=500 --json --method get --host pocketcasts.com --path-prefix /priv"), string(raw))
 		var result struct{ Total, Matched int }
 		if code != 0 || diag != "" || json.Unmarshal([]byte(out), &result) != nil || result.Total != 15 || result.Matched != 1 {
@@ -202,6 +202,27 @@ func TestHARStats(t *testing.T) {
 		code, out, diag := runForTest(t, strings.Fields("har stats --stdin --host private.example --section method --min-count 1 "+mode), input)
 		if code != 0 || diag != "" || !strings.Contains(out, "other_method") || strings.Contains(out, "private") {
 			t.Fatalf("%s: %d %q %q", mode, code, out, diag)
+		}
+	}
+}
+
+func TestHARMeasures(t *testing.T) {
+	const raw = `{"log":{"entries":[{"request":{"url":"https://private.example"},"timings":{"dns":0.5}},{"request":{"url":"https://private.example"},"timings":{"dns":-1}}]}}`
+	for _, tc := range []struct{ args, want string }{
+		{"--measure dns --columns count,missing,p95 --header", "count\tmissing\tp95\n1\t1\t0.5\n"},
+		{"--measure time --columns p50,zero --jsonl", "{\"p50\":null,\"zero\":0}\n"},
+		{"--measure time --columns key,p95 --plain", "all\t\n"},
+		{"--measure dns --min-count 2 --plain", ""},
+	} {
+		code, out, diag := runForTest(t, strings.Fields("har measures --stdin "+tc.args), raw)
+		if code != 0 || out != tc.want || diag != "" {
+			t.Errorf("%s: %d %q %q", tc.args, code, out, diag)
+		}
+	}
+	for _, name := range []string{"measure", "group", "rank"} {
+		code, out, diag := runForTest(t, []string{"har", "measures", "missing.har", "--" + name, "bogus"}, "")
+		if code != 2 || out != "" || !strings.Contains(diag, "choose "+name) {
+			t.Errorf("%d %q %q", code, out, diag)
 		}
 	}
 }

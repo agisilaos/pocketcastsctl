@@ -51,6 +51,7 @@ func TestHelpDirectory(t *testing.T) {
 			t.Errorf("%v: %s", args, got)
 		}
 	}
+	layouts = nil // Omitted positions must not inherit values from a previous decode.
 	if err := json.Unmarshal([]byte(query("--json-layout", "--columns")), &layouts); err != nil {
 		t.Fatal(err)
 	}
@@ -73,6 +74,7 @@ func TestHelpDirectory(t *testing.T) {
 			t.Errorf("%s: %v", cmd, names)
 		}
 	}
+	layouts = nil // Omitted positions must not inherit values from a previous decode.
 	if err := json.Unmarshal([]byte(query("--json-layout", "--jsonl", "graphql", "number")), &layouts); err != nil || len(layouts) != 1 || layouts[0].Name != "count" || layouts[0].ValueType != "number|null" || !slices.Equal(layouts[0].Options, []string{"--jsonl"}) {
 		t.Fatalf("%v %+v", err, layouts)
 	}
