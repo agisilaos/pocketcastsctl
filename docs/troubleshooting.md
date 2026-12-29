@@ -27,6 +27,12 @@ For transient API or network warnings, check connectivity and retry verification
 
 `doctor --fix` suggests repairs. A full API check can refresh saved credentials. Adding `--apply` can create a missing default config with `config init`. It does not log in, import credentials, change browsers or install tools. Check statuses describe the state before repairs. A failed repair makes the command exit unsuccessfully. Rerun Doctor to check the resulting state.
 
+## Unreadable browser replies
+
+If a playback command reports an unexpected reply, check the Web Player before repeating the action. The button may already have been clicked. Use `pocketcastsctl web status --details` to check the selected tab. If that also fails, inspect `pocketcastsctl web tabs` locally. Redact private URLs before sharing output.
+
+For an empty or incomplete list, compare `pocketcastsctl queue ls` with `pocketcastsctl queue`. The first reads visible episode links on the page. The second reads [Up Next](queue.md) through the API. Scrolling or switching tabs can change the visible list without changing Up Next.
+
 ## Setup
 
 `setup` guides you through sign-in and API session verification. [Older aliases](automation.md#compatibility-aliases) are deprecated.

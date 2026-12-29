@@ -122,3 +122,13 @@ func TestWebEpisodeConfirmationOutput(t *testing.T) {
 		}
 	}
 }
+
+func TestMalformedBrowserReplyIsNotRetried(t *testing.T) {
+	cli := newInvocation("pc")
+	calls := cli.setupWebActionFakeOsa(t, "PRIVATE_TITLE timeout")
+	code, out, diag := cli.runForTest(t, []string{"web", "status"}, "")
+	data, err := os.ReadFile(calls)
+	if code != 1 || out != "" || err != nil || string(data) != "x" || strings.Contains(diag, "PRIVATE_TITLE") {
+		t.Fatalf("code=%d diag=%q attempts=%q err=%v", code, diag, data, err)
+	}
+}

@@ -154,13 +154,16 @@ func (c *Controller) do(ctx context.Context, action Action, destination *playDes
 		return ActionResult{}, err
 	}
 	if wire.Clicked == nil || (*wire.Clicked && !slices.Contains(labels, wire.ClickedLabel)) || (!*wire.Clicked && wire.ClickedLabel != "") {
-		return ActionResult{}, fmt.Errorf("unexpected JS result: %q", out)
+		return ActionResult{}, errClickReply
 	}
 	if !*wire.Clicked {
 		// Only the explicit miss emitted by our script authorizes replay.
 		// Unmarshal alone accepts duplicate keys, aliases and null labels.
-		var compact bytes.Buffer
-		confirmed := json.Compact(&compact, []byte(out)) == nil && compact.String() == controlMiss
+		confirmed := out == controlMiss
+		if !confirmed {
+			var compact bytes.Buffer
+			confirmed = json.Compact(&compact, []byte(out)) == nil && compact.String() == controlMiss
+		}
 		return ActionResult{}, missingControl{action, confirmed}
 	}
 	res := ActionResult{Action: action, Label: wire.ClickedLabel}
@@ -180,12 +183,13 @@ func (c *Controller) verifyPlaybackAction(ctx context.Context, action Action, wi
 	before, label := wire.Before.normalized(), wire.ClickedLabel
 	// A synchronous state change can be rolled back by the browser after
 	// the click handler returns. Always confirm in a later task.
+	request := browserRequest{op: evaluate, payload: jsVerificationStatus()}
 	status := func(ctx context.Context) (PlaybackSnapshot, error) {
 		type observation struct {
 			State      PlaybackState `json:"state"`
 			DocumentID string        `json:"documentID"`
 		}
-		st, _, err := readResult[observation](ctx, c, browserRequest{op: evaluate, payload: jsVerificationStatus()})
+		st, _, err := readResult[observation](ctx, c, request)
 		if err != nil {
 			return PlaybackSnapshot{}, err
 		}
@@ -318,29 +322,38 @@ func (c *Controller) QueueList(ctx context.Context) ([]QueueItem, error) {
 	return items, err
 }
 
+// A page reply can include private titles and URLs. Keep it out of
+// diagnostics and out of the transport retry classifier.
+var (
+	errReadReply  = errors.New("unexpected JS result from the browser")
+	errClickReply = errors.New("unexpected JS result after requesting playback. Check the Web Player before retrying")
+)
+
 func readResult[T any](ctx context.Context, c *Controller, r browserRequest) (T, string, error) {
-	var result T
+	var zero T
 	reply, err := c.request(ctx, r)
 	if err != nil {
-		return result, "", err
+		return zero, "", err
+	}
+	invalid := errReadReply
+	if r.op == click {
+		invalid = errClickReply
 	}
 	out := reply.value
-	if r.op != listTabs && strings.HasPrefix(strings.TrimSpace(out), "\"") {
-		out = unwrapJavaScriptResult(out)
+	if r.op != listTabs && strings.HasPrefix(strings.TrimLeft(out, " \t\r\n"), "\"") {
+		// Some browsers wrap the JSON in one extra string. Validate the
+		// inner value through the typed decoder, not a second JSON scan.
+		if json.Unmarshal([]byte(out), &out) != nil {
+			return zero, "", invalid
+		}
 	}
-	if json.Unmarshal([]byte(out), &result) != nil {
-		var zero T
-		return zero, "", fmt.Errorf("unexpected JS result: %q", out)
+	var result T
+	// JSON null unmarshals successfully into structs and slices but cannot
+	// stand for an observed playback state, queue or tab inventory.
+	if strings.Trim(out, " \t\r\n") == "null" || json.Unmarshal([]byte(out), &result) != nil {
+		return zero, "", invalid
 	}
 	return result, out, nil
-}
-
-func unwrapJavaScriptResult(result string) string {
-	var unwrapped string
-	if err := json.Unmarshal([]byte(result), &unwrapped); err == nil && json.Valid([]byte(unwrapped)) {
-		return unwrapped
-	}
-	return result
 }
 
 // NavigateForPlayback navigates once and returns the destination for Play.

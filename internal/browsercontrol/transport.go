@@ -84,18 +84,16 @@ func runAppleScript(ctx context.Context, script string, args ...string) (browser
 	// Only stdout carries a protocol reply. A successful runner can also
 	// print system warnings on stderr. On failure prefer its diagnostic.
 	output, err := exec.CommandContext(ctx, "osascript", commandArgs...).Output()
-	result := strings.TrimSpace(string(output))
 	if err != nil {
-		var exit *exec.ExitError
-		if errors.As(err, &exit) {
+		if exit, ok := errors.AsType[*exec.ExitError](err); ok {
 			if diagnostic := strings.TrimSpace(string(exit.Stderr)); diagnostic != "" {
 				return browserReply{}, errors.New(diagnostic)
 			}
 		}
-		if result != "" {
+		if result := strings.TrimSpace(string(output)); result != "" {
 			return browserReply{}, errors.New(result)
 		}
 		return browserReply{}, err
 	}
-	return browserReply{transport: appleScriptTransport, value: result}, nil
+	return browserReply{transport: appleScriptTransport, value: strings.TrimSpace(string(output))}, nil
 }
