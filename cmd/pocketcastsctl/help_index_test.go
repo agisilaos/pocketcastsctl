@@ -1,0 +1,61 @@
+package main
+
+import (
+	"encoding/json"
+	"pocketcastsctl/internal/config"
+	"slices"
+	"strings"
+	"testing"
+)
+
+func TestHelpDirectory(t *testing.T) {
+	cli := newInvocation("pc")
+	query := func(args ...string) string {
+		t.Helper()
+		code, out, diag := cli.runForTestWithRunner(t, append([]string{"help"}, args...), "", func(cli invocation, args []string) int {
+			return cli.runWithConfigLoader(args, func() (config.Config, error) { t.Fatal("help read config"); return config.Config{}, nil })
+		})
+		if code != 0 || diag != "" {
+			t.Fatalf("%q: %d %q", args, code, diag)
+		}
+		return out
+	}
+	var rows []helpEntry
+	if err := json.Unmarshal([]byte(query("--json")), &rows); err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, row := range rows {
+		if row.Usage != usageText[row.Command] || row.Usage == "" || row.Summary == "" {
+			t.Fatalf("incomplete: %+v", row)
+		}
+		names = append(names, row.Command)
+	}
+	for topic := range usageText {
+		switch topic {
+		case "auth", "web", "queue", "queue api", "config", "har", "local":
+			continue
+		}
+		if !slices.Contains(names, topic) {
+			t.Errorf("missing %s", topic)
+		}
+	}
+	if !slices.IsSorted(names) || query("--plain") != strings.Join(names, "\n")+"\n" {
+		t.Fatal("inconsistent order")
+	}
+	for term, want := range map[string]string{
+		"SAVED progress": "continue\n", "--local": "continue\nlocal pause\nlocal play\nlocal status\n",
+		"--browser-app --details": "web status\n", "--browser-a": "", "--no-input --email": "auth login\n",
+		"queue api remove": "queue api rm\n", "--dry-run --force": "queue api rm\n", "--password-stdin": "auth login\n",
+	} {
+		if got := query("--plain", term); got != want {
+			t.Errorf("%s: %q, want %q", term, got, want)
+		}
+	}
+	if query("--json", "not-a-topic") != "[]\n" || !strings.Contains(query("--list", "not-a-topic"), "No commands matched") {
+		t.Error("wrong no-match output")
+	}
+	if got := query("--list", "har", "mask"); !strings.Contains(got, "har redact") {
+		t.Error(got)
+	}
+}

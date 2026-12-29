@@ -4,6 +4,28 @@
 
 [Output modes](#output-modes) · [Check setup](#check-setup) · [Queue output](#queue-output) · [Select one episode](#select-one-episode-for-a-preview) · [Queue previews](#interpret-queue-previews) · [Exit codes](#arguments-and-exit-codes) · [Compatibility aliases](#compatibility-aliases) · [Removed aliases](#removed-aliases)
 
+## Searchable command help
+
+On main, search command names, shortcuts and task descriptions without
+loading your configuration or contacting Pocket Casts. All terms must
+match. Words are case insensitive and can match part of a word. Terms
+starting with `--` match a complete option from the synopsis or a leading
+`--local` shortcut. The first argument after `help` selects the output
+format. Later arguments are always search terms.
+
+```bash
+pocketcastsctl help --list "saved progress"
+pocketcastsctl help --plain queue --dry-run
+pocketcastsctl help --json --json
+```
+
+The last example returns commands whose synopsis includes `--json`.
+Omit all terms for the full list. Results use canonical command names
+in alphabetical order. Plain output writes one name per line. JSON
+returns an array with `command`, `summary`, `usage` and optional `aliases`.
+No matches means exit 0 with no plain rows or an empty JSON array.
+Use `pocketcastsctl help queue api play` for one command's syntax.
+
 ## Output modes
 
 Human queue listings, playback previews and dashboard rows collapse embedded

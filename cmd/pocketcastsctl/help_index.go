@@ -1,0 +1,147 @@
+package main
+
+import (
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+)
+
+// Only runnable topics appear here. Keep option spelling and operand syntax
+// in usageText so the directory and individual help cannot drift apart.
+var commandSummaries = map[string]string{
+	"alias":               "Print a shell function for the pc shortcut without replacing an existing command.",
+	"auth import-browser": "Import an API session from a signed-in browser profile into Keychain.",
+	"auth login":          "Sign in with email and password and save the API session in Keychain.",
+	"auth logout":         "Remove the saved CLI session while keeping the Web Player signed in.",
+	"auth refresh":        "Renew API access using the saved refresh token.",
+	"auth status":         "Inspect the credential source and token expiry without contacting the API.",
+	"auth verify":         "Check whether the API accepts the active session.",
+	"completion":          "Generate Tab completion for Bash, Zsh or Fish.",
+	"config init":         "Create a configuration file or replace it with --force.",
+	"config path":         "Print the location of the configuration file.",
+	"config set":          "Save the preferred browser for Web Player commands.",
+	"config show":         "Inspect saved or effective settings with sensitive values hidden by default.",
+	"continue":            "Resume an unfinished episode from saved progress in the browser or locally.",
+	"doctor":              "Diagnose setup problems and preview available repairs with --fix.",
+	"doctor explain":      "Look up a diagnostic code, suggested fix and follow-up check.",
+	"har graphql":         "List GraphQL operations and variable names from a network capture.",
+	"har redact":          "Write a masked HAR copy for inspection before sharing.",
+	"har summarize":       "Count requests by endpoint and inspect authentication hints in a HAR file.",
+	"local pause":         "Pause the active audio player on this Mac.",
+	"local pick":          "Choose an episode from Up Next for local audio playback.",
+	"local play":          "Start local playback by queue position, UUID or title.",
+	"local resume":        "Continue paused local audio without selecting another episode.",
+	"local status":        "Check the current local player and episode.",
+	"local stop":          "End local playback and wait for the player to stop.",
+	"now":                 "Monitor playback, session health and Up Next in one dashboard.",
+	"queue api add":       "Add an episode to Up Next by UUID or episode JSON.",
+	"queue api bump":      "Preview moving one episode to the front of Up Next. Writes are blocked.",
+	"queue api dedupe":    "Preview removing duplicate occurrences while keeping the first. Writes are blocked.",
+	"queue api ls":        "List account Up Next episodes with their original queue positions.",
+	"queue api move":      "Preview moving an episode to another queue position. Writes are blocked.",
+	"queue api pick":      "Choose from Up Next or print the selected UUID without playback.",
+	"queue api play":      "Play an Up Next episode in the browser by position, UUID or title.",
+	"queue api rm":        "Remove episodes from Up Next by UUID or preview removal offline.",
+	"queue ls":            "Read the visible queue from the Web Player tab.",
+	"setup":               "Start first-run sign-in and verify API access.",
+	"setup auth":          "Configure sign-in without the final setup verification step.",
+	"setup check":         "Inspect the local environment and Web Player requirements.",
+	"setup run":           "Run the default setup flow explicitly, including API verification.",
+	"setup verify":        "Report API session verification in the setup report format.",
+	"web login":           "Open the Web Player in a browser to sign in.",
+	"web next":            "Activate the next control in the Web Player.",
+	"web pause":           "Pause browser playback in the Web Player.",
+	"web play":            "Start or resume playback in the current Web Player tab.",
+	"web prev":            "Activate the previous control in the Web Player.",
+	"web status":          "Read browser playback state and optional episode details.",
+	"web tabs":            "List tab URLs across all sites in the selected browser.",
+	"web toggle":          "Switch between play and pause in the Web Player.",
+}
+
+type helpEntry struct {
+	Command string   `json:"command"`
+	Summary string   `json:"summary"`
+	Usage   string   `json:"usage"`
+	Aliases []string `json:"aliases,omitempty"`
+}
+
+func helpAliases() map[string][]string {
+	aliases := map[string][]string{"queue api ls": {"queue"}}
+	for name, target := range playbackShortcuts {
+		aliases[target] = append(aliases[target], name)
+		if hasLocalVariant(name) {
+			local := "local " + name
+			aliases[local] = append(aliases[local], name+" --local")
+		}
+	}
+	for _, alias := range compatibilityAliases {
+		if !alias.deprecated {
+			key := strings.Join(alias.target, " ")
+			aliases[key] = append(aliases[key], strings.Join(alias.name, " "))
+		}
+	}
+	return aliases
+}
+
+func (entry helpEntry) matches(words []string) bool {
+	if len(words) == 0 {
+		return true
+	}
+	aliases := strings.Join(entry.Aliases, " ")
+	var text string
+	var options []string
+	for _, word := range words {
+		if strings.HasPrefix(word, "--") {
+			if options == nil {
+				synopsis, _, _ := strings.Cut(entry.Usage, "\n")
+				options = strings.FieldsFunc(synopsis+" "+aliases, func(r rune) bool { return strings.ContainsRune(" []()|", r) })
+			}
+			if !slices.Contains(options, word) {
+				return false
+			}
+			continue
+		}
+		if text == "" {
+			text = strings.ToLower(entry.Command + " " + entry.Summary + " " + aliases)
+		}
+		if !strings.Contains(text, word) {
+			return false
+		}
+	}
+	return true
+}
+
+func (cli commandHost) listHelp(mode string, args []string) int {
+	words := strings.Fields(strings.ToLower(strings.Join(args, " ")))
+	if len(args) > 0 && len(words) == 0 {
+		cli.errln("help: enter a search term or omit it to list all commands")
+		return 2
+	}
+	aliases := helpAliases()
+	entries := make([]helpEntry, 0, len(commandSummaries))
+	for _, name := range slices.Sorted(maps.Keys(commandSummaries)) {
+		entry := helpEntry{Command: name, Summary: commandSummaries[name], Usage: usageText[name], Aliases: aliases[name]}
+		if entry.matches(words) {
+			entries = append(entries, entry)
+		}
+	}
+	if mode == "--json" {
+		return cli.renderJSON("help", entries)
+	}
+	out := cli.checkedStdout()
+	if mode == "--list" && len(entries) == 0 {
+		fmt.Fprintln(out, "No commands matched. Try fewer words or run pocketcastsctl help --list.")
+	}
+	for _, entry := range entries {
+		if mode == "--plain" {
+			fmt.Fprintln(out, entry.Command)
+		} else {
+			fmt.Fprintf(out, "%-20s  %s\n", entry.Command, entry.Summary)
+		}
+		if out.err != nil {
+			break
+		}
+	}
+	return cli.outputStatus("help", out.err)
+}

@@ -111,6 +111,12 @@ var customHelp = map[string]func(commandHost){
 }
 
 func (cli commandHost) runHelp(args []string) int {
+	if len(args) > 0 {
+		switch args[0] {
+		case "--list", "--plain", "--json":
+			return cli.listHelp(args[0], args[1:])
+		}
+	}
 	for _, arg := range args {
 		if arg == "" || strings.Contains(arg, " ") {
 			return cli.unknownHelpTopic(args)
@@ -327,6 +333,8 @@ Command reference:
   `+usageText["config set"]+`
   `+usageText["completion"]+`
   pocketcastsctl help [command ...]
+  pocketcastsctl help --list|--plain|--json [terms ...]
+  pocketcastsctl help --list queue --dry-run   (find queue commands with previews)
 
 Deprecated shortcut:
   pocketcastsctl start (use pocketcastsctl setup)

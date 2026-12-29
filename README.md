@@ -285,6 +285,11 @@ pocketcastsctl help queue
 pocketcastsctl help local
 ```
 
+To find commands offline in a build from main, try `pocketcastsctl help --list`
+or narrow the list with `pocketcastsctl help --list queue --dry-run`.
+See [searchable command help](docs/automation.md#searchable-command-help)
+for script output and flag matching.
+
 ## Upgrading from v0.4.0
 
 Check the [exit code](docs/automation.md#arguments-and-exit-codes) before using plain output, queue previews or generated shell scripts. In v0.5.0, incomplete output can cause exit 1 even after a command takes effect. Check the Web Player before repeating a command like `web next`. If `har redact` reports that it wrote the file, inspect it before running the command again.
