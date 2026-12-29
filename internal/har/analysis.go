@@ -1,6 +1,7 @@
 package har
 
 import (
+	"math/bits"
 	"net/url"
 	"strings"
 )
@@ -59,12 +60,19 @@ const (
 func requestHints(req *Request, body operation) hintSet {
 	var hints hintSet
 	for _, h := range req.Headers {
-		switch strings.ToLower(strings.TrimSpace(h.Name)) {
-		case "authorization":
+		name := strings.TrimSpace(h.Name)
+		// Skip allocating a lowercase copy for common header spellings.
+		switch name {
+		case "Authorization", "Cookie", "X-CSRF-Token", "X-XSRF-Token":
+		default:
+			name = strings.ToLower(name)
+		}
+		switch name {
+		case "Authorization", "authorization":
 			hints |= authHint
-		case "cookie":
+		case "Cookie", "cookie":
 			hints |= cookieHint
-		case "x-csrf-token", "x-xsrf-token":
+		case "X-CSRF-Token", "X-XSRF-Token", "x-csrf-token", "x-xsrf-token":
 			hints |= csrfHint
 		}
 	}
@@ -81,7 +89,10 @@ func requestHints(req *Request, body operation) hintSet {
 }
 
 func (h hintSet) names() []string {
-	var names []string
+	if h == 0 {
+		return nil
+	}
+	names := make([]string, 0, bits.OnesCount8(uint8(h)))
 	for _, hint := range [...]struct {
 		flag hintSet
 		name string

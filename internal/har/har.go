@@ -1,10 +1,11 @@
 package har
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"os"
-	"sort"
+	"slices"
 	"strings"
 )
 
@@ -120,14 +121,8 @@ func Summarize(f File, opts SummarizeOptions) Summary {
 	for k, g := range groups {
 		out = append(out, EndpointCount{Method: k.method, Host: k.host, Path: k.path, Count: g.count, Hints: g.hints.names()})
 	}
-	sort.Slice(out, func(i, j int) bool {
-		if out[i].Host != out[j].Host {
-			return out[i].Host < out[j].Host
-		}
-		if out[i].Path != out[j].Path {
-			return out[i].Path < out[j].Path
-		}
-		return out[i].Method < out[j].Method
+	slices.SortFunc(out, func(a, b EndpointCount) int {
+		return cmp.Or(cmp.Compare(a.Host, b.Host), cmp.Compare(a.Path, b.Path), cmp.Compare(a.Method, b.Method))
 	})
 
 	return Summary{

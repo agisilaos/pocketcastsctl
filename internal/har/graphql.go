@@ -1,8 +1,9 @@
 package har
 
 import (
+	"cmp"
 	"fmt"
-	"sort"
+	"slices"
 	"strings"
 )
 
@@ -82,23 +83,22 @@ func GraphQLOps(f File, opts GraphQLOpsOptions) GraphQLOpsSummary {
 			for name := range g.keys {
 				op.VariableKeys = append(op.VariableKeys, name)
 			}
-			sort.Strings(op.VariableKeys)
+			slices.Sort(op.VariableKeys)
 		}
 		out = append(out, op)
 	}
-	sort.Slice(out, func(i, j int) bool {
-		if out[i].Path != out[j].Path {
-			return out[i].Path < out[j].Path
-		}
-		return out[i].OperationName < out[j].OperationName
+	slices.SortFunc(out, func(a, b GraphQLOp) int {
+		return cmp.Or(cmp.Compare(a.Path, b.Path), cmp.Compare(a.OperationName, b.OperationName))
 	})
 
 	var unknownOut []GraphQLHit
-	for path := range unknown {
-		unknownOut = append(unknownOut, GraphQLHit{Path: path})
+	if len(unknown) > 0 {
+		unknownOut = make([]GraphQLHit, 0, len(unknown))
+		for path := range unknown {
+			unknownOut = append(unknownOut, GraphQLHit{Path: path})
+		}
+		slices.SortFunc(unknownOut, func(a, b GraphQLHit) int { return cmp.Compare(a.Path, b.Path) })
 	}
-
-	sort.Slice(unknownOut, func(i, j int) bool { return unknownOut[i].Path < unknownOut[j].Path })
 
 	return GraphQLOpsSummary{
 		HostFilter: hostFilter,
