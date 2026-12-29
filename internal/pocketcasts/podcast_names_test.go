@@ -78,17 +78,18 @@ func TestPodcastNameRequestReusesResolvedSession(t *testing.T) {
 	const show = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
 	rows := []UpNextEpisode{{Podcast: show, UUID: id}}
 	for _, tc := range []struct {
-		name   string
-		source TokenSource
-		status int
-		calls  int32
+		name         string
+		source       TokenSource
+		status       int
+		calls        int32
+		contentRange string
 	}{
-		{"refreshable only", &rotatingTokenSource{}, 200, 0},
-		{"no resolved token", nameTokenSource{&rotatingTokenSource{}, "", nil}, 200, 0},
-		{"resolution failed", nameTokenSource{&rotatingTokenSource{}, "ignored", errors.New("unavailable")}, 200, 0},
-		{"rejected", nameTokenSource{&rotatingTokenSource{}, "resolved", nil}, 401, 1},
-		{"partial status", nil, 206, 1},
-		{"partial header", nil, 200, 1},
+		{"refreshable only", &rotatingTokenSource{}, 200, 0, ""},
+		{"no resolved token", nameTokenSource{&rotatingTokenSource{}, "", nil}, 200, 0, ""},
+		{"resolution failed", nameTokenSource{&rotatingTokenSource{}, "ignored", errors.New("unavailable")}, 200, 0, ""},
+		{"rejected", nameTokenSource{&rotatingTokenSource{}, "resolved", nil}, 401, 1, ""},
+		{"partial status", nil, 206, 1, ""},
+		{"partial header", nil, 200, 1, "bytes 0-3/10"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var calls atomic.Int32
@@ -97,8 +98,8 @@ func TestPodcastNameRequestReusesResolvedSession(t *testing.T) {
 				if tc.source != nil && r.Header.Get("Authorization") != "Bearer resolved" {
 					t.Error("wrong credential source")
 				}
-				if tc.name == "partial header" {
-					w.Header().Set("Content-Range", "bytes 0-3/10")
+				if tc.contentRange != "" {
+					w.Header().Set("Content-Range", tc.contentRange)
 				}
 				w.WriteHeader(tc.status)
 				w.Write(nameRow(show, id, "News"))
