@@ -5,6 +5,8 @@ import (
 	"maps"
 	"slices"
 	"strings"
+
+	"pocketcastsctl/internal/browsercontrol"
 )
 
 var completionTopics = map[string]string{
@@ -46,6 +48,26 @@ func completionTopic(path string) string {
 	return path
 }
 
+var harFilterNotes = map[string]string{
+	"1xx":     "Informational responses (100–199).",
+	"2xx":     "Successful responses (200–299).",
+	"3xx":     "Redirection responses (300–399), including 304 Not Modified.",
+	"4xx":     "Client errors (400–499), including 401 and 403.",
+	"5xx":     "Server errors (500–599).",
+	"unknown": "Missing response status or code outside 100–599.",
+	"GET":     "Requests to retrieve a resource.",
+	"POST":    "Requests to submit data for processing.",
+	"PUT":     "Requests to create or replace a resource.",
+	"PATCH":   "Requests to apply partial changes.",
+	"DELETE":  "Requests to remove a resource.",
+	"HEAD":    "Requests for response headers without the body.",
+	"OPTIONS": "Requests for communication options, including CORS preflights.",
+}
+
+func browserNote(name string) string {
+	return "Default macOS app: " + browsercontrol.ResolveBrowser(name, "").AppName + "."
+}
+
 // Embed static descriptions so pressing Tab never invokes pocketcastsctl.
 // Group identical text across commands and their help topics.
 func completionDescriptions(tree completionCommand, codes doctorCatalog) map[string][]string {
@@ -72,6 +94,20 @@ func completionDescriptions(tree completionCommand, codes doctorCatalog) map[str
 		for _, child := range node.children {
 			describe(child.name)
 		}
+		switch path {
+		case "config set browser":
+			for _, name := range node.values {
+				add(name, browserNote(name))
+			}
+		case "alias":
+			add("bash", "Define pc with Bash completion if already loaded.")
+			add("zsh", "Define pc with Zsh completion if registered.")
+			add("fish", "Define pc as a Fish wrapper that inherits completions.")
+		case "completion":
+			add("bash", "Generate a script for Bash programmable completion.")
+			add("zsh", "Generate an autoload file named _pocketcastsctl for fpath.")
+			add("fish", "Generate pocketcastsctl.fish for the Fish completions directory.")
+		}
 		if path == "doctor explain" {
 			for _, code := range node.values {
 				add(code, codes[code].Title)
@@ -91,6 +127,14 @@ func completionDescriptions(tree completionCommand, codes doctorCatalog) map[str
 		for _, opt := range node.options {
 			flag := "--" + opt.name
 			add(flag, flagNote(command, flag))
+			for _, value := range opt.values {
+				switch opt.name {
+				case "method", "status":
+					add(flag+"|"+value, harFilterNotes[value])
+				case "browser":
+					add(flag+"|"+value, browserNote(value))
+				}
+			}
 		}
 	})
 	return groups

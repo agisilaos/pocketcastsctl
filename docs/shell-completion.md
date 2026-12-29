@@ -35,6 +35,11 @@ the first press only completes the common prefix. Compare `pocketcastsctl config
 changes in each command. Descriptions are stored in the generated script.
 For the same comparison in any shell, run `pocketcastsctl help --flags --force`.
 
+For HAR reports, try `har hosts --status ` to compare response ranges
+with `unknown`. Switch to `har hosts --columns ` to see what the
+`unknown` count measures. `--method ` offers common methods with
+descriptions. You can also type an exact status such as `429`.
+
 To turn off a switch, type `pocketcastsctl now --watch=f` and press Tab.
 An explicit `=` offers boolean values for switches. With `doctor --full`
 already set, `--quick=` offers only `false`. A space starts the next
@@ -45,7 +50,7 @@ nonempty profile limits browser suggestions to Chrome and Dia. Changing
 the browser or clearing the profile with `--profile=` updates suggestions.
 
 After upgrading, regenerate the script and reload your shell to pick up
-the new checks for incompatible flags.
+the updated choices and descriptions.
 
 **For automated setup**, write the script to a temporary file. Check that
 `alias` or `completion` exited 0 before loading it or replacing a working
