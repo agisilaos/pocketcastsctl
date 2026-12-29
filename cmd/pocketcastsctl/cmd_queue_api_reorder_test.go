@@ -64,11 +64,11 @@ func TestReorderRepeatedEpisodeByUUIDSelector(t *testing.T) {
 }
 
 func TestPromptedSelectionPreservesOriginalQueueIndex(t *testing.T) {
-	candidates := filterQueueOccurrences(queueOccurrences([]pocketcasts.UpNextEpisode{
+	candidates := titleMatches(queueOccurrences([]pocketcasts.UpNextEpisode{
 		{UUID: testEpisodeA, Title: "Skip"},
 		{UUID: testEpisodeB, Title: "Keep B"},
 		{UUID: testEpisodeA, Title: "Keep A"},
-	}), "keep")
+	}), "keep", 0)
 
 	host := commandHost{stdin: strings.NewReader("2\n"), stderr: io.Discard}
 	target, err := host.pickWithPrompt(candidates)

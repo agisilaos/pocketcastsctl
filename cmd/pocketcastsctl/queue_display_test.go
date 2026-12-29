@@ -32,19 +32,19 @@ func TestRecentQueueOrder(t *testing.T) {
 }
 
 func TestPickerFiltersKeepOriginalPositions(t *testing.T) {
-	rows := queueOccurrences([]pocketcasts.UpNextEpisode{
+	eps := []pocketcasts.UpNextEpisode{
 		{UUID: "a", Title: "Other", Published: "2026-03-04T00:00:00Z"},
 		{UUID: "b", Title: "News", Published: "2026-03-03T00:00:00Z"},
 		{UUID: "c", Title: "News", Published: "2026-03-01T00:00:00Z"},
 		{UUID: " D ", Title: "News", Published: "2026-03-02T00:00:00Z"},
 		{UUID: "d", Title: "News", Published: "2026-03-02T00:00:00Z"},
-	})
+	}
 	progress := map[string]pocketcasts.EpisodeProgress{
 		"a": {State: pocketcasts.ProgressSaved}, "b": {State: pocketcasts.ProgressConflict},
 		"c": {State: pocketcasts.ProgressSaved}, "d": {State: pocketcasts.ProgressSaved},
 	}
-	got := applyQueueOccurrenceFilters(rows, progress, pickerFilters{search: " news ", recent: true, inProgress: true, limit: 2})
-	if !slices.Equal(got, rows[3:]) {
+	got := pickerCandidates(pocketcasts.UpNextSnapshot{Episodes: eps, Progress: progress}, pickerFilters{search: " news ", recent: true, inProgress: true, limit: 2})
+	if !slices.Equal(got, playbackOccurrences(eps)[3:]) {
 		t.Fatalf("filtered duplicate positions: %+v", got)
 	}
 }
@@ -144,6 +144,34 @@ func TestNoninteractiveTitleOverflow(t *testing.T) {
 		_, prompted, err := (commandHost{}).selectPlayback(rows, rows, "title:"+query, true)
 		if prompted || err == nil || !strings.Contains(err.Error(), "1, 3, 5, 7, 9, 11, 13, 15, ...") {
 			t.Fatalf("query %q: %v", query, err)
+		}
+	}
+}
+
+func BenchmarkFilteredPick(b *testing.B) {
+	snapshot := pocketcasts.UpNextSnapshot{Episodes: make([]pocketcasts.UpNextEpisode, 5000)}
+	for i := range snapshot.Episodes {
+		snapshot.Episodes[i].Title = "Other"
+	}
+	snapshot.Episodes[4].Title = "News"
+	filters := pickerFilters{search: "News", limit: 1}
+	b.ReportAllocs()
+	for b.Loop() {
+		got := pickerCandidates(snapshot, filters)
+		if len(got) != 1 || got[0].QueueIndex != 4 {
+			b.Fatal(got)
+		}
+	}
+}
+
+func TestTitleMatchRuns(t *testing.T) {
+	rows := queueOccurrences([]pocketcasts.UpNextEpisode{{Title: "no"}, {Title: "yes"}, {Title: "yes"}, {Title: "no"}, {Title: "yes"}, {Title: "yes"}})
+	original := slices.Clone(rows)
+	for _, limit := range []int{-1, 0, 1, 2, 3, 4, 10} {
+		got := titleMatches(rows, "yes", limit)
+		want := []queueOccurrence{original[1], original[2], original[4], original[5]}
+		if !slices.Equal(got, want[:limitedCount(len(want), limit)]) || !slices.Equal(rows, original) {
+			t.Fatalf("limit %d: %v", limit, got)
 		}
 	}
 }

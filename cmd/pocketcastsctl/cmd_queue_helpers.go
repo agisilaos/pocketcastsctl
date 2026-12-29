@@ -50,10 +50,14 @@ func queueOccurrences(eps []pocketcasts.UpNextEpisode) []queueOccurrence {
 func playbackOccurrences(eps []pocketcasts.UpNextEpisode) []queueOccurrence {
 	rows := make([]queueOccurrence, len(eps))
 	for i, ep := range eps {
-		ep.UUID = strings.TrimSpace(ep.UUID)
-		rows[i] = queueOccurrence{Episode: ep, QueueIndex: i}
+		rows[i] = playbackOccurrence(ep, i)
 	}
 	return rows
+}
+
+func playbackOccurrence(ep pocketcasts.UpNextEpisode, i int) queueOccurrence {
+	ep.UUID = strings.TrimSpace(ep.UUID)
+	return queueOccurrence{Episode: ep, QueueIndex: i}
 }
 
 // Use the smallest rune in each EqualFold class. Lowercasing alone
@@ -81,10 +85,6 @@ func containsTitle(title, folded string) bool {
 	return strings.Contains(title, folded) || strings.Contains(foldTitle(title), folded)
 }
 
-func filterQueueOccurrences(occurrences []queueOccurrence, search string) []queueOccurrence {
-	return applyQueueOccurrenceFilters(occurrences, nil, pickerFilters{search: search})
-}
-
 func limitedCount(count, limit int) int {
 	if limit > 0 {
 		return min(count, limit)
@@ -92,51 +92,74 @@ func limitedCount(count, limit int) int {
 	return count
 }
 
-func applyQueueOccurrenceFilters(
-	occurrences []queueOccurrence,
-	progress map[string]pocketcasts.EpisodeProgress,
-	filters pickerFilters,
-) []queueOccurrence {
-	return filterOccurrencesInto(nil, occurrences, progress, filters)
+// Keep original positions for selectors. A contiguous run can borrow the
+// input, including a single match near the end of a large queue.
+func titleMatches(rows []queueOccurrence, search string, limit int) []queueOccurrence {
+	search = foldTitle(strings.TrimSpace(search))
+	if search == "" {
+		return rows[:limitedCount(len(rows), limit)]
+	}
+	start := -1
+	var matches []queueOccurrence
+	for i := range rows {
+		if !containsTitle(rows[i].Episode.Title, search) {
+			continue
+		}
+		if start < 0 {
+			start = i
+		}
+		if start+len(matches) == i {
+			matches = rows[start : i+1 : i+1]
+		} else {
+			matches = append(matches, rows[i])
+		}
+		if len(matches) == limit {
+			break
+		}
+	}
+	return matches
 }
 
-func filterOccurrencesInto(
-	filtered, occurrences []queueOccurrence,
-	progress map[string]pocketcasts.EpisodeProgress,
-	filters pickerFilters,
-) []queueOccurrence {
+// Filter the snapshot before projecting picker rows. Only recent order
+// requires inspecting matches beyond the requested limit.
+func pickerCandidates(snapshot pocketcasts.UpNextSnapshot, filters pickerFilters) []queueOccurrence {
 	search := foldTitle(strings.TrimSpace(filters.search))
-	byProgress := filters.unplayed || filters.inProgress
+	byProgress := (filters.unplayed || filters.inProgress) && len(snapshot.Progress) > 0
+	if filters.inProgress && len(snapshot.Progress) == 0 {
+		return nil
+	}
+	limit := len(snapshot.Episodes)
+	if !filters.recent {
+		limit = limitedCount(limit, filters.limit)
+	}
+	if !byProgress && search == "" && !filters.recent {
+		return playbackOccurrences(snapshot.Episodes[:limit])
+	}
+	capacity := limit
 	if search != "" || byProgress {
-		capacity := len(occurrences)
-		if !filters.recent {
-			capacity = limitedCount(capacity, filters.limit)
-		}
-		if filtered == nil {
-			filtered = make([]queueOccurrence, 0, capacity)
-		}
-		for _, row := range occurrences {
-			if byProgress {
-				state := progress[row.Episode.EpisodeKey()].State
-				if filters.unplayed && state != pocketcasts.ProgressMissing || filters.inProgress && state != pocketcasts.ProgressSaved {
-					continue
-				}
-			}
-			if search != "" && !containsTitle(row.Episode.Title, search) {
+		capacity = min(capacity, 32)
+	}
+	rows := make([]queueOccurrence, 0, capacity)
+	for i := range snapshot.Episodes {
+		ep := &snapshot.Episodes[i]
+		if byProgress {
+			state := snapshot.Progress[ep.EpisodeKey()].State
+			if filters.unplayed && state != pocketcasts.ProgressMissing || filters.inProgress && state != pocketcasts.ProgressSaved {
 				continue
 			}
-			filtered = append(filtered, row)
-			if len(filtered) == capacity {
-				break
-			}
 		}
-		occurrences = filtered
+		if search != "" && !containsTitle(ep.Title, search) {
+			continue
+		}
+		rows = append(rows, playbackOccurrence(*ep, i))
+		if len(rows) == limit {
+			break
+		}
 	}
-
 	if filters.recent {
-		return sortQueueOccurrencesByPublishedRecent(occurrences, filters.limit)
+		return sortQueueOccurrencesByPublishedRecent(rows, filters.limit)
 	}
-	return occurrences[:limitedCount(len(occurrences), filters.limit)]
+	return rows
 }
 
 func sortQueueOccurrencesByPublishedRecent(occurrences []queueOccurrence, limit int) []queueOccurrence {

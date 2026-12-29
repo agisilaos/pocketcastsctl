@@ -188,7 +188,7 @@ func (cli commandHost) selectPlayback(queue, rows []queueOccurrence, selector st
 		}
 	}
 	if len(matches) == 0 {
-		matches = applyQueueOccurrenceFilters(rows, nil, pickerFilters{search: title, limit: limit})
+		matches = titleMatches(rows, title, limit)
 	}
 	switch len(matches) {
 	case 0:

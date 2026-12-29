@@ -243,7 +243,7 @@ func TestPartialTitleCaseFormsStayAmbiguous(t *testing.T) {
 		if _, _, err := systemHost().selectPlayback(rows, rows, query, true); err == nil || !strings.Contains(err.Error(), "queue positions 1, 2") {
 			t.Fatalf("%s: %v", query, err)
 		}
-		if got := filterQueueOccurrences(rows, query); len(got) != 2 {
+		if got := titleMatches(rows, query, 0); len(got) != 2 {
 			t.Fatalf("%s: %+v", query, got)
 		}
 	}

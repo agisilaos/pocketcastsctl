@@ -115,13 +115,7 @@ func (f pickerFilters) conflict() bool {
 }
 
 func (cli commandHost) pickQueueEpisode(snapshot pocketcasts.UpNextSnapshot, filters pickerFilters) (queueOccurrence, error) {
-	eps := snapshot.Episodes
-	if !filters.recent && !filters.unplayed && !filters.inProgress && strings.TrimSpace(filters.search) == "" {
-		eps = eps[:limitedCount(len(eps), filters.limit)]
-	}
-	// The picker owns these rows and can compact them without changing the snapshot.
-	rows := playbackOccurrences(eps)
-	candidates := filterOccurrencesInto(rows[:0], rows, snapshot.Progress, filters)
+	candidates := pickerCandidates(snapshot, filters)
 	if len(candidates) == 0 {
 		return queueOccurrence{}, errors.New("no episodes matched")
 	}

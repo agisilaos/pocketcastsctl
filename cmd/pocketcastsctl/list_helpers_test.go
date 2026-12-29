@@ -16,7 +16,7 @@ func TestFilterQueueOccurrences(t *testing.T) {
 		{Title: "Foo"},
 		{Title: "Bar Baz"},
 	}
-	got := filterQueueOccurrences(queueOccurrences(eps), "ba")
+	got := titleMatches(queueOccurrences(eps), "ba", 0)
 	want := []queueOccurrence{{Episode: pocketcasts.UpNextEpisode{Title: "Bar Baz"}, QueueIndex: 1}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("filterQueueOccurrences mismatch, got %+v want %+v", got, want)

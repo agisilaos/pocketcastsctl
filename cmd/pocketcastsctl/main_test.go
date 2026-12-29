@@ -489,20 +489,20 @@ func TestApplyQueueOccurrenceFilters(t *testing.T) {
 		"b2222222-2222-2222-2222-222222222222": {State: pocketcasts.ProgressSaved, Seconds: 120},
 	}
 
-	occurrences := queueOccurrences(input)
-	unplayed := applyQueueOccurrenceFilters(occurrences, progress, pickerFilters{unplayed: true})
+	snapshot := pocketcasts.UpNextSnapshot{Episodes: input, Progress: progress}
+	unplayed := pickerCandidates(snapshot, pickerFilters{unplayed: true})
 	if len(unplayed) != 2 {
 		t.Fatalf("unplayed len = %d, want 2", len(unplayed))
 	}
-	inProgress := applyQueueOccurrenceFilters(occurrences, progress, pickerFilters{inProgress: true})
+	inProgress := pickerCandidates(snapshot, pickerFilters{inProgress: true})
 	if len(inProgress) != 1 || inProgress[0].Episode.UUID != "b2222222-2222-2222-2222-222222222222" {
 		t.Fatalf("inProgress unexpected: %+v", inProgress)
 	}
-	recent := applyQueueOccurrenceFilters(occurrences, progress, pickerFilters{recent: true})
+	recent := pickerCandidates(snapshot, pickerFilters{recent: true})
 	if len(recent) != 3 || recent[0].Episode.Title != "New" {
 		t.Fatalf("recent ordering unexpected: %+v", recent)
 	}
-	limited := applyQueueOccurrenceFilters(occurrences, progress, pickerFilters{recent: true, unplayed: true, limit: 1})
+	limited := pickerCandidates(snapshot, pickerFilters{recent: true, unplayed: true, limit: 1})
 	if len(limited) != 1 || limited[0].QueueIndex != 2 {
 		t.Fatalf("want newest unplayed episode at original index 2, got %+v", limited)
 	}

@@ -29,7 +29,7 @@ func (cli invocation) runQueueAPIPlay(args []string, cfg config.Config, ctx cont
 		return 1
 	}
 	queue := playbackOccurrences(snapshot.Episodes)
-	candidates := filterQueueOccurrences(queue, *search)
+	candidates := titleMatches(queue, *search, 0)
 	if len(candidates) == 0 {
 		fmt.Fprintln(cli.stderr, "queue api play: no episodes matched")
 		return 1
