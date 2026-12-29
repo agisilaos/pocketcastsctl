@@ -9,7 +9,7 @@ import (
 // These are displayed as text only. Keep the arguments literal so examples
 // can be checked against the CLI without shell expansion.
 var helpExamples = []struct{ task, args string }{
-	{"Find the busiest seconds with recorded durations.", "har timeline capture.har --window 1s --rank count --top 5 --header"},
+	{"Find seconds with the most usable duration samples.", "har timeline capture.har --window 1s --min-count 1 --rank count --top 5 --header"},
 	{"Compare minute-by-minute errors and partial transfers.", "har timeline capture.har --columns key,requests,errors,partial_content,range_error --header"},
 	{"Find slow response waits with at least twenty samples per interval.", "har timeline capture.har --measure wait --min-count 20 --rank p95 --top 5 --json"},
 	{"Inspect one UTC hour of captured request starts.", "har timeline capture.har --from 2026-01-02T10:00:00Z --until 2026-01-02T11:00:00Z --json"},

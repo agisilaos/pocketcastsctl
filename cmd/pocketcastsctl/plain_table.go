@@ -14,22 +14,36 @@ type tableLayout struct {
 	fields   []plainField
 }
 
+var (
+	sampleCount   = plainField{"count", "Usable samples, including measured zeros."}
+	sampleMissing = plainField{"missing", "Matched entries without a usable sample."}
+	sampleZero    = plainField{"zero", "Usable samples equal to zero."}
+	sampleMin     = plainField{"min", "Smallest measured value."}
+	sampleMean    = plainField{"mean", "Arithmetic mean of usable samples."}
+	sampleP50     = plainField{"p50", "Nearest-rank median, taking the lower middle sample for even counts."}
+	sampleP75     = plainField{"p75", "Nearest-rank 75th percentile."}
+	sampleP90     = plainField{"p90", "Nearest-rank 90th percentile."}
+	sampleP95     = plainField{"p95", "Nearest-rank 95th percentile."}
+	sampleP99     = plainField{"p99", "Nearest-rank 99th percentile."}
+	sampleMax     = plainField{"max", "Largest measured value."}
+)
+
 var plainTables = map[string]tableLayout{
 	"har timeline": {8, []plainField{
 		{"key", "Start of the occupied UTC window in RFC3339 format, inclusive."},
 		{"requests", "Number of requests starting in the window, including missing samples."},
 		{"errors", "Combined client and server errors, excluding unknown status."},
-		{"count", "Usable samples, including measured zeros."},
-		{"missing", "Matched entries without a usable sample."},
-		{"p50", "Nearest-rank median, taking the lower middle sample for even counts."},
-		{"p95", "Nearest-rank 95th percentile."},
-		{"max", "Largest measured value."},
-		{"zero", "Usable samples equal to zero."},
-		{"min", "Smallest measured value."},
-		{"mean", "Arithmetic mean of usable samples."},
-		{"p75", "Nearest-rank 75th percentile."},
-		{"p90", "Nearest-rank 90th percentile."},
-		{"p99", "Nearest-rank 99th percentile."},
+		sampleCount,
+		sampleMissing,
+		sampleP50,
+		sampleP95,
+		sampleMax,
+		sampleZero,
+		sampleMin,
+		sampleMean,
+		sampleP75,
+		sampleP90,
+		sampleP99,
 		{"hosts", "Distinct lowercased hostnames without ports."},
 		{"paths", "Distinct escaped paths across hosts, excluding query strings."},
 		{"methods", "Distinct nonblank HTTP verbs after trimming and uppercasing."},
@@ -111,17 +125,17 @@ var plainTables = map[string]tableLayout{
 	}},
 	"har measures": {12, []plainField{
 		{"key", "Group value or all. Host, path and method groups can expose captured text."},
-		{"count", "Usable samples, including measured zeros."},
-		{"missing", "Matched entries without a usable sample."},
-		{"zero", "Usable samples equal to zero."},
-		{"min", "Smallest measured value."},
-		{"mean", "Arithmetic mean of usable samples."},
-		{"p50", "Nearest-rank median, taking the lower middle sample for even counts."},
-		{"p75", "Nearest-rank 75th percentile."},
-		{"p90", "Nearest-rank 90th percentile."},
-		{"p95", "Nearest-rank 95th percentile."},
-		{"p99", "Nearest-rank 99th percentile."},
-		{"max", "Largest measured value."},
+		sampleCount,
+		sampleMissing,
+		sampleZero,
+		sampleMin,
+		sampleMean,
+		sampleP50,
+		sampleP75,
+		sampleP90,
+		sampleP95,
+		sampleP99,
+		sampleMax,
 	}},
 	"har stats": {3, []plainField{
 		{"section", "Metric family, such as method or response."},
@@ -368,16 +382,6 @@ func (t *tableOptions) sourceIndex(i int) int {
 }
 
 func columnType(command, name string) string {
-	if command == "har timeline" {
-		switch name {
-		case "key":
-			return "string"
-		case "min", "mean", "p50", "p75", "p90", "p95", "p99", "max":
-			return "number|null"
-		default:
-			return "number"
-		}
-	}
 	if command == "queue compare" {
 		switch name {
 		case "copy", "old_copies", "new_copies", "copy_delta":
@@ -393,6 +397,8 @@ func columnType(command, name string) string {
 		}
 	}
 	switch name {
+	case "requests", "errors", "active_seconds", "peak_second", "partial_content", "not_modified", "unauthorized", "forbidden", "not_found", "range_error", "rate_limited", "unavailable", "gateway_timeout", "get", "head", "post", "options", "writes", "other_method", "missing_method":
+		return "number"
 	case "before", "after", "delta", "date_only", "audio_variants", "missing_show", "invalid_published", "shows", "adjacent_pairs", "longest_run", "largest_gap", "title_variants", "published_variants", "missing", "zero", "position_from_end", "repeat_span":
 		return "number"
 	case "percent", "first", "last", "before_pct", "after_pct", "points", "min", "mean", "p50", "p75", "p90", "p95", "p99", "max", "saved_seconds", "show_entries":

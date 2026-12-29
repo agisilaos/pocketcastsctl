@@ -131,7 +131,7 @@ var valueNotes = map[string]map[string]string{
 	"--window": {
 		"1s":  "Locate bursts of requests in individual UTC seconds.",
 		"5s":  "Compare short clusters of range requests during seeks.",
-		"10s": "Separate successive playback attempts a few seconds apart.",
+		"10s": "Compare ten-second clusters of playback requests.",
 		"30s": "Compare half-minute intervals during startup and buffering.",
 		"1m":  "Track minute-by-minute changes in request volume and latency.",
 		"5m":  "Look for recurring retries across several minutes of playback.",
