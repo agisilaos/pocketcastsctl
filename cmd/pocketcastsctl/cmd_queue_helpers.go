@@ -48,9 +48,10 @@ func queueOccurrences(eps []pocketcasts.UpNextEpisode) []queueOccurrence {
 // Keep the wire spelling in JSON listings, but use clean IDs for picker
 // output, player URLs and local playback state.
 func playbackOccurrences(eps []pocketcasts.UpNextEpisode) []queueOccurrence {
-	rows := queueOccurrences(eps)
-	for i := range rows {
-		rows[i].Episode.UUID = strings.TrimSpace(rows[i].Episode.UUID)
+	rows := make([]queueOccurrence, len(eps))
+	for i, ep := range eps {
+		ep.UUID = strings.TrimSpace(ep.UUID)
+		rows[i] = queueOccurrence{Episode: ep, QueueIndex: i}
 	}
 	return rows
 }
@@ -74,17 +75,14 @@ func foldTitle(s string) string {
 }
 
 func filterQueueOccurrences(occurrences []queueOccurrence, search string) []queueOccurrence {
-	search = foldTitle(strings.TrimSpace(search))
-	if search == "" {
-		return occurrences
+	return applyQueueOccurrenceFilters(occurrences, nil, pickerFilters{search: search})
+}
+
+func limitedCount(count, limit int) int {
+	if limit > 0 {
+		return min(count, limit)
 	}
-	out := make([]queueOccurrence, 0, len(occurrences))
-	for _, occurrence := range occurrences {
-		if strings.Contains(foldTitle(occurrence.Episode.Title), search) {
-			out = append(out, occurrence)
-		}
-	}
-	return out
+	return count
 }
 
 func applyQueueOccurrenceFilters(
@@ -92,31 +90,42 @@ func applyQueueOccurrenceFilters(
 	progress map[string]pocketcasts.EpisodeProgress,
 	filters pickerFilters,
 ) []queueOccurrence {
-	occurrences = filterQueueOccurrences(occurrences, filters.search)
-	if filters.unplayed || filters.inProgress {
-		filtered := make([]queueOccurrence, 0, len(occurrences))
-		for _, occurrence := range occurrences {
-			state := progress[occurrence.Episode.EpisodeKey()].State
-			if filters.unplayed && state != pocketcasts.ProgressMissing {
+	search := foldTitle(strings.TrimSpace(filters.search))
+	byProgress := filters.unplayed || filters.inProgress
+	if search != "" || byProgress {
+		capacity := len(occurrences)
+		if !filters.recent {
+			capacity = limitedCount(capacity, filters.limit)
+		}
+		filtered := make([]queueOccurrence, 0, capacity)
+		for _, row := range occurrences {
+			if byProgress {
+				state := progress[row.Episode.EpisodeKey()].State
+				if filters.unplayed && state != pocketcasts.ProgressMissing || filters.inProgress && state != pocketcasts.ProgressSaved {
+					continue
+				}
+			}
+			if search != "" && !strings.Contains(foldTitle(row.Episode.Title), search) {
 				continue
 			}
-			if filters.inProgress && state != pocketcasts.ProgressSaved {
-				continue
+			filtered = append(filtered, row)
+			if len(filtered) == capacity {
+				break
 			}
-			filtered = append(filtered, occurrence)
 		}
 		occurrences = filtered
 	}
+
 	if filters.recent {
 		occurrences = sortQueueOccurrencesByPublishedRecent(occurrences)
 	}
-	if filters.limit > 0 && filters.limit < len(occurrences) {
-		occurrences = occurrences[:filters.limit]
-	}
-	return occurrences
+	return occurrences[:limitedCount(len(occurrences), filters.limit)]
 }
 
 func sortQueueOccurrencesByPublishedRecent(occurrences []queueOccurrence) []queueOccurrence {
+	if len(occurrences) < 2 {
+		return occurrences
+	}
 	// Parse once per row. Sort the keys so large episode records move only once.
 	type key struct {
 		date  time.Time

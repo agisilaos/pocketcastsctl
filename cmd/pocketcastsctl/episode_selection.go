@@ -53,11 +53,17 @@ func resolveReference(queue, rows []queueOccurrence, sel string) (queueOccurrenc
 	}
 	// Short numbers are legacy result positions. An eight-digit displayed
 	// prefix must never become a position if its episode leaves the queue.
-	n, numErr := strconv.Atoi(value)
-	digits := strings.Trim(value, "0123456789") == ""
+	var n int
+	var numeric, digits bool
+	if !byID && (value[0] >= '0' && value[0] <= '9' || value[0] == '+' || value[0] == '-') {
+		var err error
+		n, err = strconv.Atoi(value)
+		numeric = err == nil
+		digits = strings.Trim(value, "0123456789") == ""
+	}
 	numericID := digits && len(value) >= shortIDLength
-	validIndex := numErr == nil && n > 0 && n <= len(rows)
-	if !byID && !numericID && (digits || numErr == nil) {
+	validIndex := numeric && n > 0 && n <= len(rows)
+	if !byID && !numericID && (digits || numeric) {
 		if !validIndex {
 			return zero, false, fmt.Errorf("index out of range: %s (1..%d)", value, len(rows))
 		}
@@ -107,7 +113,7 @@ func matchID(rows []queueOccurrence, value string) (queueOccurrence, bool, error
 		if strings.EqualFold(id, value) {
 			return row, true, nil
 		}
-		if !strings.HasPrefix(strings.ToLower(id), prefix) {
+		if ambiguous || !strings.HasPrefix(strings.ToLower(id), prefix) {
 			continue
 		}
 		if !found {
@@ -169,9 +175,9 @@ func (cli commandHost) selectPlayback(queue, rows []queueOccurrence, selector st
 		chosen, err := promptTitle(matches, cli.stdin, cli.stderr)
 		return chosen, true, err
 	}
-	var positions []string
-	for _, row := range matches[:min(len(matches), 8)] {
-		positions = append(positions, strconv.Itoa(row.QueueIndex+1))
+	positions := make([]string, min(len(matches), 8))
+	for i := range positions {
+		positions[i] = strconv.Itoa(matches[i].queueNumber())
 	}
 	if len(matches) > 8 {
 		positions = append(positions, "...")

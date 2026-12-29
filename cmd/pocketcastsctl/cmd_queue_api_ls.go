@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"iter"
 	"strconv"
 	"strings"
 
@@ -82,21 +83,39 @@ func (cli invocation) runQueueAPILS(args []string, cfg config.Config, ctx contex
 		return 1
 	}
 
-	occurrences := filterQueueOccurrences(queueOccurrences(snapshot.Episodes), *search)
-	if len(occurrences) == 0 && !*plain && !*jsonOut {
-		if len(snapshot.Episodes) == 0 {
+	episodes := snapshot.Episodes
+	searchTitle := foldTitle(strings.TrimSpace(*search))
+	count := limitedCount(len(episodes), *limit)
+	if *jsonOut {
+		// Keep the original UUID spelling and encode an empty result as [].
+		if searchTitle == "" && episodes != nil {
+			return cli.renderJSON(fs.Name(), episodes[:count])
+		}
+		matches := make([]pocketcasts.UpNextEpisode, 0, count)
+		for i := range matchingTitles(episodes, searchTitle, count) {
+			matches = append(matches, episodes[i])
+		}
+		return cli.renderJSON(fs.Name(), matches)
+	}
+
+	occurrences := make([]queueOccurrence, 0, count)
+	for i := range matchingTitles(episodes, searchTitle, count) {
+		occurrences = append(occurrences, queueOccurrence{Episode: episodes[i], QueueIndex: i})
+	}
+	if len(occurrences) == 0 {
+		if *plain {
+			return 0
+		}
+		if len(episodes) == 0 {
 			fmt.Fprintln(cli.stdout, emptyUpNextMessage)
 		} else {
 			fmt.Fprintln(cli.stdout, "No episodes matched your search. Run pocketcastsctl queue api ls to see all of Up Next.")
 		}
 		return 0
 	}
-	if *limit > 0 && *limit < len(occurrences) {
-		occurrences = occurrences[:*limit]
-	}
 
 	width := 0
-	if !*plain && !*jsonOut && len(occurrences) > 0 {
+	if !*plain {
 		if columns, _, err := term.GetSize(terminalFD(cli.stdout)); err == nil {
 			width = columns
 			if width == 0 {
@@ -106,15 +125,15 @@ func (cli invocation) runQueueAPILS(args []string, cfg config.Config, ctx contex
 	}
 	var names map[string]string
 	var rows []terminalQueueRow
-	if *jsonOut || width > 0 {
-		episodes := make([]pocketcasts.UpNextEpisode, len(occurrences))
-		for i, row := range occurrences {
-			episodes[i] = row.Episode
+	if width > 0 {
+		visible := episodes[:len(occurrences)]
+		if searchTitle != "" {
+			visible = make([]pocketcasts.UpNextEpisode, len(occurrences))
+			for i, row := range occurrences {
+				visible[i] = row.Episode
+			}
 		}
-		if *jsonOut {
-			return cli.renderJSON("queue api ls", episodes)
-		}
-		names = client.PodcastNames(ctx, episodes)
+		names = client.PodcastNames(ctx, visible)
 		rows = make([]terminalQueueRow, 0, len(occurrences))
 	}
 
@@ -132,7 +151,7 @@ func (cli invocation) runQueueAPILS(args []string, cfg config.Config, ctx contex
 		match, seen := ids[prefix]
 		if !seen {
 			ids[prefix] = prefixMatch{uuid: ep.UUID}
-		} else if !strings.EqualFold(match.uuid, ep.UUID) {
+		} else if !match.ambiguous && !strings.EqualFold(match.uuid, ep.UUID) {
 			match.ambiguous = true
 			ids[prefix] = match
 		}
@@ -143,7 +162,7 @@ func (cli invocation) runQueueAPILS(args []string, cfg config.Config, ctx contex
 		short := shortUUID(ep.UUID)
 		// A zero-padded numeric prefix can also designate a position.
 		var position int
-		if strings.Trim(short, "0123456789") == "" {
+		if len(short) > 0 && short[0] >= '0' && short[0] <= '9' && strings.Trim(short, "0123456789") == "" {
 			position, _ = strconv.Atoi(short)
 		}
 		if ids[strings.ToLower(short)].ambiguous || (position > 0 && position <= len(snapshot.Episodes)) {
@@ -173,6 +192,25 @@ func (cli invocation) runQueueAPILS(args []string, cfg config.Config, ctx contex
 		cli.printTerminalQueue(rows, names, width)
 	}
 	return 0
+}
+
+// Yield original queue positions. Stop folding titles once the limit is met.
+func matchingTitles(episodes []pocketcasts.UpNextEpisode, folded string, limit int) iter.Seq[int] {
+	return func(yield func(int) bool) {
+		count := limit
+		if count == 0 {
+			return
+		}
+		for i := range episodes {
+			if folded != "" && !strings.Contains(foldTitle(episodes[i].Title), folded) {
+				continue
+			}
+			count--
+			if !yield(i) || count == 0 {
+				return
+			}
+		}
+	}
 }
 
 // Keep at most ten characters even when the API returns a non-ISO date.
