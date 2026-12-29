@@ -44,6 +44,7 @@ type queueObservation struct {
 	url                                                    *url.URL
 	variants                                               *episodeVariants
 	multipleIDs, sharedAudio, sharedTitle, sharedShowTitle bool
+	crossShowTitle                                         bool
 }
 
 func (o *queueObservation) web() bool {
@@ -74,6 +75,7 @@ func observeQueue(q queueExport) []queueObservation {
 	type showTitle struct{ show, title string }
 	shows, titles, addresses := sharedKeys[string]{}, sharedKeys[string]{}, sharedKeys[string]{}
 	byShow := sharedKeys[showTitle]{}
+	titleShows := sharedKeys[string]{}
 	lastShow, lastCopy := map[string]int{}, map[string]int{}
 	first := map[string]*queueObservation{}
 	rows := make([]queueObservation, len(q.entries))
@@ -98,6 +100,7 @@ func observeQueue(q queueExport) []queueObservation {
 			titles.record(o.title, id)
 			if o.show != "" {
 				byShow.record(showTitle{o.show, o.title}, id)
+				titleShows.record(o.title, o.show)
 			}
 		}
 		o.audio = strings.TrimSpace(o.episode.URL)
@@ -127,6 +130,7 @@ func observeQueue(q queueExport) []queueObservation {
 		o.multipleIDs = shows[o.show] == ""
 		o.sharedAudio = o.audio != "" && addresses[o.audio] == ""
 		o.sharedTitle = o.title != "" && titles[o.title] == ""
+		o.crossShowTitle = o.title != "" && o.show != "" && titleShows[o.title] == ""
 		o.sharedShowTitle = o.title != "" && o.show != "" && byShow[showTitle{o.show, o.title}] == ""
 	}
 	return rows

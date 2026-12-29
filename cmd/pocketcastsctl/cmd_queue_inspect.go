@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"strconv"
-	"strings"
 )
 
 var inspectionAreas, inspectionMetrics = inspectionChoices()
@@ -32,13 +31,7 @@ func (cli invocation) runQueueInspect(args []string) int {
 	fs.IntVar(&opts.samples, "samples", 0, "show up to N example positions per metric")
 	fs.IntVar(&opts.minCount, "min-count", 0, "minimum number of matching occurrences")
 	fs.IntVar(&opts.top, "top", 0, "rank by count and keep the first N indicators")
-	fs.Func("show-id", "count only occurrences for this podcast ID", func(value string) error {
-		opts.show = strings.ToLower(strings.TrimSpace(value))
-		if opts.show == "" {
-			return fmt.Errorf("provide a nonempty podcast UUID")
-		}
-		return nil
-	})
+	registerExportShow(fs, &opts.show, "count only occurrences for this podcast ID")
 	jsonOut := fs.Bool("json", false, "write an inspection report with totals")
 	plain := fs.Bool("plain", false, "write tab-separated indicators")
 	table := registerTable(fs)

@@ -120,6 +120,16 @@ func (cli commandHost) requireExactPositionalArgsOrExit(fs *flag.FlagSet, n int)
 	return true, 0
 }
 
+func registerExportShow(fs *flag.FlagSet, dst *string, usage string) {
+	fs.Func("show-id", usage, func(value string) error {
+		*dst = strings.ToLower(strings.TrimSpace(value))
+		if *dst == "" {
+			return fmt.Errorf("provide a nonempty podcast UUID")
+		}
+		return nil
+	})
+}
+
 func registerChoice(fs *flag.FlagSet, name string, dst *string, choices []string, usage string) {
 	options := strings.Join(choices, ", ")
 	if *dst != "" {

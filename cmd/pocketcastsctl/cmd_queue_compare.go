@@ -18,13 +18,7 @@ func (cli invocation) runQueueCompare(args []string) int {
 	fs.IntVar(&filter.minShift, "min-shift", 0, "minimum absolute position change among retained entries, zero disables")
 	fs.IntVar(&filter.offset, "offset", 0, "skip matching rows")
 	fs.IntVar(&filter.limit, "limit", 0, "maximum rows to display, zero for all")
-	fs.Func("show-id", "match a podcast ID on either side", func(value string) error {
-		filter.show = strings.ToLower(strings.TrimSpace(value))
-		if filter.show == "" {
-			return fmt.Errorf("provide a nonempty podcast UUID")
-		}
-		return nil
-	})
+	registerExportShow(fs, &filter.show, "match a podcast ID on either side")
 	jsonOut := fs.Bool("json", false, "include whole-export totals and matching rows")
 	plain := fs.Bool("plain", false, "write tab-separated changes")
 	table := registerTable(fs)
