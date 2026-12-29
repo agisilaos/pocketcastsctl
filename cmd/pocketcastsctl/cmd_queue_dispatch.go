@@ -14,6 +14,9 @@ func (cli invocation) runQueue(args []string, cfg config.Config) int {
 	if len(args) == 0 || isHelpArg(args[0]) {
 		return cli.runHelp([]string{"queue"})
 	}
+	if args[0] == "compare" {
+		return cli.runQueueCompare(args[1:])
+	}
 	if args[0] == "api" {
 		return cli.runQueueAPI(args[1:], cfg)
 	}

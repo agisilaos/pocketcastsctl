@@ -9,6 +9,11 @@ import (
 // These are displayed as text only. Keep the arguments literal so examples
 // can be checked against the CLI without shell expansion.
 var helpExamples = []struct{ task, args string }{
+	{"Find queue entries shifted by at least five positions.", "queue compare --baseline before.json after.json --min-shift 5 --sort-by shift --header"},
+	{"Separate retained rank changes from insertions.", "queue compare --baseline before.json after.json --kind reordered --columns old_rank,new_rank,rank_shift --jsonl"},
+	{"Find additional queue copies in a piped export.", "queue compare --baseline before.json --stdin --kind extra-copy --columns new_position,copy,new_copies --header"},
+	{"Identify entries that lost audio links without printing addresses.", "queue compare --baseline before.json after.json --kind audio-lost --json"},
+	{"Inspect publication date repairs by export position.", "queue compare --baseline before.json after.json --kind date-fixed --columns new_position,old_publication,new_publication --header"},
 	{"List active configuration overrides without showing their values.", "config sources --overrides --header"},
 	{"Check the credential source without opening Keychain.", "config sources --setting credential --json"},
 	{"Compare ways to count queue occurrences.", "help --values --occurrence"},

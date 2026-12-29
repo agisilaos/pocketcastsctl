@@ -34,6 +34,7 @@ var usageText = map[string]string{
 	"web next":            "pocketcastsctl web next [--browser <name>] [--browser-app <app>] [--url-contains needle]",
 	"web prev":            "pocketcastsctl web prev [--browser <name>] [--browser-app <app>] [--url-contains needle]",
 	"web status":          "pocketcastsctl web status [--details] [--json|--plain] [--browser <name>] [--browser-app <app>] [--url-contains needle]",
+	"queue compare":       "pocketcastsctl queue compare --baseline before.json [--kind name] [--sort-by name] [--min-shift N] [--show-id uuid] [--offset N] [--limit N] [--json|--plain|--jsonl] [--columns names] [--header] (<current.json>|--stdin)",
 	"queue ls":            "pocketcastsctl queue ls [--json|--plain|--jsonl|--count] [--columns names] [--header] [--search q] [--offset N] [--limit N] [--browser <name>] [--browser-app <app>] [--url-contains needle]",
 	"queue api periods":   "pocketcastsctl queue api periods [--period unit]" + queueFilterUsage + queueGroupUsage,
 	"queue api repeats":   "pocketcastsctl queue api repeats" + queueFilterUsage + queueGroupUsage,
@@ -325,6 +326,7 @@ Command reference:
   pocketcastsctl next|prev|toggle         (Web Player)
   pocketcastsctl resume|stop              (local)
   `+usageText["queue ls"]+`
+  `+usageText["queue compare"]+`   (offline exports)
   `+usageText["queue api ls"]+`
   `+usageText["queue api stats"]+`
   `+usageText["queue api shows"]+`
@@ -508,7 +510,7 @@ Flags:
 var queueAPITopics = []string{"queue api ls", "queue api stats", "queue api shows", "queue api periods", "queue api repeats", "queue api add", "queue api rm", "queue api play", "queue api pick", "queue api bump", "queue api move", "queue api dedupe"}
 
 func (cli commandHost) printQueueHelp() {
-	cli.printUsageList(append([]string{"queue", "queue ls"}, queueAPITopics...)...)
+	cli.printUsageList(append([]string{"queue", "queue ls", "queue compare"}, queueAPITopics...)...)
 	fmt.Fprint(cli.stdout, queueReorderNotice)
 }
 

@@ -190,6 +190,7 @@ func completionTreeFor(codes doctorCatalog) completionCommand {
 			leaf("status", slices.Concat(browser, flags("details", "json", "plain"))...),
 		}},
 		{name: "queue", options: listing, children: []completionCommand{
+			withOperands("compare", slices.Concat(output, flags("stdin"), table("queue compare"), []completionOption{value("baseline"), value("kind", comparisonKinds...), value("sort-by", comparisonSorts...), value("min-shift"), value("show-id"), value("offset"), value("limit")})...),
 			leaf("ls", slices.Concat(flags("json", "plain", "count"), table("queue ls"), []completionOption{value("search"), value("limit"), value("offset")}, browser)...),
 			{name: "api", children: []completionCommand{
 				leaf("ls", listing...), group("shows"), group("periods", value("period", periodChoices...)), group("repeats"), leaf("stats", slices.Concat(output, filters)...),

@@ -36,6 +36,31 @@ func groupedJSONFields(command, prefix string) []jsonField {
 // Shared fields appear once. Modifiers distinguish reports with different
 // shapes, such as a single Doctor explanation and a list of diagnostics.
 var fieldGuide = []fieldSection{
+	{commands: []string{"queue compare"}, fields: append([]jsonField{
+		{".before_total", "number", "Number of baseline occurrences."},
+		{".after_total", "number", "Number of current occurrences."},
+		{".net", "number", "Current length minus baseline length."},
+		{".added", "number", "Current occurrences without a baseline pair."},
+		{".removed", "number", "Baseline occurrences without a current pair."},
+		{".retained", "number", "Paired occurrences including repeated IDs."},
+		{".new_episodes", "number", "Distinct episode IDs found only in the current export."},
+		{".lost_episodes", "number", "Distinct episode IDs found only in the baseline."},
+		{".new_shows", "number", "Distinct nonblank podcast IDs found only in the current export."},
+		{".lost_shows", "number", "Distinct nonblank podcast IDs found only in the baseline."},
+		{".added_repeats", "number", "Added occurrences beyond the first copy of an ID."},
+		{".removed_repeats", "number", "Removed occurrences beyond the first copy of an ID."},
+		{".earlier", "number", "Retained occurrences at a smaller position."},
+		{".later", "number", "Retained occurrences at a larger position."},
+		{".stationary", "number", "Retained occurrences at the same position, including metadata edits."},
+		{".rank_changed", "number", "Retained occurrences whose rank among paired entries changed."},
+		{".metadata_changed", "number", "Paired occurrences with at least one changed metadata field."},
+		{".title_changed", "number", "Paired occurrences with different title text."},
+		{".audio_changed", "number", "Paired occurrences with different audio URL text, including query changes."},
+		{".show_changed", "number", "Paired occurrences with a different normalized podcast ID."},
+		{".published_changed", "number", "Paired occurrences with different publication text."},
+		{".matched", "number", "Rows matching all filters before offset and limit."},
+		{".rows", "array", "Occurrence comparison rows after filtering, ordering and paging."},
+	}, groupedJSONFields("queue compare", ".rows[].")...)},
 	{commands: []string{"help"}, modifier: "--json-values", fields: []jsonField{
 		{".[].flag", "string", "Long option accepting this choice."},
 		{".[].value", "string", "Literal argument to pass after the option."},

@@ -171,6 +171,7 @@ short write. In v0.4.0, they can exit 0 with a partial script.
 | `queue api shows` | podcast groups | [selectable counts](#compare-shows-in-up-next) | array of groups |
 | `queue api stats` | labeled counts | metric and integer per line | [queue statistics](#summarize-up-next) |
 | `queue api ls` | numbered episodes | tab-separated rows | [episode array](#queue-output) |
+| `queue compare` | offline occurrence changes | [positions and metadata](#compare-saved-queues) | complete totals and a page of changes |
 | `queue ls` | numbered Web Player episodes | tab-separated rows | Web Player queue items |
 | `now` | dashboard with Web Player playback details | key/value lines | full snapshot object |
 | `setup` | guided onboarding | key/value step report | structured step report |
@@ -274,7 +275,7 @@ before retrying. Since v0.4.0, JSON and plain `auth` error reports include
 
 ## Look up plain output
 
-`help --values` compares choices for queue filters and periods, HAR measures,
+`help --values` compares choices for queue filters, periods and comparisons, HAR measures,
 groups, ranks, comparison filters, ordering and statistics sections, and `config sources --setting`.
 It runs offline. Search by command word, exact flag, value fragment or use
 case. Words must all match the same row. The guide covers selected fixed
@@ -517,6 +518,60 @@ do not take these flags.
   copy. `first` and `last` each keep one position per ID, including singletons.
   These positions are determined before other filters. A title search can
   therefore exclude the first occurrence even when a later copy matches.
+
+## Compare saved queues
+
+Save two successful `pocketcastsctl queue --json` outputs at different times
+using distinct private files. Each can include signed audio addresses and
+listening information. Use the same selection both times. An export filtered
+with `--search` or `--limit` describes only that selection. File positions
+start at 1 and can differ from live Up Next positions. Never use them as
+current queue indices without checking the live queue.
+
+`queue compare` reads both arrays offline. It skips configuration, account
+access and playback. It prints no IDs, titles, dates or audio addresses.
+Use the episode arrays from `queue --json` or `queue api ls --json`.
+Each row needs string fields `uuid`, `podcast`, `published`, `title` and
+`url` with a nonblank episode ID. Empty arrays are valid. Raw responses,
+Web Player lists and projected JSON Lines are unsuitable. A read or data
+error exits 1 before output. Invalid options exit 2.
+
+```bash
+pocketcastsctl queue compare --baseline before.json after.json --kind changed
+pocketcastsctl queue compare --baseline before.json after.json --kind reordered --sort-by rank --limit 10 --json
+pocketcastsctl queue compare --baseline before.json --stdin --kind extra-copy --header < after.json
+pocketcastsctl queue compare --baseline before.json after.json --kind metadata --columns old_position,new_position,changes --jsonl
+```
+
+The first occurrence of an episode ID pairs with the first in the other
+export, the second with the second, and so on. IDs ignore case and outer
+whitespace. A surplus occurrence is added or removed. The pairing cannot
+tell which physical copy was removed or whether someone moved an episode.
+
+For example, `[A, B, A]` becoming `[X, A, B, A]` gives each retained entry
+a `shift` of +1 and a `rank_shift` of zero. Rank excludes additions and
+removals. A negative shift means earlier. `--kind displaced` selects position
+changes with unchanged retained rank. `--kind reordered` selects changes
+in retained rank, including entries at the same absolute position.
+
+- `changes` lists changed title, audio URL, podcast association and
+  publication fields on pairs. Text comparisons are exact except for podcast
+  IDs. A refreshed signed URL counts as an edit. No audio link is fetched.
+- `--kind changed` includes additions, removals and pairs with position,
+  rank or metadata changes. Copy counts and show sizes provide context only.
+  `--show-id` accepts a match on either side. A positive `--min-shift`
+  excludes unpaired entries and requires that absolute position shift.
+- Current order followed by removals is the default. `--sort-by baseline`
+  puts additions last. Magnitude sorts use descending absolute differences,
+  breaking ties in default order. Missing shifts sort last.
+  `--offset` and `--limit` apply after sorting.
+- JSON totals cover both entire exports. `matched` counts filtered rows
+  before paging. `rows` contains the requested page. Plain output uses
+  blanks for unavailable numbers and booleans. JSON uses null. The default
+  columns include `changes` as a JSON array, even in plain output.
+
+Use `help --values --kind` to choose a filter, `help --layout queue compare`
+to select columns and `help --fields queue compare` for summary definitions.
 
 ## Publication periods and repeated episodes
 

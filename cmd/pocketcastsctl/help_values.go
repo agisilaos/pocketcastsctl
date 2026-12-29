@@ -16,6 +16,40 @@ type valueDescription struct {
 
 // Only closed sets with a specific use case per choice belong here.
 var valueNotes = map[string]map[string]string{
+	"--kind": {
+		"all":          "See every occurrence, including retained rows with no changes.",
+		"added":        "Inspect surplus copies as well as entirely new episodes.",
+		"removed":      "Find occurrences missing from the current export.",
+		"retained":     "Compare only entries that have a position on both sides.",
+		"new-episode":  "See all occurrences of IDs absent from the baseline.",
+		"lost-episode": "See all occurrences of IDs missing from the current export.",
+		"extra-copy":   "Find additions beyond the first occurrence of an ID.",
+		"lost-copy":    "Find removed copies beyond the first occurrence of an ID.",
+		"earlier":      "Find retained entries closer to the front of the current list.",
+		"later":        "Find retained entries pushed farther down the list.",
+		"stationary":   "Check entries at the same position, including those with edited metadata.",
+		"reordered":    "Ignore additions and removals when comparing ranks among retained occurrences.",
+		"displaced":    "Find absolute position changes with no change in retained rank.",
+		"changed":      "Include additions, removals, position shifts, rank shifts and metadata edits.",
+		"unchanged":    "Find pairs with equal positions, retained ranks and metadata.",
+		"metadata":     "Check paired entries for title, audio address, podcast or publication changes.",
+		"title":        "Locate title edits without printing title text.",
+		"audio-url":    "Check for changed audio addresses, including changes to signed query strings.",
+		"show":         "Find corrected or missing podcast associations on paired entries.",
+		"published":    "Find publication text changes, including equivalent dates formatted differently.",
+		"audio-gained": "Find pairs where a previously blank audio address is now present.",
+		"audio-lost":   "Find pairs where the current entry no longer has an audio address.",
+		"date-fixed":   "Find pairs with a newly usable publication date.",
+		"date-lost":    "Find pairs whose publication date became missing or invalid.",
+	},
+	"--sort-by": {
+		"current":  "Walk the current export first, then removed occurrences in baseline order.",
+		"baseline": "Walk the baseline first, then additions in current order.",
+		"shift":    "Prioritize the largest absolute position shifts among retained occurrences.",
+		"rank":     "Prioritize the largest absolute rank shifts after excluding unmatched entries.",
+		"copies":   "Find the biggest changes in occurrence count per ID, including removals.",
+	},
+
 	"--setting": {
 		"profile":      "Check this first when two terminals appear to use different configuration files.",
 		"browser":      "Check for an environment override if config set browser seems to have no effect.",

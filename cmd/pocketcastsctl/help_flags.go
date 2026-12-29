@@ -93,6 +93,18 @@ func flagNote(command, flag string) string {
 		return "Choose columns for plain or JSON Lines output from " + strings.Join(plainTables[command].names(), ", ") + "."
 	}
 	switch command + " " + flag {
+	case "queue compare --baseline":
+		return "Use an earlier queue --json file as the comparison baseline."
+	case "queue compare --stdin":
+		return "Read the current queue --json array from standard input."
+	case "queue compare --show-id":
+		return "Match a podcast ID on either side, ignoring case."
+	case "queue compare --kind":
+		return "Select changes by occurrence, relative order or metadata. Defaults to all."
+	case "queue compare --sort-by":
+		return "Order comparison rows before paging. Defaults to current order with removals last."
+	case "queue compare --min-shift":
+		return "Keep retained entries with at least this absolute position change. Zero disables."
 	case "har graphql --min-count":
 		return flagNotes[flag] + " Positive thresholds exclude unnamed paths."
 	case "har measures --min-count":

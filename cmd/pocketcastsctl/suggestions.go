@@ -208,7 +208,16 @@ func flagValueHint(command, name string) string {
 		return "Choose from " + strings.Join(har.MeasureRanks(), ", ") + "."
 	case "group":
 		return "Choose from " + strings.Join(har.MeasureGroups(), ", ") + "."
+	case "kind":
+		return "Choose from " + strings.Join(comparisonKinds, ", ") + "."
+	case "sort-by":
+		return "Choose from " + strings.Join(comparisonSorts, ", ") + "."
+	case "min-shift":
+		return "Use --min-shift 2 for shifts of two or more positions."
 	case "baseline":
+		if command == "queue compare" {
+			return "Use --baseline before.json with a current queue export or --stdin."
+		}
 		return "Use --baseline before.har with a current capture file or --stdin."
 	case "change":
 		return "Choose from " + strings.Join(har.ChangeNames(), ", ") + "."

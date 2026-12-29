@@ -135,7 +135,7 @@ func requiresConfig(args []string) bool {
 	case "auth", "web":
 		return len(args) > 1
 	case "queue":
-		return len(args) > 1 && (len(args) != 2 || args[1] != "api")
+		return len(args) > 1 && args[1] != "compare" && (len(args) != 2 || args[1] != "api")
 	default:
 		return true
 	}

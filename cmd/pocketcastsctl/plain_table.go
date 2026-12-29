@@ -15,6 +15,28 @@ type tableLayout struct {
 }
 
 var plainTables = map[string]tableLayout{
+	"queue compare": {6, []plainField{
+		{"state", "Added, removed or retained by normalized ID and occurrence number."},
+		{"old_position", "One-based baseline position, null for additions."},
+		{"new_position", "One-based current position, null for removals."},
+		{"shift", "Current minus baseline position. Negative is earlier. Null unless retained."},
+		{"rank_shift", "Position change among retained occurrences alone. Null unless retained."},
+		{"changes", "Changed metadata fields on paired occurrences, in fixed order."},
+		{"copy", "One-based occurrence number for this episode ID in export order."},
+		{"old_copies", "Total occurrences of this ID in the baseline."},
+		{"new_copies", "Total occurrences of this ID in the current export."},
+		{"copy_delta", "Current minus baseline occurrence count for the episode ID."},
+		{"old_rank", "Baseline rank after removing unmatched entries, null unless retained."},
+		{"new_rank", "Current rank after removing additions, null unless retained."},
+		{"old_show_size", "Baseline occurrences sharing this entry’s podcast ID, null for missing ID or entry."},
+		{"new_show_size", "Current occurrences sharing this entry’s podcast ID, null for missing ID or entry."},
+		{"old_publication", "Baseline date quality (dated, missing or invalid), empty for additions."},
+		{"new_publication", "Current date quality (dated, missing or invalid), empty for removals."},
+		{"old_audio", "Baseline audio URL presence, null for additions."},
+		{"new_audio", "Current audio URL presence, null for removals."},
+		{"old_title", "Nonblank baseline title, null for additions."},
+		{"new_title", "Nonblank current title, null for removals."},
+	}},
 	"config sources": {4, []plainField{
 		{"setting", "Stable name accepted by --setting."},
 		{"source", "Selected layer or credential source before command flags. No availability check."},
@@ -247,6 +269,12 @@ func (t *tableOptions) writeSelected(out *checkedWriter, cell func(int) string) 
 			switch columnType(t.command, name) {
 			case "boolean":
 				row[name] = value == "true"
+			case "boolean|null":
+				if value == "" {
+					row[name] = nil
+				} else {
+					row[name] = value == "true"
+				}
 			case "array":
 				row[name] = json.RawMessage(value)
 			case "number", "number|null":
@@ -287,6 +315,20 @@ func (t *tableOptions) sourceIndex(i int) int {
 }
 
 func columnType(command, name string) string {
+	if command == "queue compare" {
+		switch name {
+		case "copy", "old_copies", "new_copies", "copy_delta":
+			return "number"
+		case "old_position", "new_position", "shift", "rank_shift", "old_rank", "new_rank", "old_show_size", "new_show_size":
+			return "number|null"
+		case "old_audio", "new_audio", "old_title", "new_title":
+			return "boolean|null"
+		case "changes":
+			return "array"
+		default:
+			return "string"
+		}
+	}
 	switch name {
 	case "before", "after", "delta", "date_only", "audio_variants", "missing_show", "invalid_published", "shows", "adjacent_pairs", "longest_run", "largest_gap", "title_variants", "published_variants", "missing", "zero", "position_from_end", "repeat_span":
 		return "number"
