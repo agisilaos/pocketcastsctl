@@ -2,7 +2,7 @@
 
 > [v0.5.0 guide](https://github.com/agisilaos/pocketcastsctl/blob/v0.5.0/docs/automation.md) · Upgrading from [v0.4.0](../README.md#upgrading-from-v040), [v0.3.0](../README.md#upgrading-from-v030) or [v0.2.0](../README.md#upgrading-from-v020)
 
-[Output modes](#output-modes) · [Check setup](#check-setup) · [Queue output](#queue-output) · [Exit codes](#arguments-and-exit-codes) · [Compatibility aliases](#compatibility-aliases) · [Removed aliases](#removed-aliases)
+[Output modes](#output-modes) · [Check setup](#check-setup) · [Queue output](#queue-output) · [Select one episode](#select-one-episode-for-a-preview) · [Queue previews](#interpret-queue-previews) · [Exit codes](#arguments-and-exit-codes) · [Compatibility aliases](#compatibility-aliases) · [Removed aliases](#removed-aliases)
 
 ## Output modes
 
@@ -131,6 +131,61 @@ set -o pipefail
 pocketcastsctl queue api ls --json |
   jq -r 'if type == "array" then .[].title else error("Unexpected queue response") end'
 ```
+
+### Select one episode for a preview
+
+The API listing includes `uuid`, `title`, `podcast`, `published` and `url`.
+The URL can point to private audio. Select only the fields you need before
+saving or sharing output. To print IDs and titles with embedded tabs and
+newlines escaped, use Bash and jq.
+
+```bash
+set -o pipefail
+pocketcastsctl queue --json | jq -r '.[] | [.uuid, .title] | @tsv'
+```
+
+Search runs before the limit. To detect ambiguous matches, request up to two
+results. A limit of one would hide a second match. The script below stops on
+zero or multiple matches and uses the full ID for a fresh playback preview.
+
+```bash
+set -o pipefail
+episode_id=$(pocketcastsctl queue --search "Design" --limit 2 --json |
+  jq -er 'if length == 1 then .[0].uuid else error("Expected one episode") end') || exit 1
+pocketcastsctl play "id:$episode_id" --dry-run
+```
+
+A filtered JSON array has no queue position field. Its first element can
+come from anywhere in Up Next. For a specific occurrence of a repeated
+episode, check the original position in `queue --plain` and use `index:N`.
+
+Two listing details matter when switching commands.
+
+- `queue api ls --raw` returns the unfiltered response even with `--search`
+  or `--limit`. Filters cannot narrow the data that goes into a raw export.
+- `queue ls --json` reads visible Web Player links. With no matches it exits
+  1 and leaves stdout empty. The API listing returns `[]` and exits 0.
+
+### Interpret queue previews
+
+For a nonempty queue, check the number of repeated occurrences without
+changing Up Next. This prints zero if all episodes are unique.
+
+```bash
+set -o pipefail
+pocketcastsctl queue api dedupe --dry-run --json |
+  jq -e '.current_count - .target_count'
+```
+
+For `move` and `bump`, read the one-based `from_index` and `to_index` along
+with `changed`. Moving between identical adjacent entries can leave the queue
+unchanged even when the indexes differ. A JSON dry run always uses the preview
+fields. A successful reorder command without `--dry-run` returns the smaller
+`status: "no-op"` JSON result when `--json` is set.
+
+`queue api rm --dry-run` prints the supplied nonblank IDs, one per line.
+It does not look them up in Up Next. Check membership in a fresh listing
+before [removing an episode](queue.md#remove-episodes).
 
 ## Arguments and exit codes
 
