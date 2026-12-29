@@ -43,7 +43,16 @@ var plainTables = map[string]tableLayout{
 		{"date", "First ten characters of the trimmed publication value, or blank when missing."},
 		{"uuid", "Full episode UUID with outer whitespace removed, suitable for an exact episode selector."},
 		{"podcast", "Trimmed podcast ID for --show-id, blank when unavailable."},
-		{"published", "Unshortened publication value, blank when unavailable."}}},
+		{"published", "Unshortened publication value, blank when unavailable."},
+		{"progress", "Snapshot state for this episode ID: unplayed, in_progress or conflict."},
+		{"saved_seconds", "Saved whole seconds. Blank or null without an undisputed positive position."},
+		{"has_audio", "True when the entry supplies a nonblank audio URL. No URL is fetched or printed."},
+		{"occurrences", "Total appearances of this episode ID in the full queue, before filtering or paging."},
+		{"is_repeat", "True if the episode ID occurred earlier in the full queue."},
+		{"first_position", "First one-based position for this episode ID across the entire queue."},
+		{"last_position", "Last one-based position for this episode ID across the entire queue."},
+		{"show_entries", "Entries sharing this podcast ID in the full queue. Blank or null for a missing ID."},
+	}},
 	"queue ls": {3, []plainField{{"position", "Original one-based link position in the Web Player list."},
 		{"title", "Trimmed link title or (untitled) for an empty title."},
 		{"href", "Trimmed Web Player link, which can differ from an audio URL."}}},
@@ -135,11 +144,17 @@ func (t *tableOptions) writeHeader(out *checkedWriter) error {
 
 // Source cells follow the layout order, with opt-in fields last.
 func (t *tableOptions) writeRow(out *checkedWriter, cells ...string) error {
+	return t.writeSelected(out, func(i int) string { return cells[t.sourceIndex(i)] })
+}
+
+func (t *tableOptions) writeSelected(out *checkedWriter, cell func(int) string) error {
 	if t.jsonl {
 		row := make(map[string]any, len(t.names))
 		for i, name := range t.names {
-			value := cells[t.sourceIndex(i)]
+			value := cell(i)
 			switch columnType(t.command, name) {
+			case "boolean":
+				row[name] = value == "true"
 			case "array":
 				row[name] = json.RawMessage(value)
 			case "number", "number|null":
@@ -165,7 +180,7 @@ func (t *tableOptions) writeRow(out *checkedWriter, cells ...string) error {
 		if i > 0 {
 			b.WriteByte('\t')
 		}
-		b.WriteString(cells[t.sourceIndex(i)])
+		b.WriteString(cell(i))
 	}
 	b.WriteByte('\n')
 	_, err := out.WriteString(b.String())
@@ -181,6 +196,10 @@ func (t *tableOptions) sourceIndex(i int) int {
 
 func columnType(command, name string) string {
 	switch name {
+	case "saved_seconds", "show_entries":
+		return "number|null"
+	case "is_repeat", "has_audio":
+		return "boolean"
 	case "hints", "variables":
 		return "array"
 	case "count":
@@ -188,7 +207,7 @@ func columnType(command, name string) string {
 			return "number|null"
 		}
 		return "number"
-	case "position", "hosts", "methods", "paths", "informational", "success", "redirect", "client_error", "server_error", "unknown",
+	case "occurrences", "position", "hosts", "methods", "paths", "informational", "success", "redirect", "client_error", "server_error", "unknown",
 		"total", "unique_episodes", "repeated_entries", "unplayed", "in_progress", "conflicting_progress", "missing_audio_url", "missing_published", "first_position", "last_position":
 		return "number"
 	default:

@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -131,13 +130,15 @@ func (cli invocation) runQueueAPILS(args []string, cfg config.Config, ctx contex
 		return cli.outputStatus(fs.Name(), cli.writeLine(message))
 	}
 
+	if *plain {
+		return cli.writeQueueTable(out, table, &snapshot, positions)
+	}
+
 	width := 0
-	if !*plain {
-		if columns, _, err := term.GetSize(terminalFD(cli.stdout)); err == nil {
-			width = columns
-			if width == 0 {
-				width = 80
-			}
+	if columns, _, err := term.GetSize(terminalFD(cli.stdout)); err == nil {
+		width = columns
+		if width == 0 {
+			width = 80
 		}
 	}
 	var names map[string]string
@@ -156,9 +157,6 @@ func (cli invocation) runQueueAPILS(args []string, cfg config.Config, ctx contex
 	}
 
 	showIDs := width == 0 || width-queueIndent(positions[len(positions)-1]+1) >= minMetaRoom
-	if *plain {
-		showIDs = slices.Contains(table.names, "id")
-	}
 	var ids map[string]prefixMatch
 	if showIDs {
 		ids = displayedPrefixes(episodes, positions, width > 0)
@@ -176,15 +174,6 @@ func (cli invocation) runQueueAPILS(args []string, cfg config.Config, ctx contex
 
 		title := safeEpisodeTitle(*ep)
 		published := queueDate(strings.TrimSpace(ep.Published))
-		if *plain {
-			table.writeRow(out, strconv.Itoa(pos+1), plainQueueField(title),
-				plainQueueField(short), plainQueueField(published),
-				strings.TrimSpace(ep.UUID), plainQueueField(strings.TrimSpace(ep.Podcast)), plainQueueField(ep.Published))
-			if out.err != nil {
-				return cli.tableStatus(table, out.err)
-			}
-			continue
-		}
 		title = displayField(title)
 		published = displayField(published)
 		if published != "" {

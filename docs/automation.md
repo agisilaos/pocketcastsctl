@@ -423,7 +423,27 @@ on the page. A successful empty result prints `0`, including for `queue ls`.
 An unreadable API queue exits 1 with no count. Omit both paging flags to
 count all matches.
 
-### Compare shows in Up Next
+### Inspect queue entries in context
+
+On main, select `progress` to distinguish `unplayed`, `in_progress` and
+`conflict`. `saved_seconds` is blank in plain output and null in JSON Lines
+unless the snapshot has an undisputed saved position. `has_audio` only
+checks for a nonblank URL. It does not test the audio or expose the URL.
+
+```bash
+pocketcastsctl queue --columns position,progress,saved_seconds,has_audio --header
+pocketcastsctl queue --columns position,uuid,occurrences,is_repeat --jsonl
+pocketcastsctl queue --columns first_position,last_position,show_entries --limit 5
+```
+
+These occurrence and show counts always use the full snapshot. Filtering
+and paging affect which entries appear. An entry on the first displayed
+row can still have `is_repeat` set if a previous occurrence was skipped.
+`first_position` and `last_position` locate the episode across Up Next.
+`show_entries` is blank or null for a missing podcast ID. Use
+`queue api shows` for group counts restricted to the current page.
+
+## Compare shows in Up Next
 
 On main, `queue api shows` reads one snapshot under the same cache policy
 as `queue api stats`. It groups by podcast ID without fetching podcast names

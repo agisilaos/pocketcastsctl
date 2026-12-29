@@ -33,7 +33,7 @@ var fieldGuide = []fieldSection{
 		{".[].options", "array", "Output selectors for this layout. A command may also need operands."},
 		{".[].format", "string", "Table for selectable columns, jsonl for JSON Lines, row for fixed columns, keys for key/value pairs or line for a single value."},
 		{".[].name", "string", "Column name, key pattern or label for an unkeyed value."},
-		{".[].value_type", "string?", "JSON Lines cell type when searching layouts with --jsonl. A nullable count can be null for unnamed operations."},
+		{".[].value_type", "string?", "JSON Lines cell type when searching layouts with --jsonl. Nullable numbers include unavailable positions, missing show counts and unnamed operation counts."},
 		{".[].position", "number?", "One-based default column number. Absent for opt-in columns, keys and single values."},
 		{".[].description", "string", "How to read the cell or recognize an absent value."},
 	}},
