@@ -334,7 +334,8 @@ Command reference:
   `+usageText["config set"]+`
   `+usageText["completion"]+`
   pocketcastsctl help [command ...]
-  pocketcastsctl help --list|--plain|--json|--examples|--flags [terms ...]
+  pocketcastsctl help --list|--plain|--json|--examples|--flags|--fields [terms ...]
+  pocketcastsctl help --fields queue uuid   (find JSON paths)
   pocketcastsctl help --flags --force   (compare effects by command)
   pocketcastsctl help --examples queue --dry-run   (show preview commands)
   pocketcastsctl help --list queue --dry-run   (find queue commands with previews)

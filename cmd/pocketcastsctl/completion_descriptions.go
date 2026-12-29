@@ -8,6 +8,7 @@ import (
 )
 
 var completionTopics = map[string]string{
+	"help --fields":   "Find JSON paths, types and optional fields.",
 	"auth":            "Manage the API session.",
 	"config":          "Inspect and change saved settings.",
 	"har":             "Analyze or redact a network capture.",

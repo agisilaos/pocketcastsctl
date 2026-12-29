@@ -43,6 +43,26 @@ text, and flags must appear in the example itself. Help never executes
 the commands. Replace example titles, queue positions and file paths with
 your own before running one.
 
+### Look up JSON fields offline
+
+`pocketcastsctl help --fields` lists jq paths for account and browser queues,
+reorder previews, Web Player and local status, API session status and HAR
+reports. Search by command, field name, type or description. A question mark
+after a type means the key can be absent. A question mark in a jq path
+makes that step optional. A missing value differs from zero or false.
+
+```bash
+pocketcastsctl help --fields queue uuid
+pocketcastsctl help --fields --dry-run removed
+pocketcastsctl help --fields auth seconds
+pocketcastsctl help --fields har variableKeys
+```
+
+Quote a path when passing it to jq so the shell leaves brackets intact.
+For example, `pocketcastsctl queue --json | jq -r '.[].podcast'` prints
+podcast IDs. The guide reads no account data. Check actual output for
+optional fields before using their values.
+
 ## Output modes
 
 Human queue listings, playback previews and dashboard rows collapse embedded

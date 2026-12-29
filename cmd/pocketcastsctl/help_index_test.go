@@ -20,6 +20,15 @@ func TestHelpDirectory(t *testing.T) {
 		}
 		return out
 	}
+	if got := query("--fields", "HAR", "variablekeys"); !strings.Contains(got, ".ops[].variableKeys") || strings.Contains(got, ".total") {
+		t.Error(got)
+	}
+	if got := query("--fields", "--dry-run", "uuid"); !strings.Contains(got, ".removed_uuids") || strings.Contains(got, ".[].uuid") {
+		t.Error(got)
+	}
+	if got := query("--fields", "--dry"); !strings.Contains(got, "No documented fields matched") {
+		t.Error(got)
+	}
 	guide := query("--flags")
 	for _, flag := range []string{"--browser", "--browser-app"} {
 		if got := query("--flags", "web", "login", flag); !strings.Contains(got, "save") {

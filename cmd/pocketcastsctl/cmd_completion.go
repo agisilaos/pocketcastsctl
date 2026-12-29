@@ -84,8 +84,11 @@ func helpCompletion() completionCommand {
 	terms = slices.Compact(terms)
 	for _, mode := range helpListModes {
 		values := terms
-		if mode == "--examples" {
+		switch mode {
+		case "--examples":
 			values = exampleTerms()
+		case "--fields":
+			values = fieldTerms()
 		}
 		root.children = append(root.children, completionCommand{name: mode, values: values})
 	}
