@@ -171,6 +171,7 @@ short write. In v0.4.0, they can exit 0 with a partial script.
 | `queue api shows` | podcast groups | [selectable counts](#compare-shows-in-up-next) | array of groups |
 | `queue api stats` | labeled counts | metric and integer per line | [queue statistics](#summarize-up-next) |
 | `queue api ls` | numbered episodes | tab-separated rows | [episode array](#queue-output) |
+| `queue inspect` | offline metadata indicators | [counts and positions](#inspect-a-saved-queue) | total, matched and rows |
 | `queue compare` | offline occurrence changes | [positions and metadata](#compare-saved-queues) | complete totals and a page of changes |
 | `queue ls` | numbered Web Player episodes | tab-separated rows | Web Player queue items |
 | `now` | dashboard with Web Player playback details | key/value lines | full snapshot object |
@@ -275,7 +276,7 @@ before retrying. Since v0.4.0, JSON and plain `auth` error reports include
 
 ## Look up plain output
 
-`help --values` compares choices for queue filters, periods and comparisons, HAR measures,
+`help --values` compares choices for queue filters, periods, inspection and comparisons, HAR measures,
 groups, ranks, comparison filters, ordering and statistics sections, and `config sources --setting`.
 It runs offline. Search by command word, exact flag, value fragment or use
 case. Words must all match the same row. The guide covers selected fixed
@@ -324,7 +325,7 @@ error may exit before any report is available.
 ## Export JSON Lines
 
 Use `help --layout --jsonl` for the supported reports, including
-`queue compare` and `config sources`. Add `--jsonl` to write one
+`queue inspect`, `queue compare` and `config sources`. Add `--jsonl` to write one
 compact object per table row. It uses the same
 display values and default columns as `--plain`. Use `--columns` to
 select keys. Key order is unspecified. Omit `--header` and other output
@@ -519,6 +520,54 @@ do not take these flags.
   copy. `first` and `last` each keep one position per ID, including singletons.
   These positions are determined before other filters. A title search can
   therefore exclude the first occurrence even when a later copy matches.
+
+## Inspect a saved queue
+
+Use `queue inspect` with one successful `queue --json` export. It accepts
+the [same arrays as queue compare](#compare-saved-queues), including `[]`.
+The inspection runs offline, with no account, configuration or media access.
+The input may contain signed links and episode titles. Keep it private.
+Reports contain fixed labels, counts and positions, with no original IDs,
+titles, dates or addresses.
+
+```bash
+pocketcastsctl queue inspect saved.json --min-count 1
+pocketcastsctl queue inspect saved.json --area consistency --samples 3 --header
+pocketcastsctl queue inspect --stdin --metric date_invalid --json < saved.json
+pocketcastsctl queue inspect saved.json --area format --top 5 --columns metric,count,percent --jsonl
+pocketcastsctl help --values --metric title
+```
+
+Each indicator counts occurrences once, and indicators can overlap.
+For `[A, B, A]`, `repeated_id` counts both occurrences of A, while
+`extra_copy` and `separated_copy` count only position 3. Positions start
+at one in this file. A filtered export may differ from live Up Next.
+`--show-id` limits counted rows while retaining full-file context for
+neighbor comparisons, shared metadata and occurrence totals.
+
+Use `--area` to select an indicator family or `--metric` for one name.
+When supplying both, choose a metric from that area.
+
+- `episode` and `show` describe repeated IDs, returns and consecutive runs.
+  Episode and podcast IDs ignore case and outer whitespace.
+- `consistency` flags every copy of an ID when its title, audio link,
+  publication text or podcast association differs across copies. A change
+  in signed parameters counts as a link difference. Shared audio addresses
+  ignore outer whitespace. Shared titles use lowercase and collapsed whitespace.
+- `title` checks formatting and compares adjacent normalized titles.
+- `publication` compares adjacent usable dates in UTC. Missing or invalid
+  neighbors break the comparison. A calendar date alone has no time of day.
+- `audio` describes parsed address components. `format` checks the decoded
+  path suffix ignoring case, query and fragment. Neither establishes
+  reachability, actual file type or playback support.
+
+`--min-count` filters indicators before `--top` ranks them by count.
+Ties keep catalog order. Zero for either option disables it. JSON includes
+`total`, `matched` and `rows`. Each percentage uses the matched occurrence
+count. With zero matches it is null. First and last positions are null for
+a zero count. Plain output uses empty cells for nulls. `--samples N` keeps
+up to N matching positions per metric in file order. The default is an
+empty array. Select `description` with `--columns` for the indicator definition.
 
 ## Compare saved queues
 

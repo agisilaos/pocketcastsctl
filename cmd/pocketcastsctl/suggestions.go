@@ -144,7 +144,7 @@ func flagValueHint(command, name string) string {
 	if command == "queue api repeats" && name == "min-count" {
 		return "Use --min-count 3 to require at least three matching copies."
 	}
-	if (command == "har compare" || command == "har measures") && (name == "min-count" || name == "top") {
+	if (command == "queue inspect" || command == "har compare" || command == "har measures") && (name == "min-count" || name == "top") {
 		return flagNote(command, "--"+name)
 	}
 	if command == "auth import-browser" && name == "browser" {
@@ -208,6 +208,12 @@ func flagValueHint(command, name string) string {
 		return "Choose from " + strings.Join(har.MeasureRanks(), ", ") + "."
 	case "group":
 		return "Choose from " + strings.Join(har.MeasureGroups(), ", ") + "."
+	case "area":
+		return "Choose from " + strings.Join(inspectionAreas, ", ") + "."
+	case "metric":
+		return "Use --metric audio_missing or search help --values --metric."
+	case "samples":
+		return "Use --samples 3 for up to three example positions per indicator."
 	case "kind":
 		return "Choose from " + strings.Join(comparisonKinds, ", ") + "."
 	case "sort-by":

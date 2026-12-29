@@ -36,6 +36,11 @@ func groupedJSONFields(command, prefix string) []jsonField {
 // Shared fields appear once. Modifiers distinguish reports with different
 // shapes, such as a single Doctor explanation and a list of diagnostics.
 var fieldGuide = []fieldSection{
+	{commands: []string{"queue inspect"}, fields: append([]jsonField{
+		{".total", "number", "Occurrences in the saved export."},
+		{".matched", "number", "Occurrences selected by podcast ID before indicator thresholds."},
+		{".rows", "array", "Indicators after filtering and optional ranking. Their counts may overlap."},
+	}, groupedJSONFields("queue inspect", ".rows[].")...)},
 	{commands: []string{"queue compare"}, fields: append([]jsonField{
 		{".before_total", "number", "Number of baseline occurrences."},
 		{".after_total", "number", "Number of current occurrences."},

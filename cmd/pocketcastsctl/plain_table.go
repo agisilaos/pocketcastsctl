@@ -15,6 +15,16 @@ type tableLayout struct {
 }
 
 var plainTables = map[string]tableLayout{
+	"queue inspect": {7, []plainField{
+		{"area", "Indicator family accepted by --area."},
+		{"metric", "Stable name accepted by --metric."},
+		{"count", "Number of matched occurrences satisfying this indicator."},
+		{"percent", "Percentage of matched occurrences, unavailable with no matches."},
+		{"first", "First matching export position, unavailable at zero count."},
+		{"last", "Last matching export position, unavailable at zero count."},
+		{"positions", "First N matching export positions per --samples, empty by default."},
+		{"description", "Definition of this indicator without original metadata."},
+	}},
 	"queue compare": {6, []plainField{
 		{"state", "Added, removed or retained by normalized ID and occurrence number."},
 		{"old_position", "One-based baseline position, null for additions."},
@@ -332,7 +342,7 @@ func columnType(command, name string) string {
 	switch name {
 	case "before", "after", "delta", "date_only", "audio_variants", "missing_show", "invalid_published", "shows", "adjacent_pairs", "longest_run", "largest_gap", "title_variants", "published_variants", "missing", "zero", "position_from_end", "repeat_span":
 		return "number"
-	case "before_pct", "after_pct", "points", "min", "mean", "p50", "p75", "p90", "p95", "p99", "max", "saved_seconds", "show_entries":
+	case "percent", "first", "last", "before_pct", "after_pct", "points", "min", "mean", "p50", "p75", "p90", "p95", "p99", "max", "saved_seconds", "show_entries":
 		return "number|null"
 	case "is_repeat", "has_audio", "is_first", "is_last", "is_duplicate", "has_show", "has_time":
 		return "boolean"

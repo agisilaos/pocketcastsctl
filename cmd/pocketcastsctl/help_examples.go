@@ -9,6 +9,11 @@ import (
 // These are displayed as text only. Keep the arguments literal so examples
 // can be checked against the CLI without shell expansion.
 var helpExamples = []struct{ task, args string }{
+	{"Check audio link structure without revealing addresses.", "queue inspect saved.json --area audio --min-count 1"},
+	{"Find the first three publication date errors.", "queue inspect saved.json --metric date_invalid --samples 3 --json"},
+	{"Find disagreements across repeated IDs in a piped export.", "queue inspect --stdin --area consistency --min-count 1 --header"},
+	{"Rank media suffix counts for a saved queue.", "queue inspect saved.json --area format --top 5 --columns metric,count,percent --jsonl"},
+	{"Locate neighboring copies by export position.", "queue inspect saved.json --metric adjacent_copy --samples 10 --columns count,positions --header"},
 	{"Find queue entries shifted by at least five positions.", "queue compare --baseline before.json after.json --min-shift 5 --sort-by shift --header"},
 	{"Separate retained rank changes from insertions.", "queue compare --baseline before.json after.json --kind reordered --columns old_rank,new_rank,rank_shift --jsonl"},
 	{"Find additional queue copies in a piped export.", "queue compare --baseline before.json --stdin --kind extra-copy --columns new_position,copy,new_copies --header"},

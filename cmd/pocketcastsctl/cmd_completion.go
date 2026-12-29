@@ -190,6 +190,7 @@ func completionTreeFor(codes doctorCatalog) completionCommand {
 			leaf("status", slices.Concat(browser, flags("details", "json", "plain"))...),
 		}},
 		{name: "queue", options: listing, children: []completionCommand{
+			withOperands("inspect", slices.Concat(output, flags("stdin"), table("queue inspect"), []completionOption{value("area", inspectionAreas...), value("metric", inspectionMetrics...), value("samples"), value("show-id"), value("min-count"), value("top")})...),
 			withOperands("compare", slices.Concat(output, flags("stdin"), table("queue compare"), []completionOption{value("baseline"), value("kind", comparisonKinds...), value("sort-by", comparisonSorts...), value("min-shift"), value("show-id"), value("offset"), value("limit")})...),
 			leaf("ls", slices.Concat(flags("json", "plain", "count"), table("queue ls"), []completionOption{value("search"), value("limit"), value("offset")}, browser)...),
 			{name: "api", children: []completionCommand{
@@ -439,7 +440,7 @@ _pocketcastsctl_candidates() {
     pending="${cur%%=*}"; prefix="$pending="; cur="${cur#*=}"
     [[ "$pending" == --* ]] || pending="-$pending"
   fi
-  if [[ $positional -eq 1 && ( "$command_path" == 'har '* || "$command_path" == 'queue compare' ) ]]; then excluded+=(--stdin); fi
+  if [[ $positional -eq 1 && ( "$command_path" == 'har '* || "$command_path" == 'queue compare' || "$command_path" == 'queue inspect' ) ]]; then excluded+=(--stdin); fi
   if [[ "$command_path" == 'auth import-browser' ]]; then
     [[ "$import_browser" =~ ^[[:space:]]*[sS][aA][fF][aA][rR][iI][[:space:]]*$ ]] && excluded+=(--profile)
     [[ "$import_profile" == *[![:space:]]* ]] && excluded+=(safari)
@@ -604,7 +605,7 @@ func renderFishCompletion(tree completionCommand, codes doctorCatalog) string {
         end
     end
     set -l excluded
-    if test $positional -eq 1; and string match -qr -- '^(har |queue compare$)' "$command_path"
+    if test $positional -eq 1; and string match -qr -- '^(har |queue (compare|inspect)$)' "$command_path"
         set -a excluded --stdin
     end
     if test "$command_path" = 'auth import-browser'

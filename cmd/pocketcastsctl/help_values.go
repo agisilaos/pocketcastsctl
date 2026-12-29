@@ -16,6 +16,16 @@ type valueDescription struct {
 
 // Only closed sets with a specific use case per choice belong here.
 var valueNotes = map[string]map[string]string{
+	"--metric": inspectionNotes(),
+	"--area": {
+		"episode":     "Locate repeated IDs and distinguish consecutive from separated copies.",
+		"show":        "Find podcast runs, changes of show and missing podcast IDs.",
+		"consistency": "Check metadata disagreements among copies and shared titles or links across IDs.",
+		"title":       "Inspect title formatting without printing titles.",
+		"publication": "Check date quality, UTC boundaries and ordering between neighbors.",
+		"audio":       "Inspect address structure without fetching media or revealing link text.",
+		"format":      "Estimate media formats from URL path suffixes without probing files.",
+	},
 	"--kind": {
 		"all":          "See every occurrence, including retained rows with no changes.",
 		"added":        "Inspect surplus copies as well as entirely new episodes.",

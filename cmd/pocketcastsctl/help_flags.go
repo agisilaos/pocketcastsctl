@@ -93,6 +93,20 @@ func flagNote(command, flag string) string {
 		return "Choose columns for plain or JSON Lines output from " + strings.Join(plainTables[command].names(), ", ") + "."
 	}
 	switch command + " " + flag {
+	case "queue inspect --stdin":
+		return "Read a saved queue --json array from standard input."
+	case "queue inspect --area":
+		return "Limit inspection to one indicator family."
+	case "queue inspect --metric":
+		return "Show a single indicator. Search help --values --metric for names."
+	case "queue inspect --samples":
+		return "Include the first N matching export positions per indicator. Zero omits samples."
+	case "queue inspect --min-count":
+		return "Keep indicators matching at least this many occurrences."
+	case "queue inspect --top":
+		return "Rank by count, keeping the first N indicators. Zero preserves catalog order."
+	case "queue inspect --show-id":
+		return "Count one podcast ID, retaining full-export context for neighboring entries and copies."
 	case "queue compare --baseline":
 		return "Use an earlier queue --json file as the comparison baseline."
 	case "queue compare --stdin":
