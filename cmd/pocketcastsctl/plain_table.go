@@ -34,8 +34,8 @@ var plainTables = map[string]tableLayout{
 		{"new_publication", "Current date quality (dated, missing or invalid), empty for removals."},
 		{"old_audio", "Baseline audio URL presence, null for additions."},
 		{"new_audio", "Current audio URL presence, null for removals."},
-		{"old_title", "Nonblank baseline title, null for additions."},
-		{"new_title", "Nonblank current title, null for removals."},
+		{"old_has_time", "Usable baseline publication timestamp with time of day, null for additions."},
+		{"new_has_time", "Usable current publication timestamp with time of day, null for removals."},
 	}},
 	"config sources": {4, []plainField{
 		{"setting", "Stable name accepted by --setting."},
@@ -321,7 +321,7 @@ func columnType(command, name string) string {
 			return "number"
 		case "old_position", "new_position", "shift", "rank_shift", "old_rank", "new_rank", "old_show_size", "new_show_size":
 			return "number|null"
-		case "old_audio", "new_audio", "old_title", "new_title":
+		case "old_audio", "new_audio", "old_has_time", "new_has_time":
 			return "boolean|null"
 		case "changes":
 			return "array"

@@ -104,8 +104,8 @@ func (cli commandHost) writeComparisonTable(t *tableOptions, rows []occurrenceCh
 			r.NewPublication,
 			optionalCell(r.OldAudio),
 			optionalCell(r.NewAudio),
-			optionalCell(r.OldTitle),
-			optionalCell(r.NewTitle),
+			optionalCell(r.OldHasTime),
+			optionalCell(r.NewHasTime),
 		); err != nil {
 			return cli.tableStatus(t, err)
 		}

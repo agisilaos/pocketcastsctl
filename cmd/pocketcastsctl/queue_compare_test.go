@@ -46,7 +46,7 @@ func TestQueueCompare(t *testing.T) {
 	if r := got.Rows[2]; *r.Shift != 2 || *r.RankShift != 1 || strings.Join(r.Changes, ",") != "title,audio-url,show,published" {
 		t.Fatal(r)
 	}
-	if out := run(args+"--kind added --limit 1 --columns old_audio,new_title,shift,changes --jsonl", "", 0); out != "{\"changes\":[],\"new_title\":false,\"old_audio\":null,\"shift\":null}\n" {
+	if out := run(args+"--kind added --limit 1 --columns old_audio,new_has_time,shift,changes --jsonl", "", 0); out != "{\"changes\":[],\"new_has_time\":false,\"old_audio\":null,\"shift\":null}\n" {
 		t.Fatal(out)
 	}
 	if out := run(args+"--kind date-fixed --show-id private-SHOW --columns old_position,new_position --header", "", 0); out != "old_position\tnew_position\n1\t3\n" {
@@ -62,7 +62,10 @@ func TestQueueCompare(t *testing.T) {
 		t.Fatal(out)
 	}
 	run(args, "", 0)
-	for _, input := range []string{"null", "[{}]", "[null]", "[] []", "{}", "[1]", strings.Replace(array(a), "PRIVATE-a", " ", 1), strings.Replace(array(a), `"title":"PRIVATE"`, `"title":null`, 1)} {
+	if out := run("--baseline before --stdin --kind date-fixed --columns old_has_time,new_has_time", array(strings.Replace(edited, "2020-01-02", "2020-01-02T00:00:00Z", 1)), 0); out != "false\ttrue\n" {
+		t.Fatal(out)
+	}
+	for _, input := range []string{strings.Replace(array(a), `"uuid":`, `"uuid":"other","UUID":`, 1), strings.Replace(array(a), `"url":`, `"url":"other","url":`, 1), "null", "[{}]", "[null]", "[] []", "{}", "[1]", strings.Replace(array(a), "PRIVATE-a", " ", 1), strings.Replace(array(a), `"title":"PRIVATE"`, `"title":null`, 1)} {
 		run("--baseline before --stdin --header", input, 1)
 	}
 	run("--baseline PRIVATE after", "", 1)

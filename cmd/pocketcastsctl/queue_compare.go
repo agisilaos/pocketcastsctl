@@ -57,8 +57,8 @@ type occurrenceChange struct {
 	NewPublication string   `json:"new_publication"`
 	OldAudio       *bool    `json:"old_audio"`
 	NewAudio       *bool    `json:"new_audio"`
-	OldTitle       *bool    `json:"old_title"`
-	NewTitle       *bool    `json:"new_title"`
+	OldHasTime     *bool    `json:"old_has_time"`
+	NewHasTime     *bool    `json:"new_has_time"`
 }
 
 type occurrenceKey struct {
@@ -77,6 +77,20 @@ type queueExport struct {
 	copies, shows map[string]int
 }
 
+// encoding/json accepts case aliases and otherwise silently overwrites the
+// first value. Each comparison field must occur exactly once.
+type exportField struct{ value *string }
+
+func (f *exportField) UnmarshalJSON(data []byte) error {
+	if f.value != nil {
+		return fmt.Errorf("repeated export field")
+	}
+	if err := json.Unmarshal(data, &f.value); err != nil || f.value == nil {
+		return fmt.Errorf("expected a string")
+	}
+	return nil
+}
+
 func readQueueExport(path string, input io.Reader) (queueExport, error) {
 	if input == nil {
 		file, err := os.Open(path)
@@ -86,17 +100,17 @@ func readQueueExport(path string, input io.Reader) (queueExport, error) {
 		defer file.Close()
 		input = file
 	}
-	var rows []struct{ UUID, Podcast, Published, Title, URL *string }
+	var rows []struct{ UUID, Podcast, Published, Title, URL exportField }
 	dec := json.NewDecoder(input)
 	if dec.Decode(&rows) != nil || rows == nil || dec.Decode(new(json.RawMessage)) != io.EOF {
 		return queueExport{}, fmt.Errorf("expected one JSON array from queue --json")
 	}
 	q := queueExport{entries: make([]exportEntry, len(rows)), copies: map[string]int{}, shows: map[string]int{}}
 	for i, r := range rows {
-		if r.UUID == nil || strings.TrimSpace(*r.UUID) == "" || r.Podcast == nil || r.Published == nil || r.Title == nil || r.URL == nil {
+		if r.UUID.value == nil || strings.TrimSpace(*r.UUID.value) == "" || r.Podcast.value == nil || r.Published.value == nil || r.Title.value == nil || r.URL.value == nil {
 			return queueExport{}, fmt.Errorf("invalid row %d, use a full queue --json export", i+1)
 		}
-		ep := pocketcasts.UpNextEpisode{UUID: *r.UUID, Podcast: *r.Podcast, Published: *r.Published, Title: *r.Title, URL: *r.URL}
+		ep := pocketcasts.UpNextEpisode{UUID: *r.UUID.value, Podcast: *r.Podcast.value, Published: *r.Published.value, Title: *r.Title.value, URL: *r.URL.value}
 		id := ep.EpisodeKey()
 		q.copies[id]++
 		if show := ep.PodcastKey(); show != "" {
@@ -156,31 +170,24 @@ func compareExports(old, current queueExport, filter comparisonFilter) queueComp
 	return out
 }
 
-func showSize(q queueExport, ep pocketcasts.UpNextEpisode) *int {
-	if id := ep.PodcastKey(); id != "" {
-		return new(q.shows[id])
+func (q queueExport) details(entry *exportEntry) (position, showSize *int, publication string, hasTime, audio *bool) {
+	if entry == nil {
+		return nil, nil, "", nil, nil
 	}
-	return nil
+	ep := entry.episode
+	if id := ep.PodcastKey(); id != "" {
+		showSize = new(q.shows[id])
+	}
+	_, state, dateOnly := publicationDate(ep.Published)
+	return new(entry.position), showSize, state, new(state == "dated" && !dateOnly), new(strings.TrimSpace(ep.URL) != "")
 }
 
 func (out *queueComparison) addComparison(old, current queueExport, a, b *exportEntry, filter comparisonFilter) {
 	key := cmp.Or(a, b).key
 	r := occurrenceChange{Copy: key.copy, OldCopies: old.copies[key.id], NewCopies: current.copies[key.id], Changes: []string{}}
 	r.CopyDelta = r.NewCopies - r.OldCopies
-	if a != nil {
-		r.OldPosition = new(a.position)
-		r.OldShowSize = showSize(old, a.episode)
-		_, r.OldPublication, _ = publicationDate(a.episode.Published)
-		r.OldTitle = new(strings.TrimSpace(a.episode.Title) != "")
-		r.OldAudio = new(strings.TrimSpace(a.episode.URL) != "")
-	}
-	if b != nil {
-		r.NewPosition = new(b.position)
-		r.NewShowSize = showSize(current, b.episode)
-		_, r.NewPublication, _ = publicationDate(b.episode.Published)
-		r.NewTitle = new(strings.TrimSpace(b.episode.Title) != "")
-		r.NewAudio = new(strings.TrimSpace(b.episode.URL) != "")
-	}
+	r.OldPosition, r.OldShowSize, r.OldPublication, r.OldHasTime, r.OldAudio = old.details(a)
+	r.NewPosition, r.NewShowSize, r.NewPublication, r.NewHasTime, r.NewAudio = current.details(b)
 	switch {
 	case a == nil:
 		r.State = "added"

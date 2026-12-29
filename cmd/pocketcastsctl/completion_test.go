@@ -381,6 +381,8 @@ func TestCompletionValuesAndScope(t *testing.T) {
 		{"json excludes header", []string{"har", "hosts", "--json"}, "--hea", nil},
 		{"har method", []string{"har", "summarize", "capture.har", "--method"}, "PO", []string{"POST"}},
 		{"har inline method", []string{"har", "graphql"}, "--method=PA", []string{"--method=PATCH"}},
+		{"queue file excludes stdin", []string{"queue", "compare", "--baseline", "before.json", "after.json"}, "--std", nil},
+		{"queue baseline allows stdin", []string{"queue", "compare", "--baseline", "before.json"}, "--std", []string{"--stdin"}},
 		{"har file excludes stdin", []string{"har", "graphql", "capture.har"}, "--std", nil},
 		{"har stdin after file can only be false", []string{"har", "summarize", "capture.har"}, "--stdin=", []string{"--stdin=false"}},
 		{"har flags after file", []string{"har", "graphql", "capture.har"}, "--h", []string{"--header", "--host"}},

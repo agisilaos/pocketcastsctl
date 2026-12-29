@@ -323,8 +323,9 @@ error may exit before any report is available.
 
 ## Export JSON Lines
 
-Add `--jsonl` to a queue listing, `queue api shows`, `queue api periods`, `queue api repeats` or a HAR
-report to write one compact object per table row. It uses the same
+Use `help --layout --jsonl` for the supported reports, including
+`queue compare` and `config sources`. Add `--jsonl` to write one
+compact object per table row. It uses the same
 display values and default columns as `--plain`. Use `--columns` to
 select keys. Key order is unspecified. Omit `--header` and other output
 modes. This writes rows individually after loading the snapshot or capture.
@@ -531,7 +532,7 @@ current queue indices without checking the live queue.
 `queue compare` reads both arrays offline. It skips configuration, account
 access and playback. It prints no IDs, titles, dates or audio addresses.
 Use the episode arrays from `queue --json` or `queue api ls --json`.
-Each row needs string fields `uuid`, `podcast`, `published`, `title` and
+Each row needs exactly one of each of the string fields `uuid`, `podcast`, `published`, `title` and
 `url` with a nonblank episode ID. Empty arrays are valid. Raw responses,
 Web Player lists and projected JSON Lines are unsuitable. A read or data
 error exits 1 before output. Invalid options exit 2.
