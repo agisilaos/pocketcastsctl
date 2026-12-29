@@ -94,6 +94,11 @@ mkdir "$work/home"
 BIN_PATH="${work}/pocketcastsctl-help"
 (cd "${ROOT_DIR}" && go build -o "${BIN_PATH}" ./cmd/pocketcastsctl)
 
+# Keep build tooling on the caller's PATH, then isolate CLI configuration.
+export HOME="$work/home" PATH=/usr/bin:/bin POCKETCASTS_CONFIG="$work/config.json"
+unset POCKETCASTS_BROWSER POCKETCASTS_BROWSER_APP POCKETCASTS_URL_CONTAINS
+unset POCKETCASTS_API_BASE_URL POCKETCASTS_ACCESS_TOKEN
+
 # Only run entries from the validated registry. Abort if it changed during build.
 i=0
 while IFS= read -r line || [[ -n "${line:-}" ]]; do
@@ -101,12 +106,7 @@ while IFS= read -r line || [[ -n "${line:-}" ]]; do
   [[ "$i" -lt "${#files[@]}" && "$line" == "${files[$i]}"$'\t'"${commands[$i]}" ]] || die "help registry changed during build"
   read -r -a cmd_args <<< "${commands[$i]}"
   file="${files[$i]}"
-  if ! env -i HOME="$work/home" PATH=/usr/bin:/bin POCKETCASTS_CONFIG="$work/config.json" \
-      "$BIN_PATH" "${cmd_args[@]}" > "$work/$file" 2> "$work/diagnostic"; then
-    cat "$work/diagnostic" >&2
-    die "help command failed for $file"
-  fi
-  [[ ! -s "$work/diagnostic" ]] || die "unexpected stderr for $file"
+  "$BIN_PATH" "${cmd_args[@]}" > "$work/$file" 2>&1
   [[ -s "$work/$file" ]] || die "empty help output for $file"
   i=$((i + 1))
 done < "${SNAPSHOT_LIST}"

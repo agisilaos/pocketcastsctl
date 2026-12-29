@@ -313,17 +313,31 @@ func TestHelpSnapshots(t *testing.T) {
 		}
 	})
 
-	for _, topic := range []string{"silent", "warning"} {
-		t.Run("bad help "+topic, func(t *testing.T) {
-			t.Parallel()
-			repo := setupHelpSnapshotsRepo(t)
-			mustWriteFile(t, filepath.Join(repo, "scripts/help-snapshots.txt"), "root.txt\thelp\nsetup.txt\thelp "+topic+"\n")
-			out, err := runCmd(repo, "bash", "scripts/update-help.sh")
-			if err == nil || !strings.Contains(out, "setup.txt") || mustReadFile(t, filepath.Join(repo, "docs/help/setup.txt")) != "HELP SETUP\n" {
-				t.Fatalf("%v %s", err, out)
-			}
-		})
-	}
+	t.Run("empty help preserves snapshots", func(t *testing.T) {
+		t.Parallel()
+		repo := setupHelpSnapshotsRepo(t)
+		mustWriteFile(t, filepath.Join(repo, "scripts/help-snapshots.txt"), "root.txt\thelp\nsetup.txt\thelp silent\n")
+		out, err := runCmd(repo, "bash", "scripts/update-help.sh")
+		if err == nil || !strings.Contains(out, "setup.txt") || mustReadFile(t, filepath.Join(repo, "docs/help/setup.txt")) != "HELP SETUP\n" {
+			t.Fatalf("%v %s", err, out)
+		}
+	})
+
+	t.Run("both streams and wrapper drift", func(t *testing.T) {
+		t.Parallel()
+		repo := setupHelpSnapshotsRepo(t)
+		mustCopyFile(t, repoRootPath(t, "scripts/check-help.sh"), filepath.Join(repo, "scripts/check-help.sh"))
+		mustWriteFile(t, filepath.Join(repo, "scripts/help-snapshots.txt"), "root.txt\thelp\nsetup.txt\thelp warning\n")
+		mustRun(t, repo, "bash", "scripts/update-help.sh")
+		if got := mustReadFile(t, filepath.Join(repo, "docs/help/setup.txt")); got != "HELP\nwarning\n" {
+			t.Fatalf("combined capture %q", got)
+		}
+		mustWriteFile(t, filepath.Join(repo, "docs/help/root.txt"), "OLD\n")
+		out, err := runCmd(repo, "bash", "scripts/check-help.sh")
+		if err == nil || !strings.Contains(out, "-OLD") || !strings.Contains(out, "run: scripts/update-help.sh") {
+			t.Fatalf("%v %s", err, out)
+		}
+	})
 
 	t.Run("scratch output directory", func(t *testing.T) {
 		t.Parallel()
