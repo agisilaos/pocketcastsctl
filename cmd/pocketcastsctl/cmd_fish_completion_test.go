@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"os/exec"
 	"strings"
 	"testing"
 )
@@ -30,5 +32,26 @@ func TestFishCompletionUsesExactCommandFlags(t *testing.T) {
 		t.Run(tc.command, func(t *testing.T) {
 			assertCandidates(t, query(t, "--", strings.Fields(tc.command)), strings.Fields(tc.want))
 		})
+	}
+}
+
+func TestFishCompletionDescriptions(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+	fish, script := cli.completionShell(t, "fish")
+	for _, tc := range []struct{ line, word, note string }{
+		{"config init --fo", "--force", "Replace an existing"},
+		{"queue api remove --fo", "--force", "Remove without"},
+		{"queue --ra", "--raw", "Fetch the full"},
+		{"help queue api bu", "bump", "Preview moving"},
+		{"doctor explain doctor.auth.session_m", "doctor.auth.session_missing", ""},
+		{"play --lo", "--local", "Start local playback"},
+		{"help --fl", "--flags", "Compare flag"},
+	} {
+		cmd := exec.Command(fish, "--no-config", "-c", "complete -c pocketcastsctl -e; source $argv[1]; complete -C $argv[2]", script, "pocketcastsctl "+tc.line)
+		cmd.Env = append(os.Environ(), "HOME="+t.TempDir(), "XDG_CONFIG_HOME="+t.TempDir())
+		got, err := cmd.CombinedOutput()
+		if err != nil || !strings.Contains(strings.TrimSpace(string(got)), tc.word+"\t"+tc.note) {
+			t.Errorf("%s: %v %q", tc.line, err, got)
+		}
 	}
 }

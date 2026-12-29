@@ -16,6 +16,12 @@ the first term. Add more terms by hand to narrow the results.
 After `help --examples `, Tab offers only commands and flags used in the
 examples. Try `help --examples --dr` for preview commands.
 
+Fish shows descriptions beside commands, help topics, diagnostic codes
+and flags. Compare `pocketcastsctl config init --fo` and
+`pocketcastsctl queue api rm --fo` with Tab to see what `--force`
+changes in each command. Descriptions are stored in the generated script.
+For the same comparison in any shell, run `pocketcastsctl help --flags --force`.
+
 To turn off a switch, type `pocketcastsctl now --watch=f` and press Tab.
 An explicit `=` offers boolean values for switches. With `doctor --full`
 already set, `--quick=` offers only `false`. A space starts the next

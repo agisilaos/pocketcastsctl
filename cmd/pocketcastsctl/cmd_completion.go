@@ -93,6 +93,10 @@ func helpCompletion() completionCommand {
 }
 
 func (cli invocation) completionTree() completionCommand {
+	return completionTreeFor(cli.doctorCodeCatalog(""))
+}
+
+func completionTreeFor(codes doctorCatalog) completionCommand {
 	browsers := browsercontrol.BrowserNames()
 	imports := []string{"chrome", "dia", "safari"}
 	flags := func(names ...string) []completionOption {
@@ -122,7 +126,7 @@ func (cli invocation) completionTree() completionCommand {
 	tabs := []completionOption{value("browser", browsers...), value("browser-app"), {name: "json"}, {name: "plain"}}
 	reorder := flags("dry-run", "json", "raw")
 	picker := []completionOption{value("search"), value("limit"), {name: "recent"}, {name: "unplayed"}, {name: "in-progress"}}
-	doctorCodes := slices.Sorted(maps.Keys(cli.doctorCodeCatalog("")))
+	doctorCodes := slices.Sorted(maps.Keys(codes))
 
 	remove := flags("dry-run", "force", "no-input", "raw")
 	report := slices.Concat([]completionOption{value("host"), value("method", "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"), value("path-prefix"), value("min-count"), value("top")}, flags("stdin"), output)
@@ -441,10 +445,10 @@ _pocketcastsctl_candidates() {
 	return b.String()
 }
 
-func renderFishCompletion(tree completionCommand) string {
+func renderFishCompletion(tree completionCommand, codes doctorCatalog) string {
 	var b, choices strings.Builder
-	// The generated scripts currently span 18–26 KiB.
-	b.Grow(18 << 10)
+	descriptions := fishDescriptions(tree, codes)
+	b.Grow(18<<10 + len(descriptions))
 	b.WriteString(`function __pocketcastsctl_candidates
     set -l tokens (commandline -opc)
     set -e tokens[1]
@@ -587,7 +591,16 @@ func renderFishCompletion(tree completionCommand) string {
     for candidate in $choices
         if string match -qr -- "^$pattern" "$candidate"
             contains -- "$candidate" $excluded; and continue
-            printf '%s\n' "$prefix$candidate"
+            set -l description ''
+            switch "$command_path|$candidate"
+`)
+	b.WriteString(descriptions)
+	b.WriteString(`            end
+            if test -n "$description"
+                printf '%s\t%s\n' "$prefix$candidate" "$description"
+            else
+                printf '%s\n' "$prefix$candidate"
+            end
         end
     end
 end
@@ -680,7 +693,8 @@ complete -F _pocketcastsctl_completions pocketcastsctl
 _pocketcastsctl_completions "$@"
 `), true
 	case "fish":
-		return renderFishCompletion(cli.completionTree()), true
+		codes := cli.doctorCodeCatalog("")
+		return renderFishCompletion(completionTreeFor(codes), codes), true
 	default:
 		return "", false
 	}

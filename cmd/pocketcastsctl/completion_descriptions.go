@@ -1,0 +1,90 @@
+package main
+
+import (
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+)
+
+var completionTopics = map[string]string{
+	"auth":            "Manage the API session.",
+	"config":          "Inspect and change saved settings.",
+	"har":             "Analyze or redact a network capture.",
+	"help":            "Look up commands, flags and examples offline.",
+	"local":           "Control local audio playback.",
+	"queue":           "List Up Next or choose a queue command.",
+	"queue api":       "Work with the account's Up Next queue.",
+	"web":             "Control the Web Player in a browser.",
+	"version":         "Show build information.",
+	"start":           "Deprecated shortcut for setup.",
+	"help --list":     "Search commands and summaries.",
+	"help --json":     "Export matching commands and syntax as JSON.",
+	"help --plain":    "List matching command names only.",
+	"help --examples": "Find examples by task or flag.",
+	"help --flags":    "Compare flag effects by command.",
+}
+
+func completionTopic(path string) string {
+	if target := playbackShortcuts[path]; target != "" {
+		return target
+	}
+	if name, ok := strings.CutSuffix(path, " --local"); ok && hasLocalVariant(name) {
+		return "local " + name
+	}
+	if path == "queue api remove" {
+		return "queue api rm"
+	}
+	return path
+}
+
+// Embed static descriptions so pressing Tab never invokes pocketcastsctl.
+// Group identical text across commands and their help topics.
+func fishDescriptions(tree completionCommand, codes doctorCatalog) string {
+	groups := map[string][]string{}
+	walkCompletion(tree, "", func(node completionCommand, path string) {
+		add := func(word, note string) {
+			if note != "" {
+				groups[note] = append(groups[note], path+"|"+word)
+			}
+		}
+		describe := func(word string) {
+			topic := strings.TrimSpace(path + " " + word)
+			if note := completionTopics[topic]; note != "" {
+				add(word, note)
+				return
+			}
+			topic = completionTopic(strings.TrimPrefix(topic, "help "))
+			if note := commandSummaries[topic]; note != "" {
+				add(word, note)
+			} else {
+				add(word, completionTopics[topic])
+			}
+		}
+		for _, child := range node.children {
+			describe(child.name)
+		}
+		if path == "doctor explain" {
+			for _, code := range node.values {
+				add(code, codes[code].Title)
+			}
+		} else if path == "help" || (strings.HasPrefix(path, "help ") && !strings.HasPrefix(path, "help --")) {
+			for _, word := range node.values {
+				describe(word)
+			}
+		}
+		command := completionTopic(path)
+		if command == "queue" {
+			command = "queue api ls"
+		}
+		for _, opt := range node.options {
+			flag := "--" + opt.name
+			add(flag, flagNote(command, flag))
+		}
+	})
+	var b strings.Builder
+	for _, note := range slices.Sorted(maps.Keys(groups)) {
+		fmt.Fprintf(&b, "                case %s\n                    set description %s\n", completionWords(groups[note], completionFishQuote), completionFishQuote(note))
+	}
+	return b.String()
+}
