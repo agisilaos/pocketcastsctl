@@ -37,7 +37,12 @@ creates a missing config and refuses to replace an existing file.
 
 ## Recover a damaged configuration
 
-Save a copy of the file first. Use `config init --force` only to reset it to defaults.
+Check `pocketcastsctl config path` first. If it points to a directory or an
+unreadable file, correct the path or file permissions before trying again.
+For a missing file, use `pocketcastsctl config init` without `--force`.
+If the file already exists, inspect it with `pocketcastsctl config show --saved`.
+
+For invalid JSON, try repairing the file. Save a copy of the file first. Use `config init --force` only to reset it to defaults.
 
 Malformed or unreadable config stops commands that consume runtime settings
 before browser, credential-store, or API setup begins. Recovery and

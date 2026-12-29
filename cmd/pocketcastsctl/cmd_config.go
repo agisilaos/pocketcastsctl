@@ -48,10 +48,13 @@ func (cli invocation) runConfigInit(args []string) int {
 		return code
 	}
 	if err := config.Init(*force); err != nil {
-		fmt.Fprintf(cli.stderr, "failed to write config: %v\n", err)
+		cli.errf("failed to write config: %s\n", displayField(err.Error()))
+		if errors.Is(err, config.ErrConfigExists) {
+			cli.errf("hint: Inspect the existing file with `%s`.\n", cli.cliCommand("config show --saved"))
+		}
 		return 1
 	}
-	return cli.savedConfigStatus(fs.Name(), cli.writeLine("wrote config: "+config.Path()))
+	return cli.savedConfigStatus(fs.Name(), cli.writeLine("wrote config: "+displayField(config.Path())))
 }
 
 func (cli commandHost) savedConfigStatus(name string, err error) int {
@@ -77,11 +80,16 @@ func (cli invocation) runConfigShow(args []string) int {
 	if *saved {
 		cfg, err := config.LoadSaved()
 		if err != nil {
-			initCommand := "config init --force"
-			if errors.Is(err, os.ErrNotExist) {
-				initCommand = "config init"
+			cli.errf("failed to load saved config: %s\n", displayField(err.Error()))
+			var pathErr *os.PathError
+			switch {
+			case errors.Is(err, os.ErrNotExist):
+				cli.errf("hint: Run `%s` to create the missing file.\n", cli.cliCommand("config init"))
+			case errors.As(err, &pathErr):
+				cli.errf("hint: Check `%s` and verify the path points to a readable file.\n", cli.cliCommand("config path"))
+			default:
+				cli.errf("hint: First back up the file. Repair the JSON or use `%s` to reset it to defaults.\n", cli.cliCommand("config init --force"))
 			}
-			fmt.Fprintf(cli.stderr, "failed to load saved config: %v; run `%s` to create or replace it\n", err, cli.cliCommand(initCommand))
 			return 1
 		}
 		outCfg := redactedSavedConfig(cfg, *reveal)
@@ -96,7 +104,7 @@ func (cli invocation) runConfigShow(args []string) int {
 
 	cfg, err := config.Load()
 	if err != nil {
-		fmt.Fprintf(cli.stderr, "failed to load config: %v\n", err)
+		cli.errf("failed to load config: %s\n", displayField(err.Error()))
 		return 1
 	}
 	outCfg := redactedConfig(cfg, *reveal)
@@ -116,7 +124,7 @@ func (cli invocation) runConfigSet(args []string) int {
 	}
 	cfg, err := config.Load()
 	if err != nil {
-		fmt.Fprintf(cli.stderr, "failed to load config: %v\n", err)
+		cli.errf("failed to load config: %s\n", displayField(err.Error()))
 		return 1
 	}
 	target := cli.newBrowserTarget(args[1], "", cfg.URLContains)
@@ -131,12 +139,12 @@ func (cli invocation) runConfigSet(args []string) int {
 	}
 	emptyApp := ""
 	if _, err := config.UpdateBrowser(config.BrowserUpdate{Browser: &target.Name, BrowserApp: &emptyApp}); err != nil {
-		fmt.Fprintf(cli.stderr, "config set failed: %v\n", err)
+		cli.errf("config set failed: %s\n", displayField(err.Error()))
 		return 1
 	}
 	out := cli.checkedStdout()
 	fmt.Fprintln(out, "browser:", target.Name)
-	fmt.Fprintln(out, "saved:", redactUserPath(config.Path()))
+	fmt.Fprintln(out, "saved:", displayField(redactUserPath(config.Path())))
 	if !target.Dedicated {
 		fmt.Fprintln(cli.stderr, "warning: Safari, Chrome, and Dia are the supported automation targets; other browsers are best effort")
 	}

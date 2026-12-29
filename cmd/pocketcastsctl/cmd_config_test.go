@@ -397,3 +397,29 @@ func setRuntimeSettingMask(t *testing.T, mask int) {
 		t.Setenv(override.name, value)
 	}
 }
+
+func TestConfigRecoveryGuidance(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config\nrow.json")
+	t.Setenv(config.EnvConfigPath, path)
+	if err := os.Mkdir(path, 0700); err != nil {
+		t.Fatal(err)
+	}
+	code, _, diag := runForTest(t, []string{"config", "show", "--saved"}, "")
+	if code != 1 || !strings.Contains(diag, "config path") || strings.Contains(diag, "--force") || strings.Contains(diag, "\nrow") {
+		t.Errorf("directory: %d %q", code, diag)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("{"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	code, _, diag = runForTest(t, []string{"config", "show", "--saved"}, "")
+	if code != 1 || !strings.Contains(diag, "back up") || !strings.Contains(diag, "--force") {
+		t.Errorf("malformed: %d %q", code, diag)
+	}
+	code, _, diag = runForTest(t, []string{"config", "init"}, "")
+	if code != 1 || !strings.Contains(diag, "config show --saved") || strings.Contains(diag, "--force") {
+		t.Errorf("exists: %d %q", code, diag)
+	}
+}
