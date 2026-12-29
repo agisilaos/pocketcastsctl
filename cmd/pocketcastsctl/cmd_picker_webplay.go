@@ -104,10 +104,10 @@ type pickerFilters struct {
 
 func (f *pickerFilters) register(fs *flag.FlagSet) {
 	fs.StringVar(&f.search, "search", "", "filter by substring in title before showing picker")
-	fs.IntVar(&f.limit, "limit", 0, "limit items in picker (0 = no limit)")
-	fs.BoolVar(&f.recent, "recent", false, "sort candidate episodes by published date (newest first)")
-	fs.BoolVar(&f.unplayed, "unplayed", false, "show only episodes with no saved progress")
-	fs.BoolVar(&f.inProgress, "in-progress", false, "show only episodes with saved progress")
+	fs.IntVar(&f.limit, "limit", 0, "limit results after filtering and sorting (0 = no limit)")
+	fs.BoolVar(&f.recent, "recent", false, "newest first, keeping queue order for ties and putting undated episodes last")
+	fs.BoolVar(&f.unplayed, "unplayed", false, "show episodes with no saved progress (conflicting positions are excluded)")
+	fs.BoolVar(&f.inProgress, "in-progress", false, "show episodes with a saved position (conflicting positions are excluded)")
 }
 
 func (f pickerFilters) conflict() bool {

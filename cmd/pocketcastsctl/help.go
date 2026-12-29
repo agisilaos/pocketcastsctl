@@ -29,7 +29,7 @@ var usageText = map[string]string{
 	"web status":          "pocketcastsctl web status [--details] [--json|--plain] [--browser <name>] [--browser-app <app>] [--url-contains needle]",
 	"queue ls":            "pocketcastsctl queue ls [--json|--plain] [--search q] [--limit N] [--browser <name>] [--browser-app <app>] [--url-contains needle]",
 	"queue api ls":        "pocketcastsctl queue api ls [--limit N] [--search q] [--json|--plain|--raw]",
-	"queue api add":       "pocketcastsctl queue api add (--uuid id --podcast id --title t --published rfc3339 --url audioUrl) | (--episode-json json) [--raw]",
+	"queue api add":       "pocketcastsctl queue api add (--uuid id [--podcast id] [--title t] [--published rfc3339] [--url audioUrl] | --episode-json json) [--raw]",
 	"queue api rm":        "pocketcastsctl queue api rm [--dry-run] [--force] [--no-input] [--raw] <episode-uuid...>\n    Non-interactive removal requires --force. Use --dry-run to preview without confirmation.",
 	"queue api play":      "pocketcastsctl queue api play <index|uuid|title> [--search q] [--dry-run] [--browser <name>] [--browser-app <app>] [--url-contains needle] [--web-base url]",
 	"queue api pick":      "pocketcastsctl queue api pick [--search q] [--limit N] [--recent] [--unplayed|--in-progress] [--no-play] [--browser <name>] [--browser-app <app>] [--url-contains needle] [--web-base url]",
@@ -51,9 +51,9 @@ var usageText = map[string]string{
 	"setup check":         "pocketcastsctl setup check [--json|--plain] [--no-input]",
 	"setup auth":          "pocketcastsctl setup auth [--json|--plain] [--no-input]",
 	"setup verify":        "pocketcastsctl setup verify [--json|--plain] [--no-input]",
-	"continue":            "pocketcastsctl continue [--local] [--dry-run] [--browser <name>] [--browser-app <app>] [--url-contains needle] [--web-base url]",
-	"now":                 "pocketcastsctl now [--watch] [--interactive] [--interval 5s] [--max-updates N] [--verify-auth] [--json|--plain]",
-	"completion":          "pocketcastsctl completion [zsh|bash|fish]",
+	"continue":            "pocketcastsctl continue [--dry-run] [--local | [--browser <name>] [--browser-app <app>] [--url-contains needle] [--web-base url]]",
+	"now":                 "pocketcastsctl now [--watch [--interval duration] [--max-updates N] | --interactive | --json | --plain] [--verify-auth]",
+	"completion":          "pocketcastsctl completion <bash|zsh|fish>",
 	"doctor":              "pocketcastsctl doctor [--json|--plain] [--quick|--full] [--fix [--apply]]",
 	"auth":                "pocketcastsctl auth <login|import-browser|refresh|status|verify|logout>",
 	"config":              "pocketcastsctl config <init|path|show|set>",
@@ -238,20 +238,23 @@ Start here:
   pocketcastsctl help setup
 
 Common tasks:
-  Open the now-playing cockpit:
+  Check playback and Up Next:
   pocketcastsctl now
-  pocketcastsctl now --watch
+  pocketcastsctl now --watch --max-updates 3
 
-  Run guided setup:
-  pocketcastsctl setup
+  Diagnose setup:
+  pocketcastsctl doctor --quick          (skip API validation)
+  pocketcastsctl doctor --fix            (suggest repairs)
+  pocketcastsctl doctor --fix --apply    (can create a missing config)
 
-  Authenticate without opening a browser:
-  pocketcastsctl auth login
-  pocketcastsctl auth import-browser --browser dia
-  pocketcastsctl auth verify
+  Sign in to the API:
+  pocketcastsctl auth login              (email and password)
+  pocketcastsctl auth import-browser --browser dia   (alternative)
+  pocketcastsctl auth verify             (check the active session)
 
   Everyday shortcuts:
-  pocketcastsctl queue
+  pocketcastsctl queue                   (Up Next from the API)
+  pocketcastsctl queue ls                (visible Web Player links)
   pocketcastsctl continue                (choose unfinished episodes)
   pocketcastsctl continue --local        (requires mpv)
   pocketcastsctl play 3                  (Web Player)
@@ -272,6 +275,7 @@ Common tasks:
 
   Browse Up Next, then choose a listed episode:
   pocketcastsctl queue api ls
+  pocketcastsctl play 1 --dry-run       (check the target before playback)
   pocketcastsctl local play 1           (on this Mac)
   pocketcastsctl queue api play 1       (Web Player)
 
@@ -314,7 +318,10 @@ Command reference:
   pocketcastsctl har summarize [--host host] [--json] <file.har>   (use --host= to disable filtering)
   pocketcastsctl har graphql [--host host] [--json] <file.har>     (use --host= to disable filtering)
   `+usageText["har redact"]+`
-  pocketcastsctl config init|path|show|set
+  `+usageText["config init"]+`
+  `+usageText["config path"]+`
+  `+usageText["config show"]+`
+  `+usageText["config set"]+`
   `+usageText["completion"]+`
   pocketcastsctl help [command ...]
 
@@ -339,6 +346,10 @@ Recommended first-run flow:
      pocketcastsctl local play 1       On this Mac
      pocketcastsctl queue api play 1   In a signed-in Web Player tab
 
+  Preview your selection with pocketcastsctl play 1 --dry-run.
+  For Web Player controls, sign in separately in the browser and check
+  pocketcastsctl web status. API verification alone cannot confirm playback.
+
   If Up Next is empty, add an episode in Pocket Casts and list it again.
   Importing a session leaves your Web Player browser setting unchanged.
   If setup can't find a valid browser session, enter y to switch to email.
@@ -358,6 +369,10 @@ Automation:
 func authLoginHelpText() string {
 	return "Usage:\n  " + usageText["auth login"] + "\n" + `
 In a terminal, run pocketcastsctl auth login for a hidden password prompt.
+With --json, --plain, --no-input or redirected stdin, supply both --email
+and --password-stdin. Unset POCKETCASTS_ACCESS_TOKEN before saving a session.
+Use --force only to skip confirmation when replacing saved credentials.
+
 For unattended sign-in, pipe a password from a secret manager. For example,
 with 1Password, replace the item reference and email address below:
   op read 'op://Private/Pocket Casts/password' |
@@ -382,6 +397,9 @@ Examples:
   pocketcastsctl now --watch --max-updates 10
   pocketcastsctl now --json
 
+Watch and interactive mode each require human output. Use --json or --plain
+for one snapshot. With --interactive, press Enter to skip the suggested action.
+--interval takes a positive duration such as 3s or 1m (default 5s).
 --max-updates limits snapshots in watch mode (0 = unlimited).
 `)+"\n")
 }
@@ -419,10 +437,10 @@ func queueReorderHelpText(topic string) string {
 	var description, example string
 	switch topic {
 	case "queue api bump":
-		description = "Preview moving an episode to the front of Up Next."
+		description = "Preview moving an episode to the front of Up Next.\nUse index:N to choose a specific occurrence of a repeated episode."
 		example = "bump 3"
 	case "queue api move":
-		description = "Preview moving an episode to another position in Up Next."
+		description = "Preview moving an episode to another position in Up Next.\nUse index:N for the source occurrence and a one-based number for the destination."
 		example = "move 5 1"
 	case "queue api dedupe":
 		description = "Preview removing duplicates from Up Next, keeping the first occurrence of each episode."

@@ -7,20 +7,23 @@ Start here:
   pocketcastsctl help setup
 
 Common tasks:
-  Open the now-playing cockpit:
+  Check playback and Up Next:
   pocketcastsctl now
-  pocketcastsctl now --watch
+  pocketcastsctl now --watch --max-updates 3
 
-  Run guided setup:
-  pocketcastsctl setup
+  Diagnose setup:
+  pocketcastsctl doctor --quick          (skip API validation)
+  pocketcastsctl doctor --fix            (suggest repairs)
+  pocketcastsctl doctor --fix --apply    (can create a missing config)
 
-  Authenticate without opening a browser:
-  pocketcastsctl auth login
-  pocketcastsctl auth import-browser --browser dia
-  pocketcastsctl auth verify
+  Sign in to the API:
+  pocketcastsctl auth login              (email and password)
+  pocketcastsctl auth import-browser --browser dia   (alternative)
+  pocketcastsctl auth verify             (check the active session)
 
   Everyday shortcuts:
-  pocketcastsctl queue
+  pocketcastsctl queue                   (Up Next from the API)
+  pocketcastsctl queue ls                (visible Web Player links)
   pocketcastsctl continue                (choose unfinished episodes)
   pocketcastsctl continue --local        (requires mpv)
   pocketcastsctl play 3                  (Web Player)
@@ -41,13 +44,14 @@ Common tasks:
 
   Browse Up Next, then choose a listed episode:
   pocketcastsctl queue api ls
+  pocketcastsctl play 1 --dry-run       (check the target before playback)
   pocketcastsctl local play 1           (on this Mac)
   pocketcastsctl queue api play 1       (Web Player)
 
 Command reference:
   pocketcastsctl --version
   pocketcastsctl version
-  pocketcastsctl now [--watch] [--interactive] [--interval 5s] [--max-updates N] [--verify-auth] [--json|--plain]
+  pocketcastsctl now [--watch [--interval duration] [--max-updates N] | --interactive | --json | --plain] [--verify-auth]
   pocketcastsctl doctor [--json|--plain] [--quick|--full] [--fix [--apply]]
   pocketcastsctl doctor explain <code> [--json]
   pocketcastsctl setup [run|check|auth|verify] [--json|--plain] [--no-input]
@@ -63,13 +67,13 @@ Command reference:
   pocketcastsctl web status [--details] [--json|--plain] [--browser <name>] [--browser-app <app>] [--url-contains needle]
   pocketcastsctl alias <bash|zsh|fish>   (print optional pc shell function)
   pocketcastsctl queue [--limit N] [--search q] [--json|--plain|--raw]
-  pocketcastsctl continue [--local] [--dry-run] [--browser <name>] [--browser-app <app>] [--url-contains needle] [--web-base url]
+  pocketcastsctl continue [--dry-run] [--local | [--browser <name>] [--browser-app <app>] [--url-contains needle] [--web-base url]]
   pocketcastsctl play|pause|status [--local] [options]  (Web Player by default)
   pocketcastsctl next|prev|toggle         (Web Player)
   pocketcastsctl resume|stop              (local)
   pocketcastsctl queue ls [--json|--plain] [--search q] [--limit N] [--browser <name>] [--browser-app <app>] [--url-contains needle]
   pocketcastsctl queue api ls [--limit N] [--search q] [--json|--plain|--raw]
-  pocketcastsctl queue api add (--uuid id --podcast id --title t --published rfc3339 --url audioUrl) | (--episode-json json) [--raw]
+  pocketcastsctl queue api add (--uuid id [--podcast id] [--title t] [--published rfc3339] [--url audioUrl] | --episode-json json) [--raw]
   pocketcastsctl queue api rm [--dry-run] [--force] [--no-input] [--raw] <episode-uuid...>
     Non-interactive removal requires --force. Use --dry-run to preview without confirmation.
   pocketcastsctl queue api play <index|uuid|title> [--search q] [--dry-run] [--browser <name>] [--browser-app <app>] [--url-contains needle] [--web-base url]
@@ -84,8 +88,11 @@ Command reference:
   pocketcastsctl har summarize [--host host] [--json] <file.har>   (use --host= to disable filtering)
   pocketcastsctl har graphql [--host host] [--json] <file.har>     (use --host= to disable filtering)
   pocketcastsctl har redact <in.har> <out.har>
-  pocketcastsctl config init|path|show|set
-  pocketcastsctl completion [zsh|bash|fish]
+  pocketcastsctl config init [--force]
+  pocketcastsctl config path
+  pocketcastsctl config show [--saved] [--json] [--reveal-secrets]
+  pocketcastsctl config set browser <name>
+  pocketcastsctl completion <bash|zsh|fish>
   pocketcastsctl help [command ...]
 
 Deprecated shortcut:
