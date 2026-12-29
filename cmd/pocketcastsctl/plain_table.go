@@ -15,6 +15,12 @@ type tableLayout struct {
 }
 
 var plainTables = map[string]tableLayout{
+	"har stats": {3, []plainField{
+		{"section", "Metric family, such as method or response."},
+		{"metric", "Fixed metric name. Metrics may overlap."},
+		{"count", "Matching entries satisfying this metric, counted once per entry."},
+		{"description", "Definition of the metric, independent of capture contents."},
+	}},
 	"har statuses": {7, []plainField{
 		{"status", "Three-digit HTTP code as text or unknown for a missing or invalid code."},
 		{"count", "Matching entries in this status group."},

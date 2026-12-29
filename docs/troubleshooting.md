@@ -149,7 +149,35 @@ omits request paths and bodies. Rows sort by code (unknown last), then
 host and method. Ranked ties use that order. `matched` counts requests
 before applying `--min-count` or `--top`.
 
-All four reports accept a single capture on standard input with
+On main, use `har stats` for counts across all hosts without listing URLs,
+methods, header values or bodies. Successful reports also omit filter text.
+Errors can include arguments or file paths. Keep the original capture private.
+
+```bash
+pocketcastsctl har stats capture.har --section request --min-count 1
+pocketcastsctl har stats capture.har --section response --status 206 --json
+pocketcastsctl har stats capture.har --columns metric,description --header
+```
+
+Choose `url` for URL structure, `method` for verbs, `status` for codes,
+`body` for request post data, or `request` and `response` for header
+presence. Header names ignore case and outer spaces. Repeated headers
+count once per entry, even with empty values. Body types use the recorded
+media type without parameters. The report does not validate the payload.
+
+Each metric counts matching entries independently. A 206 response contributes
+to both `success` and `partial_content`, so avoid summing the rows.
+Compare the `range` request count with `partial_content` and `range_error`
+to investigate media delivery. Aggregate counts cannot pair individual requests.
+`--section status` selects metrics while `--status 206` filters entries.
+
+Plain rows contain `section`, `metric` and `count`. Add `description`
+with `--columns` for definitions. JSON includes `total`, `matched` and
+`metrics` with all four fields. Even with no matches, the report lists
+zero counts in catalog order. Use `--min-count 1` to omit them.
+Ranked ties keep catalog order.
+
+All five reports accept a single capture on standard input with
 `--stdin` instead of a file path. The whole capture must fit in memory.
 `--method` compares HTTP methods without regard to case. `--path-prefix`
 matches the escaped path literally, including the first slash. Case matters

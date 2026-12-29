@@ -27,6 +27,8 @@ func TestHARReportOutput(t *testing.T) {
 	}
 	for _, tc := range []struct{ command, want string }{
 		{"summarize input.har --plain", "api.pocketcasts.com\tPOST\t/g\t2\t[\"authz\",\"cookie\",\"csrf\",\"graphql\",\"json\"]\n"},
+		{"stats input.har --section method --min-count 1 --top 2 --columns metric,count --header", "metric\tcount\npost\t2\nget\t1\n"},
+		{"stats --section status input.har --columns count,metric --jsonl --min-count 1", "{\"count\":3,\"metric\":\"unknown\"}\n"},
 		{"statuses input.har --columns status,count,hosts,methods,paths", "unknown\t3\t2\t2\t2\n"},
 		{"statuses input.har --by-host --by-method --columns method,count,host", "POST\t2\tapi.pocketcasts.com\nGET\t1\tother.invalid\n"},
 		{"hosts input.har --columns unknown,host --header", "unknown\thost\n2\tapi.pocketcasts.com\n1\tother.invalid\n"},
@@ -65,7 +67,7 @@ func TestHARReportFailures(t *testing.T) {
 	if err := os.WriteFile("broken.har", []byte("{"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	for _, report := range []string{"summarize", "graphql", "hosts", "statuses"} {
+	for _, report := range []string{"summarize", "graphql", "hosts", "statuses", "stats"} {
 		for _, tc := range []struct {
 			args       string
 			code       int
@@ -181,11 +183,25 @@ func TestHostStatusReports(t *testing.T) {
 			t.Errorf("%s: %d %q %q", tc.args, code, out, diag)
 		}
 	}
-	for _, report := range []string{"hosts", "graphql", "summarize", "statuses"} {
+	for _, report := range []string{"hosts", "graphql", "summarize", "statuses", "stats"} {
 		code, out, diag := runForTest(t, strings.Fields("har "+report+" --stdin --status=500 --json --method get --host pocketcasts.com --path-prefix /priv"), string(raw))
 		var result struct{ Total, Matched int }
 		if code != 0 || diag != "" || json.Unmarshal([]byte(out), &result) != nil || result.Total != 15 || result.Matched != 1 {
 			t.Errorf("%s: %d %q %q", report, code, out, diag)
+		}
+	}
+}
+
+func TestHARStats(t *testing.T) {
+	code, out, diag := runForTest(t, strings.Fields("har stats --section bogus no.har"), "")
+	if code != 2 || out != "" || !strings.Contains(diag, "choose a section") {
+		t.Fatalf("%d %q %q", code, out, diag)
+	}
+	const input = `{"log":{"entries":[{"request":{"url":"https://private.example/private","method":"private"}}]}}`
+	for _, mode := range []string{"", "--json", "--plain", "--jsonl"} {
+		code, out, diag := runForTest(t, strings.Fields("har stats --stdin --host private.example --section method --min-count 1 "+mode), input)
+		if code != 0 || diag != "" || !strings.Contains(out, "other_method") || strings.Contains(out, "private") {
+			t.Fatalf("%s: %d %q %q", mode, code, out, diag)
 		}
 	}
 }

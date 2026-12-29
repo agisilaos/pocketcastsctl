@@ -8,6 +8,15 @@ import (
 	"pocketcastsctl/internal/har"
 )
 
+func (t *tableOptions) writeMetricRows(out *checkedWriter, sum har.StatsReport) error {
+	for _, r := range sum.Metrics {
+		if err := t.writeRow(out, r.Section, r.Name, strconv.Itoa(r.Count), r.Description); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (t *tableOptions) writeStatusRows(out *checkedWriter, sum har.StatusReport) error {
 	for _, r := range sum.Statuses {
 		if err := t.writeRow(out, r.Status, strconv.Itoa(r.Count), strconv.Itoa(r.Hosts), strconv.Itoa(r.Methods), strconv.Itoa(r.Paths), displayField(r.Host), displayField(r.Method)); err != nil {

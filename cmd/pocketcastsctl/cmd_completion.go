@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"pocketcastsctl/internal/browsercontrol"
+	"pocketcastsctl/internal/har"
 )
 
 var shells = []string{"bash", "zsh", "fish"}
@@ -139,7 +140,11 @@ func completionTreeFor(codes doctorCatalog) completionCommand {
 	}
 	report := slices.Concat([]completionOption{value("host"), value("status", "1xx", "2xx", "3xx", "4xx", "5xx", "unknown"), value("method", "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"), value("path-prefix"), value("min-count"), value("top")}, flags("stdin"), output)
 	harReport := func(name string, extra ...string) completionCommand {
-		return withOperands(name, slices.Concat(report, table("har "+name), flags(extra...))...)
+		options := slices.Concat(report, table("har "+name), flags(extra...))
+		if name == "stats" {
+			options = append(options, value("section", har.StatsSections()...))
+		}
+		return withOperands(name, options...)
 	}
 	add := []completionOption{value("episode-json")}
 	for _, name := range episodeFieldFlags {
@@ -187,7 +192,7 @@ func completionTreeFor(codes doctorCatalog) completionCommand {
 			leaf("pick", slices.Concat(picker, flags("from-start"))...),
 			withOperands("play", flags("from-start", "dry-run")...), leaf("pause"), leaf("resume"), leaf("stop"), leaf("status", output...),
 		}},
-		{name: "har", children: []completionCommand{harReport("summarize"), harReport("graphql"), harReport("hosts"), harReport("statuses", "by-host", "by-method"), leaf("redact")}},
+		{name: "har", children: []completionCommand{harReport("summarize"), harReport("graphql"), harReport("hosts"), harReport("statuses", "by-host", "by-method"), harReport("stats"), leaf("redact")}},
 	}}
 	// Reuse canonical flag scopes, including browser values and trailing flags.
 	paths := make(map[string]completionCommand, len(playbackShortcuts)+3)

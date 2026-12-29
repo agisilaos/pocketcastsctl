@@ -15,7 +15,7 @@ type fieldSection struct {
 	fields   []jsonField
 }
 
-// These two reports use the same field names for table cells and JSON.
+// These reports use the same field names for table cells and JSON.
 func groupedJSONFields(command, prefix string) []jsonField {
 	var fields []jsonField
 	for _, field := range plainTables[command].fields {
@@ -158,6 +158,11 @@ var fieldGuide = []fieldSection{
 		{".total", "number", "Number of capture entries before filtering, including unusable URLs."},
 		{".matched", "number", "Requests accepted by host, method, status and path before grouping. Includes non-GraphQL traffic."},
 	}},
+	{commands: []string{"har stats"}, fields: append([]jsonField{
+		{".total", "number", "Capture entries before filtering, including unusable URLs."},
+		{".matched", "number", "Entries matching request filters before metric selection and ranking."},
+		{".metrics", "array", "Indicators in catalog order unless ranked. Zero counts appear by default."},
+	}, groupedJSONFields("har stats", ".metrics[].")...)},
 	{commands: []string{"har statuses"}, fields: append([]jsonField{
 		{".byHost", "boolean", "True when each hostname forms a separate group per status."},
 		{".byMethod", "boolean", "True when each method forms a separate group per status."},

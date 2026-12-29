@@ -182,6 +182,8 @@ func flagValueHint(command, name string) string {
 		return "Choose a snapshot count such as --max-updates 3. Zero keeps watching."
 	case "columns":
 		return "Choose comma-separated names from " + strings.Join(plainTables[command].names(), ", ") + "."
+	case "section":
+		return "Choose url, method, status, body, request or response, for example --section status."
 	case "status":
 		return "Choose an HTTP code such as 404, a class such as 4xx or unknown."
 	case "method":

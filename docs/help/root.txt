@@ -93,6 +93,7 @@ Command reference:
   pocketcastsctl har graphql [--host host] [--method verb] [--status code|class|unknown] [--path-prefix /path] [--min-count N] [--top N] [--json|--plain|--jsonl] [--columns names] [--header] (<file.har>|--stdin)     (use --host= to include all hosts)
   pocketcastsctl har hosts [--host host] [--method verb] [--status code|class|unknown] [--path-prefix /path] [--min-count N] [--top N] [--json|--plain|--jsonl] [--columns names] [--header] (<file.har>|--stdin)   (all hosts by default)
   pocketcastsctl har statuses [--by-host] [--by-method] [--host host] [--method verb] [--status code|class|unknown] [--path-prefix /path] [--min-count N] [--top N] [--json|--plain|--jsonl] [--columns names] [--header] (<file.har>|--stdin)   (all hosts by default)
+  pocketcastsctl har stats [--section name] [--host host] [--method verb] [--status code|class|unknown] [--path-prefix /path] [--min-count N] [--top N] [--json|--plain|--jsonl] [--columns names] [--header] (<file.har>|--stdin)   (all hosts, counts only)
   pocketcastsctl har redact <in.har> <out.har>
   pocketcastsctl config init [--force]
   pocketcastsctl config path

@@ -4,6 +4,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -187,7 +188,7 @@ func (cli invocation) runHAR(args []string) int {
 	}
 
 	switch args[0] {
-	case "summarize", "graphql", "hosts", "statuses":
+	case "summarize", "graphql", "hosts", "statuses", "stats":
 		return cli.runHARReport(args[0], args[1:])
 	case "redact":
 		return cli.runHARRedact(args[1:])
@@ -201,11 +202,23 @@ func (cli invocation) runHARReport(report string, args []string) int {
 	var opts har.ReportOptions
 	defaultHost := "api.pocketcasts.com"
 	var group har.StatusGrouping
+	var section string
+	if report == "stats" {
+		sections := har.StatsSections()
+		choices := strings.Join(sections, ", ")
+		fs.Func("section", "limit metrics to one section: "+choices, func(value string) error {
+			if !slices.Contains(sections, value) {
+				return fmt.Errorf("choose a section from %s", choices)
+			}
+			section = value
+			return nil
+		})
+	}
 	if report == "statuses" {
 		fs.BoolVar(&group.ByHost, "by-host", false, "split each status by hostname and print the hostname")
 		fs.BoolVar(&group.ByMethod, "by-method", false, "split each status by HTTP method and print the method")
 	}
-	if report == "hosts" || report == "statuses" {
+	if report == "hosts" || report == "statuses" || report == "stats" {
 		defaultHost = ""
 	}
 	fs.Func("status", "match an HTTP response code, class (4xx) or unknown", func(s string) error {
@@ -264,6 +277,17 @@ func (cli invocation) runHARReport(report string, args []string) int {
 	out := cli.checkedStdout()
 	if err := table.writeHeader(out); err != nil {
 		return cli.plainStatus(fs.Name(), err)
+	}
+	if report == "stats" {
+		sum := har.Stats(f, opts, section)
+		if *jsonOut {
+			return cli.renderJSON(fs.Name(), sum)
+		}
+		if *plain {
+			return cli.tableStatus(table, table.writeMetricRows(out, sum))
+		}
+		out.WriteString(har.FormatStatsText(sum))
+		return cli.outputStatus(fs.Name(), out.err)
 	}
 	if report == "statuses" {
 		sum := har.Statuses(f, opts, group)

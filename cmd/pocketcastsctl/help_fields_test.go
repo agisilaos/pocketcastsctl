@@ -48,6 +48,7 @@ func TestHelpFieldTypes(t *testing.T) {
 		"web status":                 browsercontrol.PlaybackSnapshot{},
 		"har summarize":              har.Summary{},
 		"har statuses":               har.StatusReport{},
+		"har stats":                  har.StatsReport{},
 		"har hosts":                  har.HostReport{},
 		"har graphql":                har.GraphQLOpsSummary{},
 		"auth status":                authStatusReport{},

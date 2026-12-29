@@ -11,6 +11,7 @@ import (
 // The command synopsis determines where a flag is available. These notes
 // describe its effect, including exceptions to the common meaning.
 var flagNotes = map[string]string{
+	"--section":   "Limit traffic metrics to url, method, status, body, request or response.",
 	"--by-host":   "Split status groups by hostname. This includes hostnames in the output.",
 	"--by-method": "Split status groups by normalized HTTP method.",
 	"--jsonl":     "Write one JSON object per row. Use --columns to select keys and omit --header.",
@@ -73,6 +74,10 @@ func flagNote(command, flag string) string {
 		return "Choose columns for plain or JSON Lines output from " + strings.Join(plainTables[command].names(), ", ") + "."
 	}
 	switch command + " " + flag {
+	case "har stats --min-count":
+		return "Hide indicators below this count. Use 1 to omit zeros."
+	case "har stats --top":
+		return "Keep the N most frequent indicators. Ties follow catalog order."
 	case "queue api shows --min-count":
 		return "Hide podcast groups below this entry count after filtering and paging."
 	case "auth import-browser --browser":
