@@ -413,3 +413,24 @@ func TestDoctorRepairHumanOutputFailure(t *testing.T) {
 		t.Errorf("missing repair outcome: %s", diag)
 	}
 }
+
+func TestHumanSessionOutputFailure(t *testing.T) {
+	cli := newInvocation("pc")
+	cli.setupEnvironmentForTest(t, false, false)
+	t.Setenv(config.EnvAccessToken, "process-only-token")
+	diag := checkWriteFailure(t, cli, []string{"auth", "logout"}, 1)
+	if !strings.Contains(diag, config.EnvAccessToken) || strings.Contains(diag, "process-only-token") || !strings.Contains(diag, "succeeded") {
+		t.Errorf("logout outcome: %q", diag)
+	}
+	for _, name := range []string{"auth login", "auth import-browser", "auth refresh"} {
+		t.Run(name, func(t *testing.T) {
+			var errOut strings.Builder
+			out := &shortWriter{limit: 1}
+			host := commandHost{stdout: out, stderr: &errOut}
+			code := host.renderAuthSuccess(name, authn.SessionMetadata{}, "", "", authOutputHuman)
+			if code != 1 || out.buf.Len() != 1 || !strings.Contains(errOut.String(), name+" succeeded") || !strings.Contains(errOut.String(), io.ErrShortWrite.Error()) {
+				t.Fatalf("exit %d, output %q, diagnostic %q", code, out.buf.String(), errOut.String())
+			}
+		})
+	}
+}

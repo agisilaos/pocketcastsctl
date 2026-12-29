@@ -41,11 +41,12 @@ func (cli invocation) runAuthLogout(args []string, cfg config.Config) int {
 		}
 		writeErr = out.err
 	default:
-		fmt.Fprintln(cli.stdout, "auth logout: OK")
+		out := cli.checkedStdout()
+		fmt.Fprintln(out, "auth logout: OK")
 		if warning != "" {
-			fmt.Fprintln(cli.stdout, "warning:", warning)
+			fmt.Fprintln(out, "warning:", warning)
 		}
-		return 0
+		writeErr = out.err
 	}
 	code = cli.authSuccessStatus("auth logout", mode, writeErr)
 	if code != 0 && warning != "" {
