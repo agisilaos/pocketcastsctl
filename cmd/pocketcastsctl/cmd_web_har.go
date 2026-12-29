@@ -203,34 +203,35 @@ func (cli invocation) runHARReport(report string, args []string) int {
 	var opts har.ReportOptions
 	defaultHost := "api.pocketcasts.com"
 	var group har.StatusGrouping
-	var selection har.MeasureOptions
-	if report == "measures" {
-		choice := func(name string, values []string, dst *string, usage string) {
-			*dst = values[0]
-			options := strings.Join(values, ", ")
-			fs.Func(name, usage+" (default "+*dst+"): "+options, func(v string) error {
-				if !slices.Contains(values, v) {
-					return fmt.Errorf("choose %s from %s", name, options)
-				}
-				*dst = v
-				return nil
-			})
+	choice := func(name string, values []string, dst *string, usage string) {
+		options := strings.Join(values, ", ")
+		if *dst != "" {
+			usage += " (default " + *dst + ")"
 		}
+		fs.Func(name, usage+": "+options, func(v string) error {
+			if !slices.Contains(values, v) {
+				label := name
+				if name == "section" {
+					label = "a section"
+				}
+				return fmt.Errorf("choose %s from %s", label, options)
+			}
+			*dst = v
+			return nil
+		})
+	}
+	var section string
+	var selection har.MeasureOptions
+	minHelp, topHelp := "show counted groups with at least this many requests", "show the N most frequent counted groups"
+	switch report {
+	case "measures":
+		selection = har.MeasureOptions{Measure: "time", Group: "all", Rank: "count"}
 		choice("measure", har.MeasureNames(), &selection.Measure, "select timing or byte measurement")
 		choice("group", har.MeasureGroups(), &selection.Group, "group samples and print group keys")
 		choice("rank", har.MeasureRanks(), &selection.Rank, "sort descending by statistic")
-	}
-	var section string
-	if report == "stats" {
-		sections := har.StatsSections()
-		choices := strings.Join(sections, ", ")
-		fs.Func("section", "limit metrics to one section: "+choices, func(value string) error {
-			if !slices.Contains(sections, value) {
-				return fmt.Errorf("choose a section from %s", choices)
-			}
-			section = value
-			return nil
-		})
+		minHelp, topHelp = flagNote(fs.Name(), "--min-count"), flagNote(fs.Name(), "--top")
+	case "stats":
+		choice("section", har.StatsSections(), &section, "limit metrics to one section")
 	}
 	if report == "statuses" {
 		fs.BoolVar(&group.ByHost, "by-host", false, "split each status by hostname and print the hostname")
@@ -247,8 +248,8 @@ func (cli invocation) runHARReport(report string, args []string) int {
 	fs.StringVar(&opts.Host, "host", defaultHost, "match this hostname and its subdomains (use --host= for all hosts)")
 	fs.StringVar(&opts.Method, "method", "", "match an HTTP method, ignoring case")
 	fs.StringVar(&opts.PathPrefix, "path-prefix", "", "match the start of the escaped URL path, including the leading slash")
-	fs.IntVar(&opts.MinCount, "min-count", 0, "show counted groups with at least this many requests")
-	fs.IntVar(&opts.Top, "top", 0, "show the N most frequent counted groups")
+	fs.IntVar(&opts.MinCount, "min-count", 0, minHelp)
+	fs.IntVar(&opts.Top, "top", 0, topHelp)
 	stdin := fs.Bool("stdin", false, "read a HAR capture from standard input instead of a file")
 	jsonOut := fs.Bool("json", false, "include total and matched request counts in a JSON report")
 	table := registerTable(fs)

@@ -70,3 +70,21 @@ func TestMeasureBoundaries(t *testing.T) {
 		t.Fatal("mean overflow")
 	}
 }
+
+func TestMalformedOptionalMeasurements(t *testing.T) {
+	const raw = `{"log":{"entries":[{"request":{"url":"https://example.test/"},"time":42,"timings":"unknown","response":{"content":[]}}]}}`
+	for _, name := range []string{"time", "dns", "content"} {
+		report, err := ReadMeasures(strings.NewReader(raw), ReportOptions{}, MeasureOptions{name, "all", "count"})
+		if err != nil || len(report.Rows) != 1 {
+			t.Fatalf("%s: %v %+v", name, err, report)
+		}
+		row := report.Rows[0]
+		if name == "time" {
+			if row.Count != 1 || *row.Mean != 42 {
+				t.Error(row)
+			}
+		} else if row.Missing != 1 {
+			t.Error(row)
+		}
+	}
+}

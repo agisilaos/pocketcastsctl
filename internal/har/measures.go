@@ -14,7 +14,7 @@ import (
 // timing sample must not invalidate an otherwise usable capture.
 type measuredEntry struct {
 	Time    json.RawMessage
-	Timings struct{ Blocked, DNS, Connect, SSL, Send, Wait, Receive json.RawMessage }
+	Timings optionalMeasurements
 	Request struct {
 		Method, URL           string
 		HeadersSize, BodySize json.RawMessage
@@ -22,8 +22,23 @@ type measuredEntry struct {
 	Response struct {
 		Status                int
 		HeadersSize, BodySize json.RawMessage
-		Content               struct{ Size json.RawMessage }
+		Content               optionalMeasurements
 	}
+}
+
+// Some exporters substitute a scalar or null for a missing object.
+// Ignore that placeholder without losing measurements from other fields.
+type optionalMeasurements struct {
+	Blocked, DNS, Connect, SSL, Send, Wait, Receive, Size json.RawMessage
+}
+
+func (o *optionalMeasurements) UnmarshalJSON(data []byte) error {
+	*o = optionalMeasurements{}
+	if len(data) == 0 || data[0] != '{' {
+		return nil
+	}
+	type fields optionalMeasurements
+	return json.Unmarshal(data, (*fields)(o))
 }
 
 type measure struct {

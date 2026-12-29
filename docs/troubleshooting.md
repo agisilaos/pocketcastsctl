@@ -219,8 +219,8 @@ matches the escaped path literally, including the first slash. Case matters
 and the query string is excluded. Combine these with `--host` to narrow
 `matched` before body analysis.
 
-Use `--min-count 2` to hide one-off groups or `--top 10` to list the ten
-most frequent groups. The threshold applies first. Ties follow the default
+For frequency reports, `--min-count 2` hides one-off groups and `--top 10` lists
+the ten most frequent groups. The threshold applies first. Ties follow the default
 order (host, path and method for endpoints, path and name for operations).
 These options leave `matched` unchanged. A positive value for either excludes
 unnamed GraphQL paths because they have no count. Zero disables each option.
