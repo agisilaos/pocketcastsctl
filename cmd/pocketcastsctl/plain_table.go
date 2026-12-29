@@ -22,6 +22,18 @@ var plainTables = map[string]tableLayout{
 		{"environment", "Variable name, even if inactive. Empty for saved-only settings."},
 		{"description", "What this setting controls."},
 	}},
+	"har compare": {6, []plainField{
+		{"section", "Indicator family shared with har stats."},
+		{"metric", "Stable traffic indicator name."},
+		{"before", "Count in the baseline capture."},
+		{"after", "Count in the current capture."},
+		{"delta", "Current count minus baseline count."},
+		{"points", "Change in percentage points, unavailable when either side has no matches."},
+		{"before_pct", "Baseline percentage of matched requests. Unavailable with no baseline matches."},
+		{"after_pct", "Current percentage of matched requests. Unavailable with no current matches."},
+		{"description", "Definition of this traffic indicator."},
+		{"check", "Suggested follow-up when the count or share changes."},
+	}},
 	"har measures": {12, []plainField{
 		{"key", "Group value or all. Host, path and method groups can expose captured text."},
 		{"count", "Usable samples, including measured zeros."},
@@ -276,9 +288,9 @@ func (t *tableOptions) sourceIndex(i int) int {
 
 func columnType(command, name string) string {
 	switch name {
-	case "date_only", "audio_variants", "missing_show", "invalid_published", "shows", "adjacent_pairs", "longest_run", "largest_gap", "title_variants", "published_variants", "missing", "zero", "position_from_end", "repeat_span":
+	case "before", "after", "delta", "date_only", "audio_variants", "missing_show", "invalid_published", "shows", "adjacent_pairs", "longest_run", "largest_gap", "title_variants", "published_variants", "missing", "zero", "position_from_end", "repeat_span":
 		return "number"
-	case "min", "mean", "p50", "p75", "p90", "p95", "p99", "max", "saved_seconds", "show_entries":
+	case "before_pct", "after_pct", "points", "min", "mean", "p50", "p75", "p90", "p95", "p99", "max", "saved_seconds", "show_entries":
 		return "number|null"
 	case "is_repeat", "has_audio", "is_first", "is_last", "is_duplicate", "has_show", "has_time":
 		return "boolean"

@@ -181,6 +181,49 @@ with `--columns` for definitions. JSON includes `total`, `matched` and
 zero counts in catalog order. Use `--min-count 1` to omit them.
 Ranked ties keep catalog order.
 
+### Comparing two captures
+
+Record the same workflow twice with comparable export settings. Keep the
+originals private. `har compare` reads the earlier file first and accepts
+the current capture from a file or standard input. Both need a `log.entries`
+array. The report uses fixed labels and suggested checks. It omits captured
+addresses, header values, payloads and file names. Review arguments and
+shell history separately.
+
+```bash
+pocketcastsctl har compare --baseline before.har after.har --change changed --top 10
+pocketcastsctl har compare --baseline before.har after.har --section status --order share --header
+pocketcastsctl har compare --baseline before.har --stdin --change appeared --json < after.har
+pocketcastsctl har compare --baseline before.har after.har --min-delta 2 --columns metric,delta,check --jsonl
+```
+
+Both sides use the same `har stats` filters. Check matched totals first.
+Counts can rise while the share falls. For example, 2 of 4 requests becoming
+3 of 10 gives a delta of +1 and a drop of 20 percentage points (pp).
+Each percentage uses that capture’s matched requests, rounded to six decimal
+places before subtraction. An empty side leaves its percentage and the
+difference unavailable (blank in plain output, null in JSON). A missing or
+unreadable capture stops the comparison.
+
+- `--change` defaults to `all`. Choose `changed`, `unchanged`, `increased`
+  or `decreased` by count. `appeared` and `disappeared` isolate transitions
+  from and to zero. Equal counts can have different percentages.
+- `--min-count` applies to the larger count. `--min-delta` sets a minimum
+  absolute count difference. Both thresholds include equality.
+- `--order magnitude` ranks absolute count differences first by default.
+  `increase` and `decrease` sort signed deltas descending and ascending.
+  `share` ranks absolute percentage-point changes. `catalog` preserves
+  indicator order, also used for ties or unavailable share rankings.
+  `--top` applies last.
+
+Plain columns are `section`, `metric`, `before`, `after`, `delta` and `points`.
+Select `before_pct`, `after_pct`, `description` and `check` for context.
+JSON includes all columns in `rows` and both total and matched counts.
+Each check suggests what to investigate. The comparison cannot establish
+causality or pair individual requests.
+
+### Timing and size distributions
+
 `har measures` summarizes elapsed time across all hosts by default.
 Use `--measure` to select one recorded value per request. Measurements
 remain in milliseconds or bytes. The JSON report includes the unit.

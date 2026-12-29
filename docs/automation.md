@@ -179,6 +179,7 @@ short write. In v0.4.0, they can exit 0 with a partial script.
 | `doctor explain --list` | matching codes and titles | one code per line | diagnostic array |
 | `config sources` | setting origins without values | setting, source, saved, environment | array with descriptions |
 | `har measures` | timings and byte distributions | [measurement rows](troubleshooting.md#har-diagnostics) | measure, unit, grouping, totals and rows |
+| `har compare` | two-capture differences | [counts and percentage points](troubleshooting.md#comparing-two-captures) | totals, matched counts and rows with follow-up checks |
 | `har stats` | traffic indicators | [section, metric, count](troubleshooting.md#har-diagnostics) | metrics with definitions and totals |
 | `har statuses` | exact response codes | [status rows](troubleshooting.md#har-diagnostics) | report with grouping flags and totals |
 | `har hosts` | host response classes | [host rows](troubleshooting.md#har-diagnostics) | report with totals |
@@ -274,7 +275,7 @@ before retrying. Since v0.4.0, JSON and plain `auth` error reports include
 ## Look up plain output
 
 `help --values` compares choices for queue filters and periods, HAR measures,
-groups, ranks and statistics sections, and `config sources --setting`.
+groups, ranks, comparison filters, ordering and statistics sections, and `config sources --setting`.
 It runs offline. Search by command word, exact flag, value fragment or use
 case. Words must all match the same row. The guide covers selected fixed
 lists. For free-form arguments and other options, use `help --flags`.

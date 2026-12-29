@@ -146,7 +146,10 @@ func completionTreeFor(codes doctorCatalog) completionCommand {
 		if name == "measures" {
 			options = append(options, value("measure", har.MeasureNames()...), value("group", har.MeasureGroups()...), value("rank", har.MeasureRanks()...))
 		}
-		if name == "stats" {
+		if name == "compare" {
+			options = append(options, value("baseline"), value("change", har.ChangeNames()...), value("order", har.OrderNames()...), value("min-delta"))
+		}
+		if name == "stats" || name == "compare" {
 			options = append(options, value("section", har.StatsSections()...))
 		}
 		return withOperands(name, options...)
@@ -201,7 +204,7 @@ func completionTreeFor(codes doctorCatalog) completionCommand {
 			leaf("pick", slices.Concat(picker, flags("from-start"))...),
 			withOperands("play", flags("from-start", "dry-run")...), leaf("pause"), leaf("resume"), leaf("stop"), leaf("status", output...),
 		}},
-		{name: "har", children: []completionCommand{harReport("summarize"), harReport("graphql"), harReport("hosts"), harReport("statuses", "by-host", "by-method"), harReport("stats"), harReport("measures"), leaf("redact")}},
+		{name: "har", children: []completionCommand{harReport("summarize"), harReport("graphql"), harReport("hosts"), harReport("statuses", "by-host", "by-method"), harReport("stats"), harReport("compare"), harReport("measures"), leaf("redact")}},
 	}}
 	// Reuse canonical flag scopes, including browser values and trailing flags.
 	paths := make(map[string]completionCommand, len(playbackShortcuts)+3)

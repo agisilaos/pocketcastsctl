@@ -4,8 +4,8 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"io"
 	"os"
-
 	"strings"
 	"time"
 
@@ -189,7 +189,7 @@ func (cli invocation) runHAR(args []string) int {
 	}
 
 	switch args[0] {
-	case "summarize", "graphql", "hosts", "statuses", "stats", "measures":
+	case "summarize", "graphql", "hosts", "statuses", "stats", "compare", "measures":
 		return cli.runHARReport(args[0], args[1:])
 	case "redact":
 		return cli.runHARRedact(args[1:])
@@ -203,7 +203,8 @@ func (cli invocation) runHARReport(report string, args []string) int {
 	var opts har.ReportOptions
 	defaultHost := "api.pocketcasts.com"
 	var group har.StatusGrouping
-	var section string
+	var section, baseline string
+	var comparison har.CompareOptions
 	var selection har.MeasureOptions
 	minHelp, topHelp := "show counted groups with at least this many requests", "show the N most frequent counted groups"
 	switch report {
@@ -213,6 +214,14 @@ func (cli invocation) runHARReport(report string, args []string) int {
 		registerChoice(fs, "group", &selection.Group, har.MeasureGroups(), "group samples and print group keys")
 		registerChoice(fs, "rank", &selection.Rank, har.MeasureRanks(), "sort descending by statistic")
 		minHelp, topHelp = flagNote(fs.Name(), "--min-count"), flagNote(fs.Name(), "--top")
+	case "compare":
+		fs.StringVar(&baseline, "baseline", "", "read the earlier capture from this file")
+		comparison.Change, comparison.Order = "all", "magnitude"
+		registerChoice(fs, "change", &comparison.Change, har.ChangeNames(), "select metrics by count change")
+		registerChoice(fs, "order", &comparison.Order, har.OrderNames(), "choose ranking before applying --top")
+		fs.IntVar(&comparison.MinDelta, "min-delta", 0, "minimum absolute count change")
+		minHelp, topHelp = flagNote(fs.Name(), "--min-count"), flagNote(fs.Name(), "--top")
+		fallthrough
 	case "stats":
 		registerChoice(fs, "section", &section, har.StatsSections(), "limit metrics to one section")
 	}
@@ -220,7 +229,7 @@ func (cli invocation) runHARReport(report string, args []string) int {
 		fs.BoolVar(&group.ByHost, "by-host", false, "split each status by hostname and print the hostname")
 		fs.BoolVar(&group.ByMethod, "by-method", false, "split each status by HTTP method and print the method")
 	}
-	if report == "hosts" || report == "statuses" || report == "stats" || report == "measures" {
+	if report == "hosts" || report == "statuses" || report == "stats" || report == "compare" || report == "measures" {
 		defaultHost = ""
 	}
 	fs.Func("status", "match an HTTP response code, class (4xx) or unknown", func(s string) error {
@@ -266,9 +275,25 @@ func (cli invocation) runHARReport(report string, args []string) int {
 		return 2
 	}
 	var f har.File
+	var changes har.Comparison
 	var measurements har.MeasureReport
 	var err error
-	if report == "measures" {
+	if report == "compare" {
+		if baseline == "" {
+			cli.errf("%s: supply --baseline before.har\n", fs.Name())
+			return 2
+		}
+		if comparison.MinDelta < 0 {
+			cli.errf("%s: --min-delta must be nonnegative\n", fs.Name())
+			return 2
+		}
+		comparison.Section = section
+		var input io.Reader
+		if *stdin {
+			input = cli.stdin
+		}
+		changes, err = har.Compare(baseline, fs.Arg(0), input, opts, comparison)
+	} else if report == "measures" {
 		input := cli.stdin
 		if !*stdin {
 			file, openErr := os.Open(fs.Arg(0))
@@ -295,6 +320,8 @@ func (cli invocation) runHARReport(report string, args []string) int {
 	}
 	dest := harOutput{cli: cli.commandHost, table: table, out: out, json: *jsonOut, plain: *plain}
 	switch report {
+	case "compare":
+		return renderHAR(dest, changes, table.writeComparisonRows, har.FormatComparisonText)
 	case "measures":
 		return renderHAR(dest, measurements, table.writeMeasureRows, har.FormatMeasuresText)
 	case "stats":

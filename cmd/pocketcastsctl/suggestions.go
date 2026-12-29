@@ -144,7 +144,7 @@ func flagValueHint(command, name string) string {
 	if command == "queue api repeats" && name == "min-count" {
 		return "Use --min-count 3 to require at least three matching copies."
 	}
-	if command == "har measures" && (name == "min-count" || name == "top") {
+	if (command == "har compare" || command == "har measures") && (name == "min-count" || name == "top") {
 		return flagNote(command, "--"+name)
 	}
 	if command == "auth import-browser" && name == "browser" {
@@ -208,6 +208,14 @@ func flagValueHint(command, name string) string {
 		return "Choose from " + strings.Join(har.MeasureRanks(), ", ") + "."
 	case "group":
 		return "Choose from " + strings.Join(har.MeasureGroups(), ", ") + "."
+	case "baseline":
+		return "Use --baseline before.har with a current capture file or --stdin."
+	case "change":
+		return "Choose from " + strings.Join(har.ChangeNames(), ", ") + "."
+	case "order":
+		return "Choose from " + strings.Join(har.OrderNames(), ", ") + "."
+	case "min-delta":
+		return "Use --min-delta 2 to ignore count changes smaller than two."
 	case "section":
 		return "Choose a section from " + statsSectionNames + ". For example, --section status."
 	case "status":

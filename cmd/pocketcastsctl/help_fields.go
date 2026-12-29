@@ -175,6 +175,13 @@ var fieldGuide = []fieldSection{
 		{".group", "string", "Grouping dimension or all for an aggregate."},
 		{".rows", "array", "Groups after sample thresholds and ranking. Statistics are null without usable samples."},
 	}, groupedJSONFields("har measures", ".rows[].")...)},
+	{commands: []string{"har compare"}, fields: append([]jsonField{
+		{".before_total", "number", "Baseline entries before filtering."},
+		{".after_total", "number", "Current entries before filtering."},
+		{".before_matched", "number", "Baseline denominator after request filters."},
+		{".after_matched", "number", "Current denominator after request filters."},
+		{".rows", "array", "Compared metrics after thresholds, ranking and limits."},
+	}, groupedJSONFields("har compare", ".rows[].")...)},
 	{commands: []string{"har stats"}, fields: append([]jsonField{
 		{".total", "number", "Capture entries before filtering, including unusable URLs."},
 		{".matched", "number", "Entries matching request filters before metric selection and ranking."},

@@ -51,7 +51,7 @@ func TestHelpValues(t *testing.T) {
 			}
 		}
 	})
-	if len(rows) != 66 {
+	if len(rows) != 78 {
 		t.Fatal(len(rows))
 	}
 	for _, r := range rows {

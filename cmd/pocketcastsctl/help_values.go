@@ -52,6 +52,22 @@ var valueNotes = map[string]map[string]string{
 		"present": "Estimate how many entries have audio links without testing playback.",
 		"missing": "In queue api ls, locate gaps with the position column before trying to play a specific row.",
 	},
+	"--change": {
+		"all":         "Include every indicator, even when both counts are zero.",
+		"changed":     "Drop equal counts even when the matched totals differ.",
+		"increased":   "Look for additional occurrences, including newly observed indicators.",
+		"decreased":   "Find lower counts, including indicators that fell to zero.",
+		"appeared":    "Isolate indicators absent from the baseline but present now.",
+		"disappeared": "Find indicators seen only in the baseline. Check the current matched total first.",
+		"unchanged":   "Pair with --order share to see where equal counts represent different proportions.",
+	},
+	"--order": {
+		"magnitude": "Rank large count swings first in either direction.",
+		"increase":  "Sort by signed count change from highest to lowest.",
+		"decrease":  "Put the largest count drops first, followed by smaller drops and increases.",
+		"share":     "Rank absolute percentage-point shifts across different sample sizes. Missing denominators leave catalog order.",
+		"catalog":   "Align rows with the original har stats section order.",
+	},
 	"--section": {
 		"url":      "Compare query text with HAR query lists to spot incomplete captures.",
 		"method":   "Look for missing or noncanonical verbs before grouping requests by method.",

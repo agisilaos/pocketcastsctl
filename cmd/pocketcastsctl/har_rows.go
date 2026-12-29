@@ -26,15 +26,25 @@ func renderHAR[T any](dest harOutput, report T, rows func(*checkedWriter, T) err
 	return dest.cli.outputStatus(dest.table.command, dest.out.err)
 }
 
-func (t *tableOptions) writeMeasureRows(out *checkedWriter, s har.MeasureReport) error {
-	number := func(v *float64) string {
-		if v == nil {
-			return ""
-		}
-		return strconv.FormatFloat(*v, 'g', -1, 64)
+func harNumber(v *float64) string {
+	if v == nil {
+		return ""
 	}
+	return strconv.FormatFloat(*v, 'g', -1, 64)
+}
+
+func (t *tableOptions) writeComparisonRows(out *checkedWriter, s har.Comparison) error {
 	for _, r := range s.Rows {
-		if err := t.writeRow(out, displayField(r.Key), strconv.Itoa(r.Count), strconv.Itoa(r.Missing), strconv.Itoa(r.Zero), number(r.Min), number(r.Mean), number(r.P50), number(r.P75), number(r.P90), number(r.P95), number(r.P99), number(r.Max)); err != nil {
+		if err := t.writeRow(out, r.Section, r.Metric, strconv.Itoa(r.Before), strconv.Itoa(r.After), strconv.Itoa(r.Delta), harNumber(r.Points), harNumber(r.BeforePct), harNumber(r.AfterPct), r.Description, r.Check); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (t *tableOptions) writeMeasureRows(out *checkedWriter, s har.MeasureReport) error {
+	for _, r := range s.Rows {
+		if err := t.writeRow(out, displayField(r.Key), strconv.Itoa(r.Count), strconv.Itoa(r.Missing), strconv.Itoa(r.Zero), harNumber(r.Min), harNumber(r.Mean), harNumber(r.P50), harNumber(r.P75), harNumber(r.P90), harNumber(r.P95), harNumber(r.P99), harNumber(r.Max)); err != nil {
 			return err
 		}
 	}

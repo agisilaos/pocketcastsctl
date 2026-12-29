@@ -27,6 +27,7 @@ var commandSummaries = map[string]string{
 	"doctor":              "Diagnose setup problems and preview available repairs with --fix.",
 	"doctor explain":      "Look up a diagnostic code, suggested fix and follow-up check.",
 	"har measures":        "Compare latency percentiles and transfer sizes from a HAR capture.",
+	"har compare":         "Compare traffic counts and percentage points across two HAR captures offline.",
 	"har stats":           "Count traffic indicators without listing URLs, header values or bodies.",
 	"har statuses":        "Count exact HTTP statuses across a capture, optionally grouped by host and method.",
 	"har hosts":           "Count requests and HTTP response classes by hostname across a capture.",

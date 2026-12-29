@@ -26,6 +26,10 @@ var flagNotes = map[string]string{
 	"--measure":     "Choose elapsed time (default), a timing phase or a byte measurement.",
 	"--group":       "Split measurements by host, method, status, class or path. The default all hides captured labels.",
 	"--rank":        "Rank groups descending by a statistic. Defaults to usable sample count.",
+	"--baseline":    "Read the earlier HAR from this required file. The current capture can use --stdin.",
+	"--change":      "Filter by count change, independently of percentages. The default is all.",
+	"--order":       "Rank by absolute count change by default. Ties keep catalog order.",
+	"--min-delta":   "Keep absolute count differences at or above this nonnegative threshold.",
 	"--section":     "Limit traffic metrics to one section: " + statsSectionNames + ".",
 	"--by-host":     "Split status groups by hostname. This includes hostnames in the output.",
 	"--by-method":   "Split status groups by normalized HTTP method.",
@@ -95,6 +99,10 @@ func flagNote(command, flag string) string {
 		return "Require this many usable samples per group, ignoring missing measurements."
 	case "har measures --top":
 		return "Keep the first N groups after ranking. Zero includes all qualifying groups."
+	case "har compare --min-count":
+		return "Require this many occurrences in at least one capture."
+	case "har compare --top":
+		return "Limit compared metrics after filtering and ordering. Zero keeps all."
 	case "har stats --min-count":
 		return "Hide indicators below this count. Use 1 to omit zeros."
 	case "har stats --top":
