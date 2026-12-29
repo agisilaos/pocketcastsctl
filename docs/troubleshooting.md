@@ -255,8 +255,12 @@ pocketcastsctl har measures capture.har --measure response_body --columns key,co
 Plain rows contain `key`, `count`, `missing`, `zero`, `min`, `mean`, `p50`, `p75`,
 `p90`, `p95`, `p99` and `max`. Use `--header` for names.
 
-All six reports accept a single capture on standard input with
-`--stdin` instead of a file path. The whole capture must fit in memory.
+### Shared input and filters
+
+All seven reports accept a capture on standard input with `--stdin`
+instead of a positional file path. For `har compare` this supplies the
+current capture. The baseline still requires a file. Each capture must
+fit in memory.
 `--method` compares HTTP methods without regard to case. `--path-prefix`
 matches the escaped path literally, including the first slash. Case matters
 and the query string is excluded. Combine these with `--host` to narrow

@@ -213,17 +213,18 @@ func (cli invocation) runHARReport(report string, args []string) int {
 		registerChoice(fs, "measure", &selection.Measure, har.MeasureNames(), "select timing or byte measurement")
 		registerChoice(fs, "group", &selection.Group, har.MeasureGroups(), "group samples and print group keys")
 		registerChoice(fs, "rank", &selection.Rank, har.MeasureRanks(), "sort descending by statistic")
-		minHelp, topHelp = flagNote(fs.Name(), "--min-count"), flagNote(fs.Name(), "--top")
 	case "compare":
 		fs.StringVar(&baseline, "baseline", "", "read the earlier capture from this file")
 		comparison.Change, comparison.Order = "all", "magnitude"
 		registerChoice(fs, "change", &comparison.Change, har.ChangeNames(), "select metrics by count change")
 		registerChoice(fs, "order", &comparison.Order, har.OrderNames(), "choose ranking before applying --top")
 		fs.IntVar(&comparison.MinDelta, "min-delta", 0, "minimum absolute count change")
-		minHelp, topHelp = flagNote(fs.Name(), "--min-count"), flagNote(fs.Name(), "--top")
 		fallthrough
 	case "stats":
 		registerChoice(fs, "section", &section, har.StatsSections(), "limit metrics to one section")
+	}
+	if report == "compare" || report == "measures" {
+		minHelp, topHelp = flagNote(fs.Name(), "--min-count"), flagNote(fs.Name(), "--top")
 	}
 	if report == "statuses" {
 		fs.BoolVar(&group.ByHost, "by-host", false, "split each status by hostname and print the hostname")
