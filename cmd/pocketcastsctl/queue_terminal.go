@@ -20,18 +20,21 @@ func (cli commandHost) printTerminalQueue(rows []terminalQueueRow, names map[str
 	indexWidth := max(2, len(strconv.Itoa(rows[len(rows)-1].QueueIndex+1)))
 	room := width - indexWidth - 2
 	showWidth, metaWidth := 16, 0
+	wide := width >= 90
 	shows := make([]string, len(rows))
 	for i, row := range rows {
 		ep := row.Episode
 		shows[i] = cmp.Or(names[ep.PodcastKey()], "Unknown podcast")
 		showWidth = max(showWidth, uniseg.StringWidth(shows[i]))
+		if !wide {
+			continue
+		}
 		size := uniseg.StringWidth(row.id)
 		if strings.TrimSpace(ep.Published) != "" {
 			size += 12
 		}
 		metaWidth = max(metaWidth, size)
 	}
-	wide := width >= 90
 	if wide {
 		// Leave at least 60% of the shared text area for episode titles.
 		showWidth = min(showWidth, (room-metaWidth-4)*2/5)
@@ -51,15 +54,16 @@ func (cli commandHost) printTerminalQueue(rows []terminalQueueRow, names map[str
 			continue
 		}
 		fmt.Fprintln(cli.stdout, prefix+queueFit(title, room))
-		if room < uniseg.StringWidth(meta)+10 {
+		metaCells := uniseg.StringWidth(meta)
+		if room < metaCells+10 {
 			meta = short
+			metaCells = uniseg.StringWidth(short)
 		}
-		if room < uniseg.StringWidth(short)+10 {
-			meta = ""
-		}
-		line := queueFit(show, room)
-		if meta != "" {
-			line = queueColumn(show, min(showWidth, room-2-uniseg.StringWidth(meta))) + "  " + meta
+		var line string
+		if meta == "" || room < metaCells+10 {
+			line = queueFit(show, room)
+		} else {
+			line = queueColumn(show, min(showWidth, room-2-metaCells)) + "  " + meta
 		}
 		fmt.Fprintln(cli.stdout, strings.Repeat(" ", len(prefix))+line)
 	}
@@ -74,25 +78,33 @@ func queueText(s, fallback string) string {
 }
 
 func queueColumn(s string, width int) string {
-	s = queueFit(s, width)
-	return s + strings.Repeat(" ", max(0, width-uniseg.StringWidth(s)))
+	text, cells := fitQueueCells(s, width)
+	return text + strings.Repeat(" ", max(0, width-cells))
 }
 
 func queueFit(s string, width int) string {
+	text, _ := fitQueueCells(s, width)
+	return text
+}
+
+// Track the last complete cluster that leaves room for an ellipsis.
+// An exact fit needs no ellipsis, even with trailing zero-width clusters.
+func fitQueueCells(s string, width int) (string, int) {
 	if width <= 0 {
-		return ""
+		return "", 0
 	}
-	if uniseg.StringWidth(s) <= width {
-		return s
-	}
-	g := uniseg.NewGraphemes(s)
-	end := 0
-	for g.Next() {
-		width -= g.Width()
-		if width < 1 {
-			break
+	end, kept, cells := 0, 0, 0
+	rest, state := s, -1
+	for len(rest) > 0 {
+		var size int
+		_, rest, size, state = uniseg.FirstGraphemeClusterInString(rest, state)
+		cells += size
+		if cells > width {
+			return s[:end] + "…", kept + 1
 		}
-		_, end = g.Positions()
+		if cells < width {
+			end, kept = len(s)-len(rest), cells
+		}
 	}
-	return s[:end] + "…"
+	return s, cells
 }

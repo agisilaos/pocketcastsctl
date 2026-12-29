@@ -1,7 +1,8 @@
 package main
 
 import (
-	"sort"
+	"cmp"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -116,19 +117,39 @@ func applyQueueOccurrenceFilters(
 }
 
 func sortQueueOccurrencesByPublishedRecent(occurrences []queueOccurrence) []queueOccurrence {
-	out := make([]queueOccurrence, len(occurrences))
-	copy(out, occurrences)
-	sort.SliceStable(out, func(i, j int) bool {
-		ti, okI := parsePublishedTime(out[i].Episode.Published)
-		tj, okJ := parsePublishedTime(out[j].Episode.Published)
-		return okI && (!okJ || ti.After(tj))
+	// Parse once per row. Sort the keys so large episode records move only once.
+	type key struct {
+		date  time.Time
+		index int
+		valid bool
+	}
+	keys := make([]key, len(occurrences))
+	for i, row := range occurrences {
+		raw := strings.TrimSpace(row.Episode.Published)
+		keys[i].index = i
+		if raw != "" {
+			date, err := time.Parse(time.RFC3339, raw)
+			keys[i].date, keys[i].valid = date, err == nil
+		}
+	}
+	slices.SortFunc(keys, func(a, b key) int {
+		if a.valid != b.valid {
+			if a.valid {
+				return -1
+			}
+			return 1
+		}
+		// Preserve queue order for ties and undated episodes.
+		if a.valid {
+			return cmp.Or(b.date.Compare(a.date), cmp.Compare(a.index, b.index))
+		}
+		return cmp.Compare(a.index, b.index)
 	})
+	out := make([]queueOccurrence, len(keys))
+	for i, k := range keys {
+		out[i] = occurrences[k.index]
+	}
 	return out
-}
-
-func parsePublishedTime(v string) (time.Time, bool) {
-	t, err := time.Parse(time.RFC3339, strings.TrimSpace(v))
-	return t, err == nil
 }
 
 type webQueueRow struct {
