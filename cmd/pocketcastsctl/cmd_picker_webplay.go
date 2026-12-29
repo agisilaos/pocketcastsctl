@@ -22,8 +22,12 @@ func (cli invocation) playEpisodeInWebPlayer(ctx context.Context, web webControl
 	if code := cli.startWebEpisode(ctx, web, webBase, ep); code != 0 {
 		return code
 	}
-	if err := cli.writeLine("playing: " + strings.TrimSpace(ep.Title)); err != nil {
-		cli.errf("playback: clicked Play, but writing the confirmation failed: %v. Check the Web Player before retrying.\n", err)
+	return cli.webPlaybackConfirmation("playback", cli.writeLine("playing: "+strings.TrimSpace(ep.Title)))
+}
+
+func (cli commandHost) webPlaybackConfirmation(command string, err error) int {
+	if err != nil {
+		cli.errf("%s: clicked Play, but writing the confirmation failed: %v. Check the Web Player before retrying.\n", command, err)
 		return 1
 	}
 	return 0

@@ -14,6 +14,8 @@ import (
 	"pocketcastsctl/internal/pocketcasts"
 )
 
+const localRoute = "Local"
+
 type continueView struct {
 	commandHost
 	width  int
@@ -31,7 +33,7 @@ func (cli commandHost) newContinueView(client *pocketcasts.Client, rows []contin
 	termName := cli.getenv("TERM")
 	v.styled = cli.getenv("NO_COLOR") == "" && termName != "" && termName != "dumb"
 	if local {
-		v.route = "Local"
+		v.route = localRoute
 	}
 	if !fetchNames {
 		// An empty batch only reads the scoped name cache.
@@ -136,17 +138,22 @@ func compactTime(seconds float64) string {
 	}
 }
 
-func (v continueView) success(chosen continueCandidate, picked bool) {
+func (v continueView) success(chosen continueCandidate, picked bool) int {
+	out := v.checkedStdout()
 	ep, p := chosen.Episode, chosen.progress
 	if picked {
-		fmt.Fprintln(v.stdout)
+		fmt.Fprintln(out)
 	}
 	room := v.width - uniseg.StringWidth("Continuing  · "+v.route)
 	title := queueText(ep.Title, "(untitled)")
 	if room < 4 {
-		fmt.Fprintf(v.stdout, "Continuing%s%s\n%s\n", v.separator(), v.route, v.bold(queueFit(title, v.width)))
+		fmt.Fprintf(out, "Continuing%s%s\n%s\n", v.separator(), v.route, v.bold(queueFit(title, v.width)))
 	} else {
-		fmt.Fprintf(v.stdout, "Continuing %s%s%s\n", v.bold(queueFit(title, room)), v.separator(), v.route)
+		fmt.Fprintf(out, "Continuing %s%s%s\n", v.bold(queueFit(title, room)), v.separator(), v.route)
 	}
-	fmt.Fprintln(v.stdout, v.details(ep, p, ""))
+	fmt.Fprintln(out, v.details(ep, p, ""))
+	if v.route == localRoute {
+		return v.localConfirmation("continue", out.err)
+	}
+	return v.webPlaybackConfirmation("continue", out.err)
 }

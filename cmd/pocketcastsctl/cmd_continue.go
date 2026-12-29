@@ -114,8 +114,7 @@ func (cli invocation) runContinue(args []string, cfg config.Config) int {
 		if _, code := cli.launchLocalEpisode(chosen.Episode, startAt); code != 0 {
 			return code
 		}
-		view.success(chosen, picked)
-		return 0
+		return view.success(chosen, picked)
 	}
 	// Human selection time must not consume the browser operation budget.
 	playback, stop := cli.queueOperationContext(context.Background())
@@ -124,10 +123,10 @@ func (cli invocation) runContinue(args []string, cfg config.Config) int {
 		return cli.playEpisodeInWebPlayer(playback, web, *base, chosen.Episode)
 	}
 	code := cli.startWebEpisode(playback, web, *base, chosen.Episode)
-	if code == 0 {
-		view.success(chosen, picked)
+	if code != 0 {
+		return code
 	}
-	return code
+	return view.success(chosen, picked)
 }
 
 func (view continueView) pick(client *pocketcasts.Client, rows []continueCandidate) (continueCandidate, error) {

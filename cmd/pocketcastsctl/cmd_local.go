@@ -147,20 +147,26 @@ func (cli invocation) playLocalEpisode(ep pocketcasts.UpNextEpisode, startAt int
 	if code != 0 {
 		return code
 	}
-	title := safeEpisodeTitle(ep)
+	line := "playing (local): " + safeEpisodeTitle(ep)
 	if snapshot.StartOffsetApplied {
-		fmt.Fprintf(cli.stdout, "playing (local): %s [mpv start requested at %s]\n", title, formatHMS(int64(startAt)))
+		line += " [mpv start requested at " + formatHMS(int64(startAt)) + "]"
+	}
+	return cli.localConfirmation("local play", cli.writeLine(line))
+}
+
+func (cli commandHost) localConfirmation(command string, err error) int {
+	if err == nil {
 		return 0
 	}
-	fmt.Fprintf(cli.stdout, "playing (local): %s\n", title)
-	return 0
+	cli.errf("%s succeeded, but writing the confirmation failed: %v. Check local status before retrying.\n", command, err)
+	return 1
 }
 
 func (cli invocation) launchLocalEpisode(ep pocketcasts.UpNextEpisode, startAt int) (localplayback.Snapshot, int) {
 	audioURL := strings.TrimSpace(ep.URL)
 	if audioURL == "" {
 		fmt.Fprintln(cli.stderr, "local playback needs an audio URL but none was found in the Up Next response")
-		fmt.Fprintf(cli.stderr, "tip: run `%s` and share it; we may need another endpoint to resolve the audio URL\n", cli.cliCommand("queue api ls --raw"))
+		fmt.Fprintln(cli.stderr, "Try playing the episode in the Web Player instead.")
 		return localplayback.Snapshot{}, 1
 	}
 
@@ -219,8 +225,7 @@ func (cli invocation) runLocalPauseResume(operation, success string, transition 
 		fmt.Fprintf(cli.stderr, "%s: %v\n", prefix, err)
 		return 1
 	}
-	fmt.Fprintf(cli.stdout, "%s (local)\n", success)
-	return 0
+	return cli.localConfirmation(prefix, cli.writeLine(success+" (local)"))
 }
 
 func (cli invocation) runLocalStop() int {
