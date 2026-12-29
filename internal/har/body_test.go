@@ -125,3 +125,26 @@ func TestVariableNamesAcrossDecoderPaths(t *testing.T) {
 		t.Fatalf("got %#v, want %#v", got.Ops, want)
 	}
 }
+
+func TestInterleavedRequestMetadata(t *testing.T) {
+	const a = `{"operationName":"A","variables":{"x":1}}`
+	const b = `{"operationName":"B","variables":{"y":2}}`
+	f := graphqlCapture(a, a, b, a, b, b, a)
+	f.Log.Entries[2].Request.PostData.MimeType = "text/plain"
+	f.Log.Entries[3].Request.PostData.MimeType = "Application/JSON"
+	for i, name := range []string{"aUThorization", " Cookie ", "Content-Type", "X-Csrf-Token"} {
+		f.Log.Entries[i].Request.Headers = []Header{{Name: name}}
+	}
+	got := GraphQLOps(f, GraphQLOpsOptions{})
+	want := []GraphQLOp{
+		{OperationName: "A", Path: "/graphql", Count: 4, VariableKeys: []string{"x"}},
+		{OperationName: "B", Path: "/graphql", Count: 2, VariableKeys: []string{"y"}},
+	}
+	if !reflect.DeepEqual(got.Ops, want) {
+		t.Fatalf("ops = %#v", got.Ops)
+	}
+	sum := Summarize(f, SummarizeOptions{})
+	if len(sum.Endpoints) != 1 || strings.Join(sum.Endpoints[0].Hints, ",") != "authz,cookie,csrf,graphql,json" {
+		t.Fatalf("summary = %#v", sum)
+	}
+}

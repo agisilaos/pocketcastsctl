@@ -87,7 +87,10 @@ func GraphQLOps(f File, opts GraphQLOpsOptions) GraphQLOpsSummary {
 		out = append(out, op)
 	}
 	slices.SortFunc(out, func(a, b GraphQLOp) int {
-		return cmp.Or(cmp.Compare(a.Path, b.Path), cmp.Compare(a.OperationName, b.OperationName))
+		if a.Path != b.Path {
+			return cmp.Compare(a.Path, b.Path)
+		}
+		return cmp.Compare(a.OperationName, b.OperationName)
 	})
 
 	var unknownOut []GraphQLHit
@@ -110,6 +113,7 @@ func GraphQLOps(f File, opts GraphQLOpsOptions) GraphQLOpsSummary {
 
 func FormatGraphQLOpsText(s GraphQLOpsSummary) string {
 	var b strings.Builder
+	b.Grow(96 + 32*len(s.Ops) + 16*len(s.Unknown))
 	writeReportHeader(&b, s.Total, s.HostFilter, s.Matched)
 	if len(s.Ops) == 0 {
 		b.WriteString("\nNo GraphQL operations found (by operationName).\n")

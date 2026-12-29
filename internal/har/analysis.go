@@ -16,6 +16,9 @@ func scanRequests(f File, filter string, scanner bodyScanner, visit func(*Reques
 	suffix := "." + filter
 	var last, rejected string
 	var target destination
+	var lastMIME, lastText string
+	var isJSON bool
+	var previous operation
 	matched := 0
 	for i := range f.Log.Entries {
 		req := &f.Log.Entries[i].Request
@@ -39,9 +42,20 @@ func scanRequests(f File, filter string, scanner bodyScanner, visit func(*Reques
 		}
 		matched++
 		var body operation
-		if post := req.PostData; post != nil && (strings.Contains(post.MimeType, "json") || strings.Contains(strings.ToLower(post.MimeType), "json")) {
-			body = scanner.inspectBody(post.Text)
-			body.json = true
+		if post := req.PostData; post != nil {
+			if post.MimeType != lastMIME {
+				lastMIME = post.MimeType
+				isJSON = strings.Contains(lastMIME, "json") || strings.Contains(strings.ToLower(lastMIME), "json")
+			}
+			if isJSON {
+				// Only the latest result owns the scanner's reusable variable set.
+				if post.Text != lastText {
+					lastText = post.Text
+					previous = scanner.inspectBody(lastText)
+				}
+				body = previous
+				body.json = true
+			}
 		}
 		visit(req, target, body)
 	}
@@ -56,6 +70,7 @@ const (
 	csrfHint
 	graphqlHint
 	jsonHint
+	headerHints = authHint | cookieHint | csrfHint
 )
 
 // Recognize common spellings directly so typical captures need no case conversion.
@@ -71,27 +86,38 @@ func headerHint(name string) hintSet {
 	return 0
 }
 
-func requestHints(req *Request, body operation) hintSet {
-	var hints hintSet
+func (hints hintSet) include(req *Request, body operation) hintSet {
 	if len(req.Cookies) > 0 {
 		hints |= cookieHint
-	}
-	for _, h := range req.Headers {
-		name := strings.TrimSpace(h.Name)
-		hint := headerHint(name)
-		if hint == 0 {
-			hint = headerHint(strings.ToLower(name))
-		}
-		hints |= hint
-		if hints == authHint|csrfHint|cookieHint {
-			break
-		}
 	}
 	if body.json {
 		hints |= jsonHint
 	}
 	if body.kind != notGraphQL {
 		hints |= graphqlHint
+	}
+	for i := range req.Headers {
+		if hints&headerHints == headerHints {
+			break
+		}
+		name := strings.TrimSpace(req.Headers[i].Name)
+		// All recognized names begin with A, C or X. Keep the Unicode
+		// fallback for non-ASCII header names.
+		if len(name) == 0 {
+			continue
+		}
+		switch name[0] {
+		case 'A', 'a', 'C', 'c', 'X', 'x':
+		default:
+			if name[0] < 128 {
+				continue
+			}
+		}
+		hint := headerHint(name)
+		if hint == 0 {
+			hint = headerHint(strings.ToLower(name))
+		}
+		hints |= hint
 	}
 	return hints
 }

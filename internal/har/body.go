@@ -49,15 +49,19 @@ func (b *bodyScanner) inspectBody(text string) operation {
 	if len(text) == 0 || text[0] != '{' {
 		return operation{}
 	}
+	b.buf = append(b.buf[:0], text...)
 	if strings.Contains(text, "\\") || !utf8.ValidString(text) {
 		var body map[string]any
-		if json.Unmarshal([]byte(text), &body) != nil {
+		if json.Unmarshal(b.buf, &body) != nil {
 			return operation{}
 		}
 		name, _ := body["operationName"].(string)
 		query, _ := body["query"].(string)
 		var keys map[string]struct{}
-		if vars, ok := body["variables"].(map[string]any); ok && !b.skipVariables && strings.TrimSpace(name) != "" {
+		if b.skipVariables || strings.TrimSpace(name) == "" {
+			return classify(name, query, nil)
+		}
+		if vars, ok := body["variables"].(map[string]any); ok {
 			keys = b.resetNames()
 			for k := range vars {
 				keys[k] = struct{}{}
@@ -65,7 +69,6 @@ func (b *bodyScanner) inspectBody(text string) operation {
 		}
 		return classify(name, query, keys)
 	}
-	b.buf = append(b.buf[:0], text...)
 	if !json.Valid(b.buf) {
 		return operation{}
 	}

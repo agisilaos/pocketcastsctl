@@ -116,14 +116,20 @@ func Summarize(f File, opts SummarizeOptions) Summary {
 			groups[k] = group
 		}
 		group.count++
-		group.hints |= requestHints(req, body)
+		group.hints = group.hints.include(req, body)
 	})
 	out := make([]EndpointCount, 0, len(groups))
 	for k, g := range groups {
 		out = append(out, EndpointCount{Method: k.method, Host: k.host, Path: k.path, Count: g.count, Hints: g.hints.names()})
 	}
 	slices.SortFunc(out, func(a, b EndpointCount) int {
-		return cmp.Or(cmp.Compare(a.Host, b.Host), cmp.Compare(a.Path, b.Path), cmp.Compare(a.Method, b.Method))
+		if a.Host != b.Host {
+			return cmp.Compare(a.Host, b.Host)
+		}
+		if a.Path != b.Path {
+			return cmp.Compare(a.Path, b.Path)
+		}
+		return cmp.Compare(a.Method, b.Method)
 	})
 
 	return Summary{
@@ -135,16 +141,21 @@ func Summarize(f File, opts SummarizeOptions) Summary {
 }
 
 func writeReportHeader(b *strings.Builder, total int, hostFilter string, matched int) {
-	fmt.Fprintf(b, "Total entries: %d\n", total)
+	b.WriteString("Total entries: ")
+	b.WriteString(strconv.Itoa(total))
+	b.WriteString("\nMatched")
 	if hostFilter != "" {
-		fmt.Fprintf(b, "Matched host %q: %d\n", hostFilter, matched)
-	} else {
-		fmt.Fprintf(b, "Matched: %d\n", matched)
+		b.WriteString(" host ")
+		b.WriteString(strconv.Quote(hostFilter))
 	}
+	b.WriteString(": ")
+	b.WriteString(strconv.Itoa(matched))
+	b.WriteByte('\n')
 }
 
 func FormatSummaryText(s Summary) string {
 	var b strings.Builder
+	b.Grow(64 + 32*len(s.Endpoints))
 	writeReportHeader(&b, s.Total, s.HostFilter, s.Matched)
 	if len(s.Endpoints) == 0 {
 		return b.String()
