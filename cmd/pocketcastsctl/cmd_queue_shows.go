@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"text/tabwriter"
 
 	"strconv"
 	"strings"
@@ -59,10 +60,52 @@ func (r showStats) cells() []string {
 	n := strconv.Itoa
 	return []string{plainQueueField(r.Podcast), n(r.Total), n(r.UniqueEpisodes), n(r.RepeatedEntries), n(r.Unplayed), n(r.InProgress), n(r.ConflictingProgress), n(r.MissingAudioURL), n(r.MissingPublished), n(r.FirstPosition), n(r.LastPosition)}
 }
-func (r showStats) summary() string {
-	name := displayField(r.Podcast)
-	if name == "" {
-		name = "(missing podcast ID)"
+
+func (cli commandHost) printShowTable(rows []showStats, table *tableOptions) int {
+	out := cli.checkedStdout()
+
+	if err := table.writeHeader(out); err != nil {
+		return cli.plainStatus(table.command, err)
 	}
-	return fmt.Sprintf("%s  entries=%d distinct=%d repeats=%d unplayed=%d in_progress=%d conflicts=%d missing_audio=%d undated=%d first=%d last=%d", name, r.Total, r.UniqueEpisodes, r.RepeatedEntries, r.Unplayed, r.InProgress, r.ConflictingProgress, r.MissingAudioURL, r.MissingPublished, r.FirstPosition, r.LastPosition)
+	for _, row := range rows {
+		if err := table.writeRow(out, row.cells()...); err != nil {
+			return cli.tableStatus(table, err)
+		}
+	}
+	return cli.tableStatus(table, out.err)
+}
+
+func (cli commandHost) printShowSummary(rows []showStats, names map[string]string) int {
+	out := cli.checkedStdout()
+	if len(rows) == 0 {
+		fmt.Fprintln(out, "No podcast groups matched.")
+		return cli.outputStatus("queue api shows", out.err)
+	}
+	tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(tw, "Podcast\tEntries\tDistinct\tRepeats\tIn progress")
+	for _, row := range rows {
+		name := names[strings.ToLower(row.Podcast)]
+		if name == "" {
+			name = queueText(row.Podcast, "(missing podcast ID)")
+		}
+		var issues []string
+		if row.ConflictingProgress > 0 {
+			issues = append(issues, fmt.Sprintf("%d conflicting", row.ConflictingProgress))
+		}
+		if row.MissingAudioURL > 0 {
+			issues = append(issues, fmt.Sprintf("%d missing audio", row.MissingAudioURL))
+		}
+		if row.MissingPublished > 0 {
+			issues = append(issues, fmt.Sprintf("%d undated", row.MissingPublished))
+		}
+		fmt.Fprintf(tw, "%s\t%d\t%d\t%d\t%d", displayField(name), row.Total, row.UniqueEpisodes, row.RepeatedEntries, row.InProgress)
+		if len(issues) > 0 {
+			fmt.Fprint(tw, "\t", strings.Join(issues, ", "))
+		}
+		fmt.Fprintln(tw)
+	}
+	if err := tw.Flush(); err != nil {
+		return cli.outputStatus("queue api shows", err)
+	}
+	return cli.outputStatus("queue api shows", out.err)
 }

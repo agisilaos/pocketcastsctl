@@ -2,7 +2,7 @@ package main
 
 import (
 	"cmp"
-	"fmt"
+
 	"slices"
 	"strings"
 
@@ -166,36 +166,4 @@ func progressLabel(state pocketcasts.ProgressState) string {
 	default:
 		return "unplayed"
 	}
-}
-
-type queueGroupRow interface {
-	cells() []string
-	summary() string
-}
-
-func printQueueGroups[T queueGroupRow](cli commandHost, rows []T, table *tableOptions, jsonOut, plain bool, empty string) int {
-	if jsonOut {
-		return cli.renderJSON(table.command, rows)
-	}
-	out := cli.checkedStdout()
-	if plain {
-		if err := table.writeHeader(out); err != nil {
-			return cli.plainStatus(table.command, err)
-		}
-		for _, row := range rows {
-			if err := table.writeRow(out, row.cells()...); err != nil {
-				return cli.tableStatus(table, err)
-			}
-		}
-		return cli.tableStatus(table, out.err)
-	}
-	if len(rows) == 0 {
-		fmt.Fprintln(out, empty)
-	}
-	for _, row := range rows {
-		if _, err := fmt.Fprintln(out, row.summary()); err != nil {
-			break
-		}
-	}
-	return cli.outputStatus(table.command, out.err)
 }

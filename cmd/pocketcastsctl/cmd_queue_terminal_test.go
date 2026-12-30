@@ -642,3 +642,18 @@ func TestWebTerminalControlLabel(t *testing.T) {
 		})
 	}
 }
+
+func TestShowNamesOnlyForHumanReports(t *testing.T) {
+	var calls atomic.Int32
+	queueFixture(t, `{"episodes":[`+legoRow+","+otherRow+","+legoRow+"]}", func(w http.ResponseWriter, r *http.Request) { calls.Add(1); io.WriteString(w, acquired) })
+	for _, flag := range []string{"--plain", "--json", "--jsonl", "--columns podcast"} {
+		code, out, diag := runForTest(t, strings.Fields("queue api shows "+flag), "")
+		if code != 0 || !strings.Contains(out, showA) || calls.Load() != 0 {
+			t.Fatalf("%s: %d %q %q", flag, code, out, diag)
+		}
+	}
+	code, out, diag := runForTest(t, strings.Fields("queue api shows"), "")
+	if code != 0 || calls.Load() != 1 || !strings.Contains(out, "Acquired") || !strings.Contains(out, showB) || !strings.Contains(out, "2 missing audio") || strings.Contains(out, "LEGO") {
+		t.Fatalf("%d %q %q", code, out, diag)
+	}
+}

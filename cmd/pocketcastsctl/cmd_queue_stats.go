@@ -32,14 +32,11 @@ func (cli invocation) runQueueSummary(ctx context.Context, cfg config.Config, re
 	var table *tableOptions
 	var top, minCount int
 	jsonHelp, plainHelp := "print a JSON object with all counts and matching positions", "print a metric name and integer separated by a tab per line"
-	if report != "stats" {
+	if report == "shows" {
 		table = registerTable(fs)
 		fs.IntVar(&top, "top", 0, "show the N largest groups, breaking ties by first position")
 		fs.IntVar(&minCount, "min-count", 0, "only include groups with at least this many entries")
 		jsonHelp, plainHelp = "print an array of podcast groups", "print tab-separated podcast groups"
-		if report != "shows" {
-			jsonHelp, plainHelp = "print an array of groups", "print tab-separated groups"
-		}
 	}
 	jsonOut := fs.Bool("json", false, jsonHelp)
 	plain := fs.Bool("plain", false, plainHelp)
@@ -68,7 +65,8 @@ func (cli invocation) runQueueSummary(ctx context.Context, cfg config.Config, re
 		return 2
 	}
 	ctx = upnextcache.ReadOnly(ctx, cfg, cli.listing)
-	snapshot, err := fetchUpNextWithRetry(ctx, cli.newAuthenticatedClient(cfg), serverModified)
+	client := cli.newAuthenticatedClient(cfg)
+	snapshot, err := fetchUpNextWithRetry(ctx, client, serverModified)
 	if err != nil {
 		cli.printQueueError(fs.Name()+" failed", err)
 		return 1
@@ -78,15 +76,31 @@ func (cli invocation) runQueueSummary(ctx context.Context, cfg config.Config, re
 		return 1
 	}
 	page := filters.page(snapshot)
-	switch report {
-	case "shows":
-		return printQueueGroups(cli.commandHost, queueShows(snapshot, page, minCount, top), table, *jsonOut, *plain, "No podcast groups matched.")
+	if report == "shows" {
+		rows := queueShows(snapshot, page, minCount, top)
+		if *jsonOut {
+			return cli.renderJSON(fs.Name(), rows)
+		}
+		if *plain {
+			return cli.printShowTable(rows, table)
+		}
+		var visible []pocketcasts.UpNextEpisode
+		for _, row := range rows {
+			if row.Podcast != "" {
+				visible = append(visible, snapshot.Episodes[row.FirstPosition-1])
+			}
+		}
+		var names map[string]string
+		if len(visible) > 0 {
+			names = client.PodcastNames(ctx, visible)
+		}
+		return cli.printShowSummary(rows, names)
 	}
 	stats := summarizeQueue(snapshot, page)
 	if *jsonOut {
 		return cli.renderJSON(fs.Name(), stats)
 	}
-	return cli.printQueueStats(stats, *plain)
+	return cli.printQueueStats(stats, *plain, page.match != nil || filters.limit > 0 || filters.offset > 0)
 }
 
 func summarizeQueue(snapshot pocketcasts.UpNextSnapshot, page queuePage) queueStats {
@@ -133,29 +147,44 @@ func (s *queueStats) addEntry(snapshot *pocketcasts.UpNextSnapshot, i int, episo
 	}
 }
 
-func (cli commandHost) printQueueStats(s queueStats, plain bool) int {
+func counted(n int, singular, plural string) string {
+	if n == 1 {
+		return "1 " + singular
+	}
+	return fmt.Sprintf("%d %s", n, plural)
+}
+
+func (cli commandHost) printQueueStats(s queueStats, plain, positions bool) int {
 	out := cli.checkedStdout()
+	if !plain {
+		fmt.Fprintf(out, "Up Next: %s from %s\n", counted(s.Total, "entry", "entries"), counted(s.Shows, "show", "shows"))
+		fmt.Fprintf(out, "%s · %s\n", counted(s.UniqueEpisodes, "distinct episode", "distinct episodes"), counted(s.RepeatedEntries, "repeat", "repeats"))
+		fmt.Fprintf(out, "Progress by entry: %d in progress · %d without saved progress\n", s.InProgress, s.Unplayed)
+		if positions && s.Total > 0 {
+			fmt.Fprintf(out, "First position: %d · Last position: %d\n", s.FirstPosition, s.LastPosition)
+		}
+	}
 	for _, row := range []struct {
 		key, label string
 		value      int
 	}{
-		{"total", "Entries", s.Total},
-		{"unique_episodes", "Distinct episodes", s.UniqueEpisodes},
-		{"repeated_entries", "Repeated entries", s.RepeatedEntries},
-		{"shows", "Distinct shows", s.Shows},
+		{"total", "", s.Total},
+		{"unique_episodes", "", s.UniqueEpisodes},
+		{"repeated_entries", "", s.RepeatedEntries},
+		{"shows", "", s.Shows},
 		{"missing_show", "Missing podcast ID", s.MissingShow},
-		{"unplayed", "No saved progress", s.Unplayed},
-		{"in_progress", "In progress", s.InProgress},
+		{"unplayed", "", s.Unplayed},
+		{"in_progress", "", s.InProgress},
 		{"conflicting_progress", "Conflicting progress", s.ConflictingProgress},
 		{"missing_audio_url", "Missing audio URL", s.MissingAudioURL},
 		{"missing_published", "Missing publication date", s.MissingPublished},
-		{"first_position", "First position", s.FirstPosition},
-		{"last_position", "Last position", s.LastPosition},
+		{"first_position", "", s.FirstPosition},
+		{"last_position", "", s.LastPosition},
 	} {
 		if plain {
 			fmt.Fprintf(out, "%s\t%d\n", row.key, row.value)
-		} else {
-			fmt.Fprintf(out, "%-26s %d\n", row.label, row.value)
+		} else if row.value > 0 && row.label != "" {
+			fmt.Fprintf(out, "%s: %d\n", row.label, row.value)
 		}
 		if out.err != nil {
 			break

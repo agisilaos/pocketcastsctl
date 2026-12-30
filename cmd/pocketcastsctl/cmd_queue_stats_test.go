@@ -31,7 +31,7 @@ func TestQueueStats(t *testing.T) {
 	}
 	for _, args := range []string{"", "--plain"} {
 		code, out, diag := runForTest(t, strings.Fields("queue api stats "+args), "")
-		if code != 0 || diag != "" || strings.Count(out, "\n") != 12 || strings.Contains(out, "Private") || strings.Contains(out, continueA) {
+		if code != 0 || diag != "" || (args == "--plain" && strings.Count(out, "\n") != 12) || (args == "" && (!strings.Contains(out, "3 distinct episodes · 1 repeat") || strings.Contains(out, "First position") || !strings.Contains(out, "Missing audio URL: 3"))) || strings.Contains(out, "Private") || strings.Contains(out, continueA) {
 			t.Errorf("%s: %d %q %q", args, code, out, diag)
 		}
 	}

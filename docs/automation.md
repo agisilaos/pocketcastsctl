@@ -502,8 +502,7 @@ do not take these flags.
 ## Compare shows in Up Next
 
 `queue api shows` reads one snapshot under the same cache policy
-as `queue api stats`. It groups by podcast ID without fetching podcast names
-or printing episode titles. IDs ignore case and outer whitespace. Each group
+as `queue api stats`. It groups by podcast ID. The human table looks up podcast names for displayed groups and falls back to IDs. Structured output skips the lookup. IDs ignore case and outer whitespace. Each group
 uses its first matching spelling. Missing IDs form one group with a blank
 `podcast` value, excluded from the distinct show count in `stats`.
 
@@ -525,7 +524,7 @@ Use `help --layout shows --columns` for the default column order.
 
 `queue api stats` reads one Up Next snapshot with the same
 display cache policy and filters as `queue api ls`. The report contains
-only numbers and labels. It omits episode titles, IDs and audio URLs.
+only numbers and labels. The human summary shows nonzero issues and adds first and last positions for filtered or paged results. It omits episode titles, IDs and audio URLs.
 
 ```bash
 pocketcastsctl queue api stats
