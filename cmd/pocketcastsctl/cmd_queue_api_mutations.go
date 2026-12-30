@@ -99,7 +99,7 @@ func (cli invocation) runQueueAPIAdd(args []string, cfg config.Config, ctx conte
 		return 1
 	}
 	if !*raw && cli.playbackTerminal() {
-		return cli.confirmQueueChange(ctx, client, fs.Name(), []string{ep.UUID}, true)
+		return cli.confirmQueueChange(ctx, client, fs.Name(), queueChange{ids: []string{ep.UUID}, adding: true})
 	}
 	return cli.renderQueueMutation("queue api add", body, *raw)
 }
@@ -137,6 +137,7 @@ func (cli invocation) runQueueAPIRemove(args []string, cfg config.Config, ctx co
 		cli.errln("queue api rm: non-interactive mode requires --force (or use --dry-run)")
 		return 2
 	}
+	var removedTitle string
 	if *dryRun || !*force {
 		seen := map[string]bool{}
 		for _, id := range uuids {
@@ -164,6 +165,9 @@ func (cli invocation) runQueueAPIRemove(args []string, cfg config.Config, ctx co
 				return 1
 			}
 			i := positions[0]
+			if len(uuids) == 1 {
+				removedTitle = displayField(safeEpisodeTitle(episodes[i]))
+			}
 			uuids[j] = strings.TrimSpace(episodes[i].UUID)
 			fmt.Fprintf(&preview, "%d. %s  %s\n", i+1, displayField(episodes[i].Title), uuids[j])
 		}
@@ -194,7 +198,7 @@ func (cli invocation) runQueueAPIRemove(args []string, cfg config.Config, ctx co
 		return 1
 	}
 	if !*force && !*raw && cli.playbackTerminal() {
-		return cli.confirmQueueChange(ctx, client, fs.Name(), uuids, false)
+		return cli.confirmQueueChange(ctx, client, fs.Name(), queueChange{ids: uuids, removedTitle: removedTitle})
 	}
 	return cli.renderQueueMutation("queue api rm", body, *raw)
 }
@@ -224,17 +228,23 @@ func episodePositions(episodes []pocketcasts.UpNextEpisode, id string) []int {
 	return matches
 }
 
-func (cli invocation) confirmQueueChange(ctx context.Context, client *pocketcasts.Client, command string, ids []string, adding bool) int {
+type queueChange struct {
+	ids          []string
+	adding       bool
+	removedTitle string
+}
+
+func (cli invocation) confirmQueueChange(ctx context.Context, client *pocketcasts.Client, command string, change queueChange) int {
 	episodes, err := cli.mutationQueue(ctx, client)
 	if err == nil {
-		for _, id := range ids {
+		for _, id := range change.ids {
 			matches := episodePositions(episodes, id)
-			if adding && len(matches) == 1 {
+			if change.adding && len(matches) == 1 {
 				i := matches[0]
 				_, err := fmt.Fprintf(cli.checkedStdout(), "Confirmed in Up Next at position %d: %s\n", i+1, displayField(episodes[i].Title))
 				return cli.queueConfirmationStatus(command, err)
 			}
-			if adding || len(matches) > 0 {
+			if change.adding || len(matches) > 0 {
 				err = fmt.Errorf("unexpected number of matches for %s: %d", displayField(id), len(matches))
 				break
 			}
@@ -244,7 +254,11 @@ func (cli invocation) confirmQueueChange(ctx context.Context, client *pocketcast
 		cli.errf("%s: request accepted, but could not verify the result (%v). Check Up Next before retrying.\n", command, err)
 		return 1
 	}
-	_, err = fmt.Fprintln(cli.checkedStdout(), "Confirmed removal from Up Next.")
+	if len(change.ids) == 1 {
+		_, err = fmt.Fprintf(cli.checkedStdout(), "“%s” is no longer in Up Next.\n", change.removedTitle)
+	} else {
+		_, err = fmt.Fprintf(cli.checkedStdout(), "%d episodes are no longer in Up Next.\n", len(change.ids))
+	}
 	return cli.queueConfirmationStatus(command, err)
 }
 

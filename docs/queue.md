@@ -140,6 +140,8 @@ zero position that disagrees with a positive one for the same episode.
 A preview or confirmation checks a fresh list and shows the position and title
 in the terminal. Use each full UUID once. Missing or ambiguous matches stop
 the operation. After an interactive removal the CLI checks the list again.
+Once every selected UUID is absent, the confirmation names the episode
+or gives the number of episodes removed. Use `--raw` for the server response.
 If verification fails, check Up Next before retrying. Forced removal skips
 these checks.
 

@@ -657,3 +657,47 @@ func TestShowNamesOnlyForHumanReports(t *testing.T) {
 		t.Fatalf("%d %q %q", code, out, diag)
 	}
 }
+
+func TestInteractiveRemovalReportsOnlyVerifiedEpisodes(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		ids       []string
+		remaining string
+		code      int
+		want      string
+	}{
+		{"single", []string{firstID}, `{"episodes":[]}`, 0, "“Design Notes” is no longer in Up Next."},
+		{"batch", []string{firstID, secondID}, `{"episodes":[]}`, 0, "2 episodes are no longer in Up Next."},
+		{"incomplete", []string{firstID, secondID}, `{"episodes":[` + otherRow + `]}`, 1, "Check Up Next before retrying."},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var reads, writes atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/up_next/list":
+					reads.Add(1)
+					if writes.Load() == 0 {
+						io.WriteString(w, `{"episodes":[{"uuid":"`+firstID+`","title":"Design\nNotes"},`+otherRow+`]}`)
+					} else {
+						io.WriteString(w, tc.remaining)
+					}
+				case "/up_next/remove":
+					writes.Add(1)
+					io.WriteString(w, `{"removed":true}`)
+				default:
+					t.Error(r.URL.Path)
+				}
+			}))
+			defer server.Close()
+			writeSmokeConfig(t, server.URL)
+			t.Setenv(config.EnvAPIBaseURL, server.URL)
+			t.Setenv(config.EnvAccessToken, "fixture-token")
+			cli := newInvocation("pc")
+			args := append([]string{"queue", "api", "rm"}, tc.ids...)
+			code, out := cli.terminalCommand(t, 90, "y\n", args...)
+			if code != tc.code || reads.Load() != 2 || writes.Load() != 1 || !strings.HasSuffix(out, tc.want+"\n") || (code != 0 && strings.Contains(out, "no longer in Up Next")) {
+				t.Fatalf("exit %d, reads %d, writes %d, output %q", code, reads.Load(), writes.Load(), out)
+			}
+		})
+	}
+}

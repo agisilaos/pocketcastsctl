@@ -214,7 +214,7 @@ func TestVerifiedQueueChangeShortWrite(t *testing.T) {
 	for _, command := range []string{"queue api add", "queue api rm"} {
 		var diag strings.Builder
 		cli.stdout, cli.stderr = &shortWriter{limit: 1}, &diag
-		code := cli.confirmQueueChange(t.Context(), cli.newQueueClient(cfg), command, []string{continueA}, command == "queue api add")
+		code := cli.confirmQueueChange(t.Context(), cli.newQueueClient(cfg), command, queueChange{ids: []string{continueA}, adding: command == "queue api add", removedTitle: "One"})
 		want := command + ": Up Next change verified, but printing the confirmation failed: short write. Check Up Next before retrying.\n"
 		if code != 1 || diag.String() != want {
 			t.Errorf("%s: exit %d, stderr %q", command, code, diag.String())
