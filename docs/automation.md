@@ -565,7 +565,9 @@ Both add and removal previews read a fresh, complete Up Next list without writin
 Piped `queue api rm --dry-run` prints one full UUID per line after validation.
 Missing or repeated targets fail the entire preview. Use `--raw` for the
 server response to a write. Interactive confirmation checks are separate
-reads and never retry a write.
+reads and never retry a write. If the CLI verifies an add or removal but
+cannot print its confirmation, it exits 1 and reports the verified change on
+stderr. Check Up Next before retrying.
 
 ## Arguments and exit codes
 

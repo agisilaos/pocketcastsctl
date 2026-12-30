@@ -235,7 +235,7 @@ func (cli invocation) confirmQueueChange(ctx context.Context, client *pocketcast
 			if adding && len(matches) == 1 {
 				i := matches[0]
 				_, err := fmt.Fprintf(cli.checkedStdout(), "Confirmed in Up Next at position %d: %s\n", i+1, displayField(episodes[i].Title))
-				return cli.outputStatus(command, err)
+				return cli.queueConfirmationStatus(command, err)
 			}
 			if adding || len(matches) > 0 {
 				err = fmt.Errorf("unexpected number of matches for %s: %d", displayField(id), len(matches))
@@ -248,5 +248,13 @@ func (cli invocation) confirmQueueChange(ctx context.Context, client *pocketcast
 		return 1
 	}
 	_, err = fmt.Fprintln(cli.checkedStdout(), "Confirmed removal from Up Next.")
-	return cli.outputStatus(command, err)
+	return cli.queueConfirmationStatus(command, err)
+}
+
+func (cli commandHost) queueConfirmationStatus(command string, err error) int {
+	if err == nil {
+		return 0
+	}
+	cli.errf("%s: Up Next change verified, but printing the confirmation failed: %v. Check Up Next before retrying.\n", command, err)
+	return 1
 }
