@@ -17,7 +17,6 @@ const emptyUpNextMessage = "Up Next is empty. Add an episode in Pocket Casts, th
 
 func (cli invocation) runQueueAPILS(args []string, cfg config.Config, ctx context.Context, serverModified string) int {
 	fs := cli.commandFlags("queue api ls")
-	raw := fs.Bool("raw", false, "fetch the original live response (ignores --search and --limit, omit other filters and use zero offset)")
 	jsonOut := fs.Bool("json", false, "print an episode array with full UUIDs, or [] for no matches")
 	table := registerTable(fs)
 	plain := fs.Bool("plain", false, "print tab-separated position, title, ID and date (IDs expand when ambiguous)")
@@ -34,42 +33,19 @@ func (cli invocation) runQueueAPILS(args []string, cfg config.Config, ctx contex
 		cli.errf("%s: %v\n", fs.Name(), err)
 		return 2
 	}
-	if err := table.selectRows(plain, *jsonOut || *raw || *countOnly); err != nil {
+	if err := table.selectRows(plain, *jsonOut || *countOnly); err != nil {
 		cli.errf("%s: %v\n", fs.Name(), err)
 		return 2
 	}
-	if *countOnly && (*plain || *jsonOut || *raw) {
-		cli.errln("queue api ls: use --count without --plain, --json or --raw")
+	if *countOnly && (*plain || *jsonOut) {
+		cli.errln("queue api ls: use --count without --plain or --json")
 		return 2
 	}
-	if *raw && filters.hasMetadataFilters() {
-		cli.errln("queue api ls: remove --raw to filter by publication, occurrence or audio")
+	if *plain && *jsonOut {
+		cli.errln("queue api ls: use only one of --json or --plain")
 		return 2
 	}
-	if *raw && (filters.offset != 0 || filters.show != "" || filters.unplayed || filters.inProgress) {
-		cli.errln("queue api ls: remove --raw to filter by show, progress or offset")
-		return 2
-	}
-	outputModes := 0
-	if *raw {
-		outputModes++
-	}
-	if *jsonOut {
-		outputModes++
-	}
-	if *plain {
-		outputModes++
-	}
-	if outputModes > 1 {
-		fmt.Fprintln(cli.stderr, "queue api ls: use only one of --json, --plain, or --raw")
-		return 2
-	}
-
-	if *raw {
-		ctx = upnextcache.Live(ctx)
-	} else {
-		ctx = upnextcache.ReadOnly(ctx, cfg, cli.listing)
-	}
+	ctx = upnextcache.ReadOnly(ctx, cfg, cli.listing)
 	client := cli.newAuthenticatedClient(cfg)
 	snapshot, err := fetchUpNextWithRetry(ctx, client, serverModified)
 	if err != nil {
@@ -77,18 +53,9 @@ func (cli invocation) runQueueAPILS(args []string, cfg config.Config, ctx contex
 		return 1
 	}
 
-	if *raw {
-		if err := cli.writeLine(snapshot.RawResponse()); err != nil {
-			cli.errf("queue api ls: failed to write raw response: %v\n", err)
-			return 1
-		}
-		return 0
-	}
-
 	if err := snapshot.RequireCompleteQueue(); err != nil {
 		if *jsonOut || *countOnly || table.enabled() {
 			fmt.Fprintln(cli.stderr, "error: Could not read the Up Next queue.")
-			fmt.Fprintln(cli.stderr, "hint: Run pocketcastsctl queue --raw to inspect the response.")
 			return 1
 		}
 		if diagnostic, ok := snapshot.ListingDiagnostic(); ok {
@@ -97,7 +64,7 @@ func (cli invocation) runQueueAPILS(args []string, cfg config.Config, ctx contex
 			}
 			return cli.outputStatus(fs.Name(), cli.writeLine(string(diagnostic)))
 		}
-		fmt.Fprintf(cli.stderr, "queue api ls: %v. Use --raw to inspect the response.\n", err)
+		fmt.Fprintf(cli.stderr, "queue api ls: %v\n", err)
 		return 1
 	}
 

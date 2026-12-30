@@ -37,19 +37,17 @@ func TestPrintJSONError(t *testing.T) {
 func TestPrintRawOrPrettyJSON(t *testing.T) {
 	for _, tc := range []struct {
 		name, body string
-		raw        bool
 		want       string
 	}{
-		{"raw", `{"ok":true}`, true, "{\"ok\":true}\n"},
-		{"empty body", "", false, "ok\n"},
-		{"non-JSON body", "accepted", false, "accepted\n"},
-		{"number spelling and repeated keys", `{"id":9007199254740993,"id":1e+20}` + "\n\n", false, "{\n  \"id\": 9007199254740993,\n  \"id\": 1e+20\n}\n"},
-		{"pretty JSON", `{"status":"ok"}`, false, "{\n  \"status\": \"ok\"\n}\n"},
+		{"empty body", "", "ok\n"},
+		{"non-JSON body", "accepted", "accepted\n"},
+		{"number spelling and repeated keys", `{"id":9007199254740993,"id":1e+20}` + "\n\n", "{\n  \"id\": 9007199254740993,\n  \"id\": 1e+20\n}\n"},
+		{"pretty JSON", `{"status":"ok"}`, "{\n  \"status\": \"ok\"\n}\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var out bytes.Buffer
 			cli := commandHost{stdout: &out}
-			if err := cli.printRawOrPrettyJSON([]byte(tc.body), tc.raw); err != nil || out.String() != tc.want {
+			if err := cli.printResponse([]byte(tc.body)); err != nil || out.String() != tc.want {
 				t.Fatalf("output %q, err %v, want %q", out.String(), err, tc.want)
 			}
 		})
@@ -116,7 +114,6 @@ func TestJSONOutputFailure(t *testing.T) {
 		{command: "config show --json"},
 		{command: "config show --saved --json"},
 		{command: "queue --json", want: "[]\n"},
-		{command: "queue --raw"},
 		{command: "now --json", browserOutput: richWebPlaybackSnapshotJSON},
 		{command: "local status --json"},
 		{command: "web status --json", browserOutput: richWebPlaybackSnapshotJSON},
@@ -188,7 +185,7 @@ func TestQueueMutationJSONOutputFailure(t *testing.T) {
 	cli.setupEnvironmentForTest(t, false, false)
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
-	for _, command := range []string{"queue api add --uuid fixture", "queue api rm --force fixture", "queue api rm --force --raw fixture"} {
+	for _, command := range []string{"queue api add " + continueA, "queue api rm --force fixture"} {
 		t.Run(command, func(t *testing.T) {
 			var calls atomic.Int32
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -278,7 +275,7 @@ func TestQueuePickUUIDOutputFailure(t *testing.T) {
 func TestQueueRemovePreviewUUIDOutputFailure(t *testing.T) {
 	cli := newInvocation("pc")
 	calls := cli.continueFixture(t, `{"episodes":[{"title":"Test","uuid":"`+firstID+`"},{"title":"Test","uuid":"`+secondID+`"},{"title":"Test","uuid":"`+continueA+`"}]}`)
-	for _, command := range []string{"rm --dry-run", "rm --dry-run --raw", "remove --force --dry-run"} {
+	for _, command := range []string{"rm --dry-run", "remove --force --dry-run"} {
 		t.Run(command, func(t *testing.T) {
 			args := append(strings.Fields("queue api "+command), firstID, secondID, continueA)
 			code, out, stderr := cli.runForTest(t, args, "")

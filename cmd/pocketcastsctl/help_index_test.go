@@ -152,7 +152,7 @@ func TestHelpDirectory(t *testing.T) {
 	if got := query("--flags", "QUEUE", "--force"); !strings.Contains(got, "queue api rm") || strings.Contains(got, "auth login") || strings.Contains(got, "--dry-run  ") {
 		t.Error(got)
 	}
-	if got := query("--flags", "--raw"); strings.Count(got, "--raw  ") != 2 {
+	if got := query("--flags", "--raw"); !strings.Contains(got, "No flags matched") {
 		t.Error(got)
 	}
 	if got := query("--flags", "confirmation", "config"); !strings.Contains(got, "No flags matched") {

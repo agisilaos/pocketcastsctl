@@ -160,17 +160,9 @@ func flagValueHint(command, name string) string {
 	case "email":
 		return "Supply the sign-in address with --email person@example.com. Keep passwords out of command arguments."
 	case "episode-json":
-		return "Pass one quoted object like --episode-json '{\"uuid\":\"YOUR_EPISODE_UUID\"}' without individual fields."
-	case "uuid":
-		return "Copy the episode's uuid from pocketcastsctl queue api ls --json. A row number is not an episode ID."
-	case "podcast":
-		return "Use the show's podcast UUID from the episode data. Omit --podcast if unknown."
-	case "title":
-		return "Quote the full episode title, for example --title 'Morning Edition'."
-	case "published":
-		return "Include a time zone in the RFC3339 timestamp, for example --published 2026-01-02T15:04:05Z."
+		return "Pass one quoted object like --episode-json '{\"uuid\":\"YOUR_EPISODE_UUID\"}' without a positional ID."
 	case "url":
-		return "Use a direct episode audio URL, for example --url https://example.com/episode.mp3."
+		return "Use the Web Player URL, for example --url https://play.pocketcasts.com."
 	case "search":
 		return "Quote a multiword title fragment, for example --search 'weekly news'."
 	case "offset":

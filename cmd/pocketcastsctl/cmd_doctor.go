@@ -522,7 +522,7 @@ func (cli invocation) doctorCodeCatalogForBrowser(fallbackBrowser string, target
 	signInHint := fmt.Sprintf("run `%s` or `%s`", login, importBrowser)
 	initConfig := cli.cliCommand("config init")
 	verify := cli.cliCommand("auth verify")
-	inspectQueue := cli.cliCommand("queue api ls --raw")
+	inspectQueue := cli.cliCommand("queue --count")
 	rejectedHint := fmt.Sprintf("run `%s` or import a fresh browser session", login)
 	rejectedCommands := signInCommands
 	if environmentTokenActive() {
@@ -640,7 +640,7 @@ func (cli invocation) doctorCodeCatalogForBrowser(fallbackBrowser string, target
 			Title:       "Auth validation API unavailable",
 			Description: "Pocket Casts API returned transient server errors during auth validation.",
 			Hint:        fmt.Sprintf("retry later; if persistent, inspect with `%s`", inspectQueue),
-			Check:       "Check for a retry delay before another request. Keep raw queue responses private.",
+			Check:       "Check for a retry delay before another request.",
 			Commands:    []string{inspectQueue},
 		},
 		"doctor.local_player.missing": {

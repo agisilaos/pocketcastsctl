@@ -163,7 +163,7 @@ func TestQueueTerminalScripts(t *testing.T) {
 
 	raw := `{"episodes":[` + legoRow + "]}"
 	queueFixture(t, raw, func(http.ResponseWriter, *http.Request) { t.Error("unexpected enrichment") })
-	for flag, want := range map[string]string{"--plain": "1\tLEGO\t11111111\t\n", "--raw": raw + "\n", "--json": `[
+	for flag, want := range map[string]string{"--plain": "1\tLEGO\t11111111\t\n", "--json": `[
   {
     "podcast": "` + showA + `",
     "published": "",
@@ -599,7 +599,7 @@ func TestInteractiveAddChecksResultOnce(t *testing.T) {
 		t.Setenv(config.EnvAccessToken, "fixture-token")
 		writeSmokeConfig(t, server.URL)
 		cli := newInvocation("pc")
-		code, out := cli.terminalCommand(t, 80, "", "queue", "api", "add", "--uuid", continueA)
+		code, out := cli.terminalCommand(t, 80, "", "queue", "api", "add", continueA)
 		if (code == 0) != present || writes.Load() != 1 || reads.Load() != 1 || (present && !strings.Contains(out, "position 1")) || (!present && !strings.Contains(out, "before retrying")) {
 			t.Fatalf("exit %d: %s", code, out)
 		}

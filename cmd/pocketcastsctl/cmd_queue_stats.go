@@ -72,7 +72,7 @@ func (cli invocation) runQueueSummary(ctx context.Context, cfg config.Config, re
 		return 1
 	}
 	if snapshot.RequireCompleteQueue() != nil {
-		cli.errln(fs.Name() + ": could not read the Up Next queue. Use pocketcastsctl queue --raw to inspect the response.")
+		cli.errln(fs.Name() + ": could not read the Up Next queue.")
 		return 1
 	}
 	page := filters.page(snapshot)

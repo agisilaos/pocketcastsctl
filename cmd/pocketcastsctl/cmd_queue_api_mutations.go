@@ -6,43 +6,28 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
-	"slices"
+
 	"strings"
 
 	"pocketcastsctl/internal/config"
 	"pocketcastsctl/internal/pocketcasts"
 )
 
-var episodeFieldFlags = []string{"uuid", "podcast", "title", "published", "url"}
-
 func (cli invocation) runQueueAPIAdd(args []string, cfg config.Config, ctx context.Context, serverModified string) int {
 	fs := cli.commandFlags("queue api add")
 	dryRun := fs.Bool("dry-run", false, "check Up Next without adding an episode")
-	episodeJSON := fs.String("episode-json", "", "one episode object containing uuid, mutually exclusive with individual fields")
-	uuid := fs.String("uuid", "", "episode UUID (required unless using --episode-json)")
-	podcast := fs.String("podcast", "", "podcast UUID")
-	title := fs.String("title", "", "episode title")
-	published := fs.String("published", "", "episode published RFC3339 timestamp")
-	urlStr := fs.String("url", "", "direct audio URL for the episode, separate from the Web Player page")
-	raw := fs.Bool("raw", false, "output raw JSON response")
+	episodeJSON := fs.String("episode-json", "", "one episode object containing uuid, instead of a positional ID")
 	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
 		return code
 	}
-	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 0); !ok {
-		return code
-	}
-
-	var hasJSON, hasFields bool
+	hasJSON := false
 	fs.Visit(func(f *flag.Flag) {
-		switch {
-		case f.Name == "episode-json":
+		if f.Name == "episode-json" {
 			hasJSON = true
-		case slices.Contains(episodeFieldFlags, f.Name):
-			hasFields = true
 		}
 	})
-	if hasJSON && hasFields {
-		fmt.Fprintln(cli.stderr, "queue api add: use either --episode-json or individual episode flags")
+	if hasJSON && fs.NArg() != 0 || !hasJSON && fs.NArg() > 1 {
+		cli.errln("usage: " + usageText[fs.Name()])
 		return 2
 	}
 	var ep pocketcasts.UpNextEpisode
@@ -52,26 +37,20 @@ func (cli invocation) runQueueAPIAdd(args []string, cfg config.Config, ctx conte
 			return 2
 		}
 	} else {
-		ep = pocketcasts.UpNextEpisode{
-			UUID:      *uuid,
-			Podcast:   strings.TrimSpace(*podcast),
-			Title:     strings.TrimSpace(*title),
-			Published: strings.TrimSpace(*published),
-			URL:       strings.TrimSpace(*urlStr),
-		}
+		ep.UUID = fs.Arg(0)
 	}
 	ep.UUID = strings.TrimSpace(ep.UUID)
 	if ep.UUID == "" {
-		fmt.Fprintln(cli.stderr, "missing episode uuid; provide --uuid or --episode-json")
+		fmt.Fprintln(cli.stderr, "missing episode uuid; provide a full episode UUID or --episode-json")
 		return 2
 	}
 
+	if !pocketcasts.ValidEpisodeUUID(ep.UUID) {
+		cli.errln("queue api add: expected a full episode UUID")
+		return 2
+	}
 	client := cli.newAuthenticatedClient(cfg)
 	if *dryRun {
-		if !pocketcasts.ValidEpisodeUUID(ep.UUID) {
-			cli.errln("queue api add: expected a full episode UUID")
-			return 2
-		}
 		episodes, err := cli.mutationQueue(ctx, client)
 		if err != nil {
 			cli.printQueueError("queue api add", err)
@@ -98,23 +77,21 @@ func (cli invocation) runQueueAPIAdd(args []string, cfg config.Config, ctx conte
 		cli.printQueueError("queue api add failed", err)
 		return 1
 	}
-	if !*raw && cli.playbackTerminal() {
+	if cli.playbackTerminal() {
 		return cli.confirmQueueChange(ctx, client, fs.Name(), queueChange{ids: []string{ep.UUID}, adding: true})
 	}
-	return cli.renderQueueMutation("queue api add", body, *raw)
+	return cli.renderQueueMutation("queue api add", body)
 }
 
 func (cli invocation) runQueueAPIRemove(args []string, cfg config.Config, ctx context.Context, serverModified string) int {
 	fs := cli.commandFlags("queue api rm")
-	raw := fs.Bool("raw", false, "output raw JSON response")
 	dryRun := fs.Bool("dry-run", false, "check full episode UUIDs against Up Next without removing anything")
 	force := fs.Bool("force", false, "remove without confirmation (required for non-interactive removal)")
-	noInput := fs.Bool("no-input", false, "disable prompts (requires --force unless --dry-run)")
 	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
 		return code
 	}
 	client := cli.newAuthenticatedClient(cfg)
-	if fs.NArg() == 0 && (*force || *noInput || !cli.playbackTerminal()) {
+	if fs.NArg() == 0 && (*force || !cli.playbackTerminal()) {
 		cli.errln("usage: pocketcastsctl queue api rm <episode-uuid> [more-uuids...]")
 		return 2
 	}
@@ -151,7 +128,7 @@ func (cli invocation) runQueueAPIRemove(args []string, cfg config.Config, ctx co
 		fmt.Fprintln(cli.stderr, "no uuids provided")
 		return 2
 	}
-	if !*dryRun && !*force && (*noInput || !cli.stdinIsTTY()) {
+	if !*dryRun && !*force && !cli.stdinIsTTY() {
 		cli.errln("queue api rm: non-interactive mode requires --force (or use --dry-run)")
 		return 2
 	}
@@ -216,14 +193,14 @@ func (cli invocation) runQueueAPIRemove(args []string, cfg config.Config, ctx co
 		cli.printQueueError("queue api rm failed", err)
 		return 1
 	}
-	if !*force && !*raw && cli.playbackTerminal() {
+	if !*force && cli.playbackTerminal() {
 		return cli.confirmQueueChange(ctx, client, fs.Name(), queueChange{ids: uuids, removedTitle: removedTitle})
 	}
-	return cli.renderQueueMutation("queue api rm", body, *raw)
+	return cli.renderQueueMutation("queue api rm", body)
 }
 
-func (cli commandHost) renderQueueMutation(command string, body []byte, raw bool) int {
-	if err := cli.printRawOrPrettyJSON(body, raw); err != nil {
+func (cli commandHost) renderQueueMutation(command string, body []byte) int {
+	if err := cli.printResponse(body); err != nil {
 		cli.errf("%s: request succeeded, but writing the response failed: %v. Check Up Next before retrying.\n", command, err)
 		return 1
 	}

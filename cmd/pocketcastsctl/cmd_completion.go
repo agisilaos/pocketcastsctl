@@ -133,20 +133,16 @@ func completionTreeFor(codes doctorCatalog) completionCommand {
 	picker := []completionOption{value("search"), value("limit"), {name: "recent"}, {name: "unplayed"}, {name: "in-progress"}}
 	doctorCodes := slices.Sorted(maps.Keys(codes))
 
-	remove := flags("dry-run", "force", "no-input", "raw")
+	remove := flags("dry-run", "force")
 	table := func(command string) []completionOption {
 		return []completionOption{value("columns", plainTables[command].names()...), {name: "header"}, {name: "jsonl"}}
 	}
-	add := []completionOption{value("episode-json")}
-	for _, name := range episodeFieldFlags {
-		add = append(add, value(name))
-	}
-	add = append(add, flags("raw", "dry-run")...)
+	add := append([]completionOption{value("episode-json")}, flags("dry-run")...)
 	filters := append(flags("unplayed", "in-progress"), value("search"), value("limit"), value("offset"), value("show-id"), value("since"), value("before"), value("audio", audioChoices...), value("publication", publicationChoices...), value("occurrence", occurrenceChoices...))
 	group := func(name string, extra ...completionOption) completionCommand {
 		return leaf(name, slices.Concat(output, filters, table("queue api "+name), []completionOption{value("min-count"), value("top")}, extra)...)
 	}
-	listing := slices.Concat(flags("json", "raw", "plain", "count"), filters, table("queue api ls"))
+	listing := slices.Concat(flags("json", "plain", "count"), filters, table("queue api ls"))
 	tree := completionCommand{children: []completionCommand{
 		{name: "alias", values: shells},
 		helpCompletion(), {name: "version"},
@@ -175,7 +171,7 @@ func completionTreeFor(codes doctorCatalog) completionCommand {
 		{name: "queue", options: listing, children: []completionCommand{
 			{name: "api", children: []completionCommand{
 				leaf("ls", listing...), group("shows"), leaf("stats", slices.Concat(output, filters)...),
-				leaf("add", add...),
+				withOperands("add", add...),
 				withOperands("rm", remove...), withOperands("remove", remove...),
 				withOperands("play", slices.Concat([]completionOption{value("search"), value("web-base")}, flags("dry-run"), browser)...),
 				leaf("pick", slices.Concat(picker, flags("no-play"), browser, []completionOption{value("web-base")})...),
@@ -286,35 +282,23 @@ type exclusion struct {
 }
 
 func completionExclusions() []exclusion {
-	fields := make([]string, len(episodeFieldFlags))
-	for i, name := range episodeFieldFlags {
-		fields[i] = "--" + name
-	}
-	rules := []exclusion{{"--episode-json", fields}}
-	for _, flag := range fields {
-		rules = append(rules, exclusion{flag, []string{"--episode-json"}})
-	}
-	return append(rules, []exclusion{
+	return []exclusion{
 		{"--local", []string{"--browser", "--browser-app", "--url-contains", "--web-base"}},
 		{"--browser", []string{"--local"}},
 		{"--browser-app", []string{"--local"}},
 		{"--url-contains", []string{"--local"}},
 		{"--web-base", []string{"--local"}},
-		{"--unplayed", []string{"--in-progress", "--raw"}},
-		{"--in-progress", []string{"--unplayed", "--raw"}},
+		{"--unplayed", []string{"--in-progress"}},
+		{"--in-progress", []string{"--unplayed"}},
 		{"--watch", []string{"--interactive", "--json", "--plain"}},
 		{"--interactive", []string{"--watch", "--json", "--plain"}},
-		{"--header", []string{"--jsonl", "--json", "--raw", "--count"}},
-		{"--jsonl", []string{"--header", "--json", "--plain", "--raw", "--count"}},
-		{"--columns", []string{"--json", "--raw", "--count"}},
-		{"--json", []string{"--jsonl", "--header", "--columns", "--plain", "--raw", "--count", "--watch", "--interactive"}},
-		{"--plain", []string{"--jsonl", "--json", "--raw", "--count", "--watch", "--interactive"}},
-		{"--raw", []string{"--jsonl", "--header", "--columns", "--json", "--plain", "--count", "--offset", "--show-id", "--unplayed", "--in-progress", "--since", "--before", "--publication", "--occurrence", "--audio"}},
-		{"--count", []string{"--jsonl", "--header", "--columns", "--json", "--plain", "--raw"}},
-		{"--offset", []string{"--raw"}},
-		{"--show-id", []string{"--raw"}},
-		{"--since", []string{"--raw"}}, {"--before", []string{"--raw"}}, {"--publication", []string{"--raw"}}, {"--occurrence", []string{"--raw"}}, {"--audio", []string{"--raw"}},
-	}...)
+		{"--header", []string{"--jsonl", "--json", "--count"}},
+		{"--jsonl", []string{"--header", "--json", "--plain", "--count"}},
+		{"--columns", []string{"--json", "--count"}},
+		{"--json", []string{"--jsonl", "--header", "--columns", "--plain", "--count", "--watch", "--interactive"}},
+		{"--plain", []string{"--jsonl", "--json", "--count", "--watch", "--interactive"}},
+		{"--count", []string{"--jsonl", "--header", "--columns", "--json", "--plain"}},
+	}
 }
 
 // Both array-based shells use the same resolver. The small adapters below

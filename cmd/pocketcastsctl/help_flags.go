@@ -19,7 +19,7 @@ var flagNotes = map[string]string{
 	"--publication": "Select dated, missing or invalid publication values.",
 	"--occurrence":  "Match episode IDs across the full queue before filtering or paging.",
 	"--jsonl":       "Write one JSON object per row. Use --columns to select keys and omit --header.",
-	"--header":      "Start plain output with column names. Omit JSON, JSON Lines, raw and count modes.",
+	"--header":      "Start plain output with column names. Omit JSON, JSON Lines and count modes.",
 
 	"--count":          "Print only the number of matches on this page, including zero.",
 	"--offset":         "Skip N matches before applying the limit. Numbered rows retain original positions.",
@@ -29,7 +29,7 @@ var flagNotes = map[string]string{
 	"--details":        "Include episode and position details in text output.",
 	"--dry-run":        "Resolve the episode without starting playback.",
 	"--email":          "Set the sign-in address without prompting for it.",
-	"--episode-json":   "Pass one quoted episode object instead of individual fields.",
+	"--episode-json":   "Pass one quoted episode object instead of a positional ID.",
 	"--fix":            "Suggest repairs without applying them.",
 	"--force":          "Skip account replacement confirmation. Unset POCKETCASTS_ACCESS_TOKEN first.",
 	"--from-start":     "Play from the beginning even when a saved position exists.",
@@ -45,21 +45,15 @@ var flagNotes = map[string]string{
 	"--no-play":        "Print the chosen episode UUID without opening the Web Player.",
 	"--password-stdin": "Read the password from standard input so it stays out of command arguments.",
 	"--plain":          "Write line-oriented output for shell pipelines.",
-	"--podcast":        "Supply the parent podcast UUID alongside the episode UUID.",
 	"--profile":        "Choose a Chrome or Dia profile directory. Omit for Safari.",
-	"--published":      "Set the publication time as an RFC3339 timestamp with a time zone.",
 	"--quick":          "Skip API validation during Doctor checks.",
-	"--raw":            "Print the original API response for the queue change.",
 	"--recent":         "Sort newest first, keeping queue order for ties and undated episodes last.",
 	"--reveal-secrets": "Expose the API base URL and header values. Keep this output private.",
 	"--saved":          "Read stored settings without defaults or environment overrides.",
 	"--search":         "Filter episodes by a title substring.",
-	"--title":          "Set the episode title. Quote titles containing spaces.",
 	"--top":            "Rank counted groups by frequency and keep the first N. Zero restores default order.",
 	"--unplayed":       "Show episodes without saved progress, excluding conflicting positions.",
-	"--url":            "Provide the direct episode audio URL.",
 	"--url-contains":   "Target a browser tab by a substring of its URL.",
-	"--uuid":           "Supply an episode UUID. The CLI does not resolve queue positions.",
 	"--verify-auth":    "Check the active session against the API when loading the dashboard.",
 	"--watch":          "Refresh the dashboard repeatedly until interrupted or the snapshot limit is reached.",
 	"--web-base":       "Set the Web Player base URL used to build episode links.",
@@ -84,8 +78,6 @@ func flagNote(command, flag string) string {
 		return "Check full episode UUIDs against Up Next without removing anything."
 	case "continue --dry-run":
 		return "List unfinished episodes and positions without choosing a target."
-	case "queue api ls --raw":
-		return "Fetch the full live response, ignoring search and limit."
 	case "web login --browser":
 		return "Open the Web Player and save the selected browser preference."
 	case "web login --browser-app":

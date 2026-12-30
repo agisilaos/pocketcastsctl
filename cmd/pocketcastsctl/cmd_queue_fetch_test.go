@@ -78,7 +78,7 @@ func TestQueueAuthRecoveryAcrossCommands(t *testing.T) {
 		t.Setenv(config.EnvAPIBaseURL, srv.URL)
 		for _, args := range [][]string{
 			{"local", "play", "--dry-run", "1"},
-			{"queue", "api", "add", "--uuid", "test"},
+			{"queue", "api", "add", continueA},
 			{"queue", "api", "rm", "--force", "test"},
 		} {
 			code, out, diag := runForTest(t, args, "")

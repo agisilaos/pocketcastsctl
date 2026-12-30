@@ -99,12 +99,12 @@ func (cli commandHost) renderJSON(command string, v any) int {
 	return 0
 }
 
-func (cli commandHost) printRawOrPrettyJSON(body []byte, raw bool) error {
-	if !raw && len(body) == 0 {
+func (cli commandHost) printResponse(body []byte) error {
+	if len(body) == 0 {
 		return cli.writeLine("ok")
 	}
 	var out bytes.Buffer
-	if raw || json.Indent(&out, bytes.TrimRight(body, " \t\r\n"), "", "  ") != nil {
+	if json.Indent(&out, bytes.TrimRight(body, " \t\r\n"), "", "  ") != nil {
 		out.Reset()
 		out.Grow(len(body) + 1)
 		out.Write(body)

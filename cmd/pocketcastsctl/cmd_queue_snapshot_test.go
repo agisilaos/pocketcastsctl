@@ -20,12 +20,8 @@ func TestQueueListSnapshotOutput(t *testing.T) {
 		{name: "empty human", raw: `{"episodes":[]}`, want: "Up Next is empty. Add an episode in Pocket Casts, then run pocketcastsctl queue api ls again.\n"},
 		{name: "empty JSON", raw: `{"episodes":[]}`, mode: "--json", want: "[]\n"},
 		{name: "empty plain", raw: `{"up_next":{"episodes":[]}}`, mode: "--plain", want: ""},
-		{name: "raw empty", raw: " {\"episodes\":[]} ", mode: "--raw", want: " {\"episodes\":[]} \n"},
-		{name: "raw unknown", raw: " {\"unexpected\": []} ", mode: "--raw", want: " {\"unexpected\": []} \n"},
-		{name: "raw malformed", raw: `{"episodes":`, mode: "--raw", want: "{\"episodes\":\n"},
 		{name: "human fallback", raw: `{"unexpected":[]}`, mode: "", want: "{\n  \"unexpected\": []\n}\n"},
 		{name: "large number fallback", raw: `{"revision":1e400,"id":9007199254740993}`, mode: "--plain", want: "{\n  \"id\": 9007199254740993,\n  \"revision\": 1e400\n}\n"},
-		{name: "raw large number", raw: ` {"revision":1e400} `, mode: "--raw", want: " {\"revision\":1e400} \n"},
 		{name: "malformed fallback", raw: `not JSON`, mode: "--plain", want: "not JSON\n"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -83,8 +79,7 @@ func TestQueueJSONRejectsUnreadableSnapshots(t *testing.T) {
 					t.Error("unexpected podcast lookup")
 				})
 				code, stdout, stderr := runForTest(t, args, "")
-				if code != 1 || stdout != "" || !strings.Contains(stderr, "Could not read the Up Next queue") ||
-					!strings.Contains(stderr, "pocketcastsctl queue --raw") {
+				if code != 1 || stdout != "" || !strings.Contains(stderr, "Could not read the Up Next queue") {
 					t.Fatalf("code=%d stdout=%q stderr=%q", code, stdout, stderr)
 				}
 			})
@@ -152,9 +147,6 @@ func TestQueueRejectsConflictingSources(t *testing.T) {
 					t.Errorf("%s: %d %q %q", cmd, code, out, stderr)
 				}
 			}
-			if code, out, stderr := cli.runForTest(t, []string{"queue", "--raw"}, ""); code != 0 || out != raw+"\n" {
-				t.Errorf("raw: %d %q %q", code, out, stderr)
-			}
 		})
 	}
 }
@@ -184,12 +176,9 @@ func TestQueueListingRequiresCompleteResponse(t *testing.T) {
 			writeSmokeConfig(t, srv.URL)
 			for _, cmd := range []string{"queue", "queue api ls --plain", "queue --json", "queue --header", "queue --columns uuid", "queue api shows --header"} {
 				code, out, stderr := runForTest(t, strings.Fields(cmd), "")
-				if code != 1 || out != "" || !strings.Contains(stderr, "--raw") {
+				if code != 1 || out != "" || strings.Contains(stderr, "--raw") {
 					t.Errorf("%s: %d %q %q", cmd, code, out, stderr)
 				}
-			}
-			if code, out, stderr := runForTest(t, []string{"queue", "--raw"}, ""); code != 0 || out != tc.raw+"\n" {
-				t.Errorf("raw: %d %q %q", code, out, stderr)
 			}
 		})
 	}
@@ -206,7 +195,6 @@ func TestQueueIgnoresAmbiguousProgress(t *testing.T) {
 		{"play --local 1 --dry-run", "dry-run: would play local audio: One (" + continueA + ")\n"},
 		{"play --local 2 --dry-run", "dry-run: would play local audio: Two (" + continueB + ") [from 0:30] (requires mpv)\n"},
 		{"queue api pick --in-progress --no-play", continueB + "\n"},
-		{"queue --raw", raw + "\n"},
 	} {
 		if code, out, stderr := cli.runForTest(t, strings.Fields(tc.cmd), "1\n"); code != 0 || out != tc.want {
 			t.Errorf("%s: %d %q %q, want %q", tc.cmd, code, out, stderr, tc.want)

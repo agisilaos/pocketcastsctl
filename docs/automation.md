@@ -31,8 +31,7 @@ Use `pocketcastsctl help queue api play` for one command's syntax.
 
 Use `pocketcastsctl help --flags` to compare flag meanings across canonical
 commands. Search by description, command words or one exact flag name.
-For example, `pocketcastsctl help --flags queue --raw` distinguishes live
-listings, change responses and compatibility flags. Each result groups
+For example, `pocketcastsctl help --flags --force` groups
 commands where the flag has the same effect. For combinations of flags
 on one command, use `help --list`.
 
@@ -335,7 +334,7 @@ Fields without a position require `--columns`.
 `--columns` selects a comma-separated list in the requested
 order. Use `--columns` with either `--plain` (the default for selected
 columns) or `--jsonl`. These modes are mutually exclusive. `--header`
-adds the names as the first row and requires plain output. Omit `--raw`,
+adds the names as the first row and requires plain output. Omit
 `--count` and `--json`. Names are case sensitive. Empty, unknown and duplicate names
 are errors. Run `pocketcastsctl help --flags --columns` to see the choices.
 
@@ -365,7 +364,7 @@ A missing date leaves the fourth field empty, including the tab before it. Withi
 
 **JSON changes in v0.3.0.** Both `queue --json` and `queue api ls --json` write an episode array on success, including `[]` when no episodes match. If the CLI cannot parse the queue, it exits 1, leaves stdout empty and prints a diagnostic and recovery hint to stderr. Invalid arguments exit 2.
 
-If your script used the fallback payload, switch to `queue api ls --raw` to inspect the response. Human-readable and `--plain` listings can display malformed JSON or unknown payloads for inspection. They reject incomplete or conflicting queues.
+Human-readable and `--plain` listings can display malformed JSON or unknown payloads for inspection. They reject incomplete or conflicting queues.
 
 JSON Lines always disables the fallback. For plain output,
 `--columns` or `--header` disables it too. An unreadable API queue exits 1 with empty stdout. A valid empty
@@ -418,8 +417,6 @@ episode, check the original position in `queue --plain` and use `index:N`.
 
 Two listing details matter when switching commands.
 
-- `queue api ls --raw` returns the unfiltered response even with `--search`
-  or `--limit`. Filters cannot narrow the data that goes into a raw export.
 
 ### Filter and page a queue
 
@@ -428,8 +425,7 @@ UUID from the `podcast` field of `queue --json`. The comparison ignores case.
 Skip entries with an empty podcast ID. An explicitly blank `--show-id` exits 2.
 Add `--in-progress` for a saved position or `--unplayed` for no saved
 position. Conflicting positions are excluded from both. These filters use
-the same Up Next snapshot as the listing. Omit `--raw` when paging or
-filtering by podcast or progress.
+the same Up Next snapshot as the listing.
 
 Account listings apply
 filters first, skip `--offset` matches, then apply `--limit`. Numbered
@@ -476,7 +472,7 @@ the whole queue. `has_show` checks for a podcast ID. `has_time` indicates a pars
 ## Filter by publication, copies or audio
 
 Account listings and queue summaries accept these filters before
-`--offset` and `--limit`. Omit `--raw`. Browser listings and playback selectors
+`--offset` and `--limit`. Playback selectors
 do not take these flags.
 
 - `--since 2026-01-01 --before 2026-02-01` includes January in UTC. The start
@@ -541,8 +537,7 @@ integer. Run `pocketcastsctl help --fields stats` for the complete list.
 
 Both add and removal previews read a fresh, complete Up Next list without writing.
 Piped `queue api rm --dry-run` prints one full UUID per line after validation.
-Missing or repeated targets fail the entire preview. Use `--raw` for the
-server response to a write. Interactive confirmation checks are separate
+Missing or repeated targets fail the entire preview. Interactive confirmation checks are separate
 reads and never retry a write. If the CLI verifies an add or removal but
 cannot print its confirmation, it exits 1 and reports the verified change on
 stderr. Check Up Next before retrying.

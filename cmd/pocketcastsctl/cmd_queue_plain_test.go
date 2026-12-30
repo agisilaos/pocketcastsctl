@@ -46,10 +46,6 @@ func TestQueuePlainFields(t *testing.T) {
 		len(episodes) != 3 || episodes[0].Title != "Design\tNotes\r\nPart 2" {
 		t.Errorf("JSON: code=%d stdout=%q stderr=%q", code, out, err)
 	}
-	code, out, err = runForTest(t, []string{"queue", "--raw"}, "")
-	if code != 0 || err != "" || out != raw+"\n" {
-		t.Errorf("raw: code=%d stdout=%q stderr=%q", code, out, err)
-	}
 }
 
 func TestPlainColumnValidation(t *testing.T) {

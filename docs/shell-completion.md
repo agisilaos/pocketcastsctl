@@ -125,10 +125,7 @@ Try pressing Tab after `pocketcastsctl queue api rm <episode-uuid> --d` (replace
 After `pocketcastsctl doctor --quick --f`, Tab should offer `--fix`.
 Completion also hides incompatible `now` modes and picker filters.
 
-To check the two input forms for `queue api add`, type
-`pocketcastsctl queue api add --uuid= --` and press Tab. The shell
-should omit `--episode-json`. With `--episode-json` supplied, it should
-omit the individual episode fields. Press Ctrl-C to discard the line.
+Type `pocketcastsctl queue api add --ep` and press Tab to complete `--episode-json`. Press Ctrl-C to discard the line.
 These checks require no sign-in.
 
 ## Optional pc alias

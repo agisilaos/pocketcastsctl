@@ -161,8 +161,8 @@ func TestDoctorAuthValidationGuidance(t *testing.T) {
 		want   []string
 	}{
 		{http.StatusUnauthorized, "doctor.auth.invalid", []string{cli.cliCommand("auth verify --json")}},
-		{http.StatusServiceUnavailable, "doctor.auth.api.unavailable", []string{cli.cliCommand("queue api ls --raw")}},
-		{http.StatusGatewayTimeout, "doctor.auth.api.unavailable", []string{cli.cliCommand("queue api ls --raw")}},
+		{http.StatusServiceUnavailable, "doctor.auth.api.unavailable", []string{cli.cliCommand("queue --count")}},
+		{http.StatusGatewayTimeout, "doctor.auth.api.unavailable", []string{cli.cliCommand("queue --count")}},
 		{http.StatusRequestTimeout, "doctor.auth.unverified", []string{cli.cliCommand("auth verify")}},
 		{http.StatusBadRequest, "doctor.auth.unverified", []string{cli.cliCommand("auth verify")}},
 	} {

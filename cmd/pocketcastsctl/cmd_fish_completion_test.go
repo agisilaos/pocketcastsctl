@@ -16,7 +16,7 @@ func TestFishCompletionUsesExactCommandFlags(t *testing.T) {
 	}{
 		{"queue api shows", "--json --plain --search --limit --offset --show-id --audio --since --before --publication --occurrence --unplayed --in-progress --jsonl --header --columns --min-count --top"},
 		{"queue api stats", "--json --plain --search --limit --offset --show-id --audio --since --before --publication --occurrence --unplayed --in-progress"},
-		{"queue api ls", "--jsonl --header --columns --json --plain --raw --search --limit --offset --show-id --audio --since --before --publication --occurrence --unplayed --in-progress --count"},
+		{"queue api ls", "--jsonl --header --columns --json --plain --search --limit --offset --show-id --audio --since --before --publication --occurrence --unplayed --in-progress --count"},
 		{"queue api pick", "--search --limit --recent --unplayed --in-progress --no-play --browser --browser-app --url-contains --web-base"},
 		{"auth status", "--json --plain"},
 		{"auth refresh", "--json --plain"},
@@ -26,7 +26,7 @@ func TestFishCompletionUsesExactCommandFlags(t *testing.T) {
 		{"local status", "--json --plain"},
 		{"config show", "--json --saved --reveal-secrets"},
 		{"config init", "--force"},
-		{"queue api add", "--episode-json --uuid --podcast --title --published --url --raw"},
+		{"queue api add", "--episode-json --dry-run"},
 	} {
 		t.Run(tc.command, func(t *testing.T) {
 			assertCandidates(t, query(t, "--", strings.Fields(tc.command)), strings.Fields(tc.want))
@@ -44,7 +44,6 @@ func TestFishCompletionDescriptions(t *testing.T) {
 		{"alias f", "fish", "Define pc as a Fish wrapper"},
 		{"config init --fo", "--force", "Replace an existing"},
 		{"queue api remove --fo", "--force", "Remove without"},
-		{"queue --ra", "--raw", "Fetch the full"},
 		{"doctor explain doctor.auth.session_m", "doctor.auth.session_missing", ""},
 		{"play --lo", "--local", "Start local playback"},
 		{"help --fl", "--flags", "Compare flag"},

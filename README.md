@@ -313,7 +313,7 @@ Check the [exit code](docs/automation.md#arguments-and-exit-codes) before using 
 
 Use `--json` if you need tabs or line breaks inside fields from `auth`, `setup` or `doctor`. If your scripts set `POCKETCASTS_API_BASE_URL` to spaces or slashes, unset it to use the saved or default endpoint.
 
-For [queue additions](docs/queue.md#add-an-episode), supply a nonblank UUID and use either `--episode-json` or individual episode flags. Combining them now fails before sending the request.
+For [queue additions](docs/queue.md#add-an-episode), supply a full episode UUID or one object with `--episode-json`. Combining the two fails before sending a request.
 
 ## Upgrading from v0.3.0
 

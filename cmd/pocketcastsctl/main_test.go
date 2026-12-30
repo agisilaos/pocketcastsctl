@@ -51,7 +51,7 @@ func TestRedactedConfig(t *testing.T) {
 }
 
 func TestQueueRemoveHelp(t *testing.T) {
-	const usage = "pocketcastsctl queue api rm [--dry-run] [--force] [--no-input] [--raw] [episode-uuid...]"
+	const usage = "pocketcastsctl queue api rm [--dry-run] [--force] [episode-uuid...]"
 	for _, command := range []string{"help queue", "help queue api", "help queue api rm"} {
 		code, stdout, stderr := runForTest(t, strings.Fields(command), "")
 		if code != 0 || stderr != "" || !strings.Contains(stdout, usage) ||
@@ -61,7 +61,7 @@ func TestQueueRemoveHelp(t *testing.T) {
 		}
 	}
 	code, stdout, stderr := runForTest(t, strings.Fields("queue api rm --help"), "")
-	if code != 0 || stdout != "" || !strings.Contains(stderr, "requires --force unless --dry-run") {
+	if code != 0 || stdout != "" || !strings.Contains(stderr, "required for non-interactive removal") {
 		t.Errorf("queue api rm --help: exit %d, stdout %q, stderr %q", code, stdout, stderr)
 	}
 }
@@ -79,13 +79,13 @@ func TestRunQueueHelpFlag(t *testing.T) {
 func TestRunQueueRemoveRequiresForceNonInteractive(t *testing.T) {
 	cli := newInvocation("pc")
 	requests := cli.continueFixture(t, continueOne)
-	for _, command := range []string{"queue api rm episode-1", "queue api rm --no-input episode-1"} {
+	for _, command := range []string{"queue api rm episode-1"} {
 		code, stdout, stderr := cli.runForTest(t, strings.Fields(command), "")
 		if code != 2 || stdout != "" || !strings.Contains(stderr, "non-interactive mode requires --force") {
 			t.Errorf("%s: exit %d, stdout %q, stderr %q", command, code, stdout, stderr)
 		}
 	}
-	code, stdout, stderr := cli.runForTest(t, strings.Fields("queue api rm --no-input --dry-run "+continueA), "")
+	code, stdout, stderr := cli.runForTest(t, strings.Fields("queue api rm --dry-run "+continueA), "")
 	if code != 0 || stdout != continueA+"\n" || stderr != "" {
 		t.Errorf("dry run: exit %d, stdout %q, stderr %q", code, stdout, stderr)
 	}
@@ -99,7 +99,7 @@ func TestRunQueueAPILSMutuallyExclusiveOutputFlags(t *testing.T) {
 	if code != 2 {
 		t.Fatalf("exit code = %d, want 2", code)
 	}
-	if !strings.Contains(stderr, "use only one of --json, --plain, or --raw") {
+	if !strings.Contains(stderr, "use only one of --json or --plain") {
 		t.Fatalf("stderr missing output mode conflict message: %q", stderr)
 	}
 }

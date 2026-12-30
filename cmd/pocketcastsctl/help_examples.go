@@ -26,7 +26,6 @@ var helpExamples = []struct{ task, args string }{
 	{"List commands that support both column selection and JSON Lines.", "help --plain --columns --jsonl"},
 	{"Export dashboard paths related to playback.", "help --json-fields now .web."},
 	{"Find the field for repeated queue entries.", "help --fields stats repeated_entries"},
-	{"Compare the effects of raw output across queue commands.", "help --flags queue --raw"},
 	{"Find commands that can preview a queue change.", "help --plain queue --dry-run"},
 	{"Export the first ten original positions and full IDs without titles.", "queue api ls --limit 10 --columns position,uuid --jsonl"},
 	{"Spot later copies of episodes in a title search.", "queue api ls --search news --columns position,is_repeat,occurrences --header"},

@@ -83,7 +83,7 @@ Previews require a complete, direct queue response. Custom API base URLs can inc
 
 For a recognized empty queue, `queue api ls --json` prints `[]`, the plain listing prints no items, and `now` reports the queue as empty. Playback commands report a parse failure if they cannot read the queue.
 
-[JSON listings](automation.md#queue-output) report a parse failure with exit status 1 and empty stdout. Human-readable and `--plain` listings can still display malformed JSON or an unknown response with no readable episodes for inspection. Use `queue api ls --raw` for the original response.
+[JSON listings](automation.md#queue-output) report a parse failure with exit status 1 and empty stdout. Human-readable and `--plain` listings can still display malformed JSON or an unknown response with no readable episodes for inspection.
 
 Queue listings, playback, and pickers require one complete
 Up Next list. Partial HTTP responses, malformed queue entries, competing queue
@@ -114,14 +114,13 @@ A preview or confirmation checks a fresh list and shows the position and title
 in the terminal. Use each full UUID once. Missing or ambiguous matches stop
 the operation. After an interactive removal the CLI checks the list again.
 Once every selected UUID is absent, the confirmation names the episode
-or gives the number of episodes removed. Use `--raw` for the server response.
+or gives the number of episodes removed.
 If verification fails, check Up Next before retrying. Forced removal skips
 these checks.
 
 > [!WARNING]
 > Keep `--dry-run` for the preview. Check the episode before removing that flag.
 > `--force` skips confirmation and is required for non-interactive removal.
-> `--no-input` disables prompts. By itself it cannot authorize a removal.
 
 ```bash
 pocketcastsctl queue api rm --dry-run EPISODE_UUID
@@ -137,16 +136,12 @@ If stderr accepts another write, the CLI explains why it stopped.
 
 > [!WARNING]
 > Without `--dry-run` this command changes Up Next immediately. Check the episode details first.
-> When using individual flags, quote multiword titles, for example
-> `--title "First Episode"`. On v0.3.0 an unquoted title can be cut short and
-> sent to the server. v0.4.0 rejects extra arguments before sending the request.
 
-Preview with `pocketcastsctl queue api add --dry-run --uuid EPISODE_UUID`.
+Preview with `pocketcastsctl queue api add --dry-run EPISODE_UUID`.
 The preview checks for existing copies and shows any title you supplied.
 An interactive add checks the resulting position without claiming a new copy.
 
-Choose either individual episode flags or `--episode-json`. Both require a
-nonblank UUID. You can use `--raw` with either input format.
+Pass one full episode UUID or use `--episode-json` with a full UUID and optional metadata.
 
 Supply the episode fields for “Play Next” with `--episode-json` using this template.
 
@@ -185,7 +180,7 @@ POCKETCASTS_UP_NEXT_CACHE=1 pocketcastsctl queue api ls --search news
 POCKETCASTS_UP_NEXT_CACHE=1 pocketcastsctl now
 ```
 
-Listings and dashboards use separate snapshots. Edits on another device or a server-side session revocation can take up to five seconds to appear. Unset the variable for a live read. Raw output, watch and interactive modes, auth checks, pickers, playback and mutations always use live data. A displayed index may change before you play it.
+Listings and dashboards use separate snapshots. Edits on another device or a server-side session revocation can take up to five seconds to appear. Unset the variable for a live read. Watch and interactive modes, auth checks, pickers, playback and mutations always use live data. A displayed index may change before you play it.
 
 Each read resolves credentials normally. Snapshots are encrypted and bound to the active credential, API endpoint, request headers and config profile. Two private files under `pocketcastsctl-upnext-v1` in the user cache directory can remain on disk after expiry. Hits never extend the deadline. The CLI invalidates snapshots on queue writes, session changes and rejected credentials. Missing, unsafe, corrupt or expired entries fall back to the API. Only complete, recognized lists up to 2 MiB with compatible HTTP caching directives are eligible.
 
@@ -245,7 +240,7 @@ After search and limit, the terminal listing makes at most one extra request to
 `/user/episodes` for missing names. The lookup reuses the queue read’s credential
 and never triggers a token refresh. It has a three-second timeout.
 Unresolved shows display as `Unknown podcast`. For `queue`, redirected output, `--plain`,
-`--json` and `--raw` skip this lookup and keep their existing formats.
+`--json` skips this lookup.
 
 On macOS and Linux, the CLI caches podcast IDs and names for up to 24 hours
 per entry in an encrypted `podcast-names` file under `pocketcastsctl-upnext-v1`

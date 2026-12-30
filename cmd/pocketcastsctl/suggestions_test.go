@@ -14,7 +14,7 @@ func TestSpellingHints(t *testing.T) {
 		{"help paly", "help play"}, {"config shw", "help config show"}, {"auth verfy", "help auth verify"},
 		{"web statuz", "help web status"}, {"local pausse", "help local pause"},
 		{"setup chek", "help setup check"}, {"queue aip", "help queue api"}, {"queue api pla", "help queue api play"},
-		{"queue api add --titlte=PRIVATE", "--title"}, {"doctor explain doctor.auth.invlaid", "doctor.auth.invalid"},
+		{"queue api add --episode-jsno=PRIVATE", "--episode-json"}, {"doctor explain doctor.auth.invlaid", "doctor.auth.invalid"},
 		{"queue api play --dryrun", "--dry-run"}, {"completion bahs", "bash"},
 	} {
 		code, _, diag := cli.runForTest(t, strings.Fields(tc.command), "")
@@ -44,11 +44,6 @@ func TestFlagValueGuidance(t *testing.T) {
 		"auth import-browser --profile",
 		"auth login --email",
 		"queue api add --episode-json",
-		"queue api add --uuid",
-		"queue api add --podcast",
-		"queue api add --title",
-		"queue api add --published",
-		"queue api add --url",
 		"web login --url",
 		"queue api play 1 --search",
 		"queue --limit",
