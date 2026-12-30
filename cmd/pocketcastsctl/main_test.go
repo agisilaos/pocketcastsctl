@@ -51,7 +51,7 @@ func TestRedactedConfig(t *testing.T) {
 }
 
 func TestQueueRemoveHelp(t *testing.T) {
-	const usage = "pocketcastsctl queue api rm [--dry-run] [--force] [--no-input] [--raw] <episode-uuid...>"
+	const usage = "pocketcastsctl queue api rm [--dry-run] [--force] [--no-input] [--raw] [episode-uuid...]"
 	for _, command := range []string{"help queue", "help queue api", "help queue api rm"} {
 		code, stdout, stderr := runForTest(t, strings.Fields(command), "")
 		if code != 0 || stderr != "" || !strings.Contains(stdout, usage) ||

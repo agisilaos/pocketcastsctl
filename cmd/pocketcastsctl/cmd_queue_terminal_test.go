@@ -667,6 +667,7 @@ func TestInteractiveRemovalReportsOnlyVerifiedEpisodes(t *testing.T) {
 		code      int
 		want      string
 	}{
+		{"picked", nil, `{"episodes":[` + otherRow + `,` + untouched + `]}`, 0, "“Design Notes” is no longer in Up Next."},
 		{"single", []string{firstID}, `{"episodes":[` + otherRow + `,` + untouched + `]}`, 0, "“Design Notes” is no longer in Up Next."},
 		{"batch", []string{firstID, secondID}, `{"episodes":[` + untouched + `]}`, 0, "2 episodes are no longer in Up Next."},
 		{"incomplete", []string{firstID, secondID}, `{"episodes":[` + untouched + `,` + otherRow + `]}`, 1, "Check Up Next before retrying."},
@@ -678,12 +679,20 @@ func TestInteractiveRemovalReportsOnlyVerifiedEpisodes(t *testing.T) {
 				switch r.URL.Path {
 				case "/up_next/list":
 					reads.Add(1)
-					if writes.Load() == 0 {
+					if len(tc.ids) == 0 && reads.Load() == 2 {
+						io.WriteString(w, `{"episodes":[`+otherRow+`,{"uuid":"`+firstID+`","title":"Design Notes"},`+untouched+`]}`)
+					} else if writes.Load() == 0 {
 						io.WriteString(w, `{"episodes":[{"uuid":"`+firstID+`","title":"Design\nNotes"},`+otherRow+`,`+untouched+`]}`)
 					} else {
 						io.WriteString(w, tc.remaining)
 					}
 				case "/up_next/remove":
+					if len(tc.ids) == 0 {
+						body, _ := io.ReadAll(r.Body)
+						if !strings.Contains(string(body), firstID) || strings.Contains(string(body), secondID) {
+							t.Errorf("wrong removal %s", body)
+						}
+					}
 					writes.Add(1)
 					io.WriteString(w, `{"removed":true}`)
 				default:
@@ -696,9 +705,37 @@ func TestInteractiveRemovalReportsOnlyVerifiedEpisodes(t *testing.T) {
 			t.Setenv(config.EnvAccessToken, "fixture-token")
 			cli := newInvocation("pc")
 			args := append([]string{"queue", "api", "rm"}, tc.ids...)
-			code, out := cli.terminalCommand(t, 90, "y\n", args...)
-			if code != tc.code || reads.Load() != 2 || writes.Load() != 1 || !strings.HasSuffix(out, tc.want+"\n") || (code != 0 && strings.Contains(out, "no longer in Up Next")) {
+			t.Setenv("PATH", t.TempDir())
+			input, wantReads := "", int32(2)
+			if len(tc.ids) == 0 {
+				input = "1\n"
+				wantReads++
+			}
+			code, out := cli.terminalSession(t, 90, input, []terminalReply{{"[y/N]: ", "y\n"}}, args...)
+			if code != tc.code || reads.Load() != wantReads || writes.Load() != 1 || !strings.HasSuffix(out, tc.want+"\n") || (code != 0 && strings.Contains(out, "no longer in Up Next")) {
 				t.Fatalf("exit %d, reads %d, writes %d, output %q", code, reads.Load(), writes.Load(), out)
+			}
+		})
+	}
+}
+
+func TestRemovalPickerRechecksSelection(t *testing.T) {
+	for _, tc := range []struct {
+		name, input, second, want string
+		args                      []string
+		code, reads               int32
+	}{
+		{"preview", "1\n", continueOne, "No changes made.", []string{"--dry-run"}, 0, 2},
+		{"gone", "1\n", `{"episodes":[]}`, "found 0. No episodes removed.", nil, 1, 2},
+		{"cancel", "\n", "", "canceled", nil, 1, 1},
+		{"force", "", "", "usage:", []string{"--force"}, 2, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cli := newInvocation("pc")
+			reads := cli.continueFixture(t, continueOne, tc.second)
+			code, out := cli.terminalCommand(t, 90, tc.input, append([]string{"queue", "api", "rm"}, tc.args...)...)
+			if int32(code) != tc.code || reads.Load() != tc.reads || !strings.Contains(out, tc.want) {
+				t.Fatalf("exit %d, reads %d: %s", code, reads.Load(), out)
 			}
 		})
 	}

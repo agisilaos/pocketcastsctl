@@ -88,6 +88,8 @@ pocketcastsctl queue api play 3
 
 ## Queue safety
 
+In a terminal, run `pocketcastsctl queue api rm` without IDs to pick one episode. Use `--dry-run` to preview. The CLI checks the selected ID against a fresh list before asking for confirmation. Press Enter at the confirmation to cancel. Scripts and forced removals require explicit IDs.
+
 Pass each episode UUID as a separate argument to `queue api rm`. A quoted list with embedded line breaks exits 2 before preview or confirmation. A removal preview checks every full UUID against a fresh Up Next list before printing any matches.
 
 **Queue reordering is preview-only.** Clearing and rebuilding Up Next can lose entries if a request fails. Other reorder methods can overwrite edits from another device. When `bump`, `move`, or `dedupe` would change the queue, the command exits with status 1 before sending any changes. Use `--dry-run` to preview the change.

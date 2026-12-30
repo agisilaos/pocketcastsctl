@@ -114,7 +114,7 @@ func (cli invocation) runQueueAPIRemove(args []string, cfg config.Config, ctx co
 		return code
 	}
 	client := cli.newAuthenticatedClient(cfg)
-	if fs.NArg() == 0 {
+	if fs.NArg() == 0 && (*force || *noInput || !cli.playbackTerminal()) {
 		cli.errln("usage: pocketcastsctl queue api rm <episode-uuid> [more-uuids...]")
 		return 2
 	}
@@ -128,6 +128,24 @@ func (cli invocation) runQueueAPIRemove(args []string, cfg config.Config, ctx co
 		if u != "" {
 			uuids = append(uuids, u)
 		}
+	}
+	if fs.NArg() == 0 {
+		episodes, err := cli.mutationQueue(ctx, client)
+		if err != nil {
+			cli.printQueueError(fs.Name(), err)
+			return 1
+		}
+		if len(episodes) == 0 {
+			cli.errln("queue api rm: Up Next is empty")
+			return 1
+		}
+		chosen, err := cli.pickEpisodeInteractive(playbackOccurrences(episodes), pickerMenu{removal: true})
+		if err != nil {
+			cli.errf("%s: %v\n", fs.Name(), err)
+			return 1
+		}
+		// Recheck the selected ID against a fresh list below. The position may have changed.
+		uuids = append(uuids, strings.TrimSpace(chosen.Episode.UUID))
 	}
 	if len(uuids) == 0 {
 		fmt.Fprintln(cli.stderr, "no uuids provided")
