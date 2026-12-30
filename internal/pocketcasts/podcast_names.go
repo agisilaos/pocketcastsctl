@@ -111,11 +111,11 @@ func (c *Client) PodcastNames(ctx context.Context, episodes []UpNextEpisode) map
 	var shows, ids []byte
 	for _, ep := range episodes {
 		show := ep.PodcastKey()
-		if names[show] != "" || !validEpisodeUUID(show) {
+		if names[show] != "" || !ValidEpisodeUUID(show) {
 			continue
 		}
 		p := episodePair{show, ep.EpisodeKey()}
-		if !validEpisodeUUID(p.episode) || pairs[p] {
+		if !ValidEpisodeUUID(p.episode) || pairs[p] {
 			continue
 		}
 		pairs[p] = true

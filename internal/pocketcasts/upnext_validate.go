@@ -107,7 +107,7 @@ func checkedEpisodeID(obj map[string]any) string {
 		}
 		candidate := strings.TrimSpace(episodeString(value))
 		if id == "" {
-			if !validEpisodeUUID(candidate) {
+			if !ValidEpisodeUUID(candidate) {
 				return ""
 			}
 			id = strings.ToLower(candidate)

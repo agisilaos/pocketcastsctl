@@ -197,7 +197,7 @@ var episodeIDKeys = [...]string{"uuid", "episodeUuid", "episode_uuid"}
 
 func episodeID(obj map[string]any) string {
 	id := episodeField(obj, episodeIDKeys[:]...)
-	if !validEpisodeUUID(strings.TrimSpace(id)) {
+	if !ValidEpisodeUUID(strings.TrimSpace(id)) {
 		return ""
 	}
 	return id
@@ -215,7 +215,8 @@ func hex4(s string) bool {
 	return hexDigit[s[0]] && hexDigit[s[1]] && hexDigit[s[2]] && hexDigit[s[3]]
 }
 
-func validEpisodeUUID(s string) bool {
+// ValidEpisodeUUID checks the full, hyphenated UUID format used by Up Next.
+func ValidEpisodeUUID(s string) bool {
 	return len(s) == 36 && s[8] == '-' && s[13] == '-' && s[18] == '-' && s[23] == '-' &&
 		hex4(s) && hex4(s[4:]) && hex4(s[9:]) && hex4(s[14:]) && hex4(s[19:]) &&
 		hex4(s[24:]) && hex4(s[28:]) && hex4(s[32:])

@@ -254,3 +254,15 @@ func TestQueueConsistentFractionalProgress(t *testing.T) {
 		t.Fatalf("progress = %+v, want 15 seconds", got)
 	}
 }
+
+func TestValidEpisodeUUID(t *testing.T) {
+	const id = "aBcd1234-5678-90ab-CDEF-1234567890ab"
+	if !ValidEpisodeUUID(id) {
+		t.Fatal("rejected mixed-case UUID")
+	}
+	for _, invalid := range []string{"", "3", id[:8], id[:35], id + "0", " " + id, id[:8] + "_" + id[9:], id[:35] + "z"} {
+		if ValidEpisodeUUID(invalid) {
+			t.Errorf("accepted %q", invalid)
+		}
+	}
+}

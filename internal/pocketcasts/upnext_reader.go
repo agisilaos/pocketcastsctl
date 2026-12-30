@@ -218,7 +218,7 @@ func (r *queueReader) row() (ep UpNextEpisode, seconds int, ok bool) {
 		switch key {
 		case "uuid":
 			// A canonical UUID has a fixed width and no escape sequences.
-			if len(r.rest) < 38 || r.rest[0] != '"' || r.rest[37] != '"' || !validEpisodeUUID(r.rest[1:37]) {
+			if len(r.rest) < 38 || r.rest[0] != '"' || r.rest[37] != '"' || !ValidEpisodeUUID(r.rest[1:37]) {
 				return ep, 0, false
 			}
 			ep.UUID = r.rest[1:37]

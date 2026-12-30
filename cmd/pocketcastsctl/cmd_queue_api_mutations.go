@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -69,7 +68,7 @@ func (cli invocation) runQueueAPIAdd(args []string, cfg config.Config, ctx conte
 
 	client := cli.newAuthenticatedClient(cfg)
 	if *dryRun {
-		if !fullEpisodeID.MatchString(ep.UUID) {
+		if !pocketcasts.ValidEpisodeUUID(ep.UUID) {
 			cli.errln("queue api add: expected a full episode UUID")
 			return 2
 		}
@@ -141,7 +140,7 @@ func (cli invocation) runQueueAPIRemove(args []string, cfg config.Config, ctx co
 	if *dryRun || !*force {
 		seen := map[string]bool{}
 		for _, id := range uuids {
-			if !fullEpisodeID.MatchString(id) {
+			if !pocketcasts.ValidEpisodeUUID(id) {
 				cli.errln("queue api rm: expected a full episode UUID, not a queue position or prefix")
 				return 2
 			}
@@ -207,8 +206,6 @@ func (cli commandHost) renderQueueMutation(command string, body []byte, raw bool
 	}
 	return 0
 }
-
-var fullEpisodeID = regexp.MustCompile("(?i)^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$")
 
 func (cli invocation) mutationQueue(ctx context.Context, client *pocketcasts.Client) ([]pocketcasts.UpNextEpisode, error) {
 	readCtx, cancel := cli.queueOperationContext(ctx)
