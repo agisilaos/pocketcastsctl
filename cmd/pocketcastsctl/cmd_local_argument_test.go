@@ -60,12 +60,23 @@ func TestLocalPickRejectsExtraArgumentsBeforeFetchingOrPlaying(t *testing.T) {
 			if code != 2 || stdout != "" || !strings.Contains(stderr, "usage: pocketcastsctl local pick") {
 				t.Errorf("want usage error, got code=%d stdout=%q stderr=%q", code, stdout, stderr)
 			}
-			if requests.Load() != 0 || strings.Contains(stderr, "Pick number") {
+			if requests.Load() != 0 || strings.Contains(stderr, "Enter to cancel") {
 				t.Errorf("invalid input reached the picker: requests=%d stderr=%q", requests.Load(), stderr)
 			}
 			if _, err := os.Stat(marker); !os.IsNotExist(err) {
 				t.Errorf("expected no player launch, marker stat error=%v", err)
 			}
 		})
+	}
+}
+
+func TestLocalPreviewRejectsMissingAudio(t *testing.T) {
+	cli := newInvocation("pc")
+	cli.continueFixture(t, `{"episodes":[{"uuid":"`+continueA+`","title":"No audio"}]}`)
+	for _, args := range []string{"local play --dry-run 1", "play --local 1 --dry-run"} {
+		code, out, diag := cli.runForTest(t, strings.Fields(args), "")
+		if code != 1 || out != "" || !strings.Contains(diag, "No audio") || !strings.Contains(diag, "Web Player") {
+			t.Errorf("%s: %d %q %q", args, code, out, diag)
+		}
 	}
 }

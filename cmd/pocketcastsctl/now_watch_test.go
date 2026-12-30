@@ -217,7 +217,7 @@ func TestNowWatchStopsUsingLegacyCredentialAfterLogout(t *testing.T) {
 	if n := calls.Load(); n != 1 {
 		t.Fatalf("got %d authenticated requests, want only the one before logout", n)
 	}
-	if code != 0 || !strings.Contains(out, "Auth   : VERIFIED | source legacy_config") || !strings.Contains(out, "Auth   : MISSING") {
+	if code != 0 || !strings.Contains(out, "CLI: VERIFIED | source legacy_config") || !strings.Contains(out, "Up Next: sign in to the CLI") {
 		t.Fatalf("code=%d output=%q error=%q", code, out, stderr)
 	}
 }
@@ -244,7 +244,7 @@ func TestNowWatchStopsBeforeProbingWithUnsafeConfig(t *testing.T) {
 			defer srv.Close()
 			writeSmokeConfig(t, srv.URL)
 			code, out, stderr := runForTest(t, strings.Fields("now --watch --interval 1ms --max-updates 2"), "")
-			if code != 1 || calls.Load() != 1 || strings.Count(out, "POCKETCASTS NOW") != 1 || !strings.Contains(stderr, tc.want) {
+			if code != 1 || calls.Load() != 1 || strings.Count(out, "Now playing · Web Player") != 1 || !strings.Contains(stderr, tc.want) {
 				t.Fatalf("code=%d requests=%d output=%q error=%q", code, calls.Load(), out, stderr)
 			}
 		})

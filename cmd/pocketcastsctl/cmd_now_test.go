@@ -63,7 +63,7 @@ func TestNowVerifyAuthOutputUsesOneRequest(t *testing.T) {
 					}
 				}
 			} else {
-				want := []string{"POCKETCASTS NOW", "Queue  : READY (1 items) | next: Next episode", "Auth   : VERIFIED | source environment", "Recommended next actions:"}
+				want := []string{"Now playing · Web Player", "Up Next: 1 item | next: Next episode", "CLI: VERIFIED | source environment"}
 				if mode == "plain" {
 					want = []string{"queue_status\tready\n", "queue_total\t1\n", "queue_next_title\tNext episode\n", "auth_status\tverified\n", "auth_present\ttrue\n", "auth_source\tenvironment\n"}
 				}
@@ -118,7 +118,7 @@ func TestNowHumanOutputFailure(t *testing.T) {
 
 			// A choice already waiting on stdin must not run against a partial menu.
 			const choice = "1\n"
-			const prefix = "POCKETCASTS NOW\n=="
+			const prefix = "Now playing · Web"
 			input := strings.NewReader(choice)
 			out := &shortWriter{limit: len(prefix)}
 			var diag strings.Builder

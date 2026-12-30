@@ -73,8 +73,7 @@ func TestSuggestNowActions(t *testing.T) {
 		Queue: NowQueueStatus{Status: "ready", Total: 2, InProgressCount: 1},
 	}).SuggestedCommands()
 	want := [][]string{
-		{"auth", "login"},
-		{"auth", "import-browser", "--browser", "dia"},
+		{"setup"},
 		{"web", "toggle"},
 		{"local", "pick", "--in-progress", "--recent"},
 		{"queue", "api", "pick", "--recent"},

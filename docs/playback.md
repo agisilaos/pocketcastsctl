@@ -134,7 +134,7 @@ pocketcastsctl now --verify-auth
 pocketcastsctl now --json
 ```
 
-`now` merges a Web Player playback snapshot, local status, queue health, auth state, and next-action suggestions in one view. Web Player and local playback collection run concurrently with the API check. With `--verify-auth`, queue health and auth verification share one Up Next request and credential manager; successful authentication does not require a readable queue response. Watch mode reports positions observed from the player at each interval; it does not estimate progress between observations.
+`now` merges a Web Player playback snapshot, local status, queue health and auth state in one view. Use `now --interactive` for numbered next actions. Web Player and local playback collection run concurrently with the API check. With `--verify-auth`, queue health and auth verification share one Up Next request and credential manager; successful authentication does not require a readable queue response. Watch mode reports positions observed from the player at each interval; it does not estimate progress between observations.
 
 In v0.5.0, if stdout reports an error or a short write, `now` prints a
 diagnostic on stderr and exits 1. Watch mode stops before the next refresh.
@@ -145,28 +145,20 @@ still act on a choice supplied through stdin.
 Sample output:
 
 ```text
-POCKETCASTS NOW
-========================================================================
-Updated: 2026-02-13 22:39:30
-Web    : PAUSED
-Episode : Ep. 5 – A Deep Module
-Podcast : Software Design Notes
-Progress: 18:42 / 52:10 (35.9%)
-Local  : STOPPED
-Queue  : READY (4 items, 1 in progress) | next: Ep. 6 – On Being God
-Auth   : CONFIGURED | source environment
-------------------------------------------------------------------------
-Recommended next actions:
-  1. pocketcastsctl web toggle
-  2. pocketcastsctl local pick --in-progress --recent
-  3. pocketcastsctl queue api pick --recent
+Now playing · Web Player paused    Updated 22:39:30
+Ep. 5 – A Deep Module · Software Design Notes
+18:42 / 52:10 (35.9%)
+
+This Mac: stopped
+Up Next: 4 items, 1 in progress | next: Ep. 6 – On Being God
+CLI: CONFIGURED | source environment
 ```
 
 ### Watch intervals and retries
 
 Watch mode starts immediately and fetches fresh data on every update. The interval (default 5 seconds) includes collection and rendering time. Slow updates skip missed intervals without overlapping or catching up. Watch leaves at least half an interval idle and waits at least one interval from the latest request, including a retry or authenticated replay. A shorter interval increases API traffic. After a queue failure, watch waits a full interval after rendering and honors longer `Retry-After` delays. An invalid or ambiguous delay, or one over 20 seconds, stops watch with an error before another request. Press Ctrl-C to cancel.
 
-`now --watch` checks the saved API session before each update. After `auth logout`, the next update shows `MISSING` and skips the queue request unless an environment token is still active. Watch stops if it cannot read the profile or the API base URL changes. Restart it to use the new endpoint.
+`now --watch` checks the saved API session before each update. After `auth logout`, the next update shows sign-in guidance and skips the queue request unless an environment token is still active. Watch stops if it cannot read the profile or the API base URL changes. Restart it to use the new endpoint.
 
 Use `--max-updates N` to stop watch mode after N snapshots; `0` (the default) is unlimited.
 

@@ -30,7 +30,7 @@ func TestHumanOutputKeepsRows(t *testing.T) {
 
 func TestQueueHumanSingleLine(t *testing.T) {
 	cli := newInvocation("pc")
-	cli.continueFixture(t, `{"episodes":[{"uuid":"`+continueA+`","title":"Line\nTwo","published":"A\rB"},{"uuid":"`+continueB+`","title":"Other"}]}`)
+	cli.continueFixture(t, `{"episodes":[{"uuid":"`+continueA+`","url":"https://example.invalid/audio","title":"Line\nTwo","published":"A\rB"},{"uuid":"`+continueB+`","url":"https://example.invalid/audio","title":"Other"}]}`)
 	for _, args := range [][]string{{"queue"}, {"queue", "api", "move", "1", "2", "--dry-run"}, {"play", "1", "--dry-run"}, {"local", "play", "1", "--dry-run"}} {
 		code, out, diag := cli.runForTest(t, args, "")
 		if code != 0 || !strings.Contains(out, "Line Two") || strings.Contains(out, "\r") {

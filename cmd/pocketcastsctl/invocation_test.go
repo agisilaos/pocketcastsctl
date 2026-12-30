@@ -27,7 +27,7 @@ func TestInvocationAdaptersReachDashboard(t *testing.T) {
 		t.Fatalf("dashboard did not use this invocation's adapters and rejected environment credential: %d %q %q", code, out, stderr)
 	}
 	code, out, stderr = cli.runForTest(t, []string{"now"}, "")
-	if code != 0 || !strings.Contains(out, "UNAUTHORIZED") || strings.Contains(out, "(0 items") {
+	if code != 0 || !strings.Contains(out, "Up Next: unauthorized") || strings.Contains(out, "Up Next: 0 items") {
 		t.Fatalf("dashboard reported a size for an unreadable queue: %d %q %q", code, out, stderr)
 	}
 }

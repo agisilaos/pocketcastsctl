@@ -77,7 +77,7 @@ func TestPickEpisodeInteractivePromptEOFCancels(t *testing.T) {
 	if !errors.Is(err, errPickerCanceled) {
 		t.Fatalf("pickEpisodeInteractive() error = %v, want errPickerCanceled", err)
 	}
-	if !strings.Contains(stderr, "Pick number (or blank to cancel):") {
+	if !strings.Contains(stderr, "Play in the Web Player, number (Enter to cancel):") {
 		t.Fatalf("stderr = %q, want prompt", stderr)
 	}
 }
@@ -97,7 +97,7 @@ func runPickerForTest(t *testing.T, candidates []queueOccurrence, stdin string) 
 	var chosen queueOccurrence
 	var pickErr error
 	_, stdout, stderr := newInvocation("pocketcastsctl").runForTestWithRunner(t, nil, stdin, func(cli invocation, _ []string) int {
-		chosen, pickErr = cli.pickEpisodeInteractive(candidates)
+		chosen, pickErr = cli.pickEpisodeInteractive(candidates, pickerMenu{})
 		return 0
 	})
 	return chosen, pickErr, stdout, stderr
@@ -117,7 +117,7 @@ func assertPromptSelection(t *testing.T, chosen queueOccurrence, err error, stdo
 	if !strings.Contains(stderr, " 2. Second episode") {
 		t.Fatalf("stderr = %q, want numbered prompt options", stderr)
 	}
-	if !strings.Contains(stderr, "Pick number (or blank to cancel):") {
+	if !strings.Contains(stderr, "Play in the Web Player, number (Enter to cancel):") {
 		t.Fatalf("stderr = %q, want prompt", stderr)
 	}
 }

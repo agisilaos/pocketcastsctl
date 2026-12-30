@@ -9,19 +9,29 @@ import (
 )
 
 func (cli commandHost) printWebStatusDetails(snapshot browsercontrol.PlaybackSnapshot) {
-	fmt.Fprintf(cli.stdout, "State   : %s\n", strings.ToUpper(string(snapshot.State)))
-	cli.printPlaybackDetailsHuman(snapshot.PlaybackDetails)
+	state := string(snapshot.State)
+	if state != "" {
+		state = strings.ToUpper(state[:1]) + state[1:]
+	}
+	if snapshot.EpisodeTitle != nil {
+		state += " · " + playbackText(snapshot.EpisodeTitle)
+	}
+	fmt.Fprintln(cli.stdout, state)
+	if snapshot.PodcastTitle != nil {
+		fmt.Fprintln(cli.stdout, playbackText(snapshot.PodcastTitle))
+	}
+	cli.printProgress(snapshot.PlaybackDetails)
 }
 
-func (cli commandHost) printPlaybackDetailsHuman(details browsercontrol.PlaybackDetails) {
-	fmt.Fprintf(cli.stdout, "Episode : %s\n", playbackText(details.EpisodeTitle))
-	fmt.Fprintf(cli.stdout, "Podcast : %s\n", playbackText(details.PodcastTitle))
-	fmt.Fprintf(cli.stdout,
-		"Progress: %s / %s (%s)\n",
-		playbackTime(details.PositionSeconds),
-		playbackTime(details.DurationSeconds),
-		playbackPercent(details.ProgressPercent),
-	)
+func (cli commandHost) printProgress(d browsercontrol.PlaybackDetails) {
+	if d.PositionSeconds == nil && d.DurationSeconds == nil && d.ProgressPercent == nil {
+		return
+	}
+	fmt.Fprintf(cli.stdout, "%s / %s", playbackTime(d.PositionSeconds), playbackTime(d.DurationSeconds))
+	if d.ProgressPercent != nil {
+		fmt.Fprintf(cli.stdout, " (%s)", playbackPercent(d.ProgressPercent))
+	}
+	fmt.Fprintln(cli.stdout)
 }
 
 func (cli commandHost) printWebStatusDetailsPlain(snapshot browsercontrol.PlaybackSnapshot) {

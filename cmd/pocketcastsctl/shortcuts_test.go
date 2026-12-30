@@ -40,7 +40,7 @@ func TestShortcutPlaybackAndQueue(t *testing.T) {
 			w.WriteHeader(404)
 			return
 		}
-		fmt.Fprint(w, `{"episodes":[{"uuid":"a1111111-1111-1111-1111-111111111111","title":"Fixture episode","playedUpTo":65}]}`)
+		fmt.Fprint(w, `{"episodes":[{"uuid":"a1111111-1111-1111-1111-111111111111","url":"https://example.invalid/audio","title":"Fixture episode","playedUpTo":65}]}`)
 	}))
 	defer server.Close()
 	t.Setenv(config.EnvConfigPath, filepath.Join(t.TempDir(), "config.json"))

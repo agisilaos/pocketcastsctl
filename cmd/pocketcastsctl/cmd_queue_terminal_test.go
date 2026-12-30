@@ -605,3 +605,40 @@ func TestInteractiveAddChecksResultOnce(t *testing.T) {
 		}
 	}
 }
+
+func TestTerminalPlayerTargets(t *testing.T) {
+	cli := newInvocation("pc")
+	cli.continueFixture(t, continueOne)
+	for _, tc := range []struct{ args, player, detail string }{
+		{"play 1 --dry-run", "Web Player", "Up Next position: 1"},
+		{"play --local 1 --dry-run", "This Mac", "Resume at 1:35 (requires mpv)"},
+		{"local play 1 --dry-run --from-start", "This Mac", "From start"},
+	} {
+		code, out := cli.terminalCommand(t, 90, "", strings.Fields(tc.args)...)
+		for _, want := range []string{"One", "Player: " + tc.player, tc.detail, continueA} {
+			if code != 0 || !strings.Contains(out, want) || strings.Contains(out, "https:") {
+				t.Fatalf("%s: %d %q", tc.args, code, out)
+			}
+		}
+	}
+	installFakeFZF(t, "#!/bin/sh\nexit 2\n")
+	for _, tc := range []struct{ args, detail string }{{"local pick", "Resume at 1:35"}, {"local pick --from-start", "From start"}, {"queue api pick", "Web Player"}} {
+		code, out := cli.terminalCommand(t, 90, "\n", strings.Fields(tc.args)...)
+		if code == 0 || !strings.Contains(out, tc.detail) || !strings.Contains(out, "Enter to cancel") {
+			t.Fatal(tc.args, code, out)
+		}
+	}
+}
+
+func TestWebTerminalControlLabel(t *testing.T) {
+	for _, name := range []string{"pause", "toggle"} {
+		t.Run(name, func(t *testing.T) {
+			cli := newInvocation("pc")
+			cli.setupWebActionFakeOsa(t, `{"clicked":true,"clickedLabel":"Pause"}`)
+			code, out := cli.terminalCommand(t, 90, "", name)
+			if code != 0 || !strings.Contains(out, "Web Player: clicked “Pause”.") {
+				t.Fatal(code, out)
+			}
+		})
+	}
+}

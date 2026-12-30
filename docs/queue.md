@@ -49,6 +49,11 @@ Use `--search` for a title and choose at most one output format, `--json` or `--
 
 ## Choose an episode interactively
 
+In the numbered picker, press Enter without a number to cancel. The prompt
+identifies the player or asks for the episode ID selection. Local choices
+show whether they start from the beginning or resume at a saved position.
+Use `local pick --from-start` to ignore progress.
+
 Use the arrow keys to select an episode in `fzf`. If `fzf` is unavailable or fails, the CLI falls back to a numbered prompt. Pressing Escape or Ctrl-C in `fzf` cancels the command without opening the fallback prompt.
 
 With `queue api pick --no-play`, stdout contains only the selected UUID.
@@ -71,6 +76,10 @@ Picker filters:
 These are available on both `queue api pick` and `local pick`.
 
 ## Play by position
+
+In a terminal, `play 1 --dry-run` shows the Web Player target and position.
+`play --local 1 --dry-run` shows the start time and any mpv requirement.
+A missing audio URL exits 1 for local previews. Neither preview starts audio.
 
 ```bash
 pocketcastsctl queue api ls

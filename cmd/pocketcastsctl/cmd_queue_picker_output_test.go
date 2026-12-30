@@ -43,7 +43,7 @@ func TestPickRequiresCompleteMenuAndPrompt(t *testing.T) {
 				cli.stdin, cli.stdout, cli.stderr = input, &out, tc.stderr
 				code := cli.run(strings.Fields(command))
 				if short, ok := tc.stderr.(*shortWriter); ok {
-					if got := short.buf.String(); strings.Contains(got, "Pick number") || !strings.Contains(got, io.ErrShortWrite.Error()) {
+					if got := short.buf.String(); strings.Contains(got, "Enter to cancel") || !strings.Contains(got, io.ErrShortWrite.Error()) {
 						t.Errorf("expected a short write diagnostic and no complete prompt, got %q", got)
 					}
 				}
@@ -69,7 +69,7 @@ func TestQueuePickNoPlayPrintsOnlySelectedUUID(t *testing.T) {
 	if code != 0 || stdout != uuid+"\n" {
 		t.Fatalf("code=%d stdout=%q stderr=%q; stdout must contain only selected UUID", code, stdout, stderr)
 	}
-	if !strings.Contains(stderr, "1. Choose this episode") || !strings.Contains(stderr, "Pick number") {
+	if !strings.Contains(stderr, "1. Choose this episode") || !strings.Contains(stderr, "Print episode ID for number (Enter to cancel)") {
 		t.Fatalf("picker menu and prompt missing from stderr: %q", stderr)
 	}
 }

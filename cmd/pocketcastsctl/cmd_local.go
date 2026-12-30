@@ -96,7 +96,7 @@ func (cli invocation) runLocalPick(args []string, cfg config.Config) int {
 	if !ok {
 		return 1
 	}
-	chosen, err := cli.pickQueueEpisode(snapshot, filters)
+	chosen, err := cli.pickQueueEpisode(snapshot, filters, pickerMenu{local: true, fromStart: *fromStart, snapshot: snapshot})
 	if err != nil {
 		fmt.Fprintf(cli.stderr, "local pick: %v\n", err)
 		return 1
@@ -132,6 +132,16 @@ func (cli invocation) runLocalPlay(args []string, cfg config.Config) int {
 	}
 	startAt := localStartOffset(snapshot, target.Episode, *fromStart)
 	if *dryRun {
+		ep := target.Episode
+		title := displayField(safeEpisodeTitle(ep))
+		if strings.TrimSpace(ep.URL) == "" {
+			cli.errf("Cannot play %s on this Mac. No audio URL is available. Try the Web Player with pocketcastsctl play %d.\n", title, target.QueueIndex+1)
+			return 1
+		}
+		if cli.stdoutIsTTY() {
+			return cli.plainStatus("local play", cli.writeLine(fmt.Sprintf("%s\nPlayer: This Mac\n%s\nEpisode ID: %s", title, startDescription(startAt), displayField(ep.UUID))))
+		}
+
 		line := fmt.Sprintf("dry-run: would play local audio: %s (%s)", displayField(safeEpisodeTitle(target.Episode)), target.Episode.UUID)
 		if startAt > 0 {
 			line += " [from " + formatHMS(int64(startAt)) + "] (requires mpv)"
@@ -217,7 +227,11 @@ func (cli invocation) runLocalPauseResume(operation, success string, transition 
 	prefix := "local " + operation
 	cli.printWarnings(prefix, snapshot.Warnings)
 	if errors.Is(err, localplayback.ErrNoPlayback) {
-		fmt.Fprintf(cli.stderr, "%s: nothing playing\n", prefix)
+		if operation == "pause" {
+			cli.errln("No local episode to pause.\nTo pause the Web Player, use pocketcastsctl pause.")
+		} else {
+			cli.errln("No paused local episode to resume.\nFor unfinished episodes, use pocketcastsctl continue --local.")
+		}
 		return 1
 	}
 	if err != nil {
@@ -240,6 +254,9 @@ func (cli invocation) runLocalStop() int {
 	if err != nil {
 		fmt.Fprintf(cli.stderr, "local stop: %v\n", err)
 		return 1
+	}
+	if cli.stdoutIsTTY() {
+		return cli.localConfirmation("local stop", cli.writeLine("Local playback is stopped."))
 	}
 	return 0
 }

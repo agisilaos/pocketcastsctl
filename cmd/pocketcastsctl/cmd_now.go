@@ -71,6 +71,9 @@ func (cli invocation) runNow(args []string, cfg config.Config, loadConfig config
 		}
 		view := cli
 		view.stdout = out
+		if !*interactive {
+			s.Actions = nil
+		}
 		view.printNowHuman(s, cfg)
 		cli.printWarnings("now", s.Warnings)
 		if out.err != nil {
@@ -237,47 +240,64 @@ func (cli invocation) runNowInteractive(actions [][]string) int {
 }
 
 func (cli invocation) printNowHuman(s app.NowSnapshot, cfg config.Config) {
-	fmt.Fprintln(cli.stdout, "POCKETCASTS NOW")
-	fmt.Fprintln(cli.stdout, strings.Repeat("=", 72))
-	fmt.Fprintf(cli.stdout, "Updated: %s\n", s.GeneratedAt.Local().Format("2006-01-02 15:04:05"))
+	fmt.Fprintf(cli.stdout, "Now playing · Web Player %s    Updated %s\n", displayField(string(s.Web.State)), s.GeneratedAt.Local().Format("15:04:05"))
 	webError := strings.TrimSpace(s.Web.Error)
 	webHint := ""
 	if webError != "" {
 		target := cli.newBrowserTarget(cfg.Browser, cfg.BrowserApp, cfg.URLContains)
 		webError, webHint = target.failure(errors.New(webError))
 	}
-	fmt.Fprintf(cli.stdout, "Web    : %s%s\n", strings.ToUpper(string(s.Web.State)), formatInlineErr(webError))
-	if webHint != "" {
-		fmt.Fprintln(cli.stdout, "         next:", displayField(webHint))
+	if webError != "" {
+		fmt.Fprintln(cli.stdout, displayField(webError))
 	}
-	cli.printPlaybackDetailsHuman(s.Web.PlaybackDetails)
-	local := strings.ToUpper(string(s.Local.Status))
+	if webHint != "" {
+		fmt.Fprintln(cli.stdout, displayField(webHint))
+	}
+	var titles []string
+	for _, v := range []*string{s.Web.EpisodeTitle, s.Web.PodcastTitle} {
+		if v != nil {
+			titles = append(titles, playbackText(v))
+		}
+	}
+	if len(titles) > 0 {
+		fmt.Fprintln(cli.stdout, strings.Join(titles, " · "))
+	}
+	cli.printProgress(s.Web.PlaybackDetails)
+	local := string(s.Local.Status)
 	if title := strings.TrimSpace(s.Local.Title); title != "" {
 		local += " - " + displayField(title)
 	}
-	fmt.Fprintf(cli.stdout, "Local  : %s%s\n", local, formatInlineErr(s.Local.Error))
-	queue := strings.ToUpper(string(s.Queue.Status))
+	fmt.Fprintf(cli.stdout, "\nThis Mac: %s%s\n", local, formatInlineErr(s.Local.Error))
+	queue := string(s.Queue.Status)
 	if s.Queue.Status.Known() {
-		queue += " (" + strconv.Itoa(s.Queue.Total) + " items"
+		queue = strconv.Itoa(s.Queue.Total) + " item"
+		if s.Queue.Total != 1 {
+			queue += "s"
+		}
 		if s.Queue.InProgressCount > 0 {
 			queue += ", " + strconv.Itoa(s.Queue.InProgressCount) + " in progress"
 		}
-		queue += ")"
+
 		if title := strings.TrimSpace(s.Queue.NextTitle); title != "" {
 			queue += " | next: " + displayField(title)
 		}
 	}
-	fmt.Fprintf(cli.stdout, "Queue  : %s%s\n", queue, formatInlineErr(s.Queue.Error))
-	authLine := strings.ToUpper(string(s.Auth.Status))
-	if s.Auth.Source != "" {
-		authLine += " | source " + string(s.Auth.Source)
+	if s.Auth.Status == app.AuthMissing && !s.Queue.Status.Known() {
+		fmt.Fprintln(cli.stdout, "Up Next: sign in to the CLI with pocketcastsctl setup")
+	} else {
+		fmt.Fprintf(cli.stdout, "Up Next: %s%s\n", queue, formatInlineErr(s.Queue.Error))
+		authLine := strings.ToUpper(string(s.Auth.Status))
+		if s.Auth.Source != "" {
+			authLine += " | source " + string(s.Auth.Source)
+		}
+		if s.Auth.TokenExpiryKnown {
+			authLine += " | expiry " + formatRelativeExpiry(s.Auth.TokenExpiryUnix)
+		}
+		fmt.Fprintf(cli.stdout, "CLI: %s%s\n", authLine, formatInlineErr(s.Auth.Error))
 	}
-	if s.Auth.TokenExpiryKnown {
-		authLine += " | expiry " + formatRelativeExpiry(s.Auth.TokenExpiryUnix)
+	if len(s.Actions) > 0 {
+		fmt.Fprintln(cli.stdout)
 	}
-	fmt.Fprintf(cli.stdout, "Auth   : %s%s\n", authLine, formatInlineErr(s.Auth.Error))
-	fmt.Fprintln(cli.stdout, strings.Repeat("-", 72))
-	fmt.Fprintln(cli.stdout, "Recommended next actions:")
 	// Display the same recommendations as JSON. Interactive dispatch still
 	// takes structured arguments from SuggestedCommands.
 	for i, action := range s.Actions {

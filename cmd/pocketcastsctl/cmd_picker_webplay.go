@@ -114,32 +114,57 @@ func (f pickerFilters) conflict() bool {
 	return f.unplayed && f.inProgress
 }
 
-func (cli commandHost) pickQueueEpisode(snapshot pocketcasts.UpNextSnapshot, filters pickerFilters) (queueOccurrence, error) {
+type pickerMenu struct {
+	local, fromStart, noPlay bool
+	snapshot                 pocketcasts.UpNextSnapshot
+}
+
+func (m pickerMenu) action() string {
+	switch {
+	case m.noPlay:
+		return "Print episode ID for"
+	case m.local && m.fromStart:
+		return "Play from start on this Mac,"
+	case m.local:
+		return "Play on this Mac,"
+	default:
+		return "Play in the Web Player,"
+	}
+}
+
+func startDescription(offset int) string {
+	if offset > 0 {
+		return "Resume at " + formatHMS(int64(offset)) + " (requires mpv)"
+	}
+	return "From start"
+}
+
+func (cli commandHost) pickQueueEpisode(snapshot pocketcasts.UpNextSnapshot, filters pickerFilters, menu pickerMenu) (queueOccurrence, error) {
 	candidates := pickerCandidates(snapshot, filters)
 	if len(candidates) == 0 {
 		return queueOccurrence{}, errors.New("no episodes matched")
 	}
-	return cli.pickEpisodeInteractive(candidates)
+	return cli.pickEpisodeInteractive(candidates, menu)
 }
 
-func (cli commandHost) pickEpisodeInteractive(candidates []queueOccurrence) (queueOccurrence, error) {
+func (cli commandHost) pickEpisodeInteractive(candidates []queueOccurrence, menu pickerMenu) (queueOccurrence, error) {
 	fzfPath, err := cli.lookPath("fzf")
 	if err != nil {
-		return cli.pickWithPrompt(candidates)
+		return cli.pickWithPrompt(candidates, menu)
 	}
 
-	occurrence, err := cli.pickWithFZF(fzfPath, candidates)
+	occurrence, err := cli.pickWithFZF(fzfPath, candidates, menu)
 	if errors.Is(err, errPickerCanceled) {
 		return queueOccurrence{}, err
 	}
 	if err != nil {
 		// If fzf fails (e.g. not running in a TTY), fall back to prompt mode.
-		return cli.pickWithPrompt(candidates)
+		return cli.pickWithPrompt(candidates, menu)
 	}
 	return occurrence, nil
 }
 
-func (cli commandHost) pickWithFZF(fzfPath string, candidates []queueOccurrence) (queueOccurrence, error) {
+func (cli commandHost) pickWithFZF(fzfPath string, candidates []queueOccurrence, menu pickerMenu) (queueOccurrence, error) {
 	cmd := exec.Command(fzfPath, "--prompt=Play> ", "--no-multi", "--ansi")
 	in, err := cmd.StdinPipe()
 	if err != nil {
@@ -155,7 +180,7 @@ func (cli commandHost) pickWithFZF(fzfPath string, candidates []queueOccurrence)
 	// os/exec drains stdout concurrently. Finish producing rows before
 	// returning, even when fzf exits without reading the whole queue.
 	rows := bufio.NewWriter(in)
-	writePickerRows(rows, candidates, "  ")
+	menu.writePickerRows(rows, candidates, "  ")
 	_ = rows.Flush()
 	_ = in.Close()
 	if err := cmd.Wait(); err != nil {
@@ -176,20 +201,23 @@ func (cli commandHost) pickWithFZF(fzfPath string, candidates []queueOccurrence)
 
 // fzf treats each line as a candidate. Keep embedded line breaks and control
 // characters out of both menus so only the picker can supply a row number.
-func writePickerRows(w io.Writer, candidates []queueOccurrence, separator string) {
+func (m pickerMenu) writePickerRows(w io.Writer, candidates []queueOccurrence, separator string) {
 	for i := range candidates {
 		ep := &candidates[i].Episode
 		title := queueText(ep.Title, "(untitled)")
+		if m.local {
+			title += " · " + startDescription(localStartOffset(m.snapshot, *ep, m.fromStart))
+		}
 		if _, err := fmt.Fprintf(w, "%2d%s%s  (%s)\n", i+1, separator, title, shortUUID(ep.UUID)); err != nil {
 			return
 		}
 	}
 }
 
-func (cli commandHost) pickWithPrompt(candidates []queueOccurrence) (queueOccurrence, error) {
+func (cli commandHost) pickWithPrompt(candidates []queueOccurrence, menu pickerMenu) (queueOccurrence, error) {
 	out := cli.checkedStderr()
-	writePickerRows(out, candidates, ". ")
-	fmt.Fprint(out, "Pick number (or blank to cancel): ")
+	menu.writePickerRows(out, candidates, ". ")
+	fmt.Fprint(out, menu.action(), " number (Enter to cancel): ")
 	if out.err != nil {
 		return queueOccurrence{}, fmt.Errorf("write picker: %w", out.err)
 	}

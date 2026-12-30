@@ -70,7 +70,7 @@ func TestLocalPauseResumeWithoutPlayback(t *testing.T) {
 		t.Run(action, func(t *testing.T) {
 			t.Setenv(config.EnvConfigPath, filepath.Join(t.TempDir(), "config.json"))
 			code, stdout, stderr := runForTest(t, []string{"local", action}, "")
-			if code != 1 || stdout != "" || stderr != "local "+action+": nothing playing\n" {
+			if code != 1 || stdout != "" || !strings.Contains(stderr, map[string]string{"pause": "No local episode to pause.", "resume": "No paused local episode to resume."}[action]) {
 				t.Fatalf("code=%d stdout=%q stderr=%q", code, stdout, stderr)
 			}
 			if _, err := os.Stat(config.StatePath()); !os.IsNotExist(err) {

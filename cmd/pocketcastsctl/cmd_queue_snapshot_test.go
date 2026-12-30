@@ -201,7 +201,7 @@ func TestQueueListingRequiresCompleteResponse(t *testing.T) {
 func TestQueueIgnoresAmbiguousProgress(t *testing.T) {
 	cli := newInvocation("pocketcastsctl")
 
-	const raw = `{"episodes":[{"uuid":"` + continueA + `","title":"One"},{"uuid":"` + continueB + `","title":"Two"}],
+	const raw = `{"episodes":[{"uuid":"` + continueA + `","url":"https://example.invalid/audio","title":"One"},{"uuid":"` + continueB + `","url":"https://example.invalid/audio","title":"Two"}],
 		"episodeSync":[{"uuid":"` + continueA + `","episodeUuid":"` + continueB + `","playedUpTo":75},
 		{"episode_uuid":"` + continueB + `","playedUpTo":30}]}`
 	cli.continueFixture(t, raw)
@@ -229,7 +229,7 @@ func TestQueueProgressUUIDSpelling(t *testing.T) {
 		{"uppercase queue", upper, `"episode_uuid":" ` + continueA + ` "`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			cli.continueFixture(t, `{"episodes":[{"uuid":"`+tc.row+`","title":"One"},{"uuid":"`+continueB+`","title":"Two"}],"episodeSync":[{`+tc.sync+`,"playedUpTo":75}]}`)
+			cli.continueFixture(t, `{"episodes":[{"uuid":"`+tc.row+`","url":"https://example.invalid/audio","title":"One"},{"uuid":"`+continueB+`","url":"https://example.invalid/audio","title":"Two"}],"episodeSync":[{`+tc.sync+`,"playedUpTo":75}]}`)
 			for _, check := range []struct{ cmd, want string }{
 				{"play --local 1 --dry-run", "dry-run: would play local audio: One (" + tc.row + ") [from 1:15] (requires mpv)\n"},
 				{"queue api pick --in-progress --no-play", tc.row + "\n"},
@@ -246,7 +246,7 @@ func TestQueueProgressUUIDSpelling(t *testing.T) {
 func TestQueuePublishedUTF8(t *testing.T) {
 	cli := newInvocation("pocketcastsctl")
 
-	cli.continueFixture(t, `{"episodes":[{"uuid":"`+continueA+`","title":"One","published":"2026-12-2éx"}]}`)
+	cli.continueFixture(t, `{"episodes":[{"uuid":"`+continueA+`","url":"https://example.invalid/audio","title":"One","published":"2026-12-2éx"}]}`)
 	for _, tc := range []struct{ cmd, want string }{
 		{"queue --plain", "1\tOne\taaaa1111\t2026-12-2é\n"},
 		{"queue", " 1. One  (aaaa1111)  2026-12-2é\n"},
@@ -259,7 +259,7 @@ func TestQueuePublishedUTF8(t *testing.T) {
 
 func TestQueueExplicitOffsetBeforePosition(t *testing.T) {
 	cli := newInvocation("pocketcastsctl")
-	cli.continueFixture(t, `{"episodes":[{"uuid":"`+continueA+`","title":"One","position":2,"playedTo":75}]}`)
+	cli.continueFixture(t, `{"episodes":[{"uuid":"`+continueA+`","url":"https://example.invalid/audio","title":"One","position":2,"playedTo":75}]}`)
 	code, out, stderr := cli.runForTest(t, strings.Fields("play --local 1 --dry-run"), "")
 	if code != 0 || !strings.Contains(out, "[from 1:15]") {
 		t.Fatalf("exit=%d out=%q err=%q", code, out, stderr)
@@ -284,9 +284,9 @@ func TestQueueConflictingOffsets(t *testing.T) {
 		{"whole and fractional offsets", `"playedUpTo":15`, `{"uuid":"` + continueA + `","playedTo":15.25}` + repeat},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			raw := `{"episodes":[{"uuid":"` + continueA + `","title":"One",` + tc.offsets + `},
-				{"uuid":"` + continueB + `","title":"Two","playedUpTo":30,"played_up_to":30,"position":2},
-				{"uuid":"` + unplayed + `","title":"Three","playedUpTo":0}],
+			raw := `{"episodes":[{"uuid":"` + continueA + `","url":"https://example.invalid/audio","title":"One",` + tc.offsets + `},
+				{"uuid":"` + continueB + `","url":"https://example.invalid/audio","title":"Two","playedUpTo":30,"played_up_to":30,"position":2},
+				{"uuid":"` + unplayed + `","url":"https://example.invalid/audio","title":"Three","playedUpTo":0}],
 				"episodeSync":[` + tc.syncRows + `]}`
 			cli.continueFixture(t, raw)
 			if code, out, stderr := cli.runForTest(t, strings.Fields("play --local 1 --dry-run"), ""); code != 0 || out != "dry-run: would play local audio: One ("+continueA+")\n" {

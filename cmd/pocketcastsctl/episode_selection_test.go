@@ -24,12 +24,12 @@ func selectionFixture(t *testing.T) {
 			return
 		}
 		fmt.Fprint(w, `{"episodes":[
- {"uuid":"abcdefab-1111-1111-1111-111111111111","title":"Weather"},
- {"uuid":"abcdefab-2222-2222-2222-222222222222","title":"Design Engineering","playedUpTo":95},
- {"uuid":"12345678-3333-3333-3333-333333333333","title":"Design"},
- {"uuid":"00000001-4444-4444-4444-444444444444","title":"1984"},
- {"uuid":"ff123456-5555-5555-5555-555555555555","title":"-Intro"},
- {"uuid":"bb123456-6666-6666-6666-666666666666","title":"--local"}
+ {"uuid":"abcdefab-1111-1111-1111-111111111111","url":"https://example.invalid/audio","title":"Weather"},
+ {"uuid":"abcdefab-2222-2222-2222-222222222222","url":"https://example.invalid/audio","title":"Design Engineering","playedUpTo":95},
+ {"uuid":"12345678-3333-3333-3333-333333333333","url":"https://example.invalid/audio","title":"Design"},
+ {"uuid":"00000001-4444-4444-4444-444444444444","url":"https://example.invalid/audio","title":"1984"},
+ {"uuid":"ff123456-5555-5555-5555-555555555555","url":"https://example.invalid/audio","title":"-Intro"},
+ {"uuid":"bb123456-6666-6666-6666-666666666666","url":"https://example.invalid/audio","title":"--local"}
  ]}`)
 	}))
 	t.Cleanup(srv.Close)
@@ -328,7 +328,7 @@ func TestPlaybackRequiresCompleteQueue(t *testing.T) {
 func TestPlaybackStaleShortID(t *testing.T) {
 	cli := newInvocation("pocketcastsctl")
 
-	cli.continueFixture(t, `{"episodes":[{"uuid":"abcdefab-1111-1111-1111-111111111111","title":"Cafe Society"},{"uuid":"98765432-1111-1111-1111-111111111111","title":"A-B"}]}`)
+	cli.continueFixture(t, `{"episodes":[{"uuid":"abcdefab-1111-1111-1111-111111111111","url":"https://example.invalid/audio","title":"Cafe Society"},{"uuid":"98765432-1111-1111-1111-111111111111","url":"https://example.invalid/audio","title":"A-B"}]}`)
 	for _, route := range [][]string{{"play"}, {"local", "play"}} {
 		for _, sel := range []string{"cafe", "CAFE"} {
 			code, out, stderr := cli.runForTest(t, append(route, "--dry-run", sel), "")

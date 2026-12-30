@@ -41,6 +41,10 @@ func (cli invocation) runQueueAPIPlay(args []string, cfg config.Config, ctx cont
 		return 2
 	}
 	if *dryRun {
+		if cli.stdoutIsTTY() {
+			return cli.plainStatus("queue api play", cli.writeLine(fmt.Sprintf("%s\nPlayer: Web Player\nUp Next position: %d\nEpisode ID: %s", displayField(safeEpisodeTitle(target.Episode)), target.QueueIndex+1, displayField(target.Episode.UUID))))
+		}
+
 		line := fmt.Sprintf("dry-run: would play in web player: %s (%s)", displayField(safeEpisodeTitle(target.Episode)), target.Episode.UUID)
 		return cli.plainStatus("queue api play", cli.writeLine(line))
 	}
@@ -77,7 +81,7 @@ func (cli invocation) runQueueAPIPick(args []string, cfg config.Config, ctx cont
 	if !ok {
 		return 1
 	}
-	chosen, err := cli.pickQueueEpisode(snapshot, filters)
+	chosen, err := cli.pickQueueEpisode(snapshot, filters, pickerMenu{noPlay: *noPlay})
 	if err != nil {
 		fmt.Fprintf(cli.stderr, "queue api pick: %v\n", err)
 		return 1

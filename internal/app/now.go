@@ -261,8 +261,7 @@ func (s NowSnapshot) SuggestedCommands() [][]string {
 			add("auth", "status")
 			add("auth", "verify")
 		} else {
-			add("auth", "login")
-			add("auth", "import-browser", "--browser", "dia")
+			add("setup")
 		}
 	}
 	switch s.Web.State {

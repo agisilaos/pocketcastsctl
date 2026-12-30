@@ -40,10 +40,9 @@ func TestWebStatusDetailsRendersHumanSnapshot(t *testing.T) {
 		t.Fatalf("exit code = %d, want 0; stderr=%q", code, stderr)
 	}
 	want := strings.Join([]string{
-		"State   : PLAYING",
-		"Episode : Episode 7",
-		"Podcast : The Podcast",
-		"Progress: 12:34 / 45:00 (27.9%)",
+		"Playing · Episode 7",
+		"The Podcast",
+		"12:34 / 45:00 (27.9%)",
 		"",
 	}, "\n")
 	if stdout != want {
@@ -139,10 +138,7 @@ func TestWebStatusPartialSnapshotPreservesState(t *testing.T) {
 		t.Fatalf("details exit code = %d, want 0; stderr=%q", code, stderr)
 	}
 	for _, want := range []string{
-		"State   : PAUSED\n",
-		"Episode : unknown\n",
-		"Podcast : unknown\n",
-		"Progress: unknown / unknown (unknown)\n",
+		"Paused\n",
 	} {
 		if !strings.Contains(stdout, want) {
 			t.Fatalf("partial details missing %q:\n%s", want, stdout)
@@ -198,10 +194,9 @@ func TestNowHumanIncludesWebPlaybackSnapshot(t *testing.T) {
 		t.Fatalf("exit code = %d, want 0; stderr=%q", code, stderr)
 	}
 	for _, want := range []string{
-		"Web    : PLAYING\n",
-		"Episode : Episode 7\n",
-		"Podcast : The Podcast\n",
-		"Progress: 12:34 / 45:00 (27.9%)\n",
+		"Web Player playing",
+		"Episode 7 · The Podcast\n",
+		"12:34 / 45:00 (27.9%)\n",
 	} {
 		if !strings.Contains(stdout, want) {
 			t.Fatalf("stdout missing %q:\n%s", want, stdout)
@@ -232,7 +227,7 @@ func TestNowPlainIncludesWebPlaybackSnapshot(t *testing.T) {
 func TestWebTextOutputFailure(t *testing.T) {
 	for _, tc := range []struct{ command, reply, prefix string }{
 		{"web status", richWebPlaybackSnapshotJSON, "play"},
-		{"web status --details", richWebPlaybackSnapshotJSON, "State   : PLAYING\nEpisode : Epi"},
+		{"web status --details", richWebPlaybackSnapshotJSON, "Playing · Episode 7\nThe Podcas"},
 	} {
 		t.Run(tc.command, func(t *testing.T) {
 			cli := newInvocation("pc")

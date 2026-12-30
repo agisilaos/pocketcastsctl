@@ -254,7 +254,7 @@ func TestRunNowInteractiveSkip(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit code = %d, want 0; stderr=%q", code, stderr)
 	}
-	if !strings.Contains(stdout, "POCKETCASTS NOW") {
+	if !strings.Contains(stdout, "Now playing · Web Player") {
 		t.Fatalf("stdout missing now dashboard: %q", stdout)
 	}
 	if !strings.Contains(stderr, "Run suggested action number") {
@@ -277,7 +277,7 @@ func TestRunNowWatchMaxUpdatesOne(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit code = %d, want 0; stderr=%q", code, stderr)
 	}
-	if !strings.Contains(stdout, "POCKETCASTS NOW") {
+	if !strings.Contains(stdout, "Now playing · Web Player") {
 		t.Fatalf("stdout missing now dashboard header: %q", stdout)
 	}
 }
