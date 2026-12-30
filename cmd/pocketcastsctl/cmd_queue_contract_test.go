@@ -224,3 +224,32 @@ func TestVerifiedQueueChangeShortWrite(t *testing.T) {
 		t.Fatalf("expected one verification read per change, got %d", reads.Load())
 	}
 }
+
+func TestQueueRemoveBatchValidation(t *testing.T) {
+	upper := strings.ToUpper(continueA)
+	row := `{"uuid":" ` + upper + ` ","title":"First"}`
+	other := `{"uuid":"` + continueB + `","title":"Other"}`
+	cli := newInvocation("pc")
+	reads := cli.continueFixture(t,
+		`{"episodes":[`+row+`,`+other+`]}`,
+		`{"episodes":[`+other+`]}`,
+		`{"episodes":[`+row+`,`+other+`,{"uuid":"`+continueA+`","title":"Again"},`+row+`]}`)
+	for _, tc := range []struct {
+		second    string
+		code      int
+		out, diag string
+	}{
+		{strings.ToUpper(continueB), 2, "", "queue api rm: duplicate episode UUID\n"},
+		{continueA, 0, continueB + "\n" + upper + "\n", ""},
+		{continueA, 1, "", "queue api rm: expected one match for " + continueA + " in Up Next, found 0. No episodes removed.\n"},
+		{continueA, 1, "", "queue api rm: expected one match for " + continueA + " in Up Next, found 3. No episodes removed.\n"},
+	} {
+		code, out, diag := cli.runForTest(t, []string{"queue", "api", "rm", "--dry-run", continueB, tc.second}, "")
+		if code != tc.code || out != tc.out || diag != tc.diag {
+			t.Errorf("exit %d, stdout %q, stderr %q", code, out, diag)
+		}
+	}
+	if reads.Load() != 3 {
+		t.Fatalf("got %d list reads, want 3", reads.Load())
+	}
+}

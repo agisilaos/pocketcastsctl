@@ -659,6 +659,7 @@ func TestShowNamesOnlyForHumanReports(t *testing.T) {
 }
 
 func TestInteractiveRemovalReportsOnlyVerifiedEpisodes(t *testing.T) {
+	const untouched = `{"uuid":"` + continueA + `","title":"Untouched"}`
 	for _, tc := range []struct {
 		name      string
 		ids       []string
@@ -666,9 +667,10 @@ func TestInteractiveRemovalReportsOnlyVerifiedEpisodes(t *testing.T) {
 		code      int
 		want      string
 	}{
-		{"single", []string{firstID}, `{"episodes":[]}`, 0, "“Design Notes” is no longer in Up Next."},
-		{"batch", []string{firstID, secondID}, `{"episodes":[]}`, 0, "2 episodes are no longer in Up Next."},
-		{"incomplete", []string{firstID, secondID}, `{"episodes":[` + otherRow + `]}`, 1, "Check Up Next before retrying."},
+		{"single", []string{firstID}, `{"episodes":[` + otherRow + `,` + untouched + `]}`, 0, "“Design Notes” is no longer in Up Next."},
+		{"batch", []string{firstID, secondID}, `{"episodes":[` + untouched + `]}`, 0, "2 episodes are no longer in Up Next."},
+		{"incomplete", []string{firstID, secondID}, `{"episodes":[` + untouched + `,` + otherRow + `]}`, 1, "Check Up Next before retrying."},
+		{"repeated", []string{firstID, secondID}, `{"episodes":[` + untouched + `,` + otherRow + `,` + otherRow + `]}`, 1, "unexpected number of matches for " + secondID + ": 2). Check Up Next before retrying."},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var reads, writes atomic.Int32
@@ -677,7 +679,7 @@ func TestInteractiveRemovalReportsOnlyVerifiedEpisodes(t *testing.T) {
 				case "/up_next/list":
 					reads.Add(1)
 					if writes.Load() == 0 {
-						io.WriteString(w, `{"episodes":[{"uuid":"`+firstID+`","title":"Design\nNotes"},`+otherRow+`]}`)
+						io.WriteString(w, `{"episodes":[{"uuid":"`+firstID+`","title":"Design\nNotes"},`+otherRow+`,`+untouched+`]}`)
 					} else {
 						io.WriteString(w, tc.remaining)
 					}

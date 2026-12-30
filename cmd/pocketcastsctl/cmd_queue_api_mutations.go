@@ -157,14 +157,15 @@ func (cli invocation) runQueueAPIRemove(args []string, cfg config.Config, ctx co
 			cli.printQueueError("queue api rm", err)
 			return 1
 		}
+		matches := episodeMatches(episodes, uuids)
 		var preview strings.Builder
 		for j, id := range uuids {
-			positions := episodePositions(episodes, id)
-			if len(positions) != 1 {
-				cli.errf("queue api rm: expected one match for %s in Up Next, found %d. No episodes removed.\n", id, len(positions))
+			match := matches[j]
+			if match.count != 1 {
+				cli.errf("queue api rm: expected one match for %s in Up Next, found %d. No episodes removed.\n", id, match.count)
 				return 1
 			}
-			i := positions[0]
+			i := match.index
 			if len(uuids) == 1 {
 				removedTitle = displayField(safeEpisodeTitle(episodes[i]))
 			}
@@ -228,6 +229,35 @@ func episodePositions(episodes []pocketcasts.UpNextEpisode, id string) []int {
 	return matches
 }
 
+type episodeMatch struct {
+	index int
+	count int
+}
+
+// Batch removals supply distinct full UUIDs. Keep results in request order.
+func episodeMatches(episodes []pocketcasts.UpNextEpisode, ids []string) []episodeMatch {
+	matches := make([]episodeMatch, len(ids))
+	if len(ids) == 1 {
+		positions := episodePositions(episodes, ids[0])
+		if len(positions) > 0 {
+			matches[0] = episodeMatch{index: positions[0], count: len(positions)}
+		}
+		return matches
+	}
+	requested := make(map[string]int, len(ids))
+	for j, id := range ids {
+		requested[strings.ToLower(id)] = j
+	}
+	for i := range episodes {
+		key := strings.ToLower(strings.TrimSpace(episodes[i].UUID))
+		if j, ok := requested[key]; ok {
+			matches[j].index = i
+			matches[j].count++
+		}
+	}
+	return matches
+}
+
 type queueChange struct {
 	ids          []string
 	adding       bool
@@ -236,16 +266,19 @@ type queueChange struct {
 
 func (cli invocation) confirmQueueChange(ctx context.Context, client *pocketcasts.Client, command string, change queueChange) int {
 	episodes, err := cli.mutationQueue(ctx, client)
-	if err == nil {
-		for _, id := range change.ids {
-			matches := episodePositions(episodes, id)
-			if change.adding && len(matches) == 1 {
-				i := matches[0]
-				_, err := fmt.Fprintf(cli.checkedStdout(), "Confirmed in Up Next at position %d: %s\n", i+1, displayField(episodes[i].Title))
-				return cli.queueConfirmationStatus(command, err)
-			}
-			if change.adding || len(matches) > 0 {
-				err = fmt.Errorf("unexpected number of matches for %s: %d", displayField(id), len(matches))
+	if err == nil && change.adding {
+		id := change.ids[0]
+		matches := episodePositions(episodes, id)
+		if len(matches) == 1 {
+			i := matches[0]
+			_, err := fmt.Fprintf(cli.checkedStdout(), "Confirmed in Up Next at position %d: %s\n", i+1, displayField(episodes[i].Title))
+			return cli.queueConfirmationStatus(command, err)
+		}
+		err = fmt.Errorf("unexpected number of matches for %s: %d", displayField(id), len(matches))
+	} else if err == nil {
+		for j, match := range episodeMatches(episodes, change.ids) {
+			if match.count > 0 {
+				err = fmt.Errorf("unexpected number of matches for %s: %d", displayField(change.ids[j]), match.count)
 				break
 			}
 		}
