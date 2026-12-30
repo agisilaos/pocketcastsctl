@@ -36,17 +36,12 @@ func TestRedactedConfig(t *testing.T) {
 		},
 	}
 
-	redacted := redactedConfig(cfg, false)
+	redacted := redactedConfig(cfg)
 	if got := redacted.APIHeaders["Authorization"]; got != "[redacted]" {
 		t.Fatalf("redacted header = %q, want [redacted]", got)
 	}
 	if got := redacted.APIHeaders["X-Empty"]; got != "" {
 		t.Fatalf("empty header = %q, want empty", got)
-	}
-
-	revealed := redactedConfig(cfg, true)
-	if got := revealed.APIHeaders["Authorization"]; got != "Bearer abc123" {
-		t.Fatalf("revealed header = %q, want original value", got)
 	}
 }
 

@@ -45,7 +45,6 @@ var flagNotes = map[string]string{
 	"--profile":        "Choose a Chrome or Dia profile directory. Omit for Safari.",
 	"--quick":          "Skip API validation during Doctor checks.",
 	"--recent":         "Sort newest first, keeping queue order for ties and undated episodes last.",
-	"--reveal-secrets": "Expose the API base URL and header values. Keep this output private.",
 	"--saved":          "Read stored settings without defaults or environment overrides.",
 	"--search":         "Filter episodes by a title substring.",
 	"--top":            "Show the N podcasts with the most entries, breaking ties by first position.",

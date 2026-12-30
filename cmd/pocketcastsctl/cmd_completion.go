@@ -150,7 +150,7 @@ func completionTreeFor(codes doctorCatalog) completionCommand {
 		leaf("setup", onboarding...),
 		{name: "config", children: []completionCommand{
 			leaf("sources", slices.Concat(output, table("config sources"), flags("overrides"), []completionOption{value("setting", sourceSettings...)})...),
-			leaf("init", flags("force")...), leaf("path"), leaf("show", flags("json", "reveal-secrets", "saved")...),
+			leaf("init", flags("force")...), leaf("path"), leaf("show", flags("json", "saved")...),
 			{name: "set", children: []completionCommand{{name: "browser", values: browsers}}},
 		}},
 		{name: "auth", children: []completionCommand{

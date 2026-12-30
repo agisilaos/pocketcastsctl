@@ -8,7 +8,7 @@
 For example, `pocketcastsctl config set --help` prints the same usage as
 `pocketcastsctl help config set`, even if the config file is damaged.
 
-By default, `config show` hides nonempty `api_headers` values and replaces
+`config show` hides nonempty `api_headers` values and replaces
 `api_base_url` with `[redacted]` if it contains user information, a query or a
 fragment, or cannot be parsed as an absolute HTTP or HTTPS URL. This also
 applies to `--saved`.
@@ -26,8 +26,6 @@ pocketcastsctl config show --saved
 pocketcastsctl config show --json
 pocketcastsctl config set browser safari
 ```
-
-Only use `config show --json --reveal-secrets` in a private terminal. Keep its output out of logs and bug reports.
 
 `config show` displays the effective runtime configuration after defaults and
 environment settings are resolved. Active settings name the environment variables that override the file. Saved settings omit absent fields and label explicit empty strings. `config show --saved` displays only known

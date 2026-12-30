@@ -81,7 +81,6 @@ func (cli commandHost) configLoadFailure(err error) int {
 func (cli invocation) runConfigShow(args []string) int {
 	fs := cli.commandFlags("config show")
 	jsonOut := fs.Bool("json", false, "output JSON")
-	reveal := fs.Bool("reveal-secrets", false, "show raw api_base_url and api_headers values")
 	saved := fs.Bool("saved", false, "show persisted values without defaults or environment settings")
 	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
 		return code
@@ -105,7 +104,7 @@ func (cli invocation) runConfigShow(args []string) int {
 			}
 			return 1
 		}
-		outCfg := redactedSavedConfig(cfg, *reveal)
+		outCfg := redactedSavedConfig(cfg)
 		if *jsonOut {
 			return cli.renderJSON("config show", outCfg)
 		}
@@ -119,7 +118,7 @@ func (cli invocation) runConfigShow(args []string) int {
 	if err != nil {
 		return cli.configLoadFailure(err)
 	}
-	outCfg := redactedConfig(cfg, *reveal)
+	outCfg := redactedConfig(cfg)
 	if *jsonOut {
 		return cli.renderJSON("config show", outCfg)
 	}
@@ -234,23 +233,14 @@ func (cli commandHost) printAPIHeaders(headers map[string]string) {
 	}
 }
 
-func redactedConfig(cfg config.Config, reveal bool) config.Config {
+func redactedConfig(cfg config.Config) config.Config {
 	out := cfg
-	if reveal {
-		if out.APIHeaders == nil {
-			out.APIHeaders = map[string]string{}
-		}
-		return out
-	}
 	out.APIBaseURL = redactedAPIBaseURL(out.APIBaseURL)
 	out.APIHeaders = redactedHeaders(out.APIHeaders)
 	return out
 }
 
-func redactedSavedConfig(cfg config.SavedConfig, reveal bool) config.SavedConfig {
-	if reveal {
-		return cfg
-	}
+func redactedSavedConfig(cfg config.SavedConfig) config.SavedConfig {
 	if cfg.APIBaseURL != nil {
 		base := redactedAPIBaseURL(*cfg.APIBaseURL)
 		cfg.APIBaseURL = &base

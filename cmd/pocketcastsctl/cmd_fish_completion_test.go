@@ -24,7 +24,7 @@ func TestFishCompletionUsesExactCommandFlags(t *testing.T) {
 		{"auth logout", "--json --plain"},
 		{"pick --local", "--search --limit --recent --unplayed --in-progress --from-start"},
 		{"local status", "--json --plain"},
-		{"config show", "--json --saved --reveal-secrets"},
+		{"config show", "--json --saved"},
 		{"config init", "--force"},
 		{"queue add", "--episode-json --dry-run"},
 	} {

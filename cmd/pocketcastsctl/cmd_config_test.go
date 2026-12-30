@@ -65,14 +65,11 @@ func TestRedactedAPIBaseURL(t *testing.T) {
 			raw := tc.raw
 			effective := config.Config{APIBaseURL: raw}
 			saved := config.SavedConfig{APIBaseURL: &raw}
-			if got := redactedConfig(effective, false).APIBaseURL; got != tc.want {
+			if got := redactedConfig(effective).APIBaseURL; got != tc.want {
 				t.Errorf("effective URL = %q, want %q", got, tc.want)
 			}
-			if got := redactedSavedConfig(saved, false).APIBaseURL; got == nil || *got != tc.want {
+			if got := redactedSavedConfig(saved).APIBaseURL; got == nil || *got != tc.want {
 				t.Errorf("saved URL without headers should display %q", tc.want)
-			}
-			if redactedConfig(effective, true).APIBaseURL != tc.raw || *redactedSavedConfig(saved, true).APIBaseURL != tc.raw {
-				t.Error("explicit reveal lost the original URL")
 			}
 		})
 	}
@@ -440,5 +437,23 @@ func TestConfigHumanSourceAndReset(t *testing.T) {
 	code, out, diag := runForTest(t, []string{"config", "show"}, "")
 	if code != 0 || !strings.Contains(out, "Active settings\nBrowser: Safari (from POCKETCASTS_BROWSER)") {
 		t.Fatalf("%d %s %s", code, out, diag)
+	}
+}
+
+func TestConfigShowRejectsReveal(t *testing.T) {
+	t.Setenv(config.EnvConfigPath, filepath.Join(t.TempDir(), "config.json"))
+	cfg := config.Default()
+	cfg.APIHeaders["X-Example"] = "private-fixture"
+	writeEffectiveConfigForTest(t, cfg)
+	for _, cmd := range []string{"config show", "config show --saved", "config show --json", "config show --saved --json"} {
+		args := strings.Fields(cmd)
+		code, out, diag := runForTest(t, args, "")
+		if code != 0 || !strings.Contains(out, "[redacted]") || strings.Contains(out+diag, "private-fixture") {
+			t.Errorf("%s failed redaction", cmd)
+		}
+		code, out, diag = runForTest(t, append(args, "--reveal-secrets"), "")
+		if code != 2 || out != "" || strings.Contains(diag, "private-fixture") {
+			t.Errorf("%s accepted retired flag or leaked data", cmd)
+		}
 	}
 }

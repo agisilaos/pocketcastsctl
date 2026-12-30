@@ -22,7 +22,7 @@ var commandSummaries = map[string]string{
 	"config path":         "Print the location of the configuration file.",
 	"config set":          "Save the preferred browser for Web Player commands.",
 	"config sources":      "Trace settings to defaults, environment or saved configuration without printing values.",
-	"config show":         "Inspect saved or effective settings with sensitive values hidden by default.",
+	"config show":         "Inspect saved or effective settings with sensitive values hidden.",
 	"continue":            "Resume an unfinished episode from saved progress in the Web Player or locally.",
 	"doctor":              "Diagnose setup problems and preview available repairs with --fix.",
 	"doctor explain":      "Look up a diagnostic code, suggested fix and follow-up check.",
