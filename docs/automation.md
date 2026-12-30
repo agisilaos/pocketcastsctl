@@ -76,14 +76,14 @@ pocketcastsctl help --fields logout warning
 ```
 
 `pocketcastsctl help --fields` lists jq paths for account and browser queues,
-reorder previews, queue statistics, Web Player and local status, API session
+queue statistics, Web Player and local status, API session
 status and verification, the dashboard, setup and Doctor. Search by command, field name, type or description. A question mark
 after a type means the key can be absent. A question mark in a jq path
 makes that step optional. A missing value differs from zero or false.
 
 ```bash
 pocketcastsctl help --fields queue uuid
-pocketcastsctl help --fields --dry-run removed
+pocketcastsctl help --fields now position
 pocketcastsctl help --fields auth seconds
 pocketcastsctl help --fields now queue.status
 pocketcastsctl help --fields doctor --list
@@ -114,7 +114,7 @@ For exact command selection, filter the `commands` array.
 ```bash
 pocketcastsctl help --json-fields now |
   jq -r '.[] | select(.optional and (.commands | index("now"))) | .path'
-pocketcastsctl help --json-fields --dry-run removed_uuids
+pocketcastsctl help --json-fields now position
 ```
 
 ## Trace configuration without printing values
@@ -168,7 +168,6 @@ short write. In v0.4.0, they can exit 0 with a partial script.
 | `queue api shows` | podcast groups | [selectable counts](#compare-shows-in-up-next) | array of groups |
 | `queue api stats` | labeled counts | metric and integer per line | [queue statistics](#summarize-up-next) |
 | `queue api ls` | numbered episodes | tab-separated rows | [episode array](#queue-output) |
-| `queue ls` | numbered Web Player episodes | tab-separated rows | Web Player queue items |
 | `now` | dashboard with Web Player playback details | key/value lines | full snapshot object |
 | `setup` | guided onboarding | key/value step report | structured step report |
 | `doctor` | checklist | tab-separated checks | structured checks + counts |
@@ -343,14 +342,12 @@ are errors. Run `pocketcastsctl help --flags --columns` to see the choices.
 ```bash
 pocketcastsctl queue --columns uuid,title,podcast --header
 pocketcastsctl queue api ls --columns published,position --limit 5
-pocketcastsctl queue ls --columns href
 ```
 
 Queue `id` can be abbreviated. Use `uuid` for full episode IDs and
 `podcast` for `--show-id`. `published` retains the publication time,
 while `date` shows up to ten characters. The API queue
-can print just a header when no rows match. The Web Player listing still
-exits 1 with no output on a miss.
+can print just a header when no rows match.
 Projection changes neither grouping nor ordering,
 so two rows can look identical if you omit the fields that distinguish them.
 
@@ -363,7 +360,6 @@ Use `queue api ls --json` for episode objects. A recognized empty queue produces
 | Command | Fields in order |
 |---|---|
 | `queue --plain` or `queue api ls --plain` | Position, title, episode ID, publication date |
-| `queue ls --plain` (Web Player) | Position, title, link |
 
 A missing date leaves the fourth field empty, including the tab before it. Within a field, each run of tabs, carriage returns and line feeds becomes one space. Ordinary internal spaces and Unicode text are preserved by the formatter. Use `--json` to retain embedded separators in episode titles.
 
@@ -424,8 +420,6 @@ Two listing details matter when switching commands.
 
 - `queue api ls --raw` returns the unfiltered response even with `--search`
   or `--limit`. Filters cannot narrow the data that goes into a raw export.
-- `queue ls --json` reads visible Web Player links. With no matches it exits
-  1 and leaves stdout empty. The API listing returns `[]` and exits 0.
 
 ### Filter and page a queue
 
@@ -437,7 +431,7 @@ position. Conflicting positions are excluded from both. These filters use
 the same Up Next snapshot as the listing. Omit `--raw` when paging or
 filtering by podcast or progress.
 
-Both account listings and `queue ls` (visible Web Player links) apply
+Account listings apply
 filters first, skip `--offset` matches, then apply `--limit`. Numbered
 rows keep their original positions. Each invocation observes a snapshot,
 so edits between pages can cause gaps or repeats.
@@ -445,11 +439,10 @@ so edits between pages can cause gaps or repeats.
 ```bash
 pocketcastsctl queue --in-progress --count
 pocketcastsctl queue --search news --offset 10 --limit 10 --json
-pocketcastsctl queue ls --search news --count
 ```
 
 Use `--count` alone as the output mode to print the number of matches
-on the page. A successful empty result prints `0`, including for `queue ls`.
+on the page. A successful empty result prints `0`.
 An unreadable API queue exits 1 with no count. Omit both paging flags to
 count all matches.
 
@@ -545,21 +538,6 @@ without a report. Plain output uses the JSON keys followed by a tab and an
 integer. Run `pocketcastsctl help --fields stats` for the complete list.
 
 ### Interpret queue previews
-
-For a nonempty queue, check the number of repeated occurrences without
-changing Up Next. This prints zero if all episodes are unique.
-
-```bash
-set -o pipefail
-pocketcastsctl queue api dedupe --dry-run --json |
-  jq -e '.current_count - .target_count'
-```
-
-For `move` and `bump`, read the one-based `from_index` and `to_index` along
-with `changed`. Moving between identical adjacent entries can leave the queue
-unchanged even when the indexes differ. A JSON dry run always uses the preview
-fields. A successful reorder command without `--dry-run` returns the smaller
-`status: "no-op"` JSON result when `--json` is set.
 
 Both add and removal previews read a fresh, complete Up Next list without writing.
 Piped `queue api rm --dry-run` prints one full UUID per line after validation.

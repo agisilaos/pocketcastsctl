@@ -141,35 +141,3 @@ func jsStatus() string {
   return JSON.stringify(snapshot);
 })()`
 }
-
-func jsQueueList() string {
-	// Best-effort: collect episode links currently visible in the page.
-	// This works when "Up Next" is visible, but may include other episode links too.
-	return `(function(){
-  function visible(a){
-    if (a.hidden) return false;
-    if (a.checkVisibility) {
-      return a.checkVisibility({checkOpacity:true, checkVisibilityCSS:true});
-    }
-    if (!a.getClientRects().length) return false;
-    const style = getComputedStyle(a);
-    return style.visibility === "visible" && style.opacity !== "0";
-  }
-  const anchors = document.querySelectorAll('a[href*="/episode/"]');
-  const seen = new Set();
-  const items = [];
-  for (let i = 0; i < anchors.length; i++){
-    const a = anchors[i];
-    if (!visible(a)) continue;
-    const href = (a.href || a.getAttribute('href') || '').trim();
-    if (!href) continue;
-    const title = (a.textContent || '').replace(/\s+/g,' ').trim();
-    // Both URLs and titles may contain the same separator.
-    const key = href.length + ":" + href + title;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    items.push({title, href});
-  }
-  return JSON.stringify(items);
-})()`
-}

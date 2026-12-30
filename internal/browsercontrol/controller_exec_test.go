@@ -108,25 +108,7 @@ func testController() *Controller {
 	}
 }
 
-func TestControllerQueueListReturnsLinksBeyondFirstHundred(t *testing.T) {
-	setupJXAFakeOsa(t)
-	t.Setenv("MOCK_BROWSER_JS", `
-var document = {querySelectorAll: function() {
-  return Array.from({length:101}, function(_, i) {
-    return {href:"/episode/"+(i+1), textContent:"Episode "+(i+1),
-            checkVisibility:function(){return true;}};
-  });
-}};`)
-	items, err := testController().QueueList(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(items) != 101 || items[100].Title != "Episode 101" || items[100].Href != "/episode/101" {
-		t.Fatalf("got %d links, expected all 101 in page order ending in Episode 101", len(items))
-	}
-}
-
-func TestControllerStatusAndQueueList(t *testing.T) {
+func TestControllerStatusReplies(t *testing.T) {
 	setupFakeOsa(t)
 	c := testController()
 
@@ -178,39 +160,6 @@ func TestControllerStatusAndQueueList(t *testing.T) {
 		}
 	})
 
-	t.Run("queue list json parse", func(t *testing.T) {
-		t.Setenv("OSASCRIPT_OUT", `[{"title":"Ep","href":"/ep"}]`)
-		t.Setenv("OSASCRIPT_CODE", "0")
-		items, err := c.QueueList(context.Background())
-		if err != nil {
-			t.Fatalf("QueueList error: %v", err)
-		}
-		if len(items) != 1 || items[0].Title != "Ep" {
-			t.Fatalf("unexpected items: %+v", items)
-		}
-	})
-}
-
-func TestControllerQueueListSkipsHiddenLinks(t *testing.T) {
-	setupJXAFakeOsa(t)
-	t.Setenv("MOCK_BROWSER_JS", `
-var getComputedStyle = function(a) { return {visibility:"visible", opacity:"1"}; };
-var document = {querySelectorAll: function() {
-  return [
-    {href:"/episode/1", textContent:"Hidden", hidden:true},
-    {href:"/episode/2", textContent:"Invisible", checkVisibility:function(){return false;}},
-    {href:"/episode/3", textContent:"No layout", getClientRects:function(){return [];}},
-    {href:"/episode/4", textContent:"Visible", checkVisibility:function(){return true;}},
-    {href:"/episode/5", textContent:"Also visible", getClientRects:function(){return [{}];}}
-  ];
-}};`)
-	items, err := testController().QueueList(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(items) != 2 || items[0].Title != "Visible" || items[1].Title != "Also visible" {
-		t.Fatalf("want only visible links in page order, got %+v", items)
-	}
 }
 
 func TestControllerStatusExtractsWebPlayerSnapshot(t *testing.T) {
@@ -859,9 +808,9 @@ func TestBrowserRejectsIncompleteReplies(t *testing.T) {
 	for _, reply := range []string{"null", `" null "`, "not-json PRIVATE_TITLE timeout", `{"state":false,"episode_title":"PRIVATE_TITLE"}`} {
 		t.Setenv("OSASCRIPT_OUT", reply)
 		_, statusErr := c.Status(t.Context())
-		_, queueErr := c.QueueList(t.Context())
+
 		_, tabsErr := c.TabURLs(t.Context())
-		for label, err := range map[string]error{"queue": queueErr, "tabs": tabsErr, "status": statusErr} {
+		for label, err := range map[string]error{"tabs": tabsErr, "status": statusErr} {
 			if err == nil || strings.Contains(err.Error(), "PRIVATE_TITLE") {
 				t.Errorf("%s accepted or echoed %q: %v", label, reply, err)
 			}
@@ -870,19 +819,5 @@ func TestBrowserRejectsIncompleteReplies(t *testing.T) {
 	t.Setenv("OSASCRIPT_OUT", `{"clicked":true,"clickedLabel":"PRIVATE_TITLE"}`)
 	if _, err := c.Do(t.Context(), ActionPlay); err == nil || strings.Contains(err.Error(), "PRIVATE_TITLE") {
 		t.Errorf("action echoed invalid label: %v", err)
-	}
-}
-
-func TestQueueDistinctLinkAndTitlePairs(t *testing.T) {
-	setupJXAFakeOsa(t)
-	t.Setenv("MOCK_BROWSER_JS", `
-var document={querySelectorAll:function(){
- return [["/episode/1|A","B"],["/episode/1","A|B"],["/episode/1"," A|B "]].map(function(pair){
- return {href:pair[0],textContent:pair[1],checkVisibility:function(){return true;}};
- });
-}};`)
-	items, err := testController().QueueList(t.Context())
-	if err != nil || len(items) != 2 || items[1].Title != "A|B" {
-		t.Fatalf("items=%v err=%v", items, err)
 	}
 }

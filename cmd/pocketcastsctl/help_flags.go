@@ -84,12 +84,8 @@ func flagNote(command, flag string) string {
 		return "Check full episode UUIDs against Up Next without removing anything."
 	case "continue --dry-run":
 		return "List unfinished episodes and positions without choosing a target."
-	case "queue api bump --dry-run", "queue api move --dry-run", "queue api dedupe --dry-run":
-		return "Preview the proposed changes. Reorder writes are blocked."
 	case "queue api ls --raw":
 		return "Fetch the full live response, ignoring search and limit."
-	case "queue api bump --raw", "queue api move --raw", "queue api dedupe --raw":
-		return "Accepted for compatibility only. Preview output stays unchanged."
 	case "web login --browser":
 		return "Open the Web Player and save the selected browser preference."
 	case "web login --browser-app":

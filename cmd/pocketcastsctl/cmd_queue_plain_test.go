@@ -52,29 +52,13 @@ func TestQueuePlainFields(t *testing.T) {
 	}
 }
 
-func TestWebQueuePlainFields(t *testing.T) {
-	cli := newInvocation("pocketcastsctl")
-
-	cli.setupWebActionFakeOsa(t, `[{"title":"Design\tNotes\r\nPart 2","href":"https://example.org/episode/a\nb"}]`)
-	code, out, err := cli.runForTest(t, []string{"queue", "ls", "--plain", "--browser", "safari"}, "")
-	code2, projected, diag := cli.runForTest(t, []string{"queue", "ls", "--browser", "safari", "--columns", "href,position", "--header"}, "")
-	if code2 != 0 || diag != "" || projected != "href\tposition\nhttps://example.org/episode/a b\t1\n" {
-		t.Errorf("%d %q %q", code2, projected, diag)
-	}
-	const want = "1\tDesign Notes Part 2\thttps://example.org/episode/a b\n"
-	if code != 0 || out != want || err != "" {
-		t.Fatalf("code=%d stdout=%q stderr=%q, want %q", code, out, err, want)
-	}
-}
-
 func TestPlainColumnValidation(t *testing.T) {
 	code, out, diag := runForTest(t, []string{"queue", "--columns=uuid", "--json"}, "")
 	if code != 2 || out != "" || !strings.Contains(diag, "--jsonl") {
 		t.Errorf("missing column mode advice: %d %q %q", code, out, diag)
 	}
 	for _, args := range [][]string{
-		{"queue", "--jsonl", "--raw"}, {"queue", "--jsonl", "--count"}, {"queue", "--jsonl", "--header"}, {"queue", "ls", "--jsonl", "--plain"}, {"queue", "--header", "--raw"}, {"queue", "--columns=uuid", "--count"}, {"queue", "--columns="}, {"queue", "--columns=title, title"},
-		{"queue", "ls", "--columns=uuid"}, {"queue", "ls", "--json", "--header"},
+		{"queue", "--jsonl", "--raw"}, {"queue", "--jsonl", "--count"}, {"queue", "--jsonl", "--header"}, {"queue", "--header", "--raw"}, {"queue", "--columns=uuid", "--count"}, {"queue", "--columns="}, {"queue", "--columns=title, title"},
 	} {
 		code, out, diag := runForTest(t, args, "")
 		if code != 2 || out != "" || diag == "" {

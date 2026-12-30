@@ -7,7 +7,6 @@ import (
 	"time"
 	"unicode"
 
-	"pocketcastsctl/internal/browsercontrol"
 	"pocketcastsctl/internal/pocketcasts"
 )
 
@@ -224,11 +223,18 @@ func sortQueueOccurrencesByPublishedRecent(occurrences []queueOccurrence, limit 
 	return out
 }
 
-func webQueuePage(items []browsercontrol.QueueItem, search string, offset, limit int) queuePage {
-	title := foldTitle(strings.TrimSpace(search))
-	var match func(int) bool
-	if title != "" {
-		match = func(i int) bool { return containsTitle(items[i].Title, title) }
+func safeEpisodeTitle(ep pocketcasts.UpNextEpisode) string {
+	title := strings.TrimSpace(ep.Title)
+	if title == "" {
+		return "(untitled)"
 	}
-	return newQueuePage(len(items), offset, limit, match)
+	return title
+}
+
+func shortUUID(id string) string {
+	id = strings.TrimSpace(id)
+	if len(id) <= shortIDLength {
+		return id
+	}
+	return id[:shortIDLength]
 }

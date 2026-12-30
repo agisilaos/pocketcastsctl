@@ -27,10 +27,10 @@ For command syntax, start with [help](../cmd/pocketcastsctl/help.go),
 
 ### Up Next and episode selection
 
-- [Queue dispatch](../cmd/pocketcastsctl/cmd_queue_dispatch.go) routes `queue api ls` to the [API listing](../cmd/pocketcastsctl/cmd_queue_api_ls.go). The shortcut `queue` uses this path. `queue ls` reads visible links in a [browser tab](../internal/browsercontrol/controller.go).
+- [Queue dispatch](../cmd/pocketcastsctl/cmd_queue_dispatch.go) routes `queue api ls` to the [API listing](../cmd/pocketcastsctl/cmd_queue_api_ls.go). The shortcut `queue` uses this path.
 - An [Up Next snapshot](../internal/pocketcasts/upnext.go) distinguishes an empty queue from an unreadable response. Only listings and one-shot dashboards can [reuse a queue](../internal/upnextcache/policy.go). The [queue reader](../cmd/pocketcastsctl/cmd_queue_fetch.go) applies the [retry policy](../internal/upnextretry/policy.go) and [server delays](../internal/retryafter/retryafter.go) within the [read limits](queue.md#up-next-read-retries).
 - [Play and pick](../cmd/pocketcastsctl/cmd_queue_api_play_pick.go) use [episode selectors](../cmd/pocketcastsctl/episode_selection.go). [`continue`](../cmd/pocketcastsctl/cmd_continue.go) checks [unfinished episodes](../internal/pocketcasts/continue.go) again after an interactive choice.
-- [Add and remove](../cmd/pocketcastsctl/cmd_queue_api_mutations.go) change the queue. [Reordering](../cmd/pocketcastsctl/cmd_queue_api_reorder.go) only previews changes.
+- [Add and remove](../cmd/pocketcastsctl/cmd_queue_api_mutations.go) change the queue.
 
 ### Playback and diagnostics
 
@@ -50,7 +50,7 @@ Start with the [domain vocabulary](../CONTEXT.md) for the distinction between an
 4. [Keep runtime overrides out of saved settings](adr/0004-runtime-setting-overrides-are-not-persisted.md)
 5. [Serialize saved API session writes](adr/0005-serialize-saved-api-session-writes.md)
 
-[Queue reordering stays preview-only](queue.md#queue-safety) because
+[Queue reordering is unavailable](queue.md#queue-safety) because
 [concurrent writes can silently lose an edit](research/queue-sync.md).
 
 ## Testing Notes

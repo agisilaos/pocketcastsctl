@@ -216,7 +216,6 @@ func TestFilteredReferencesFailClosed(t *testing.T) {
 	}{
 		{[]string{"play", "00000002"}, "no episode matches ID"},
 		{[]string{"local", "play", "00000002"}, "no episode matches ID"},
-		{[]string{"queue", "api", "bump", "00000002"}, "no episode matches ID"},
 		{[]string{"play", "abcdefab", "--search", "Engineering"}, "ambiguous episode ID"},
 		{[]string{"play", "id:abcdefab", "--search", "Engineering"}, "ambiguous episode ID"},
 		{[]string{"play", "00000001", "--search", "design"}, "outside"},
@@ -362,4 +361,12 @@ func TestFilteredRepeatedPositions(t *testing.T) {
 			t.Errorf("%s: %d %q %q", sel, code, out, stderr)
 		}
 	}
+}
+
+func selectEpisode(rows []queueOccurrence, selector string) (queueOccurrence, error) {
+	row, found, err := resolveReference(rows, rows, strings.TrimSpace(selector))
+	if err == nil && !found {
+		err = fmt.Errorf("no episode matches %q", selector)
+	}
+	return row, err
 }

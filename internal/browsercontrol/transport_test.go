@@ -15,7 +15,6 @@ if [ "$#" = 3 ]; then echo '["https://example.test/"]'; exit; fi
 case "$5" in
   *"const snapshot ="*) echo '{"state":"paused"}' ;;
   *clickedLabel*) echo '{"clicked":true,"clickedLabel":"Next"}' ;;
-  *querySelectorAll*) echo '[{"title":"Test","href":"https://example.test/episode"}]' ;;
   'https://example.test/?q="two words"') echo ok ;;
   *) exit 4 ;;
 esac
@@ -44,9 +43,6 @@ esac
 			}
 			if got, err := c.Do(ctx, ActionNext); err != nil || got.Label != "Next" {
 				t.Fatalf("action %+v %v", got, err)
-			}
-			if got, err := c.QueueList(ctx); err != nil || len(got) != 1 || got[0].Title != "Test" {
-				t.Fatalf("queue %+v %v", got, err)
 			}
 			if _, err := c.NavigateForPlayback(ctx, `https://example.test/?q="two words"`); err != nil {
 				t.Fatal(err)

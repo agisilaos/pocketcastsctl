@@ -20,7 +20,7 @@ func TestHelpExactUsageTopics(t *testing.T) {
 		"auth import-browser", "auth refresh",
 		"auth status", "auth verify", "auth logout",
 		"web login", "web play", "web pause", "web toggle", "web status",
-		"queue ls", "queue api ls", "queue api stats", "queue api shows", "queue api add", "queue api rm", "queue api play",
+		"queue api ls", "queue api stats", "queue api shows", "queue api add", "queue api rm", "queue api play",
 		"queue api pick",
 		"local pick", "local play", "local pause", "local resume", "local stop", "local status",
 		"setup run", "setup check", "setup verify",
@@ -37,49 +37,6 @@ func TestHelpExactUsageTopics(t *testing.T) {
 				t.Fatalf("code=%d stdout=%q stderr=%q; want stdout=%q", code, stdout, stderr, want)
 			}
 		})
-	}
-}
-
-func TestQueueReorderHelp(t *testing.T) {
-	cli := newInvocation("pocketcastsctl")
-
-	for _, tc := range []struct {
-		action, description, example string
-	}{
-		{"bump", "front of Up Next", "bump 3 --dry-run"},
-		{"move", "another position in Up Next", "move 5 1 --dry-run"},
-		{"dedupe", "first occurrence", "dedupe --dry-run"},
-	} {
-		topic := "queue api " + tc.action
-		for _, command := range []string{"help " + topic, topic + " --help"} {
-			t.Run(command, func(t *testing.T) {
-				code, out, stderr := cli.runForTestWithRunner(t, strings.Fields(command), "", func(cli invocation, args []string) int {
-					return cli.runWithConfigLoader(args, func() (config.Config, error) {
-						t.Fatal("help tried to load config")
-						return config.Config{}, nil
-					})
-				})
-				text, other := out, stderr
-				if strings.HasSuffix(command, "--help") {
-					text, other = stderr, out
-				}
-				if code != 0 || other != "" || strings.Contains(text, "final mutation call") {
-					t.Fatalf("exit=%d stdout=%q stderr=%q", code, out, stderr)
-				}
-				for _, want := range []string{
-					tc.description, "Usage:\n  " + usageText[topic], "Preview only",
-					"pocketcastsctl queue api " + tc.example + "\n",
-					"pocketcastsctl queue api " + tc.example + " --json",
-					"never changes your queue", "0  Preview succeeded or no change was needed",
-					"1  A change was requested without --dry-run", "2  Invalid arguments",
-					"--raw", "accepted for compatibility", "no effect on output",
-				} {
-					if !strings.Contains(text, want) {
-						t.Fatalf("missing %q in:\n%s", want, text)
-					}
-				}
-			})
-		}
 	}
 }
 
@@ -269,25 +226,10 @@ func TestQueueFlagHelpSkipsCredentialSetup(t *testing.T) {
 }
 
 func TestRetiredCommands(t *testing.T) {
-	for _, cmd := range []string{"har", "har timeline", "har summarize", "har hosts", "har stats", "har graphql", "har redact", "har measures", "har statuses", "har compare", "web tabs", "web next", "web prev", "next", "prev", "setup auth", "queue compare", "queue inspect", "queue api periods", "queue api repeats", "doctor --apply", "doctor --full"} {
+	for _, cmd := range []string{"queue ls", "queue api bump", "queue api move", "queue api dedupe", "har", "har timeline", "har summarize", "har hosts", "har stats", "har graphql", "har redact", "har measures", "har statuses", "har compare", "web tabs", "web next", "web prev", "next", "prev", "setup auth", "queue compare", "queue inspect", "queue api periods", "queue api repeats", "doctor --apply", "doctor --full"} {
 		code, _, diag := runForTest(t, strings.Fields(cmd), "")
 		if code != 2 {
 			t.Errorf("%s still accepted: exit %d %q", cmd, code, diag)
-		}
-	}
-}
-
-func TestQueueHelpSeparatesPreviews(t *testing.T) {
-	for _, topic := range []string{"help queue", "help queue api"} {
-		code, out, _ := runForTest(t, strings.Fields(topic), "")
-		usage, preview, ok := strings.Cut(out, "Preview only")
-		if !ok || code != 0 || !strings.Contains(preview, "never change Up Next") {
-			t.Fatal(out)
-		}
-		for _, cmd := range []string{"queue api bump", "queue api move", "queue api dedupe"} {
-			if strings.Contains(usage, cmd) || strings.Count(preview, cmd) != 1 {
-				t.Error(out)
-			}
 		}
 	}
 }

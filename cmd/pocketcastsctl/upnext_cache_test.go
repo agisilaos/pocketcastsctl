@@ -75,7 +75,6 @@ func TestUpNextDisplayCacheBoundaries(t *testing.T) {
 	check("auth verify", 1, "")
 	check("local play 1 --dry-run", 1, "Alpha1")
 	check("queue api play 1 --dry-run", 1, "Alpha1")
-	check("queue api move --dry-run 1 2", 1, "")
 	t.Setenv(config.EnvAccessToken, "fixture-c")
 	check("queue api stats --search Alpha --json", 1, `"total": 1`)
 	check(ls, 0, "Alpha1")

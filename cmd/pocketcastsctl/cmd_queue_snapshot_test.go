@@ -99,9 +99,6 @@ func TestQueueCommandsDistinguishEmptyAndUnknownSnapshot(t *testing.T) {
 		emptyMessage string
 		emptyCode    int
 	}{
-		{args: []string{"queue", "api", "bump", "--dry-run", "1"}, emptyMessage: "queue is empty", emptyCode: 1},
-		{args: []string{"queue", "api", "move", "--dry-run", "1", "2"}, emptyMessage: "queue is empty", emptyCode: 1},
-		{args: []string{"queue", "api", "dedupe", "--dry-run"}, emptyMessage: "queue is empty", emptyCode: 1},
 		{args: []string{"queue", "api", "play", "--dry-run", "1"}, emptyMessage: "no episodes matched", emptyCode: 1},
 		{args: []string{"queue", "api", "pick", "--no-play"}, emptyMessage: "no episodes matched", emptyCode: 1},
 		{args: []string{"local", "play", "--dry-run", "1"}, emptyMessage: "Up Next is empty. Add an episode", emptyCode: 2},
@@ -149,7 +146,7 @@ func TestQueueRejectsConflictingSources(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			cli.continueFixture(t, raw)
-			for _, cmd := range []string{"play One --dry-run", "play --local One --dry-run", "queue api bump 1 --dry-run", "queue", "queue --plain", "queue --json"} {
+			for _, cmd := range []string{"play One --dry-run", "play --local One --dry-run", "queue", "queue --plain", "queue --json"} {
 				code, out, stderr := cli.runForTest(t, strings.Fields(cmd), "")
 				if code != 1 || out != "" || stderr == "" {
 					t.Errorf("%s: %d %q %q", cmd, code, out, stderr)

@@ -120,7 +120,6 @@ func TestJSONOutputFailure(t *testing.T) {
 		{command: "now --json", browserOutput: richWebPlaybackSnapshotJSON},
 		{command: "local status --json"},
 		{command: "web status --json", browserOutput: richWebPlaybackSnapshotJSON},
-		{command: "queue ls --json", browserOutput: `[{"title":"Example","href":"example"}]`},
 		{command: "auth status --json"},
 		{command: "auth verify --json"},
 		{command: "setup check --json"},
@@ -184,13 +183,6 @@ func TestAuthOutputFailure(t *testing.T) {
 	}
 }
 
-func TestQueueReorderJSONOutputFailure(t *testing.T) {
-	cli := newInvocation("pc")
-	cli.continueFixture(t, continueOne)
-	checkWriteFailure(t, cli, strings.Fields("queue api dedupe --dry-run --json"), 1)
-	checkWriteFailure(t, cli, strings.Fields("queue api dedupe --json"), 1)
-}
-
 func TestQueueMutationJSONOutputFailure(t *testing.T) {
 	cli := newInvocation("pc")
 	cli.setupEnvironmentForTest(t, false, false)
@@ -246,7 +238,6 @@ func TestPlainOutputFailure(t *testing.T) {
 		{"local status --plain", "", "status\tstopped\n"},
 		{"web status --plain", richWebPlaybackSnapshotJSON, "playing\n"},
 		{"web status --details --plain", richWebPlaybackSnapshotJSON, "episode_title\tEpisode 7\n"},
-		{"queue ls --plain", `[{"title":"Example","href":"example"}]`, "1\tExample\texample\n"},
 		{"auth status --plain", "", "authorization_present\ttrue\n"},
 		{"auth verify --plain", "", "verified\ttrue\n"},
 		{"setup check --plain", "", "command\tcheck\n"},
@@ -325,7 +316,7 @@ func TestHumanReportOutputFailure(t *testing.T) {
 	cli := outputFixture(t)
 	t.Chdir(t.TempDir())
 	t.Setenv("OSASCRIPT_OUT", `[{"title":"Example","href":"example"}]`)
-	for _, cmd := range []string{"--help", "help play", "help doctor", "queue api --help", "config path --help", "doctor explain doctor.config.missing", "doctor --quick", "config show", "config show --saved", "queue", "local status", "queue ls", "auth status", "auth verify", "setup verify"} {
+	for _, cmd := range []string{"--help", "help play", "help doctor", "queue api --help", "config path --help", "doctor explain doctor.config.missing", "doctor --quick", "config show", "config show --saved", "queue", "local status", "auth status", "auth verify", "setup verify"} {
 		t.Run(cmd, func(t *testing.T) {
 			args := strings.Fields(cmd)
 			code, out, diag := cli.runForTest(t, args, "")

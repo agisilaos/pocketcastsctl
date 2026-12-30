@@ -130,18 +130,6 @@ func TestBrowserResolutionLegacyDoctor(t *testing.T) {
 	}
 }
 
-func TestBrowserResolutionQueue(t *testing.T) {
-	cli := newInvocation("pocketcastsctl")
-
-	cli.isolateBrowserSettings(t)
-	cli.setupWebActionFakeOsa(t, `[{"title":"Test","href":"h"}]`)
-	cli.applicationAvailable = func(app string) bool { return app == "Microsoft Edge" }
-	code, out, stderr := cli.runForTest(t, []string{"queue", "ls", "--browser", "Microsoft-Edge", "--plain"}, "")
-	if code != 0 || out != "1\tTest\th\n" {
-		t.Fatalf("exit=%d out=%q err=%q", code, out, stderr)
-	}
-}
-
 func TestBrowserResolutionFallback(t *testing.T) {
 	cli := newInvocation("pocketcastsctl")
 	for input, want := range map[string]string{"": "Google Chrome", "custom-browser": "custom-browser"} {

@@ -188,16 +188,11 @@ See how [read retries](docs/queue.md#up-next-read-retries) and [optional caching
 
 ### Manage your queue
 
-> [!IMPORTANT]
-> [Reordering is preview-only](docs/queue.md#queue-safety). To protect Up Next from interrupted updates and concurrent edits, `move`, `bump` and `dedupe` exit with status 1 if you request a change without `--dry-run`.
+See [queue safety](docs/queue.md#queue-safety) before making changes.
 
 ```bash
 # Replace EPISODE_UUID with the full ID to preview a removal
 pocketcastsctl queue api rm EPISODE_UUID --dry-run
-
-# Preview moving episode 5 to the front and identifying duplicates
-pocketcastsctl queue api move 5 1 --dry-run
-pocketcastsctl queue api dedupe --dry-run
 ```
 
 ## Features
@@ -215,7 +210,7 @@ pocketcastsctl queue api dedupe --dry-run
 
 ### Web Player
 
-[Choose a browser](docs/configuration.md#inspect-and-change-settings) or [read the queue from your browser tab](docs/queue.md#read-the-web-player-tab).
+[Choose a browser](docs/configuration.md#inspect-and-change-settings).
 
 Safari, Google Chrome and Dia have dedicated adapters. Arc, Brave and Edge have best-effort support. macOS may ask for permission to control your browser.
 
@@ -347,7 +342,6 @@ For a direct upgrade to v0.6.0, also follow the instructions for [v0.3.0](#upgra
 | Seven aliases were removed | [Replace old commands](docs/automation.md#removed-aliases) in scripts and shell aliases. |
 | Filtered results keep their queue positions | Use `index:N` for a displayed position or `id:UUID` for a [specific episode](docs/queue.md#select-an-episode-by-title-or-id). Ambiguous selectors exit 2. |
 | [Queue JSON](docs/automation.md#queue-output) is stricter | Check the exit status. An unreadable queue exits 1 with empty stdout. An empty queue returns `[]` and exits 0. |
-| [Web Player listings](docs/queue.md#read-the-web-player-tab) reject extra arguments and conflicting formats | Use `queue ls --search "Design"` for a title. Choose at most one of `--plain` and `--json`. Invalid arguments exit 2. |
 | Setup can succeed with browser warnings | Check [`api_verified`](docs/automation.md#check-setup) for API access and [`doctor`](docs/troubleshooting.md#setup) for browser readiness. |
 
 ## Release

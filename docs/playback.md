@@ -168,8 +168,7 @@ Use `--max-updates N` to stop watch mode after N snapshots; `0` (the default) is
 
 Run `pocketcastsctl queue` to list Up Next. It accepts the same flags as
 `queue api ls`, including `--search`, `--limit`, `--json`, `--plain` and `--raw`.
-For group help use `queue --help` or `help queue`. The existing `queue ls`
-still reads the Web Player tab.
+For group help use `queue --help` or `help queue`.
 
 | Task | Web Player | Local audio |
 | --- | --- | --- |

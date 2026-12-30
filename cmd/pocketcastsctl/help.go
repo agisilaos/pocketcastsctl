@@ -29,7 +29,6 @@ var usageText = map[string]string{
 	"web pause":           "pocketcastsctl web pause [--browser <name>] [--browser-app <app>] [--url-contains needle]",
 	"web toggle":          "pocketcastsctl web toggle [--browser <name>] [--browser-app <app>] [--url-contains needle]",
 	"web status":          "pocketcastsctl web status [--details] [--json|--plain] [--browser <name>] [--browser-app <app>] [--url-contains needle]",
-	"queue ls":            "pocketcastsctl queue ls [--json|--plain|--jsonl|--count] [--columns names] [--header] [--search q] [--offset N] [--limit N] [--browser <name>] [--browser-app <app>] [--url-contains needle]",
 	"queue api shows":     "pocketcastsctl queue api shows" + queueFilterUsage + queueGroupUsage,
 	"queue api stats":     "pocketcastsctl queue api stats" + queueFilterUsage + " [--json|--plain]",
 	"queue api ls":        "pocketcastsctl queue api ls" + queueListingUsage,
@@ -37,9 +36,6 @@ var usageText = map[string]string{
 	"queue api rm":        "pocketcastsctl queue api rm [--dry-run] [--force] [--no-input] [--raw] [episode-uuid...]\n    Omit IDs in a terminal to choose one episode. Forced removal requires IDs.\n    Non-interactive removal requires --force. Use --dry-run to preview without confirmation.",
 	"queue api play":      "pocketcastsctl queue api play <index|uuid|title> [--search q] [--dry-run] [--browser <name>] [--browser-app <app>] [--url-contains needle] [--web-base url]",
 	"queue api pick":      "pocketcastsctl queue api pick [--search q] [--limit N] [--recent] [--unplayed|--in-progress] [--no-play] [--browser <name>] [--browser-app <app>] [--url-contains needle] [--web-base url]",
-	"queue api bump":      "pocketcastsctl queue api bump <index|uuid> [--dry-run] [--json|--raw]",
-	"queue api move":      "pocketcastsctl queue api move <index|uuid> <to-index> [--dry-run] [--json|--raw]",
-	"queue api dedupe":    "pocketcastsctl queue api dedupe [--dry-run] [--json|--raw]",
 	"local pick":          "pocketcastsctl local pick [--search q] [--limit N] [--recent] [--unplayed|--in-progress] [--from-start]",
 	"local play":          "pocketcastsctl local play [--from-start] [--dry-run] <index|uuid|title>",
 	"local pause":         "pocketcastsctl local pause",
@@ -59,7 +55,7 @@ var usageText = map[string]string{
 	"config":              "pocketcastsctl config <init|path|show|sources|set>",
 	"web":                 "pocketcastsctl web <login|play|pause|toggle|status> [--browser <name>] [--browser-app <app>]",
 	"queue":               "pocketcastsctl queue" + queueListingUsage,
-	"queue api":           "pocketcastsctl queue api <ls|stats|shows|add|rm|play|pick|bump|move|dedupe>",
+	"queue api":           "pocketcastsctl queue api <ls|stats|shows|add|rm|play|pick>",
 	"local":               "pocketcastsctl local <pick|play|pause|resume|stop|status>",
 }
 
@@ -90,22 +86,19 @@ func isHelpArg(s string) bool {
 // customHelp is private to explicit help routing; command dispatch and aliases
 // retain their own compatibility and parser rules.
 var customHelp = map[string]func(commandHost){
-	"":                 commandHost.printRootHelp,
-	"alias":            commandHost.printAliasHelp,
-	"config":           commandHost.printConfigHelp,
-	"auth":             commandHost.printAuthHelp,
-	"web":              commandHost.printWebHelp,
-	"queue":            commandHost.printQueueHelp,
-	"queue api":        commandHost.printQueueAPIHelp,
-	"local":            commandHost.printLocalHelp,
-	"completion":       commandHost.printCompletionHelp,
-	"doctor":           commandHost.printDoctorHelp,
-	"setup":            commandHost.printSetupHelp,
-	"now":              commandHost.printNowHelp,
-	"auth login":       func(cli commandHost) { fmt.Fprint(cli.stdout, authLoginHelpText()) },
-	"queue api bump":   queueReorderHelp("queue api bump"),
-	"queue api move":   queueReorderHelp("queue api move"),
-	"queue api dedupe": queueReorderHelp("queue api dedupe"),
+	"":           commandHost.printRootHelp,
+	"alias":      commandHost.printAliasHelp,
+	"config":     commandHost.printConfigHelp,
+	"auth":       commandHost.printAuthHelp,
+	"web":        commandHost.printWebHelp,
+	"queue":      commandHost.printQueueHelp,
+	"queue api":  commandHost.printQueueAPIHelp,
+	"local":      commandHost.printLocalHelp,
+	"completion": commandHost.printCompletionHelp,
+	"doctor":     commandHost.printDoctorHelp,
+	"setup":      commandHost.printSetupHelp,
+	"now":        commandHost.printNowHelp,
+	"auth login": func(cli commandHost) { fmt.Fprint(cli.stdout, authLoginHelpText()) },
 }
 
 func (cli commandHost) runHelp(args []string) int {
@@ -314,57 +307,6 @@ func (cli commandHost) printWebHelp() {
 	cli.printUsageList("web login", "web play", "web pause", "web toggle", "web status")
 }
 
-const queueReorderNotice = `
-Preview only · Queue reordering
-  queue api bump      Move an episode to the front
-  queue api move      Move an episode to another position
-  queue api dedupe    Remove duplicate episodes
-
-  Use --dry-run to preview changes. These commands never change Up Next.
-`
-
-func queueReorderHelp(topic string) func(commandHost) {
-	return func(cli commandHost) {
-		fs, _, _, _ := cli.newQueueReorderFlags(topic)
-		fs.SetOutput(cli.stdout)
-		fs.Usage()
-	}
-}
-
-func queueReorderHelpText(topic string) string {
-	var description, example string
-	switch topic {
-	case "queue api bump":
-		description = "Preview moving an episode to the front of Up Next.\nUse index:N to choose a specific occurrence of a repeated episode."
-		example = "bump 3"
-	case "queue api move":
-		description = "Preview moving an episode to another position in Up Next.\nUse index:N for the source occurrence and a one-based number for the destination."
-		example = "move 5 1"
-	case "queue api dedupe":
-		description = "Preview removing duplicates from Up Next, keeping the first occurrence of each episode."
-		example = "dedupe"
-	}
-	return fmt.Sprintf(`%s
-
-Usage:
-  %s
-
-Examples:
-  pocketcastsctl queue api %s --dry-run
-  pocketcastsctl queue api %s --dry-run --json
-
-Preview only
-  To prevent data loss during sync, this command never changes your queue.
-
-Exit codes
-  0  Preview succeeded or no change was needed.
-  1  A change was requested without --dry-run, or the queue could not be read.
-  2  Invalid arguments.
-
-Flags:
-`, description, usageText[topic], example, example)
-}
-
 func (cli commandHost) printLocalHelp() {
 	cli.printUsageList("local pick", "local play", "local pause", "local resume", "local stop", "local status")
 }
@@ -430,9 +372,6 @@ func (cli commandHost) printQueueHelp() {
 Use the numbers from Up Next with pocketcastsctl play 1.
 For listing flags and filters, see pocketcastsctl help queue api ls.
 
-Web Player links
-  pocketcastsctl queue ls   List visible episode links. These numbers are separate from Up Next.
-
 Up Next commands`)
 	cli.printQueueOperations()
 }
@@ -443,5 +382,4 @@ func (cli commandHost) printQueueAPIHelp() {
 
 func (cli commandHost) printQueueOperations(topics ...string) {
 	cli.printUsageList(append(topics, "queue api stats", "queue api shows", "queue api add", "queue api rm", "queue api play", "queue api pick")...)
-	fmt.Fprint(cli.stdout, queueReorderNotice)
 }

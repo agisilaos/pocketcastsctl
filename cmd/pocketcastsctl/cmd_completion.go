@@ -130,7 +130,6 @@ func completionTreeFor(codes doctorCatalog) completionCommand {
 	}
 	browser := []completionOption{value("browser", browsers...), value("browser-app"), value("url-contains")}
 	importOptions := append([]completionOption{value("browser", imports...), value("profile")}, flags("force", "no-input", "json", "plain")...)
-	reorder := flags("dry-run", "json", "raw")
 	picker := []completionOption{value("search"), value("limit"), {name: "recent"}, {name: "unplayed"}, {name: "in-progress"}}
 	doctorCodes := slices.Sorted(maps.Keys(codes))
 
@@ -174,14 +173,12 @@ func completionTreeFor(codes doctorCatalog) completionCommand {
 			leaf("status", slices.Concat(browser, flags("details", "json", "plain"))...),
 		}},
 		{name: "queue", options: listing, children: []completionCommand{
-			leaf("ls", slices.Concat(flags("json", "plain", "count"), table("queue ls"), []completionOption{value("search"), value("limit"), value("offset")}, browser)...),
 			{name: "api", children: []completionCommand{
 				leaf("ls", listing...), group("shows"), leaf("stats", slices.Concat(output, filters)...),
 				leaf("add", add...),
 				withOperands("rm", remove...), withOperands("remove", remove...),
 				withOperands("play", slices.Concat([]completionOption{value("search"), value("web-base")}, flags("dry-run"), browser)...),
 				leaf("pick", slices.Concat(picker, flags("no-play"), browser, []completionOption{value("web-base")})...),
-				withOperands("bump", reorder...), withOperands("move", reorder...), leaf("dedupe", reorder...),
 			}},
 		}},
 		{name: "local", children: []completionCommand{

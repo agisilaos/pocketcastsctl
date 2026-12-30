@@ -19,12 +19,9 @@ pocketcastsctl auth verify
 pocketcastsctl queue
 pocketcastsctl play 1 --dry-run
 pocketcastsctl queue api pick --in-progress --recent --no-play
-pocketcastsctl queue api bump 5 --dry-run
-pocketcastsctl queue api move 5 2 --dry-run
-pocketcastsctl queue api dedupe --dry-run
 ```
 
-In v0.5.0, if a playback, `continue` or queue reorder preview fails to write
+In v0.5.0, if a playback or `continue` preview fails to write
 its full output, the CLI reports the error on stderr and exits 1. Discard
 the partial preview. These dry runs never start playback or change Up Next.
 
@@ -34,18 +31,6 @@ Search results keep the original queue positions. If you see a match at position
 pocketcastsctl queue --search "Design"
 pocketcastsctl play index:7 --search "Design" --dry-run
 ```
-
-## Read the Web Player tab
-
-`queue ls` reads visible episode links from the current Pocket Casts tab and prints them. Use numbers from `pocketcastsctl queue` for playback. Web Player link numbers refer only to the visible links.
-
-```bash
-pocketcastsctl queue ls
-pocketcastsctl queue ls --search "Design" --limit 5
-pocketcastsctl queue ls --json
-```
-
-Use `--search` for a title and choose at most one output format, `--json` or `--plain`. Extra positional arguments and conflicting formats now exit 2 before any browser checks. The CLI writes the diagnostic to stderr and leaves stdout empty. Earlier versions ignored extra arguments and preferred JSON when both formats were enabled.
 
 ## Choose an episode interactively
 
@@ -92,29 +77,15 @@ In a terminal, run `pocketcastsctl queue api rm` without IDs to pick one episode
 
 Pass each episode UUID as a separate argument to `queue api rm`. A quoted list with embedded line breaks exits 2 before preview or confirmation. A removal preview checks every full UUID against a fresh Up Next list before printing any matches.
 
-**Queue reordering is preview-only.** Clearing and rebuilding Up Next can lose entries if a request fails. Other reorder methods can overwrite edits from another device. When `bump`, `move`, or `dedupe` would change the queue, the command exits with status 1 before sending any changes. Use `--dry-run` to preview the change.
-
-If the queue already matches the request, the CLI sends no changes and
-prints `no changes needed` by default. In v0.5.0, a failed or partial write
-of that message exits 1 with a diagnostic on stderr. In v0.4.0, the command
-can exit 0 with missing or incomplete output.
-
 The [Up Next sync experiments](research/queue-sync.md) show how two successful requests can still lose an edit.
 
-For these three commands, use `--dry-run --json` for a machine-readable preview. The CLI accepts `--raw` for compatibility. It has no effect on the output and cannot be combined with `--json`. The separate `queue api ls --raw` command still prints the original list response.
+Previews require a complete, direct queue response. Custom API base URLs can include a path prefix. Up Next requests reject redirects and base URLs with queries or fragments because they can route a POST to the wrong endpoint.
 
-Previews and no-op checks require a complete, direct queue response. Custom API base URLs can include a path prefix. Up Next requests reject redirects and base URLs with queries or fragments because they can route a POST to the wrong endpoint.
-
-Numeric selectors address a specific queue occurrence. A UUID selector addresses
-the first occurrence of that episode. The `dedupe` preview keeps the first
-occurrence and lists later occurrences using their original capitalization.
-The preview treats UUIDs that differ only by case as duplicates.
-
-For a recognized empty queue, `queue api ls --json` prints `[]`, the plain listing prints no items, and `now` reports the queue as empty. Playback and reorder commands report a parse failure if they cannot read the queue.
+For a recognized empty queue, `queue api ls --json` prints `[]`, the plain listing prints no items, and `now` reports the queue as empty. Playback commands report a parse failure if they cannot read the queue.
 
 [JSON listings](automation.md#queue-output) report a parse failure with exit status 1 and empty stdout. Human-readable and `--plain` listings can still display malformed JSON or an unknown response with no readable episodes for inspection. Use `queue api ls --raw` for the original response.
 
-Queue listings, playback, pickers and reorder previews require one complete
+Queue listings, playback, and pickers require one complete
 Up Next list. Partial HTTP responses, malformed queue entries, competing queue
 arrays, duplicate JSON keys and conflicting episode IDs cannot establish
 reliable positions. If a response contains only episode metadata, the CLI
@@ -192,7 +163,7 @@ A token refresh and its replay count as part of one list attempt.
 
 | Up Next read | Time limit | Maximum list attempts | Initial backoff |
 | --- | ---: | ---: | ---: |
-| Queue listing, selection, reorder preview and `continue` | 15 s | 3 | 200 ms |
+| Queue listing, selection and `continue` | 15 s | 3 | 200 ms |
 | `local play` and `local pick` | 20 s | 1 | — |
 | `now` | 6 s | 1 | — |
 | `now --verify-auth` | 6 s | 2 | 150 ms |
@@ -214,7 +185,7 @@ POCKETCASTS_UP_NEXT_CACHE=1 pocketcastsctl queue api ls --search news
 POCKETCASTS_UP_NEXT_CACHE=1 pocketcastsctl now
 ```
 
-Listings and dashboards use separate snapshots. Edits on another device or a server-side session revocation can take up to five seconds to appear. Unset the variable for a live read. Raw output, watch and interactive modes, auth checks, pickers, playback, reorder previews and mutations always use live data. A displayed index may change before you play it.
+Listings and dashboards use separate snapshots. Edits on another device or a server-side session revocation can take up to five seconds to appear. Unset the variable for a live read. Raw output, watch and interactive modes, auth checks, pickers, playback and mutations always use live data. A displayed index may change before you play it.
 
 Each read resolves credentials normally. Snapshots are encrypted and bound to the active credential, API endpoint, request headers and config profile. Two private files under `pocketcastsctl-upnext-v1` in the user cache directory can remain on disk after expiry. Hits never extend the deadline. The CLI invalidates snapshots on queue writes, session changes and rejected credentials. Missing, unsafe, corrupt or expired entries fall back to the API. Only complete, recognized lists up to 2 MiB with compatible HTTP caching directives are eligible.
 

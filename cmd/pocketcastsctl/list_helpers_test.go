@@ -1,13 +1,13 @@
 package main
 
 import (
-	"bytes"
-	"encoding/json"
+	"io"
+	"strings"
+
 	"reflect"
-	"slices"
+
 	"testing"
 
-	"pocketcastsctl/internal/browsercontrol"
 	"pocketcastsctl/internal/pocketcasts"
 )
 
@@ -23,63 +23,32 @@ func TestFilterQueueOccurrences(t *testing.T) {
 	}
 }
 
-func TestFilterQueueItems(t *testing.T) {
-	items := []browsercontrol.QueueItem{
-		{Title: "Hello World"},
-		{Title: "Goodbye"},
-	}
-	got := slices.Collect(webQueuePage(items, "bye", 0, 0).indices())
-	want := []int{1}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("filterQueueItems mismatch, got %+v want %+v", got, want)
-	}
+func TestPromptedSelectionPreservesOriginalQueueIndex(t *testing.T) {
+	candidates := titleMatches(queueOccurrences([]pocketcasts.UpNextEpisode{
+		{UUID: testEpisodeA, Title: "Skip"},
+		{UUID: testEpisodeB, Title: "Keep B"},
+		{UUID: testEpisodeA, Title: "Keep A"},
+	}), "keep", 0)
 
-	encoded, err := json.Marshal([]browsercontrol.QueueItem{items[got[0]]})
+	host := commandHost{stdin: strings.NewReader("2\n"), stderr: io.Discard}
+	target, err := host.pickWithPrompt(candidates, pickerMenu{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	original, err := json.Marshal(items[1:])
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !bytes.Equal(encoded, original) {
-		t.Fatalf("filtered web JSON changed: %s vs %s", encoded, original)
+	if target.QueueIndex != 2 || target.Episode.Title != "Keep A" {
+		t.Fatalf("selection = %+v, want original queue index 2", target)
 	}
 }
 
-func TestWebQueueSearchCaseForms(t *testing.T) {
-	items := []browsercontrol.QueueItem{{Title: "Weather"}, {Title: "ΚΟΣΜΟΣ 1"}, {Title: "Κοσμος 2"}}
-	got := slices.Collect(webQueuePage(items, "κοσμος", 0, 0).indices())
-	if len(got) != 2 || got[0] != 1 || got[1] != 2 {
-		t.Fatalf("filtered web rows: %+v", got)
-	}
-}
+const (
+	testEpisodeA = "a1111111-1111-1111-1111-111111111111"
+	testEpisodeB = "b2222222-2222-2222-2222-222222222222"
+)
 
-func TestWebQueueIteration(t *testing.T) {
-	items := []browsercontrol.QueueItem{{Title: "skip"}, {Title: "News"}, {Title: "Other News"}}
-	for _, limit := range []int{-1, 0, 1, 2} {
-		rows := webQueuePage(items, "news", 0, limit).indices()
-		for row := range rows {
-			if row != 1 {
-				t.Fatal(row)
-			}
-			break
-		}
-		if got := slices.Collect(rows); len(got) != limitedCount(2, limit) {
-			t.Fatalf("limit %d: %v", limit, got)
-		}
-	}
-}
-
-func TestPageSkipsMatches(t *testing.T) {
-	items := []browsercontrol.QueueItem{{Title: "News"}, {Title: "Other"}, {Title: "News B"}, {Title: "News C"}}
-	page := webQueuePage(items, "news", 1, 1)
-	for range 2 {
-		if !slices.Equal(slices.Collect(page.indices()), []int{2}) {
-			t.Fatal("filtered page lost original link position")
-		}
-	}
-	if got := slices.Collect(webQueuePage(items, "", 2, 0).indices()); !slices.Equal(got, []int{2, 3}) {
-		t.Fatal(got)
+func repeatedEpisodeQueue() []pocketcasts.UpNextEpisode {
+	return []pocketcasts.UpNextEpisode{
+		{UUID: testEpisodeA, Title: "First A"},
+		{UUID: testEpisodeB, Title: "B"},
+		{UUID: testEpisodeA, Title: "Second A"},
 	}
 }

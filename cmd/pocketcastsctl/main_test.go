@@ -71,7 +71,7 @@ func TestRunQueueHelpFlag(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit code = %d, want 0; stderr=%q", code, stderr)
 	}
-	if !strings.Contains(stdout, "pocketcastsctl queue ls") {
+	if !strings.Contains(stdout, "pocketcastsctl queue api stats") {
 		t.Fatalf("stdout missing queue help: %q", stdout)
 	}
 }

@@ -32,8 +32,7 @@ After `help --fields ` or `help --json-fields `, Tab suggests covered command wo
 report modes. Try `help --fields token_sec` to find the expiry countdown.
 
 Zsh and Fish show descriptions beside commands, help topics, diagnostic codes,
-flags and column names. Compare `queue --columns ` with `queue ls --columns `
-to see which title comes from the Web Player. Press Tab twice in Zsh if
+flags and column names. Press Tab twice in Zsh if
 the first press only completes the common prefix. A single match can be
 inserted without showing its description. To compare what `--force` changes
 in `config init` and `queue api rm`, run `pocketcastsctl help --flags --force`

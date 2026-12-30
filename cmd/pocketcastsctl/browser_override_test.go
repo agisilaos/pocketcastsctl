@@ -6,7 +6,7 @@ import (
 )
 
 func TestExplicitBrowserReplacesInheritedApplication(t *testing.T) {
-	for _, command := range []string{"web status", "web play", "queue ls", "queue api play 1", "queue api pick", "continue"} {
+	for _, command := range []string{"web status", "web play", "queue api play 1", "queue api pick", "continue"} {
 		t.Run(command, func(t *testing.T) {
 			cli := newInvocation("pocketcastsctl")
 			cli.continueFixture(t, `{"episodes":[{"uuid":"`+continueA+`","title":"One","playedUpTo":12}]}`)

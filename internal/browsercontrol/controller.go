@@ -106,11 +106,6 @@ func (e *ActionNotAppliedError) Error() string {
 	return fmt.Sprintf("%s reported %s but playback state remained %s", e.Application, e.Label, e.State)
 }
 
-type QueueItem struct {
-	Title string `json:"title"`
-	Href  string `json:"href"`
-}
-
 type missingControl struct {
 	action    Action
 	confirmed bool
@@ -315,11 +310,6 @@ func (s PlaybackState) normalized() PlaybackState {
 	default:
 		return PlaybackStateUnknown
 	}
-}
-
-func (c *Controller) QueueList(ctx context.Context) ([]QueueItem, error) {
-	items, _, err := readResult[[]QueueItem](ctx, c, browserRequest{op: evaluate, payload: jsQueueList()})
-	return items, err
 }
 
 // A page reply can include private titles and URLs. Keep it out of

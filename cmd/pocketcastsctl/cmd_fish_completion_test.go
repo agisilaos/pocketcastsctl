@@ -22,7 +22,6 @@ func TestFishCompletionUsesExactCommandFlags(t *testing.T) {
 		{"auth refresh", "--json --plain"},
 		{"auth verify", "--json --plain"},
 		{"auth logout", "--json --plain"},
-		{"queue ls", "--jsonl --header --columns --json --plain --search --limit --offset --count --browser --browser-app --url-contains"},
 		{"local pick", "--search --limit --recent --unplayed --in-progress --from-start"},
 		{"local status", "--json --plain"},
 		{"config show", "--json --saved --reveal-secrets"},
@@ -40,14 +39,12 @@ func TestFishCompletionDescriptions(t *testing.T) {
 	fish, script := cli.completionShell(t, "fish")
 	for _, tc := range []struct{ line, word, note string }{
 		{"queue --columns title,uu", "title,uuid", "Full episode UUID"},
-		{"queue ls --columns=ti", "--columns=title", "Trimmed link title"},
 		{"config set browser br", "brave", "Default macOS app: Brave Browser"},
 		{"completion z", "zsh", "Generate an autoload"},
 		{"alias f", "fish", "Define pc as a Fish wrapper"},
 		{"config init --fo", "--force", "Replace an existing"},
 		{"queue api remove --fo", "--force", "Remove without"},
 		{"queue --ra", "--raw", "Fetch the full"},
-		{"help queue api bu", "bump", "Preview moving"},
 		{"doctor explain doctor.auth.session_m", "doctor.auth.session_missing", ""},
 		{"play --lo", "--local", "Start local playback"},
 		{"help --fl", "--flags", "Compare flag"},

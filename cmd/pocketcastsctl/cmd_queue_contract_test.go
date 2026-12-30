@@ -151,23 +151,6 @@ func TestQueueRemoveMatchesPreview(t *testing.T) {
 	}
 }
 
-func TestQueueReorderUsageErrors(t *testing.T) {
-	for _, tc := range []struct {
-		args, want string
-	}{
-		{"bump", "usage: pocketcastsctl queue api bump <index|uuid> [--dry-run] [--json|--raw]\n"},
-		{"move 1", "usage: pocketcastsctl queue api move <index|uuid> <to-index> [--dry-run] [--json|--raw]\n"},
-		{"dedupe extra", "usage: pocketcastsctl queue api dedupe [--dry-run] [--json|--raw]\n"},
-	} {
-		t.Run(tc.args, func(t *testing.T) {
-			code, stdout, stderr := runForTest(t, strings.Fields("queue api "+tc.args), "")
-			if code != 2 || stdout != "" || stderr != tc.want {
-				t.Fatalf("want usage %q, got code=%d stdout=%q stderr=%q", tc.want, code, stdout, stderr)
-			}
-		})
-	}
-}
-
 func TestQueueMutationPreviews(t *testing.T) {
 	cli := newInvocation("pc")
 	reads := cli.continueFixture(t, continueOne, continueOne, continueOne, `{"episodes":[{"title":"Test","uuid":"`+continueA+`"},{"title":"Test","uuid":"`+continueA+`"}]}`)

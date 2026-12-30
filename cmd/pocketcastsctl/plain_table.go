@@ -80,9 +80,6 @@ var plainTables = map[string]tableLayout{
 		{"position_from_end", "One-based position counting back from the end of the entire queue."},
 		{"repeat_span", "Distance in positions between first and last occurrences, zero for singletons."},
 	}},
-	"queue ls": {3, []plainField{{"position", "Original one-based link position in the Web Player list."},
-		{"title", "Trimmed link title or (untitled) for an empty title."},
-		{"href", "Trimmed Web Player link, which can differ from an audio URL."}}},
 }
 
 func (layout tableLayout) names() []string {

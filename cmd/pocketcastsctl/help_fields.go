@@ -122,10 +122,6 @@ var fieldGuide = []fieldSection{
 		{".[].title", "string", "Episode title before terminal truncation or the untitled fallback."},
 		{".[].url", "string", "Episode audio URL when supplied. Treat signed URLs as private."},
 	}},
-	{commands: []string{"queue ls"}, fields: []jsonField{
-		{".[].href", "string", "Episode link discovered in the Web Player tab. This is a page address."},
-		{".[].title", "string", "Visible link title. It can differ from the account queue title."},
-	}},
 	{commands: []string{"web status"}, fields: []jsonField{
 		{".state", "string", "Player observation such as playing, paused, loading, transition, no_episode or unknown."},
 		{".episode_title", "string?", "Episode name from the selected tab, omitted when unavailable."},
@@ -138,19 +134,6 @@ var fieldGuide = []fieldSection{
 		{".status", "string", "State of CLI-managed local playback. A stopped player has no title or player fields."},
 		{".player", "string?", "Local playback backend when active or paused."},
 		{".title", "string?", "Local episode title when active or paused."},
-	}},
-	{commands: []string{"queue api bump", "queue api move", "queue api dedupe"}, modifier: "--dry-run", fields: []jsonField{
-		{".action", "string", "Requested operation, one of bump, move or dedupe."},
-		{".changed", "boolean", "True if the proposed queue would differ. This does not confirm a write."},
-		{".current_count", "number", "Number of queue entries before the proposed operation, including repeats."},
-		{".target_count", "number", "Queue length after the proposed changes. Moves preserve the length."},
-		{".dry_run", "boolean", "True for this preview format. A no-op outside preview uses a shorter report."},
-		{".selector", "string", "Original selector for a bump or move. Empty for dedupe."},
-		{".from_index", "number", "One-based original position for a bump or move. Zero for dedupe."},
-		{".to_index", "number", "One-based destination. Bump uses one and dedupe uses zero."},
-		{".uuid", "string", "Full ID of the selected episode. Empty for dedupe."},
-		{".title", "string", "Selected episode title with an untitled fallback. Empty for dedupe."},
-		{".removed_uuids", "array|null", "Repeated IDs after the first occurrence in a dedupe preview. Null for moves and bumps."},
 	}},
 	{commands: []string{"auth status"}, fields: []jsonField{
 		{".account_id", "string?", "Account identifier when available. Keep it private."},

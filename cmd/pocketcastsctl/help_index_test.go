@@ -77,9 +77,6 @@ func TestHelpDirectory(t *testing.T) {
 	if got := query("--layout", "--details", "progress_percent"); !strings.Contains(got, "web status --plain --details") || strings.Contains(got, "web_progress_percent") {
 		t.Error(got)
 	}
-	if got := query("--fields", "--dry-run", "uuid"); !strings.Contains(got, ".removed_uuids") || strings.Contains(got, ".[].uuid") {
-		t.Error(got)
-	}
 	if got := query("--fields", "--dry"); !strings.Contains(got, "No documented fields matched") {
 		t.Error(got)
 	}
@@ -90,9 +87,6 @@ func TestHelpDirectory(t *testing.T) {
 		t.Error(got)
 	}
 	var fields []fieldDescription
-	if err := json.Unmarshal([]byte(query("--json-fields", "--dry-run", "removed_uuids")), &fields); err != nil || len(fields) != 1 || fields[0].Path != ".removed_uuids" || fields[0].Type != "array" || !fields[0].Nullable || fields[0].Optional || !slices.Equal(fields[0].Options, []string{"--dry-run", "--json"}) {
-		t.Fatalf("preview fields: %v %+v", err, fields)
-	}
 	if err := json.Unmarshal([]byte(query("--json-fields", "now", "web.position_seconds")), &fields); err != nil || len(fields) != 1 || !fields[0].Optional || fields[0].Nullable || fields[0].Type != "number" || !slices.Equal(fields[0].Commands, []string{"now"}) {
 		t.Fatalf("dashboard fields: %v %+v", err, fields)
 	}
@@ -158,7 +152,7 @@ func TestHelpDirectory(t *testing.T) {
 	if got := query("--flags", "QUEUE", "--force"); !strings.Contains(got, "queue api rm") || strings.Contains(got, "auth login") || strings.Contains(got, "--dry-run  ") {
 		t.Error(got)
 	}
-	if got := query("--flags", "--raw"); strings.Count(got, "--raw  ") != 3 {
+	if got := query("--flags", "--raw"); strings.Count(got, "--raw  ") != 2 {
 		t.Error(got)
 	}
 	if got := query("--flags", "confirmation", "config"); !strings.Contains(got, "No flags matched") {
@@ -173,7 +167,7 @@ func TestHelpDirectory(t *testing.T) {
 			t.Error(example.args)
 		}
 	}
-	if got := query("--examples", "QUEUE", "--dry-run"); !strings.Contains(got, "queue api move") || strings.Contains(got, "queue api pick") {
+	if got := query("--examples", "QUEUE", "--dry-run"); !strings.Contains(got, "queue api play") || strings.Contains(got, "queue api pick") {
 		t.Error(got)
 	}
 	if got := query("--examples", "--dry"); !strings.Contains(got, "No examples matched") {

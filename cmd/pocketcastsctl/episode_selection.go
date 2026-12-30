@@ -11,16 +11,6 @@ import (
 
 const shortIDLength = 8
 
-// Reordering uses only positions and IDs. A stale ID must never become
-// a title search or silently select the first of several different IDs.
-func selectEpisode(rows []queueOccurrence, selector string) (queueOccurrence, error) {
-	row, found, err := resolveReference(rows, rows, strings.TrimSpace(selector))
-	if err == nil && !found {
-		err = fmt.Errorf("no episode matches %q", selector)
-	}
-	return row, err
-}
-
 func (row queueOccurrence) queueNumber() int { return row.QueueIndex + 1 }
 
 type numberedRow interface{ queueNumber() int }
