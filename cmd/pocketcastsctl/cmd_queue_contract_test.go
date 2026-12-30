@@ -187,3 +187,19 @@ func TestQueueMutationPreviews(t *testing.T) {
 		t.Fatal(reads.Load())
 	}
 }
+
+func TestRemovalPreviewWarnsOnceForLegacyCredential(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/up_next/list" {
+			t.Errorf("unexpected write: %s", r.URL.Path)
+		}
+		w.Write([]byte(continueOne))
+	}))
+	defer srv.Close()
+	writeSmokeConfig(t, srv.URL)
+	t.Setenv(config.EnvAccessToken, "")
+	code, out, diag := runForTest(t, []string{"queue", "api", "rm", "--dry-run", continueA}, "")
+	if code != 0 || out != continueA+"\n" || strings.Count(diag, "plaintext") != 1 {
+		t.Fatalf("%d %q %q", code, out, diag)
+	}
+}

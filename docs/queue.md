@@ -37,7 +37,7 @@ pocketcastsctl play index:7 --search "Design" --dry-run
 
 ## Read the Web Player tab
 
-`queue ls` reads visible episode links from the current Pocket Casts tab and prints them.
+`queue ls` reads visible episode links from the current Pocket Casts tab and prints them. Use numbers from `pocketcastsctl queue` for playback. Web Player link numbers refer only to the visible links.
 
 ```bash
 pocketcastsctl queue ls
@@ -88,7 +88,7 @@ pocketcastsctl queue api play 3
 
 ## Queue safety
 
-Pass each episode UUID as a separate argument to `queue api rm`. A quoted list with embedded line breaks exits 2 before preview or confirmation. A removal preview echoes the trimmed IDs you supplied without checking whether they are in Up Next.
+Pass each episode UUID as a separate argument to `queue api rm`. A quoted list with embedded line breaks exits 2 before preview or confirmation. A removal preview checks every full UUID against a fresh Up Next list before printing any matches.
 
 **Queue reordering is preview-only.** Clearing and rebuilding Up Next can lose entries if a request fails. Other reorder methods can overwrite edits from another device. When `bump`, `move`, or `dedupe` would change the queue, the command exits with status 1 before sending any changes. Use `--dry-run` to preview the change.
 
@@ -266,10 +266,10 @@ end in an ellipsis. Filtered listings retain original queue positions. When a sh
 could match another episode or a queue position, the listing uses the full ID
 if space permits.
 
-After search and limit, the CLI makes at most one extra request to
+After search and limit, the terminal listing makes at most one extra request to
 `/user/episodes` for missing names. The lookup reuses the queue read’s credential
 and never triggers a token refresh. It has a three-second timeout.
-Unresolved shows display as `Unknown podcast`. Redirected output, `--plain`,
+Unresolved shows display as `Unknown podcast`. For `queue`, redirected output, `--plain`,
 `--json` and `--raw` skip this lookup and keep their existing formats.
 
 On macOS and Linux, the CLI caches podcast IDs and names for up to 24 hours

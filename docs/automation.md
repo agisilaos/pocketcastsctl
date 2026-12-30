@@ -209,7 +209,7 @@ printf '%s\n' "$rows" | jq -se '
   else error("Unexpected queue response") end'
 ```
 
-Full setup can succeed when only Web Player automation is unavailable. Use `setup check` or `doctor` for strict [browser diagnostics](troubleshooting.md#setup). After verification, the full report suggests only `pocketcastsctl queue api ls`. Treat `next` as guidance and avoid executing its strings automatically.
+Full setup can succeed when only Web Player automation is unavailable. Use `setup check` or `doctor` for strict [browser diagnostics](troubleshooting.md#setup). After verification, the full report suggests only `pocketcastsctl queue`. Treat `next` as guidance and avoid executing its strings automatically.
 
 If a configured Keychain session is unavailable, setup exits 1. A fresh setup with no saved session can still skip sign-in and exit 0. For `auth import-browser`, `auth.browser.verify_failed` means verification could not complete. Check connectivity before retrying the import.
 

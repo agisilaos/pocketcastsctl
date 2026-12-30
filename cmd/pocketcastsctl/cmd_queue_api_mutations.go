@@ -67,12 +67,13 @@ func (cli invocation) runQueueAPIAdd(args []string, cfg config.Config, ctx conte
 		return 2
 	}
 
+	client := cli.newAuthenticatedClient(cfg)
 	if *dryRun {
 		if !fullEpisodeID.MatchString(ep.UUID) {
 			cli.errln("queue api add: expected a full episode UUID")
 			return 2
 		}
-		episodes, err := cli.mutationQueue(ctx, cfg)
+		episodes, err := cli.mutationQueue(ctx, client)
 		if err != nil {
 			cli.printQueueError("queue api add", err)
 			return 1
@@ -93,14 +94,13 @@ func (cli invocation) runQueueAPIAdd(args []string, cfg config.Config, ctx conte
 		fmt.Fprintln(out, "No changes made.")
 		return cli.outputStatus(fs.Name(), out.err)
 	}
-	client := cli.newAuthenticatedClient(cfg)
 	body, err := client.UpNextPlayNext(ctx, ep, serverModified)
 	if err != nil {
 		cli.printQueueError("queue api add failed", err)
 		return 1
 	}
 	if !*raw && cli.playbackTerminal() {
-		return cli.confirmQueueChange(ctx, cfg, fs.Name(), []string{ep.UUID}, true)
+		return cli.confirmQueueChange(ctx, client, fs.Name(), []string{ep.UUID}, true)
 	}
 	return cli.renderQueueMutation("queue api add", body, *raw)
 }
@@ -114,7 +114,7 @@ func (cli invocation) runQueueAPIRemove(args []string, cfg config.Config, ctx co
 	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
 		return code
 	}
-	cli.warnLegacyCredential(cfg)
+	client := cli.newAuthenticatedClient(cfg)
 	if fs.NArg() == 0 {
 		cli.errln("usage: pocketcastsctl queue api rm <episode-uuid> [more-uuids...]")
 		return 2
@@ -152,7 +152,7 @@ func (cli invocation) runQueueAPIRemove(args []string, cfg config.Config, ctx co
 			}
 			seen[key] = true
 		}
-		episodes, err := cli.mutationQueue(ctx, cfg)
+		episodes, err := cli.mutationQueue(ctx, client)
 		if err != nil {
 			cli.printQueueError("queue api rm", err)
 			return 1
@@ -187,7 +187,6 @@ func (cli invocation) runQueueAPIRemove(args []string, cfg config.Config, ctx co
 		}
 	}
 
-	client := cli.newQueueClient(cfg)
 	mutationCtx, cancel := cli.queueOperationContext(ctx)
 	defer cancel()
 	body, err := client.UpNextRemove(mutationCtx, uuids, serverModified)
@@ -196,7 +195,7 @@ func (cli invocation) runQueueAPIRemove(args []string, cfg config.Config, ctx co
 		return 1
 	}
 	if !*force && !*raw && cli.playbackTerminal() {
-		return cli.confirmQueueChange(ctx, cfg, fs.Name(), uuids, false)
+		return cli.confirmQueueChange(ctx, client, fs.Name(), uuids, false)
 	}
 	return cli.renderQueueMutation("queue api rm", body, *raw)
 }
@@ -211,10 +210,10 @@ func (cli commandHost) renderQueueMutation(command string, body []byte, raw bool
 
 var fullEpisodeID = regexp.MustCompile("(?i)^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$")
 
-func (cli invocation) mutationQueue(ctx context.Context, cfg config.Config) ([]pocketcasts.UpNextEpisode, error) {
+func (cli invocation) mutationQueue(ctx context.Context, client *pocketcasts.Client) ([]pocketcasts.UpNextEpisode, error) {
 	readCtx, cancel := cli.queueOperationContext(ctx)
 	defer cancel()
-	snapshot, err := cli.loadCompleteQueue(readCtx, cfg)
+	snapshot, err := fetchCompleteQueue(readCtx, client)
 	return snapshot.Episodes, err
 }
 
@@ -228,8 +227,8 @@ func episodePositions(episodes []pocketcasts.UpNextEpisode, id string) []int {
 	return matches
 }
 
-func (cli invocation) confirmQueueChange(ctx context.Context, cfg config.Config, command string, ids []string, adding bool) int {
-	episodes, err := cli.mutationQueue(ctx, cfg)
+func (cli invocation) confirmQueueChange(ctx context.Context, client *pocketcasts.Client, command string, ids []string, adding bool) int {
+	episodes, err := cli.mutationQueue(ctx, client)
 	if err == nil {
 		for _, id := range ids {
 			matches := episodePositions(episodes, id)

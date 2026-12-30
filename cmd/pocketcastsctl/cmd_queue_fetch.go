@@ -19,7 +19,10 @@ func fetchUpNextWithRetry(ctx context.Context, client *pocketcasts.Client, serve
 }
 
 func (cli invocation) loadCompleteQueue(ctx context.Context, cfg config.Config) (pocketcasts.UpNextSnapshot, error) {
-	client := cli.newAuthenticatedClient(cfg)
+	return fetchCompleteQueue(ctx, cli.newAuthenticatedClient(cfg))
+}
+
+func fetchCompleteQueue(ctx context.Context, client *pocketcasts.Client) (pocketcasts.UpNextSnapshot, error) {
 	snapshot, err := fetchUpNextWithRetry(ctx, client, "0")
 	if err != nil {
 		return pocketcasts.UpNextSnapshot{}, fmt.Errorf("failed to fetch queue: %w", err)
