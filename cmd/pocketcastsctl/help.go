@@ -14,7 +14,7 @@ var usageText = map[string]string{
 	"alias": "pocketcastsctl alias <bash|zsh|fish>",
 
 	"config init":         "pocketcastsctl config init [--force]",
-	"config path":         "pocketcastsctl config path",
+	"config path":         "pocketcastsctl config path\n    Print the path without reading or creating the file. POCKETCASTS_CONFIG overrides the default.",
 	"config sources":      "pocketcastsctl config sources [--setting name] [--overrides] [--json|--plain|--jsonl] [--columns names] [--header]",
 	"config show":         "pocketcastsctl config show [--saved] [--json] [--reveal-secrets]",
 	"config set":          "pocketcastsctl config set browser <name>",

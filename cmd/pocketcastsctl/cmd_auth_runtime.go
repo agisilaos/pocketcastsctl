@@ -283,8 +283,14 @@ func (cli commandHost) renderAuthSuccess(command string, session authn.SessionMe
 		return cli.authSuccessStatus(command, mode, out.err)
 	default:
 		out := cli.checkedStdout()
-		fmt.Fprintf(out, "%s: OK\n", command)
-		fmt.Fprintf(out, "session: %s (%s)\n", displayField(session.Method), displayField(session.Scope))
+		switch command {
+		case "auth login":
+			fmt.Fprintln(out, "Signed in to the CLI.\nWeb Player sign-in is unchanged.")
+		case "auth import-browser":
+			fmt.Fprintf(out, "Signed in to the CLI using %s.\nYour Web Player browser setting is unchanged.\n", browserLabel(source))
+		case "auth refresh":
+			fmt.Fprintln(out, "Saved session refreshed.")
+		}
 		return cli.authSuccessStatus(command, mode, out.err)
 	}
 }

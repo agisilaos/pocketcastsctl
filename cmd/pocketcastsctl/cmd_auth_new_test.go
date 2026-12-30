@@ -448,7 +448,7 @@ func TestAuthRefreshOutputsUpdatedMetadataWithoutCredentials(t *testing.T) {
 					t.Fatalf("plain=%q", stdout)
 				}
 			default:
-				if stdout != "auth refresh: OK\nsession: password (webplayer)\n" {
+				if stdout != "Saved session refreshed.\n" {
 					t.Fatalf("human=%q", stdout)
 				}
 			}

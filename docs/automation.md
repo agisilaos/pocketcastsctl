@@ -178,8 +178,8 @@ short write. In v0.4.0, they can exit 0 with a partial script.
 | `auth login` | guided terminal login | status fields | structured result/error |
 | `auth import-browser` | explicit session import | status fields | structured result/error |
 | `auth refresh` | refresh result | status fields | structured result/error |
-| `auth status` | checklist | key/value lines | status object |
-| `auth verify` | checklist | key/value lines | verification object |
+| `auth status` | local session summary | key/value lines | status object |
+| `auth verify` | API verification result | key/value lines | verification object |
 | `auth logout` | logout result/warning | status fields | structured result/warning |
 | `web status` | single state line; `--details` adds snapshot rows | single state line; `--details` adds key/value rows | playback snapshot object |
 | `local status` | human status line | key/value lines | `status`, plus `title` and `player` while playing or paused |

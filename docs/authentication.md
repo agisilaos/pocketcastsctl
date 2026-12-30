@@ -43,6 +43,9 @@ account, API endpoint and scope can still share credentials.
 
 ## Check or refresh a session
 
+`auth status` reads local credentials only. An unchecked session may still be valid. Run `auth verify` to check API access. Signing in or out of the CLI leaves the Web Player session unchanged.
+
+
 Each saved-session lookup uses one short-lived `/usr/bin/security` process to read the access item and then the optional refresh item. No credential cache is shared between CLI processes. Login, token exchange and candidate verification require a direct API endpoint. Use a base URL without a query or fragment. Redirected and partial responses are rejected.
 
 ```bash

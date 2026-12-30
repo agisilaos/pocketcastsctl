@@ -89,7 +89,7 @@ func TestRunConfigSetBrowserPersistsSelection(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit code = %d, want 0; stderr=%q", code, stderr)
 	}
-	if !strings.Contains(stdout, "browser: safari") || !strings.Contains(stdout, "next: pocketcastsctl doctor --quick") {
+	if stdout != "Saved Safari as the preferred Web Player browser.\n" {
 		t.Fatalf("stdout missing saved browser workflow: %q", stdout)
 	}
 
@@ -187,7 +187,7 @@ func TestRunConfigShowSavedDistinguishesAbsentValues(t *testing.T) {
 	}
 
 	code, stdout, stderr = runForTest(t, []string{"config", "show", "--saved"}, "")
-	if code != 0 || stderr != "" || !strings.Contains(stdout, "api_base_url: (absent)") {
+	if code != 0 || stderr != "" || strings.Contains(stdout, "API base URL") || !strings.Contains(stdout, "Saved settings\nBrowser: Safari") {
 		t.Fatalf("code=%d stdout=%q stderr=%q", code, stdout, stderr)
 	}
 }
@@ -425,5 +425,20 @@ func TestConfigRecoveryGuidance(t *testing.T) {
 	code, _, diag = runForTest(t, []string{"config", "init"}, "")
 	if code != 1 || !strings.Contains(diag, "config show --saved") || strings.Contains(diag, "--force") {
 		t.Errorf("exists: %d %q", code, diag)
+	}
+}
+
+func TestConfigHumanSourceAndReset(t *testing.T) {
+	t.Setenv(config.EnvConfigPath, filepath.Join(t.TempDir(), "config.json"))
+	for _, want := range []string{"Created config:", "Reset config to defaults:"} {
+		code, out, diag := runForTest(t, []string{"config", "init", "--force"}, "")
+		if code != 0 || !strings.HasPrefix(out, want) {
+			t.Fatalf("%d %s %s", code, out, diag)
+		}
+	}
+	t.Setenv(config.EnvBrowser, "safari")
+	code, out, diag := runForTest(t, []string{"config", "show"}, "")
+	if code != 0 || !strings.Contains(out, "Active settings\nBrowser: Safari (from POCKETCASTS_BROWSER)") {
+		t.Fatalf("%d %s %s", code, out, diag)
 	}
 }

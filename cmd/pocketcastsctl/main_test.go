@@ -143,13 +143,10 @@ func TestRunAuthStatusDefault(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit code = %d, want 0; stderr=%q", code, stderr)
 	}
-	if !strings.Contains(stdout, "auth status: WARN") {
+	if !strings.Contains(stdout, "No CLI session.") {
 		t.Fatalf("stdout missing auth status header: %q", stdout)
 	}
-	if !strings.Contains(stdout, "authorization: missing") {
-		t.Fatalf("stdout missing authorization status: %q", stdout)
-	}
-	if !strings.Contains(stdout, "next: pocketcastsctl auth import-browser --browser dia") {
+	if !strings.Contains(stdout, "pocketcastsctl help auth import-browser") {
 		t.Fatalf("stdout missing auth next-step tip: %q", stdout)
 	}
 	if strings.TrimSpace(stderr) != "" {
@@ -163,8 +160,8 @@ func TestRunAuthStatusExpirySeverity(t *testing.T) {
 		remaining time.Duration
 		want      string
 	}{
-		{-time.Minute, "[WARN] token_expiry: expired"},
-		{2 * time.Hour, "[OK] token_expiry: valid"},
+		{-time.Minute, "Expiry: expired"},
+		{2 * time.Hour, "Expiry: about"},
 	} {
 		expiry := time.Now().Add(tc.remaining).Unix()
 		payload := fmt.Sprintf(`{"exp":%d}`, expiry)
@@ -189,7 +186,7 @@ func TestRunAuthStatusJSON(t *testing.T) {
 	}
 }
 
-func TestRunAuthStatusConfiguredStillWarnsUnverified(t *testing.T) {
+func TestRunAuthStatusConfiguredIsUnchecked(t *testing.T) {
 	cfgPath := filepath.Join(t.TempDir(), "config.json")
 	t.Setenv(config.EnvConfigPath, cfgPath)
 	err := os.WriteFile(cfgPath, []byte(`{
@@ -206,10 +203,10 @@ func TestRunAuthStatusConfiguredStillWarnsUnverified(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit code = %d, want 0; stderr=%q", code, stderr)
 	}
-	if !strings.Contains(stdout, "auth status: WARN") {
-		t.Fatalf("stdout missing WARN status: %q", stdout)
+	if strings.Contains(stdout, "WARN") || !strings.Contains(stdout, "Credentials: Legacy config") {
+		t.Fatal(stdout)
 	}
-	if !strings.Contains(stdout, "authorization validity: not verified") {
+	if !strings.Contains(stdout, "API access: unchecked. Run pocketcastsctl auth verify.") {
 		t.Fatalf("stdout missing unverified warning: %q", stdout)
 	}
 }
@@ -221,13 +218,10 @@ func TestRunAuthVerifyMissingAuth(t *testing.T) {
 	if code != 1 {
 		t.Fatalf("exit code = %d, want 1; stderr=%q", code, stderr)
 	}
-	if !strings.Contains(stdout, "auth verify: FAIL") {
-		t.Fatalf("stdout missing FAIL status: %q", stdout)
-	}
-	if !strings.Contains(stdout, "[FAIL] authorization: missing") || strings.Contains(stdout, "401") {
+	if !strings.Contains(stdout, "No CLI session.") || strings.Contains(stdout, "401") {
 		t.Fatalf("expected a missing credential report without an API rejection: %q", stdout)
 	}
-	if !strings.Contains(stdout, "next: pocketcastsctl auth login") {
+	if !strings.Contains(stdout, "pocketcastsctl auth login") {
 		t.Fatalf("stdout missing recovery command: %q", stdout)
 	}
 }

@@ -45,9 +45,10 @@ func (cli invocation) runAuthLogout(args []string, cfg config.Config) int {
 		writeErr = out.err
 	default:
 		out := cli.checkedStdout()
-		fmt.Fprintln(out, "auth logout: OK")
 		if warning != "" {
-			fmt.Fprintln(out, "warning:", warning)
+			fmt.Fprintln(out, "CLI still uses POCKETCASTS_ACCESS_TOKEN.\nNo saved CLI session remains.\nTo sign out in this shell, run unset POCKETCASTS_ACCESS_TOKEN")
+		} else {
+			fmt.Fprintln(out, "Signed out of the CLI.\nWeb Player sign-in is unchanged.")
 		}
 		writeErr = out.err
 	}

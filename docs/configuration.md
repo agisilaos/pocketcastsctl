@@ -30,7 +30,7 @@ pocketcastsctl config set browser safari
 Only use `config show --json --reveal-secrets` in a private terminal. Keep its output out of logs and bug reports.
 
 `config show` displays the effective runtime configuration after defaults and
-environment settings are resolved. `config show --saved` displays only known
+environment settings are resolved. Active settings name the environment variables that override the file. Saved settings omit absent fields and label explicit empty strings. `config show --saved` displays only known
 values actually present in the file. `config set browser` persists the Web
 Player browser and clears a stale application-name override. `config init`
 creates a missing config and refuses to replace an existing file.

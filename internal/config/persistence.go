@@ -96,14 +96,31 @@ func loadSaved(runtimeNulls bool) (SavedConfig, error) {
 // Init writes the canonical default document. Existing files are preserved
 // unless force is true.
 func Init(force bool) error {
-	return filesystemWriter().initialize(force)
+	_, err := InitWithResult(force)
+	return err
 }
 
+// InitWithResult reports whether initialization replaced an existing file.
+func InitWithResult(force bool) (bool, error) { return filesystemWriter().initializeWithResult(force) }
+
 func (w documentWriter) initialize(force bool) error {
+	_, err := w.initializeWithResult(force)
+	return err
+}
+
+func (w documentWriter) initializeWithResult(force bool) (bool, error) {
+	var replaced bool
 	_, err := w.standalone(func(locked *lockedWriter) (Config, Publication, error) {
+		if force {
+			_, statErr := os.Stat(locked.path)
+			if statErr != nil && !errors.Is(statErr, os.ErrNotExist) {
+				return Config{}, NotPublished, statErr
+			}
+			replaced = statErr == nil
+		}
 		return locked.initialize(force)
 	})
-	return err
+	return replaced, err
 }
 
 func (w *lockedWriter) initialize(force bool) (Config, Publication, error) {

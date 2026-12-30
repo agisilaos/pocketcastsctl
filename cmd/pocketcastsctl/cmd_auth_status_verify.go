@@ -76,56 +76,47 @@ func (cli invocation) runAuthStatus(args []string, cfg config.Config) int {
 		}
 		return cli.plainAuthStatus(status)
 	}
-	var tokenExpiryText string
-	tokenExpiryLevel := "OK"
-	if exp > 0 {
-		switch {
-		case remaining <= 0:
-			tokenExpiryLevel = "WARN"
-			tokenExpiryText = "expired"
-		case remaining < 3600:
-			tokenExpiryText = fmt.Sprintf("expiring soon (%dm)", remaining/60)
-		default:
-			tokenExpiryText = fmt.Sprintf("valid (~%dh remaining)", remaining/3600)
-		}
-	}
-
 	out := cli.checkedStdout()
-	fmt.Fprintln(out, "auth status: WARN")
 	switch {
 	case authHeader:
-		fmt.Fprintln(out, "[OK] authorization: configured")
-		fmt.Fprintf(out, "[OK] credential_source: %s\n", session.Source)
+		account := session.Email
+		if account == "" {
+			account = session.AccountID
+		}
+		if account != "" {
+			fmt.Fprintln(out, "Saved account:", displayField(account))
+		}
+		source := string(session.Source)
+		switch session.Source {
+		case authn.SourceKeychain:
+			source = "Keychain"
+		case authn.SourceEnvironment:
+			source = config.EnvAccessToken
+		case authn.SourceLegacy:
+			source = "Legacy config"
+		}
 		if session.Method != "" {
-			fmt.Fprintf(out, "[OK] method: %s\n", displayField(session.Method))
+			source += " (" + displayField(session.Method) + ")"
 		}
-		if session.Scope != "" {
-			fmt.Fprintf(out, "[OK] scope: %s\n", displayField(session.Scope))
+		fmt.Fprintln(out, "Credentials:", source)
+		switch {
+		case exp <= 0:
+			fmt.Fprintln(out, "Expiry: unknown")
+		case remaining <= 0:
+			fmt.Fprintln(out, "Expiry: expired")
+		case remaining < 3600:
+			fmt.Fprintf(out, "Expiry: expiring soon (%dm)\n", remaining/60)
+		default:
+			fmt.Fprintf(out, "Expiry: about %dh remaining\n", remaining/3600)
 		}
-		if session.Email != "" {
-			fmt.Fprintf(out, "[OK] account: %s\n", displayField(session.Email))
-		} else if session.AccountID != "" {
-			fmt.Fprintf(out, "[OK] account: %s\n", displayField(session.AccountID))
-		}
-		fmt.Fprintln(out, "[WARN] authorization validity: not verified (run `pocketcastsctl doctor`)")
-		if tokenExpiryText != "" {
-			fmt.Fprintf(out, "[%s] token_expiry: %s\n", tokenExpiryLevel, tokenExpiryText)
-		} else {
-			fmt.Fprintln(out, "[WARN] token_expiry: unknown (token is not a JWT or has no exp claim)")
-		}
+		fmt.Fprintln(out, "API access: unchecked. Run pocketcastsctl auth verify.")
 	case missingOnly:
-		fmt.Fprintln(out, "[WARN] authorization: missing")
-		fmt.Fprintln(out, "      next: pocketcastsctl auth login")
-		fmt.Fprintln(out, "      next: pocketcastsctl auth import-browser --browser dia")
+		fmt.Fprintln(out, "No CLI session. Run pocketcastsctl auth login.")
+		fmt.Fprintln(out, "Browser import options: pocketcastsctl help auth import-browser")
 	default:
-		fmt.Fprintln(out, "[WARN] authorization: unavailable")
-		fmt.Fprintf(out, "[WARN] credential_source: %s\n", displayField(loadErr.Error()))
-		fmt.Fprintln(out, "      next:", credentialRecoveryHint(loadErr, credentialRetryHint))
+		fmt.Fprintln(out, "Credentials unavailable:", displayField(loadErr.Error()))
+		fmt.Fprintln(out, credentialRecoveryHint(loadErr, credentialRetryHint))
 	}
-	fmt.Fprintf(out, "[OK] api_headers_count: %v\n", count)
-	fmt.Fprintf(out, "[OK] browser: %v\n", displayField(cfg.Browser))
-	fmt.Fprintf(out, "[OK] url_contains: %v\n", displayField(cfg.URLContains))
-	fmt.Fprintf(out, "[OK] config_path: %v\n", displayField(path))
 	return cli.outputStatus(fs.Name(), out.err)
 }
 
@@ -229,35 +220,31 @@ func (cli commandHost) writeVerificationReport(mode authOutputMode, err error, p
 
 func (cli commandHost) printAuthVerification(err error) {
 	if err == nil {
-		fmt.Fprintln(cli.stdout, "auth verify: OK")
-		fmt.Fprintln(cli.stdout, "[OK] authorization: accepted by API")
+		fmt.Fprintln(cli.stdout, "Session verified.")
 		return
 	}
 
 	switch app.KindOf(err) {
 	case app.KindUnauthorized:
-		fmt.Fprintln(cli.stdout, "auth verify: FAIL")
 		if errors.Is(err, authn.ErrNotConfigured) {
-			fmt.Fprintln(cli.stdout, "[FAIL] authorization: missing")
+			fmt.Fprintln(cli.stdout, "No CLI session.")
 		} else {
-			fmt.Fprintln(cli.stdout, "[FAIL] authorization: rejected by API (401 Unauthorized)")
+			fmt.Fprintln(cli.stdout, "Session rejected (401 Unauthorized).")
 		}
 		if environmentTokenActive() {
 			fmt.Fprintln(cli.stdout, "next:", rejectedEnvironmentHint)
 			return
 		}
-		fmt.Fprintln(cli.stdout, "next: pocketcastsctl auth login")
-		fmt.Fprintln(cli.stdout, "next: pocketcastsctl auth import-browser --browser dia")
+		fmt.Fprintln(cli.stdout, "Sign in again: pocketcastsctl auth login")
+		fmt.Fprintln(cli.stdout, "Browser import options: pocketcastsctl help auth import-browser")
 		return
 	case app.KindTransient:
-		fmt.Fprintln(cli.stdout, "auth verify: WARN")
-		fmt.Fprintf(cli.stdout, "[WARN] authorization: unable to verify now (%v)\n", err)
+		fmt.Fprintf(cli.stdout, "Could not verify the session right now (%v).\n", err)
 		fmt.Fprintln(cli.stdout, "next:", credentialRecoveryHint(err, "retry `pocketcastsctl auth verify`"))
 		return
 	default:
-		fmt.Fprintln(cli.stdout, "auth verify: FAIL")
-		fmt.Fprintf(cli.stdout, "[FAIL] authorization: %v\n", err)
-		fmt.Fprintln(cli.stdout, "next: pocketcastsctl auth login")
+		fmt.Fprintf(cli.stdout, "Session verification failed: %v\n", err)
+		fmt.Fprintln(cli.stdout, "Sign in again: pocketcastsctl auth login")
 		return
 	}
 }

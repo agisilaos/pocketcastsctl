@@ -43,7 +43,7 @@ func TestSetupAuthSwitchToEmail(t *testing.T) {
 	configureAPIBaseURLForTest(t, server.URL)
 
 	code, stdout, stderr := cli.runSetupTerminal(t, []string{"setup"}, "2\nsafari\nmaybe\nYES\nperson@example.invalid\ntest-password\n")
-	if code != 0 || !strings.Contains(stdout, "auth login: OK") ||
+	if code != 0 || !strings.Contains(stdout, "Signed in to the CLI.") ||
 		!strings.Contains(stderr, "no valid Pocket Casts session") ||
 		strings.Count(stderr, "email and password instead?") != 2 ||
 		!strings.Contains(stderr, "Choose yes or no.") ||
@@ -175,7 +175,7 @@ func TestSetupBrowserProfileRetry(t *testing.T) {
 		t.Fatalf("closed input exit=%d stderr=%q", code, stderr)
 	}
 	code, stdout, stderr := cli.runSetupTerminal(t, []string{"setup"}, "2\nchrome\ntypo\n2\n")
-	if code != 0 || !strings.Contains(stdout, "auth import-browser: OK") ||
+	if code != 0 || !strings.Contains(stdout, "Signed in to the CLI using Chrome.") ||
 		strings.Count(stderr, "Choose a profile:") != 2 || strings.Contains(stderr, "email and password instead?") {
 		t.Fatalf("exit=%d stdout=%q stderr=%q", code, stdout, stderr)
 	}

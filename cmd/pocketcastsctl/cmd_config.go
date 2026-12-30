@@ -49,14 +49,20 @@ func (cli invocation) runConfigInit(args []string) int {
 	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 0); !ok {
 		return code
 	}
-	if err := config.Init(*force); err != nil {
-		cli.errf("failed to write config: %s\n", displayField(err.Error()))
-		if errors.Is(err, config.ErrConfigExists) {
-			cli.errf("hint: Inspect the existing file with `%s`.\n", cli.cliCommand("config show --saved"))
-		}
+	replaced, err := config.InitWithResult(*force)
+	if errors.Is(err, config.ErrConfigExists) {
+		cli.errln("Config already exists. Inspect it with pocketcastsctl config show --saved.")
 		return 1
 	}
-	return cli.savedConfigStatus(fs.Name(), cli.writeLine("wrote config: "+displayField(config.Path())))
+	if err != nil {
+		cli.errf("failed to write config: %s\n", displayField(err.Error()))
+		return 1
+	}
+	action := "Created config: "
+	if replaced {
+		action = "Reset config to defaults: "
+	}
+	return cli.savedConfigStatus(fs.Name(), cli.writeLine(action+displayField(config.Path())))
 }
 
 func (cli commandHost) savedConfigStatus(name string, err error) int {
@@ -148,51 +154,68 @@ func (cli invocation) runConfigSet(args []string) int {
 		return 1
 	}
 	out := cli.checkedStdout()
-	fmt.Fprintln(out, "browser:", target.Name)
-	fmt.Fprintln(out, "saved:", displayField(redactUserPath(config.Path())))
+	fmt.Fprintf(out, "Saved %s as the preferred Web Player browser.\n", browserLabel(target.Name))
 	if !target.Dedicated {
 		fmt.Fprintln(cli.stderr, "warning: Safari, Chrome, and Dia are the supported automation targets; other browsers are best effort")
 	}
 	if override := strings.TrimSpace(cli.getenv(config.EnvBrowser)); override != "" {
-		fmt.Fprintf(cli.stderr, "warning: %s=%s overrides the saved browser in this shell\n", config.EnvBrowser, displayField(override))
+		fmt.Fprintf(cli.stderr, "This shell still uses %s (%s).\n", browserLabel(override), config.EnvBrowser)
 	}
 	if override := strings.TrimSpace(cli.getenv(config.EnvBrowserApp)); override != "" {
 		fmt.Fprintf(cli.stderr, "warning: %s=%s overrides the saved browser application in this shell\n", config.EnvBrowserApp, displayField(override))
 	}
-	fmt.Fprintln(out, "next:", cli.cliCommand("doctor --quick"))
+
 	return cli.savedConfigStatus("config set", out.err)
 }
 
+func browserLabel(name string) string {
+	switch strings.ToLower(name) {
+	case "chrome", "safari", "dia", "arc", "edge", "brave", "chromium":
+		return strings.ToUpper(name[:1]) + strings.ToLower(name[1:])
+	}
+	return displayField(name)
+}
+
 func (cli commandHost) printEffectiveConfig(cfg config.Config) {
-	fmt.Fprintln(cli.stdout, "browser:", displayField(cfg.Browser))
-	fmt.Fprintln(cli.stdout, "browser_app:", displayField(cfg.BrowserApp))
-	fmt.Fprintln(cli.stdout, "url_contains:", displayField(cfg.URLContains))
-	fmt.Fprintln(cli.stdout, "api_base_url:", displayField(cfg.APIBaseURL))
+	fmt.Fprintln(cli.stdout, "Active settings")
+	cli.printSetting("Browser", browserLabel(cfg.Browser), config.EnvBrowser)
+	cli.printSetting("Browser app", cfg.BrowserApp, config.EnvBrowserApp)
+	cli.printSetting("Tab URL contains", cfg.URLContains, config.EnvURLContains)
+	cli.printSetting("API base URL", cfg.APIBaseURL, config.EnvAPIBaseURL)
 	cli.printAPIHeaders(cfg.APIHeaders)
 }
 
-func (cli commandHost) printSavedConfig(cfg config.SavedConfig) {
-	cli.printSavedString("browser", cfg.Browser)
-	cli.printSavedString("browser_app", cfg.BrowserApp)
-	cli.printSavedString("url_contains", cfg.URLContains)
-	cli.printSavedString("api_base_url", cfg.APIBaseURL)
-	if cfg.APIHeaders == nil {
-		fmt.Fprintln(cli.stdout, "api_headers: (absent)")
-		return
+func (cli commandHost) printSetting(name, value, env string) {
+	if value == "" {
+		value = "(empty)"
 	}
-	cli.printAPIHeaders(*cfg.APIHeaders)
+	if env != "" && os.Getenv(env) != "" {
+		value += " (from " + env + ")"
+	}
+	fmt.Fprintf(cli.stdout, "%s: %s\n", name, displayField(value))
 }
 
-func (cli commandHost) printSavedString(name string, value *string) {
-	if value == nil {
-		fmt.Fprintf(cli.stdout, "%s: (absent)\n", name)
-		return
+func (cli commandHost) printSavedConfig(cfg config.SavedConfig) {
+	fmt.Fprintln(cli.stdout, "Saved settings")
+	if cfg.Browser != nil {
+		cli.printSetting("Browser", browserLabel(*cfg.Browser), "")
 	}
-	fmt.Fprintf(cli.stdout, "%s: %s\n", name, displayField(*value))
+	if cfg.BrowserApp != nil {
+		cli.printSetting("Browser app", *cfg.BrowserApp, "")
+	}
+	if cfg.URLContains != nil {
+		cli.printSetting("Tab URL contains", *cfg.URLContains, "")
+	}
+	if cfg.APIBaseURL != nil {
+		cli.printSetting("API base URL", *cfg.APIBaseURL, "")
+	}
+	if cfg.APIHeaders != nil {
+		cli.printAPIHeaders(*cfg.APIHeaders)
+	}
 }
 
 func (cli commandHost) printAPIHeaders(headers map[string]string) {
-	if _, err := fmt.Fprintln(cli.stdout, "api_headers:"); err != nil {
+	if _, err := fmt.Fprintln(cli.stdout, "API headers:"); err != nil {
 		return
 	}
 	if len(headers) == 0 {

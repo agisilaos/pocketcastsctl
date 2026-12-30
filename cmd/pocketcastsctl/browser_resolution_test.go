@@ -47,7 +47,7 @@ func TestBrowserResolutionConfigSet(t *testing.T) {
 			code, out, stderr := cli.runForTest(t, []string{"config", "set", "browser", tc.input}, "")
 			doc := readSavedConfigForTest(t)
 			if code != 0 || checked != tc.app || doc["browser"] != tc.canonical || doc["browser_app"] != "" || doc["other"] != "keep" ||
-				!strings.Contains(out, "browser: "+tc.canonical+"\n") || strings.Contains(stderr, "best effort") != tc.bestEffort {
+				!strings.Contains(out, "Saved "+browserLabel(tc.canonical)+" as the preferred Web Player browser.") || strings.Contains(stderr, "best effort") != tc.bestEffort {
 				t.Fatalf("exit=%d checked=%q saved=%v out=%q err=%q", code, checked, doc, out, stderr)
 			}
 		})
