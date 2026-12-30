@@ -88,23 +88,23 @@ func TestQueueContextColumns(t *testing.T) {
  {"uuid":"`+continueA+`","title":"Third","podcast":"abc","playedUpTo":8},
  {"uuid":"`+firstID+`","title":"Last","playedUpTo":1,"playedTo":2}
  ]}`, func(http.ResponseWriter, *http.Request) { t.Error("unexpected show lookup") })
-	columns := "position,progress,saved_seconds,has_audio,occurrences,is_repeat,first_position,last_position,show_entries"
+	columns := "position,progress,saved_seconds,has_audio,show_entries"
 	for _, tc := range []struct {
 		args []string
 		want string
 	}{
-		{[]string{"--search", "Third"}, "3\tin_progress\t8\tfalse\t2\ttrue\t1\t3\t3\n"},
-		{[]string{"--unplayed"}, "2\tunplayed\t\ttrue\t1\tfalse\t2\t2\t3\n"},
-		{[]string{"--offset", "3"}, "4\tconflict\t\tfalse\t1\tfalse\t4\t4\t\n"},
-		{[]string{"--limit", "1"}, "1\tin_progress\t8\tfalse\t2\tfalse\t1\t3\t3\n"},
+		{[]string{"--search", "Third"}, "3\tin_progress\t8\tfalse\t3\n"},
+		{[]string{"--unplayed"}, "2\tunplayed\t\ttrue\t3\n"},
+		{[]string{"--offset", "3"}, "4\tconflict\t\tfalse\t\n"},
+		{[]string{"--limit", "1"}, "1\tin_progress\t8\tfalse\t3\n"},
 	} {
 		code, out, diag := runForTest(t, append([]string{"queue", "--columns", columns}, tc.args...), "")
 		if code != 0 || diag != "" || out != tc.want {
 			t.Error(tc.args, code, out, diag)
 		}
 	}
-	code, out, diag := runForTest(t, []string{"queue", "--jsonl", "--offset", "3", "--columns", "progress,saved_seconds,show_entries,is_repeat"}, "")
-	if code != 0 || diag != "" || out != `{"is_repeat":false,"progress":"conflict","saved_seconds":null,"show_entries":null}`+"\n" {
+	code, out, diag := runForTest(t, []string{"queue", "--jsonl", "--offset", "3", "--columns", "progress,saved_seconds,show_entries"}, "")
+	if code != 0 || diag != "" || out != `{"progress":"conflict","saved_seconds":null,"show_entries":null}`+"\n" {
 		t.Error(code, out, diag)
 	}
 }

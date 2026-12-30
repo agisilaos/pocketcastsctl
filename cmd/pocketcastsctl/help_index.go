@@ -35,7 +35,7 @@ var commandSummaries = map[string]string{
 	"now":                 "Monitor playback, session health and Up Next in one dashboard.",
 	"queue api add":       "Add an episode to Up Next by UUID or episode JSON.",
 	"queue api shows":     "Group Up Next by podcast ID and compare episode counts and progress.",
-	"queue api stats":     "Count Up Next episodes, repeats, shows and progress without printing episode details.",
+	"queue api stats":     "Count Up Next episodes, shows and progress without printing episode details.",
 	"queue api ls":        "List account Up Next episodes with their original queue positions.",
 	"queue api pick":      "Choose from Up Next or print the selected UUID without playback.",
 	"queue api play":      "Play an Up Next episode in the Web Player by position, UUID or title.",

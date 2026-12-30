@@ -73,7 +73,4 @@ func TestHelpValues(t *testing.T) {
 	if got := run("--json-values --mea"); got != "[]\n" {
 		t.Error(got)
 	}
-	if got := run("--values --occurrence"); !strings.Contains(got, "queue api ls") || !strings.Contains(got, "repeat") {
-		t.Error(got)
-	}
 }

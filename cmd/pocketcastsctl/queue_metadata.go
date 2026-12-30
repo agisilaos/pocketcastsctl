@@ -7,30 +7,6 @@ import (
 	"time"
 )
 
-var occurrenceChoices = []string{"unique", "duplicate", "first", "repeat", "last"}
-var publicationChoices = []string{"dated", "missing", "invalid"}
-var audioChoices = []string{"present", "missing"}
-
-func (f listingFilters) hasMetadataFilters() bool {
-	return f.since != nil || f.before != nil || f.occurrence != "" || f.publication != "" || f.audio != ""
-}
-
-func (s occurrenceSpan) matches(position int, choice string) bool {
-	switch choice {
-	case "unique":
-		return s.count == 1
-	case "duplicate":
-		return s.count > 1
-	case "first":
-		return position == s.first
-	case "repeat":
-		return position > s.first
-	case "last":
-		return position == s.last
-	}
-	return false
-}
-
 func publicationDate(raw string) (time.Time, string, bool) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {

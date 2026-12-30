@@ -12,11 +12,20 @@ import (
 )
 
 type listingFilters struct {
-	since, before                  *time.Time
-	occurrence, publication, audio string
-	search, show                   string
-	limit, offset                  int
-	unplayed, inProgress           bool
+	since, before        *time.Time
+	search, show         string
+	limit, offset        int
+	unplayed, inProgress bool
+}
+
+func (f *listingFilters) registerShowID(fs *flag.FlagSet) {
+	fs.Func("show-id", "match the full podcast UUID, ignoring case", func(value string) error {
+		f.show = strings.TrimSpace(value)
+		if f.show == "" {
+			return fmt.Errorf("provide a nonempty podcast UUID")
+		}
+		return nil
+	})
 }
 
 func (f *listingFilters) register(fs *flag.FlagSet) {
@@ -32,29 +41,14 @@ func (f *listingFilters) register(fs *flag.FlagSet) {
 	}
 	date("since", "include episodes published on or after this UTC date (YYYY-MM-DD)", &f.since)
 	date("before", "include episodes published before this UTC date (YYYY-MM-DD)", &f.before)
-	registerChoice(fs, "occurrence", &f.occurrence, occurrenceChoices, "filter using the full queue")
-	registerChoice(fs, "publication", &f.publication, publicationChoices, "filter by publication date quality")
-	registerChoice(fs, "audio", &f.audio, audioChoices, "filter by audio URL presence without fetching it")
-	fs.IntVar(&f.offset, "offset", 0, "skip this many matches before applying the limit")
-	fs.Func("show-id", "match the full podcast UUID, ignoring case", func(value string) error {
-		f.show = strings.TrimSpace(value)
-		if f.show == "" {
-			return fmt.Errorf("provide a nonempty podcast UUID")
-		}
-		return nil
-	})
 	fs.BoolVar(&f.unplayed, "unplayed", false, "only episodes without saved progress")
 	fs.BoolVar(&f.inProgress, "in-progress", false, "only episodes with saved progress")
-	fs.IntVar(&f.limit, "limit", 0, "limit matches after filtering (zero or negative means unlimited)")
 	fs.StringVar(&f.search, "search", "", "match a title substring, keeping original Up Next positions in numbered output")
 }
 
 func (f listingFilters) validate() error {
 	if f.since != nil && f.before != nil && !f.since.Before(*f.before) {
 		return fmt.Errorf("--since must be earlier than --before")
-	}
-	if (f.since != nil || f.before != nil) && f.publication != "" && f.publication != "dated" {
-		return fmt.Errorf("date bounds require dated episodes, omit --publication %s", f.publication)
 	}
 	if f.offset < 0 {
 		return fmt.Errorf("--offset must be nonnegative")
@@ -67,33 +61,17 @@ func (f listingFilters) validate() error {
 
 func (f listingFilters) page(snapshot pocketcasts.UpNextSnapshot) queuePage {
 	base := episodeFilter(snapshot, f.search, f.show, f.unplayed, f.inProgress)
-	if !f.hasMetadataFilters() {
+	if f.since == nil && f.before == nil {
 		return newQueuePage(len(snapshot.Episodes), f.offset, f.limit, base)
-	}
-	var spans map[string]occurrenceSpan
-	if f.occurrence != "" {
-		spans, _ = queueFrequencies(snapshot.Episodes, []string{"occurrences"})
 	}
 	return newQueuePage(len(snapshot.Episodes), f.offset, f.limit, func(i int) bool {
 		if base != nil && !base(i) {
 			return false
 		}
 		ep := &snapshot.Episodes[i]
-		if f.audio != "" && (strings.TrimSpace(ep.URL) != "") != (f.audio == "present") {
-			return false
-		}
-		if spans != nil && !spans[ep.EpisodeKey()].matches(i+1, f.occurrence) {
-			return false
-		}
-		if f.since == nil && f.before == nil && f.publication == "" {
-			return true
-		}
 		date, state, _ := publicationDate(ep.Published)
-		if f.publication != "" && f.publication != state {
-			return false
-		}
 		if state != "dated" {
-			return f.since == nil && f.before == nil
+			return false
 		}
 		return (f.since == nil || !date.Before(*f.since)) && (f.before == nil || date.Before(*f.before))
 	})

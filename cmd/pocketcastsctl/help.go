@@ -6,9 +6,10 @@ import (
 	"strings"
 )
 
-const queueFilterUsage = " [--limit N] [--offset N] [--search q] [--show-id uuid] [--unplayed|--in-progress] [--since date] [--before date] [--publication state] [--occurrence kind] [--audio state]"
+const queueFilterUsage = " [--search q] [--unplayed|--in-progress] [--since date] [--before date]"
+const queueEpisodeUsage = " [--show-id uuid]" + queueFilterUsage
 const queueGroupUsage = " [--min-count N] [--top N] [--json|--plain|--jsonl] [--columns names] [--header]"
-const queueListingUsage = queueFilterUsage + " [--json|--plain|--jsonl|--count] [--columns names] [--header]"
+const queueListingUsage = " [--limit N] [--offset N]" + queueEpisodeUsage + " [--json|--plain|--jsonl|--count] [--columns names] [--header]"
 
 var usageText = map[string]string{
 	"alias": "pocketcastsctl alias <bash|zsh|fish>",
@@ -30,7 +31,7 @@ var usageText = map[string]string{
 	"web toggle":          "pocketcastsctl web toggle [--browser <name>] [--browser-app <app>] [--url-contains needle]",
 	"web status":          "pocketcastsctl web status [--details] [--json|--plain] [--browser <name>] [--browser-app <app>] [--url-contains needle]",
 	"queue api shows":     "pocketcastsctl queue api shows" + queueFilterUsage + queueGroupUsage,
-	"queue api stats":     "pocketcastsctl queue api stats" + queueFilterUsage + " [--json|--plain]",
+	"queue api stats":     "pocketcastsctl queue api stats" + queueEpisodeUsage + " [--json]",
 	"queue api ls":        "pocketcastsctl queue api ls" + queueListingUsage,
 	"queue api add":       "pocketcastsctl queue api add [--dry-run] (<episode-uuid> | --episode-json json)",
 	"queue api rm":        "pocketcastsctl queue api rm [--dry-run] [--force] [episode-uuid...]\n    Omit IDs in a terminal to choose one episode. Forced removal requires IDs.\n    Non-interactive removal requires --force. Use --dry-run to preview without confirmation.",

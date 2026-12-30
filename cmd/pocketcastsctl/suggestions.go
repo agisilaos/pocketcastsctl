@@ -179,12 +179,6 @@ func flagValueHint(command, name string) string {
 		return "Choose comma-separated names from " + strings.Join(plainTables[command].names(), ", ") + "."
 	case "since", "before":
 		return "Use a UTC calendar date such as 2026-01-01."
-	case "audio":
-		return "Choose present or missing."
-	case "publication":
-		return "Choose dated, missing or invalid. Date bounds require dated entries."
-	case "occurrence":
-		return "Choose unique, duplicate, first, repeat or last. Duplicate includes the first copy."
 	case "min-count":
 		return "Use --min-count 2 to hide groups seen only once."
 	case "top":

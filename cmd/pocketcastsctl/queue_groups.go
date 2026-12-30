@@ -10,7 +10,9 @@ import (
 )
 
 type periodStats struct {
-	Period string `json:"period"`
+	Period          string `json:"period"`
+	UniqueEpisodes  int    `json:"unique_episodes"`
+	RepeatedEntries int    `json:"repeated_entries"`
 	queueStats
 	InvalidPublished int `json:"invalid_published"`
 	DateOnly         int `json:"date_only"`
@@ -37,7 +39,8 @@ func queuePeriods(snapshot pocketcasts.UpNextSnapshot, page queuePage, period st
 			g = &group{row: periodStats{Period: key}, episodes: make(map[string]struct{}), shows: make(map[string]struct{})}
 			groups[key] = g
 		}
-		g.row.addEntry(&snapshot, i, g.episodes)
+		g.row.addEntry(&snapshot, i)
+		g.episodes[snapshot.Episodes[i].EpisodeKey()] = struct{}{}
 		if id := ep.PodcastKey(); id != "" {
 			g.shows[id] = struct{}{}
 		} else {

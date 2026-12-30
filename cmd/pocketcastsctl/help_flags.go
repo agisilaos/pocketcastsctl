@@ -11,15 +11,12 @@ import (
 // The command synopsis determines where a flag is available. These notes
 // describe its effect, including exceptions to the common meaning.
 var flagNotes = map[string]string{
-	"--setting":     "Limit the source report to one setting. Run config sources to list names.",
-	"--overrides":   "Show only settings selected by the environment, even without saved values.",
-	"--since":       "Include episodes published on or after the given UTC date.",
-	"--before":      "Exclude episodes published on or after the given UTC date. Undated entries are omitted.",
-	"--audio":       "Match a present or missing audio URL without checking reachability.",
-	"--publication": "Select dated, missing or invalid publication values.",
-	"--occurrence":  "Match episode IDs across the full queue before filtering or paging.",
-	"--jsonl":       "Write one JSON object per row. Use --columns to select keys and omit --header.",
-	"--header":      "Start plain output with column names. Omit JSON, JSON Lines and count modes.",
+	"--setting":   "Limit the source report to one setting. Run config sources to list names.",
+	"--overrides": "Show only settings selected by the environment, even without saved values.",
+	"--since":     "Include episodes published on or after the given UTC date.",
+	"--before":    "Exclude episodes published on or after the given UTC date. Undated entries are omitted.",
+	"--jsonl":     "Write one JSON object per row. Use --columns to select keys and omit --header.",
+	"--header":    "Start plain output with column names. Omit JSON, JSON Lines and count modes.",
 
 	"--count":          "Print only the number of matches on this page, including zero.",
 	"--offset":         "Skip N matches before applying the limit. Numbered rows retain original positions.",
@@ -51,7 +48,7 @@ var flagNotes = map[string]string{
 	"--reveal-secrets": "Expose the API base URL and header values. Keep this output private.",
 	"--saved":          "Read stored settings without defaults or environment overrides.",
 	"--search":         "Filter episodes by a title substring.",
-	"--top":            "Rank counted groups by frequency and keep the first N. Zero restores default order.",
+	"--top":            "Show the N podcasts with the most entries, breaking ties by first position.",
 	"--unplayed":       "Show episodes without saved progress, excluding conflicting positions.",
 	"--url-contains":   "Target a browser tab by a substring of its URL.",
 	"--verify-auth":    "Check the active session against the API when loading the dashboard.",
@@ -65,7 +62,7 @@ func flagNote(command, flag string) string {
 	}
 	switch command + " " + flag {
 	case "queue api shows --min-count":
-		return "Hide podcast groups below this entry count after filtering and paging."
+		return "Include podcasts with at least this many matching entries."
 	case "auth import-browser --browser":
 		return "Select Chrome, Dia or Safari as the API session source."
 	case "config init --force":

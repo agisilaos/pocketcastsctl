@@ -27,22 +27,6 @@ var valueNotes = map[string]map[string]string{
 		"credential":   "Check the selected credential source before checking local availability with auth status.",
 		"queue_cache":  "Check whether this shell requested display reuse before investigating stale listings.",
 	},
-	"--occurrence": {
-		"unique":    "Exclude every copy of repeated IDs, even if a filter hides the other copies.",
-		"duplicate": "Compare the original and later copies of repeated episodes together.",
-		"first":     "Estimate the queue after keeping the earliest position of each ID, including singletons.",
-		"repeat":    "Count extra copies with queue api ls --occurrence repeat --count before previewing deduplication.",
-		"last":      "Inspect the final placement of each ID before deciding which copies to keep.",
-	},
-	"--publication": {
-		"dated":   "Count entries with usable dates.",
-		"missing": "Separate absent publication text from malformed dates when checking feed quality.",
-		"invalid": "In queue api ls, pair with the published column to inspect dates the parser could not read.",
-	},
-	"--audio": {
-		"present": "Estimate how many entries have audio links without testing playback.",
-		"missing": "In queue api ls, locate gaps with the position column before trying to play a specific row.",
-	},
 }
 
 func valueTerms() []string {

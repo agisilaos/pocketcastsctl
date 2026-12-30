@@ -23,6 +23,9 @@ func (cli invocation) runQueueAPILS(args []string, cfg config.Config, ctx contex
 	countOnly := fs.Bool("count", false, "print only the number of episodes after filtering and paging")
 	var filters listingFilters
 	filters.register(fs)
+	filters.registerShowID(fs)
+	fs.IntVar(&filters.limit, "limit", 0, "limit matches after filtering (zero or negative means unlimited)")
+	fs.IntVar(&filters.offset, "offset", 0, "skip this many matches before applying the limit")
 	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
 		return code
 	}

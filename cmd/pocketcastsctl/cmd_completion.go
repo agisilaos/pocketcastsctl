@@ -138,11 +138,10 @@ func completionTreeFor(codes doctorCatalog) completionCommand {
 		return []completionOption{value("columns", plainTables[command].names()...), {name: "header"}, {name: "jsonl"}}
 	}
 	add := append([]completionOption{value("episode-json")}, flags("dry-run")...)
-	filters := append(flags("unplayed", "in-progress"), value("search"), value("limit"), value("offset"), value("show-id"), value("since"), value("before"), value("audio", audioChoices...), value("publication", publicationChoices...), value("occurrence", occurrenceChoices...))
-	group := func(name string, extra ...completionOption) completionCommand {
-		return leaf(name, slices.Concat(output, filters, table("queue api "+name), []completionOption{value("min-count"), value("top")}, extra)...)
-	}
-	listing := slices.Concat(flags("json", "plain", "count"), filters, table("queue api ls"))
+	filters := append(flags("unplayed", "in-progress"), value("search"), value("since"), value("before"))
+	episodes := slices.Concat(filters, []completionOption{value("show-id")})
+	shows := slices.Concat(output, filters, table("queue api shows"), []completionOption{value("min-count"), value("top")})
+	listing := slices.Concat(flags("json", "plain", "count"), episodes, []completionOption{value("limit"), value("offset")}, table("queue api ls"))
 	tree := completionCommand{children: []completionCommand{
 		{name: "alias", values: shells},
 		helpCompletion(), {name: "version"},
@@ -170,7 +169,7 @@ func completionTreeFor(codes doctorCatalog) completionCommand {
 		}},
 		{name: "queue", options: listing, children: []completionCommand{
 			{name: "api", children: []completionCommand{
-				leaf("ls", listing...), group("shows"), leaf("stats", slices.Concat(output, filters)...),
+				leaf("ls", listing...), leaf("shows", shows...), leaf("stats", slices.Concat(flags("json"), episodes)...),
 				withOperands("add", add...),
 				withOperands("rm", remove...), withOperands("remove", remove...),
 				withOperands("play", slices.Concat([]completionOption{value("search"), value("web-base")}, flags("dry-run"), browser)...),

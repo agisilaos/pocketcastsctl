@@ -165,7 +165,7 @@ short write. In v0.4.0, they can exit 0 with a partial script.
 | Command | Human | `--plain` | `--json` |
 | --- | --- | --- | --- |
 | `queue api shows` | podcast groups | [selectable counts](#compare-shows-in-up-next) | array of groups |
-| `queue api stats` | labeled counts | metric and integer per line | [queue statistics](#summarize-up-next) |
+| `queue api stats` | labeled counts | — | [queue statistics](#summarize-up-next) |
 | `queue api ls` | numbered episodes | tab-separated rows | [episode array](#queue-output) |
 | `now` | dashboard with Web Player playback details | key/value lines | full snapshot object |
 | `setup` | guided onboarding | key/value step report | structured step report |
@@ -267,8 +267,7 @@ case. Words must all match the same row. The guide covers selected fixed
 lists. For free-form arguments and other options, use `help --flags`.
 
 ```sh
-pocketcastsctl help --values queue --occurrence
-pocketcastsctl help --values --audio
+pocketcastsctl help --values --setting
 pocketcastsctl help --json-values --setting
 ```
 
@@ -451,42 +450,24 @@ checks for a nonblank URL. It does not test the audio or expose the URL.
 
 ```bash
 pocketcastsctl queue --columns position,progress,saved_seconds,has_audio --header
-pocketcastsctl queue --columns position,uuid,occurrences,is_repeat --jsonl
-pocketcastsctl queue --columns first_position,last_position,show_entries --limit 5
+pocketcastsctl queue --columns position,uuid,show_entries --jsonl
 ```
 
-These occurrence and show counts always use the full snapshot. Filtering
-and paging affect which entries appear. An entry on the first displayed
-row can still have `is_repeat` set if a previous occurrence was skipped.
-`first_position` and `last_position` locate the episode across Up Next.
-`show_entries` is blank or null for a missing podcast ID. Use
-`queue api shows` for group counts restricted to the current page.
+`show_entries` counts all entries for that podcast across Up Next. It is blank or null for a missing podcast ID. Use `queue api shows` for counts restricted to matching entries.
 
 Select `published_day`, `published_month`, `published_year`, `published_quarter`,
 `published_week`, `published_weekday` or `published_hour` for UTC components.
 The ISO week-year can differ from the calendar year. Date-only values leave
 the hour blank. `publication_state` distinguishes missing and invalid values.
-`is_first`, `is_last`, `is_duplicate`, `repeat_span` and `position_from_end` use
-the whole queue. `has_show` checks for a podcast ID. `has_time` indicates a parsed publication timestamp with a time of day.
+`position_from_end` counts back from the end of Up Next. `has_show` checks for a podcast ID. `has_time` identifies timestamps with a time of day.
 
-## Filter by publication, copies or audio
+## Filter by publication date
 
-Account listings and queue summaries accept these filters before
-`--offset` and `--limit`. Playback selectors
-do not take these flags.
+Use date filters on the listing, stats and shows. Only the listing accepts `--offset` and `--limit`.
 
 - `--since 2026-01-01 --before 2026-02-01` includes January in UTC. The start
   is inclusive and the end exclusive. Bounds exclude absent and invalid dates.
   Calendar dates use UTC midnight. Timestamps use RFC3339 with a time zone.
-- `--publication dated` accepts a parsed date. `missing` selects blank text
-  and `invalid` selects nonblank text that fails to parse.
-- `--audio present` checks for a nonblank audio URL. `missing` selects the
-  remaining entries. Neither option fetches audio.
-- `--occurrence unique` selects IDs seen once in the entire snapshot.
-  `duplicate` selects every copy of a repeated ID. `repeat` skips the first
-  copy. `first` and `last` each keep one position per ID, including singletons.
-  These positions are determined before other filters. A title search can
-  therefore exclude the first occurrence even when a later copy matches.
 
 ## Compare shows in Up Next
 
@@ -498,40 +479,34 @@ uses its first matching spelling. Missing IDs form one group with a blank
 ```bash
 pocketcastsctl queue api shows --top 5
 pocketcastsctl queue api shows --unplayed --min-count 2 --columns podcast,total --header
-pocketcastsctl queue api shows --search news --limit 20 --json
+pocketcastsctl queue api shows --search news --json
 ```
 
-Filtering and paging apply to entries before grouping. Counts include repeats
-unless marked unique. Episode uniqueness is local to each group. Position
+Filters apply before grouping. Position
 numbers refer to the original queue. Groups follow first appearance unless
 `--top N` ranks them by descending entry count with first appearance breaking
 ties. `--min-count` applies before ranking. Zero disables each option.
 No matches produce `[]` in JSON or no plain rows beyond any requested header.
+Use `--plain` for all nine tab-separated fields or `--columns` for selected fields. Add `--header` to label them. Use `--json` for the full array or `--jsonl` for one object per show with optional `--columns`.
 Use `help --layout shows --columns` for the default column order.
 
 ## Summarize Up Next
 
 `queue api stats` reads one Up Next snapshot with the same
-display cache policy and filters as `queue api ls`. The report contains
-only numbers and labels. The human summary shows nonzero issues and adds first and last positions for filtered or paged results. It omits episode titles, IDs and audio URLs.
+display cache policy as `queue api ls`. Use `--show-id` for one podcast. The report contains
+only numbers and labels. The human summary shows nonzero issues and adds first and last positions for filtered results. It omits episode titles, IDs and audio URLs.
 
 ```bash
 pocketcastsctl queue api stats
-pocketcastsctl queue api stats --search news --limit 20 --json
-pocketcastsctl queue api stats --in-progress --plain
+pocketcastsctl queue api stats --search news --json
+pocketcastsctl queue api stats --in-progress --json
 ```
 
-All counts describe the selected page. `total` includes repeats, while
-`unique_episodes` counts each episode ID once. `repeated_entries` measures
-extra occurrences on that page. It can differ from a preview of deduplication
-across the whole queue. Each occurrence contributes to exactly one of
-`in_progress`, `unplayed` or `conflicting_progress`. Unlike the dashboard,
-these counts include repeats.
+All counts describe matching entries. Each contributes to exactly one of `in_progress`, `unplayed` or `conflicting_progress`.
 
 `first_position` and `last_position` are one-based positions in Up Next.
 An empty selection returns zero for every metric. An unreadable queue fails
-without a report. Plain output uses the JSON keys followed by a tab and an
-integer. Run `pocketcastsctl help --fields stats` for the complete list.
+without a report. Run `pocketcastsctl help --fields stats` for the JSON fields.
 
 ### Interpret queue previews
 

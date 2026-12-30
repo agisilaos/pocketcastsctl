@@ -12,8 +12,6 @@ import (
 
 type queueStats struct {
 	Total               int `json:"total"`
-	UniqueEpisodes      int `json:"unique_episodes"`
-	RepeatedEntries     int `json:"repeated_entries"`
 	Shows               int `json:"shows"`
 	MissingShow         int `json:"missing_show"`
 	Unplayed            int `json:"unplayed"`
@@ -31,15 +29,18 @@ func (cli invocation) runQueueSummary(ctx context.Context, cfg config.Config, re
 	filters.register(fs)
 	var table *tableOptions
 	var top, minCount int
-	jsonHelp, plainHelp := "print a JSON object with all counts and matching positions", "print a metric name and integer separated by a tab per line"
+	jsonHelp := "print a JSON object with all counts and matching positions"
+	var plain bool
 	if report == "shows" {
 		table = registerTable(fs)
-		fs.IntVar(&top, "top", 0, "show the N largest groups, breaking ties by first position")
-		fs.IntVar(&minCount, "min-count", 0, "only include groups with at least this many entries")
-		jsonHelp, plainHelp = "print an array of podcast groups", "print tab-separated podcast groups"
+		fs.IntVar(&top, "top", 0, "show the N podcasts with the most entries, breaking ties by first position")
+		fs.IntVar(&minCount, "min-count", 0, "show podcasts with at least N matching queue entries")
+		jsonHelp = "print an array of all fields for each podcast"
+		fs.BoolVar(&plain, "plain", false, "print all fields as tab-separated rows (implied by --header or --columns unless using --jsonl)")
+	} else {
+		filters.registerShowID(fs)
 	}
 	jsonOut := fs.Bool("json", false, jsonHelp)
-	plain := fs.Bool("plain", false, plainHelp)
 	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
 		return code
 	}
@@ -55,12 +56,12 @@ func (cli invocation) runQueueSummary(ctx context.Context, cfg config.Config, re
 			cli.errln(fs.Name() + ": --top and --min-count must be nonnegative")
 			return 2
 		}
-		if err := table.selectRows(plain, *jsonOut); err != nil {
+		if err := table.selectRows(&plain, *jsonOut); err != nil {
 			cli.errf("%s: %v\n", fs.Name(), err)
 			return 2
 		}
 	}
-	if *jsonOut && *plain {
+	if *jsonOut && plain {
 		cli.errln(fs.Name() + ": use only one of --json or --plain")
 		return 2
 	}
@@ -81,7 +82,7 @@ func (cli invocation) runQueueSummary(ctx context.Context, cfg config.Config, re
 		if *jsonOut {
 			return cli.renderJSON(fs.Name(), rows)
 		}
-		if *plain {
+		if plain {
 			return cli.printShowTable(rows, table)
 		}
 		var visible []pocketcasts.UpNextEpisode
@@ -100,15 +101,14 @@ func (cli invocation) runQueueSummary(ctx context.Context, cfg config.Config, re
 	if *jsonOut {
 		return cli.renderJSON(fs.Name(), stats)
 	}
-	return cli.printQueueStats(stats, *plain, page.match != nil || filters.limit > 0 || filters.offset > 0)
+	return cli.printQueueStats(stats, page.match != nil)
 }
 
 func summarizeQueue(snapshot pocketcasts.UpNextSnapshot, page queuePage) queueStats {
 	var s queueStats
-	episodes := make(map[string]struct{})
 	shows := make(map[string]struct{})
 	for i := range page.indices() {
-		s.addEntry(&snapshot, i, episodes)
+		s.addEntry(&snapshot, i)
 		ep := &snapshot.Episodes[i]
 		if show := ep.PodcastKey(); show == "" {
 			s.MissingShow++
@@ -116,13 +116,11 @@ func summarizeQueue(snapshot pocketcasts.UpNextSnapshot, page queuePage) queueSt
 			shows[show] = struct{}{}
 		}
 	}
-	s.UniqueEpisodes = len(episodes)
-	s.RepeatedEntries = s.Total - s.UniqueEpisodes
 	s.Shows = len(shows)
 	return s
 }
 
-func (s *queueStats) addEntry(snapshot *pocketcasts.UpNextSnapshot, i int, episodes map[string]struct{}) {
+func (s *queueStats) addEntry(snapshot *pocketcasts.UpNextSnapshot, i int) {
 	ep := &snapshot.Episodes[i]
 	if s.Total == 0 {
 		s.FirstPosition = i + 1
@@ -130,7 +128,6 @@ func (s *queueStats) addEntry(snapshot *pocketcasts.UpNextSnapshot, i int, episo
 	s.LastPosition = i + 1
 	s.Total++
 	id := ep.EpisodeKey()
-	episodes[id] = struct{}{}
 	switch snapshot.Progress[id].State {
 	case pocketcasts.ProgressMissing:
 		s.Unplayed++
@@ -154,40 +151,24 @@ func counted(n int, singular, plural string) string {
 	return fmt.Sprintf("%d %s", n, plural)
 }
 
-func (cli commandHost) printQueueStats(s queueStats, plain, positions bool) int {
+func (cli commandHost) printQueueStats(s queueStats, positions bool) int {
 	out := cli.checkedStdout()
-	if !plain {
-		fmt.Fprintf(out, "Up Next: %s from %s\n", counted(s.Total, "entry", "entries"), counted(s.Shows, "show", "shows"))
-		fmt.Fprintf(out, "%s · %s\n", counted(s.UniqueEpisodes, "distinct episode", "distinct episodes"), counted(s.RepeatedEntries, "repeat", "repeats"))
-		fmt.Fprintf(out, "Progress by entry: %d in progress · %d without saved progress\n", s.InProgress, s.Unplayed)
-		if positions && s.Total > 0 {
-			fmt.Fprintf(out, "First position: %d · Last position: %d\n", s.FirstPosition, s.LastPosition)
-		}
+	fmt.Fprintf(out, "Up Next: %s from %s\n", counted(s.Total, "entry", "entries"), counted(s.Shows, "show", "shows"))
+	fmt.Fprintf(out, "Progress by entry: %d in progress · %d without saved progress\n", s.InProgress, s.Unplayed)
+	if positions && s.Total > 0 {
+		fmt.Fprintf(out, "First position: %d · Last position: %d\n", s.FirstPosition, s.LastPosition)
 	}
 	for _, row := range []struct {
-		key, label string
-		value      int
+		label string
+		value int
 	}{
-		{"total", "", s.Total},
-		{"unique_episodes", "", s.UniqueEpisodes},
-		{"repeated_entries", "", s.RepeatedEntries},
-		{"shows", "", s.Shows},
-		{"missing_show", "Missing podcast ID", s.MissingShow},
-		{"unplayed", "", s.Unplayed},
-		{"in_progress", "", s.InProgress},
-		{"conflicting_progress", "Conflicting progress", s.ConflictingProgress},
-		{"missing_audio_url", "Missing audio URL", s.MissingAudioURL},
-		{"missing_published", "Missing publication date", s.MissingPublished},
-		{"first_position", "", s.FirstPosition},
-		{"last_position", "", s.LastPosition},
+		{"Missing podcast ID", s.MissingShow},
+		{"Conflicting progress", s.ConflictingProgress},
+		{"Missing audio URL", s.MissingAudioURL},
+		{"Missing publication date", s.MissingPublished},
 	} {
-		if plain {
-			fmt.Fprintf(out, "%s\t%d\n", row.key, row.value)
-		} else if row.value > 0 && row.label != "" {
+		if row.value > 0 {
 			fmt.Fprintf(out, "%s: %d\n", row.label, row.value)
-		}
-		if out.err != nil {
-			break
 		}
 	}
 	return cli.outputStatus("queue api stats", out.err)

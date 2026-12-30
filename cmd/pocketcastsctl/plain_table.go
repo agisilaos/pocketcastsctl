@@ -36,13 +36,11 @@ var plainTables = map[string]tableLayout{
 		{"environment", "Variable name, even if inactive. Empty for saved-only settings."},
 		{"description", "What this setting controls."},
 	}},
-	"queue api shows": {11, []plainField{
+	"queue api shows": {9, []plainField{
 		{"podcast", "Podcast ID using the first matching spelling, or an empty string for entries without an ID."},
-		{"total", "Entries in this group after paging, including repeats."},
-		{"unique_episodes", "Distinct episode IDs within this group, ignoring case and outer whitespace."},
-		{"repeated_entries", "Entries beyond the first occurrence of each episode in this group."},
+		{"total", "Matching entries for this podcast."},
 		{"unplayed", "Entries without positive saved progress."},
-		{"in_progress", "Entries with saved progress, including repeated occurrences."},
+		{"in_progress", "Entries with saved progress."},
 		{"conflicting_progress", "Entries with conflicting progress, excluded by both progress filters."},
 		{"missing_audio_url", "Entries with no audio URL. Presence does not establish playability."},
 		{"missing_published", "Entries with no publication text. Nonempty values are not validated."},
@@ -59,10 +57,6 @@ var plainTables = map[string]tableLayout{
 		{"progress", "Snapshot state for this episode ID: unplayed, in_progress or conflict."},
 		{"saved_seconds", "Saved whole seconds. Blank or null without an undisputed positive position."},
 		{"has_audio", "True when the entry supplies a nonblank audio URL. No URL is fetched or printed."},
-		{"occurrences", "Total appearances of this episode ID in the full queue, before filtering or paging."},
-		{"is_repeat", "True if the episode ID occurred earlier in the full queue."},
-		{"first_position", "First one-based position for this episode ID across the entire queue."},
-		{"last_position", "Last one-based position for this episode ID across the entire queue."},
 		{"show_entries", "Entries sharing this podcast ID in the full queue. Blank or null for a missing ID."},
 		{"publication_state", "Publication quality, either dated, invalid or missing."},
 		{"published_day", "UTC publication date in YYYY-MM-DD format, blank without a parsed date."},
@@ -72,13 +66,9 @@ var plainTables = map[string]tableLayout{
 		{"published_weekday", "UTC weekday name in English, blank without a parsed date."},
 		{"published_quarter", "UTC year and quarter, blank without a parsed date."},
 		{"published_hour", "UTC hour from 00 to 23, blank for date-only or unusable values."},
-		{"is_first", "First appearance of this episode ID in the full queue, including singletons."},
-		{"is_last", "Last appearance of this episode ID in the full queue, including singletons."},
-		{"is_duplicate", "True for every copy of a repeated episode ID in the snapshot."},
 		{"has_show", "True when a nonblank podcast ID was supplied."},
 		{"has_time", "True for a parsed publication timestamp with a time of day."},
 		{"position_from_end", "One-based position counting back from the end of the entire queue."},
-		{"repeat_span", "Distance in positions between first and last occurrences, zero for singletons."},
 	}},
 }
 
@@ -227,18 +217,18 @@ func columnType(command, name string) string {
 	switch name {
 	case "requests", "errors", "active_seconds", "peak_second", "partial_content", "not_modified", "unauthorized", "forbidden", "not_found", "range_error", "rate_limited", "unavailable", "gateway_timeout", "get", "head", "post", "options", "writes", "other_method", "missing_method":
 		return "number"
-	case "before", "after", "delta", "date_only", "audio_variants", "missing_show", "invalid_published", "shows", "adjacent_pairs", "longest_run", "largest_gap", "title_variants", "published_variants", "missing", "zero", "position_from_end", "repeat_span":
+	case "before", "after", "delta", "date_only", "audio_variants", "missing_show", "invalid_published", "shows", "adjacent_pairs", "longest_run", "largest_gap", "title_variants", "published_variants", "missing", "zero", "position_from_end":
 		return "number"
 	case "percent", "first", "last", "before_pct", "after_pct", "points", "min", "mean", "p50", "p75", "p90", "p95", "p99", "max", "saved_seconds", "show_entries":
 		return "number|null"
-	case "is_repeat", "has_audio", "is_first", "is_last", "is_duplicate", "has_show", "has_time":
+	case "has_audio", "has_show", "has_time":
 		return "boolean"
 	case "positions", "hints", "variables":
 		return "array"
 	case "count":
 		return "number"
-	case "occurrences", "position", "hosts", "methods", "paths", "informational", "success", "redirect", "client_error", "server_error", "unknown",
-		"total", "unique_episodes", "repeated_entries", "unplayed", "in_progress", "conflicting_progress", "missing_audio_url", "missing_published", "first_position", "last_position":
+	case "position", "hosts", "methods", "paths", "informational", "success", "redirect", "client_error", "server_error", "unknown",
+		"total", "unplayed", "in_progress", "conflicting_progress", "missing_audio_url", "missing_published", "first_position", "last_position":
 		return "number"
 	default:
 		return "string"

@@ -128,17 +128,6 @@ func plainLayouts() []plainSection {
 		dashboard[i].name = "web_" + dashboard[i].name
 	}
 	sections = append(sections, plainSection{[]string{"web status"}, "--details", "keys", details}, plainSection{[]string{"now"}, "", "keys", dashboard})
-	// Statistics use the same metric names and units in both formats.
-	for _, section := range fieldGuide {
-		if !slices.Contains(section.commands, "queue api stats") {
-			continue
-		}
-		var metrics []plainField
-		for _, f := range section.fields {
-			metrics = append(metrics, plainField{strings.TrimPrefix(f.path, "."), f.note})
-		}
-		sections = append(sections, plainSection{section.commands, "", "keys", metrics})
-	}
 	for _, name := range slices.Sorted(maps.Keys(plainTables)) {
 		sections = append(sections, plainSection{[]string{name}, "", "table", plainTables[name].fields})
 	}
