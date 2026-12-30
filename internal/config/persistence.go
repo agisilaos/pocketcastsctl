@@ -10,7 +10,6 @@ import (
 )
 
 var (
-	ErrConfigExists        = errors.New("config file already exists")
 	ErrAPIBaseURLOverride  = errors.New("saved API sessions cannot be changed while the API base URL is overridden")
 	ErrUnknownAuthFields   = errors.New("config contains unsupported auth fields")
 	ErrDurabilityUncertain = errors.New("config was replaced but directory synchronization failed")
@@ -91,55 +90,6 @@ func loadSaved(runtimeNulls bool) (SavedConfig, error) {
 		return SavedConfig{}, fmt.Errorf("parse %s: %w", path, err)
 	}
 	return saved, nil
-}
-
-// Init writes the canonical default document. Existing files are preserved
-// unless force is true.
-func Init(force bool) error {
-	_, err := InitWithResult(force)
-	return err
-}
-
-// InitWithResult reports whether initialization replaced an existing file.
-func InitWithResult(force bool) (bool, error) { return filesystemWriter().initializeWithResult(force) }
-
-func (w documentWriter) initialize(force bool) error {
-	_, err := w.initializeWithResult(force)
-	return err
-}
-
-func (w documentWriter) initializeWithResult(force bool) (bool, error) {
-	var replaced bool
-	_, err := w.standalone(func(locked *lockedWriter) (Config, Publication, error) {
-		if force {
-			_, statErr := os.Stat(locked.path)
-			if statErr != nil && !errors.Is(statErr, os.ErrNotExist) {
-				return Config{}, NotPublished, statErr
-			}
-			replaced = statErr == nil
-		}
-		return locked.initialize(force)
-	})
-	return replaced, err
-}
-
-func (w *lockedWriter) initialize(force bool) (Config, Publication, error) {
-	if w.writer == nil {
-		return Config{}, NotPublished, errors.New("config write outside session lock")
-	}
-	if !force {
-		if _, err := os.Stat(w.path); err == nil {
-			return Config{}, NotPublished, fmt.Errorf("%w: %s", ErrConfigExists, w.path)
-		} else if !errors.Is(err, os.ErrNotExist) {
-			return Config{}, NotPublished, err
-		}
-	}
-	doc, _, err := defaultDocument()
-	if err != nil {
-		return Config{}, NotPublished, err
-	}
-	state, err := w.writeDocument(doc)
-	return Config{}, state, err
 }
 
 // UpdateBrowser persists only the explicitly selected browser fields.

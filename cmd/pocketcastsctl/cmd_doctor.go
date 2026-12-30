@@ -219,20 +219,15 @@ func (cli invocation) collectDoctorChecks(cfg config.Config, includeAPIValidatio
 	}
 
 	path := config.Path()
-	if _, err := os.Stat(path); err != nil {
-		checks = append(checks, doctorCheck{
-			ID:      "config_file",
-			Status:  "warn",
-			Code:    "doctor.config.missing",
-			Message: "config file not found",
-		})
-	} else {
-		checks = append(checks, doctorCheck{
-			ID:      "config_file",
-			Status:  "ok",
-			Message: redactUserPath(path),
-		})
+	configCheck := doctorCheck{ID: "config_file", Status: "ok", Message: redactUserPath(path)}
+	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+		configCheck.Message = "Using default settings."
+	} else if err != nil {
+		configCheck.Status = "fail"
+		configCheck.Code = "doctor.config.unreadable"
+		configCheck.Message = "Cannot inspect the configuration file."
 	}
+	checks = append(checks, configCheck)
 
 	authCheck := cli.appRuntime().NewAuthCheck(cfg)
 	authCtx, authCancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -525,7 +520,7 @@ func (cli invocation) doctorCodeCatalogForBrowser(fallbackBrowser string, target
 	importBrowser := cli.cliCommand("auth import-browser --browser dia")
 	signInCommands := []string{login, importBrowser}
 	signInHint := fmt.Sprintf("run `%s` or `%s`", login, importBrowser)
-	initConfig := cli.cliCommand("config init")
+	configPath := cli.cliCommand("config path")
 	verify := cli.cliCommand("auth verify")
 	inspectQueue := cli.cliCommand("queue --count")
 	rejectedHint := fmt.Sprintf("run `%s` or import a fresh browser session", login)
@@ -574,12 +569,12 @@ func (cli invocation) doctorCodeCatalogForBrowser(fallbackBrowser string, target
 			Check:       "Closing the last window can leave Dia running. Fully quit and relaunch it, then repeat `doctor --quick`.",
 			Commands:    diaCommands,
 		},
-		"doctor.config.missing": {
-			Title:       "Config file missing",
-			Description: "No config file was found at the expected location.",
-			Hint:        fmt.Sprintf("run `%s`", initConfig),
-			Check:       "Confirm the destination with `config path` before creating the file.",
-			Commands:    []string{initConfig},
+		"doctor.config.unreadable": {
+			Title:       "Cannot inspect configuration file",
+			Description: "The selected configuration path could not be inspected.",
+			Hint:        fmt.Sprintf("run `%s`", configPath),
+			Check:       "Check the path and file permissions.",
+			Commands:    []string{configPath},
 		},
 		"doctor.auth.session_missing": {
 			Title:       "API session missing",

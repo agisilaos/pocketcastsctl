@@ -66,8 +66,6 @@ func flagNote(command, flag string) string {
 		return "Include podcasts with at least this many matching entries."
 	case "auth import-browser --browser":
 		return "Select Chrome, Dia or Safari as the API session source."
-	case "config init --force":
-		return "Replace an existing configuration file."
 	case "queue rm --force":
 		return "Remove without confirmation. Required for noninteractive removal."
 	case "queue add --dry-run":

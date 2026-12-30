@@ -100,7 +100,7 @@ func TestSetupCheckGuidance(t *testing.T) {
 	cfg := config.Default()
 	result := cli.setupStepCheck(cfg)
 	if result.step.Status != "warn" || !strings.Contains(result.step.Message, "fzf") ||
-		!strings.Contains(result.step.Message, "default settings") {
+		strings.Contains(result.step.Message, "default settings") {
 		t.Errorf("unexplained optional warnings: %+v", result)
 	}
 	cfg.URLContains = ""

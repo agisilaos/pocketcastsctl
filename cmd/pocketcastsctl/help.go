@@ -14,7 +14,6 @@ const queueListingUsage = " [--limit N] [--offset N]" + queueEpisodeUsage + " [-
 var usageText = map[string]string{
 	"alias": "pocketcastsctl alias <bash|zsh|fish>",
 
-	"config init":         "pocketcastsctl config init [--force]",
 	"config path":         "pocketcastsctl config path\n    Print the path without reading or creating the file. POCKETCASTS_CONFIG overrides the default.",
 	"config sources":      "pocketcastsctl config sources [--json|--plain]",
 	"config show":         "pocketcastsctl config show [--saved] [--json]",
@@ -48,7 +47,7 @@ var usageText = map[string]string{
 	"completion":          "pocketcastsctl completion <bash|zsh|fish>",
 	"doctor":              "pocketcastsctl doctor [--json|--plain] [--quick] [--fix]",
 	"auth":                "pocketcastsctl auth <login|import-browser|refresh|status|verify|logout>",
-	"config":              "pocketcastsctl config <init|path|show|sources|set>",
+	"config":              "pocketcastsctl config <path|show|sources|set>",
 	"web":                 "pocketcastsctl web <login|play|pause|toggle|status> [--browser <name>] [--browser-app <app>]",
 	"queue":               "pocketcastsctl queue" + queueListingUsage,
 	"local":               "pocketcastsctl local <play|pause|resume|stop|status>",
@@ -260,7 +259,7 @@ for one snapshot. With --interactive, press Enter to skip the suggested action.
 }
 
 func (cli commandHost) printConfigHelp() {
-	cli.printUsageList("config init", "config path", "config show", "config sources", "config set")
+	cli.printUsageList("config path", "config show", "config sources", "config set")
 }
 
 func (cli commandHost) printAuthHelp() {

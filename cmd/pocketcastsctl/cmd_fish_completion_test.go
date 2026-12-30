@@ -25,7 +25,6 @@ func TestFishCompletionUsesExactCommandFlags(t *testing.T) {
 		{"pick --local", "--search --limit --recent --unplayed --in-progress --from-start"},
 		{"local status", "--json --plain"},
 		{"config show", "--json --saved"},
-		{"config init", "--force"},
 		{"queue add", "--episode-json --dry-run"},
 	} {
 		t.Run(tc.command, func(t *testing.T) {
@@ -42,7 +41,6 @@ func TestFishCompletionDescriptions(t *testing.T) {
 		{"config set browser br", "brave", "Default macOS app: Brave Browser"},
 		{"completion z", "zsh", "Generate an autoload"},
 		{"alias f", "fish", "Define pc as a Fish wrapper"},
-		{"config init --fo", "--force", "Replace an existing"},
 		{"queue rm --fo", "--force", "Remove without"},
 		{"doctor explain doctor.auth.session_m", "doctor.auth.session_missing", ""},
 		{"play --lo", "--local", "Start local playback"},

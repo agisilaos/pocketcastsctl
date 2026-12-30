@@ -21,8 +21,6 @@ func (cli invocation) runConfig(args []string) int {
 	}
 
 	switch args[0] {
-	case "init":
-		return cli.runConfigInit(args[1:])
 	case "path":
 		if len(args) != 1 {
 			fmt.Fprintln(cli.stderr, "usage: "+usageText["config path"])
@@ -38,31 +36,6 @@ func (cli invocation) runConfig(args []string) int {
 	default:
 		return cli.unknownSubcommand("config", args[0])
 	}
-}
-
-func (cli invocation) runConfigInit(args []string) int {
-	fs := cli.commandFlags("config init")
-	force := fs.Bool("force", false, "replace an existing config file")
-	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
-		return code
-	}
-	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 0); !ok {
-		return code
-	}
-	replaced, err := config.InitWithResult(*force)
-	if errors.Is(err, config.ErrConfigExists) {
-		cli.errln("Config already exists. Inspect it with pocketcastsctl config show --saved.")
-		return 1
-	}
-	if err != nil {
-		cli.errf("failed to write config: %s\n", displayField(err.Error()))
-		return 1
-	}
-	action := "Created config: "
-	if replaced {
-		action = "Reset config to defaults: "
-	}
-	return cli.savedConfigStatus(fs.Name(), cli.writeLine(action+displayField(config.Path())))
 }
 
 func (cli commandHost) savedConfigStatus(name string, err error) int {
@@ -96,11 +69,11 @@ func (cli invocation) runConfigShow(args []string) int {
 			var pathErr *os.PathError
 			switch {
 			case errors.Is(err, os.ErrNotExist):
-				cli.errf("hint: Run `%s` to create the missing file.\n", cli.cliCommand("config init"))
+				cli.errf("hint: No settings have been saved. Run `%s` to inspect active settings.\n", cli.cliCommand("config show"))
 			case errors.As(err, &pathErr):
 				cli.errf("hint: Check `%s` and verify the path points to a readable file.\n", cli.cliCommand("config path"))
 			default:
-				cli.errf("hint: First back up the file. Repair the JSON or use `%s` to reset it to defaults.\n", cli.cliCommand("config init --force"))
+				cli.errf("hint: First back up the file. Use `%s` to locate it and repair the JSON.\n", cli.cliCommand("config path"))
 			}
 			return 1
 		}

@@ -16,7 +16,7 @@ import (
 
 func TestHelpExactUsageTopics(t *testing.T) {
 	topics := []string{
-		"config init", "config path", "config show", "config sources", "config set",
+		"config path", "config show", "config sources", "config set",
 		"auth import-browser", "auth refresh",
 		"auth status", "auth verify", "auth logout",
 		"web login", "web play", "web pause", "web toggle", "web status",
@@ -45,7 +45,7 @@ func TestHelpParentOrdering(t *testing.T) {
 		keys  []string
 		tail  string
 	}{
-		{"config", []string{"config init", "config path", "config show", "config sources", "config set"}, ""},
+		{"config", []string{"config path", "config show", "config sources", "config set"}, ""},
 		{"auth", []string{"auth login", "auth import-browser", "auth refresh", "auth status", "auth verify", "auth logout"}, ""},
 		{"web", []string{"web login", "web play", "web pause", "web toggle", "web status"}, ""},
 		{"local", []string{"local play", "local pause", "local resume", "local stop", "local status"}, ""},
@@ -106,7 +106,7 @@ func TestHelpRejectsExtraWordsAndMissingTopicsWithoutConfig(t *testing.T) {
 	for topic := range usageText {
 		topics = append(topics, topic+" unexpected", topic+" unexpected more")
 	}
-	arguments := [][]string{{""}, {"auth login"}, {"queue api", "rm"}, {"config init"}, {"auth", " login"}, {"auth", "login "}}
+	arguments := [][]string{{""}, {"auth login"}, {"queue api", "rm"}, {"config show"}, {"auth", " login"}, {"auth", "login "}}
 	for _, topic := range topics {
 		arguments = append(arguments, strings.Fields(topic))
 	}

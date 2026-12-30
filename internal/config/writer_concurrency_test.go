@@ -55,7 +55,7 @@ func TestSessionWriterFollowsSamePathAsLoad(t *testing.T) {
 	}
 }
 
-func TestInitRejectsDirectorySuffix(t *testing.T) {
+func TestBrowserUpdateRejectsDirectorySuffix(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.json")
 	const original = `{"browser":"safari"}`
 	if err := os.WriteFile(path, []byte(original), 0600); err != nil {
@@ -63,11 +63,11 @@ func TestInitRejectsDirectorySuffix(t *testing.T) {
 	}
 	for _, suffix := range []string{"/", "/.", "/unused/.."} {
 		t.Setenv(EnvConfigPath, path+suffix)
-		if err := Init(true); err == nil {
-			t.Errorf("forced init accepted a file with suffix %q", suffix)
+		if _, err := UpdateBrowser(BrowserUpdate{}); err == nil {
+			t.Errorf("browser update accepted a file with suffix %q", suffix)
 		}
 		if data, err := os.ReadFile(path); err != nil || string(data) != original {
-			t.Fatalf("forced init overwrote the file for suffix %q: %v", suffix, err)
+			t.Fatalf("browser update overwrote the file for suffix %q: %v", suffix, err)
 		}
 	}
 }
@@ -94,8 +94,8 @@ func TestSessionWriterKeepsLockedProfile(t *testing.T) {
 	if _, found := readRawConfig(t)["auth"]; found {
 		t.Fatal("original profile was not updated")
 	}
-	if _, state, err := expired.initialize(true); err == nil || state != NotPublished {
-		t.Fatal("expired writer was allowed to initialize a document")
+	if _, state, err := expired.updateBrowser(BrowserUpdate{}); err == nil || state != NotPublished {
+		t.Fatal("expired writer was allowed to update a document")
 	}
 }
 
@@ -147,7 +147,7 @@ func TestBrowserUpdateCannotRestoreClearedAuth(t *testing.T) {
 	}
 }
 
-func TestInitChecksExistenceAfterWaitingForSessionWrite(t *testing.T) {
+func TestBrowserUpdatePreservesNewSessionAfterWaiting(t *testing.T) {
 	t.Setenv(EnvConfigPath, filepath.Join(t.TempDir(), "config.json"))
 	t.Setenv(EnvAPIBaseURL, "")
 	synctest.Test(t, func(t *testing.T) {
@@ -155,7 +155,7 @@ func TestInitChecksExistenceAfterWaitingForSessionWrite(t *testing.T) {
 		var escaped SessionWriter
 		_, err := WithSessionWrite(t.Context(), Config{}, func(current Config, writer SessionWriter) (Config, error) {
 			escaped = writer
-			go func() { done <- Init(false) }()
+			go func() { browser := "safari"; _, err := UpdateBrowser(BrowserUpdate{Browser: &browser}); done <- err }()
 			synctest.Wait()
 			updated, publication, err := writer.UpdateAuth(current.APIBaseURL, AuthConfig{SessionKey: "active"})
 			if publication != PublishedDurable {
@@ -166,15 +166,15 @@ func TestInitChecksExistenceAfterWaitingForSessionWrite(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := <-done; !errors.Is(err, ErrConfigExists) {
-			t.Fatalf("concurrent init error = %v, want ErrConfigExists", err)
+		if err := <-done; err != nil {
+			t.Fatalf("concurrent browser update failed: %v", err)
 		}
 		if _, publication, err := escaped.ClearAuth(); err == nil || publication != NotPublished {
 			t.Fatal("metadata writer still usable after releasing the session lock")
 		}
 	})
-	if saved, err := LoadSaved(); err != nil || saved.Auth == nil || saved.Auth.SessionKey != "active" {
-		t.Fatalf("auth missing after init declined an existing document: %v", err)
+	if saved, err := LoadSaved(); err != nil || saved.Auth == nil || saved.Auth.SessionKey != "active" || saved.Browser == nil || *saved.Browser != "safari" {
+		t.Fatalf("browser setting or auth missing after concurrent update: %v", err)
 	}
 }
 

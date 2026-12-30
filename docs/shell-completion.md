@@ -31,7 +31,7 @@ Zsh and Fish show descriptions beside commands, help topics, diagnostic codes,
 flags and column names. Press Tab twice in Zsh if
 the first press only completes the common prefix. A single match can be
 inserted without showing its description. To compare what `--force` changes
-in `config init` and `queue rm`, run `pocketcastsctl help --flags --force`
+in `auth login` and `queue rm`, run `pocketcastsctl help --flags --force`
 in any shell. Descriptions are stored in the generated script.
 
 To turn off a switch, type `pocketcastsctl now --watch=f` and press Tab.

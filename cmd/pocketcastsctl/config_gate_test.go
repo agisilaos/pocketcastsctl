@@ -62,7 +62,6 @@ func TestConfigIndependentDispatchSkipsLoader(t *testing.T) {
 		{name: "doctor explain", args: []string{"doctor", "explain", "doctor.unknown"}, code: 2},
 		{name: "local status parser", args: []string{"local", "status", "extra"}, code: 2},
 		{name: "config path", args: []string{"config", "path"}, code: 0},
-		{name: "config init help", args: []string{"config", "init", "--help"}, code: 0},
 	}
 
 	for _, tt := range tests {

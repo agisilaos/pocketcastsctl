@@ -18,7 +18,6 @@ var commandSummaries = map[string]string{
 	"auth status":         "Inspect the credential source and token expiry without contacting the API.",
 	"auth verify":         "Check whether the API accepts the active session.",
 	"completion":          "Generate Tab completion for Bash, Zsh or Fish.",
-	"config init":         "Create a configuration file or replace it with --force.",
 	"config path":         "Print the location of the configuration file.",
 	"config set":          "Save the preferred browser for Web Player commands.",
 	"config sources":      "Trace settings to defaults, environment or saved configuration without printing values.",

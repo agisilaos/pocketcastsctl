@@ -30,8 +30,7 @@ pocketcastsctl config set browser safari
 `config show` displays the effective runtime configuration after defaults and
 environment settings are resolved. Active settings name the environment variables that override the file. Saved settings omit absent fields and label explicit empty strings. `config show --saved` displays only known
 values actually present in the file. `config set browser` persists the Web
-Player browser and clears a stale application-name override. `config init`
-creates a missing config and refuses to replace an existing file.
+Player browser and clears a stale application-name override. Saving a browser preference creates the file if needed.
 
 Use `pc config sources` to see which settings come from defaults, the file or the environment without printing their values. Use `--plain` for four tab-separated columns or `--json` to include descriptions. See [filtering examples](automation.md#trace-configuration-without-printing-values).
 
@@ -39,15 +38,15 @@ Use `pc config sources` to see which settings come from defaults, the file or th
 
 Check `pocketcastsctl config path` first. If it points to a directory or an
 unreadable file, correct the path or file permissions before trying again.
-For a missing file, use `pocketcastsctl config init` without `--force`.
+A missing file is normal. Use `pc config show` to see defaults and environment overrides.
 If the file already exists, inspect it with `pocketcastsctl config show --saved`.
 
-For invalid JSON, try repairing the file. Save a copy of the file first. Use `config init --force` only to reset it to defaults.
+For invalid JSON, back up the file privately before editing it. Repair the JSON, then run `pc config show --saved` to verify it. Moving the file aside restores defaults but also disconnects any saved session metadata.
 
 Malformed or unreadable config stops commands that consume runtime settings
 before browser, credential-store, or API setup begins. Recovery and
 config-independent commands remain available: help and version output,
-completion generation, `config path`, `config init`,
+completion generation, `config path`,
 `doctor explain`, and `local pause|resume|stop|status`. If `setup` cannot
 reload config after its authentication step, it reports a failed `config` step
 in the selected output format and stops before API verification.

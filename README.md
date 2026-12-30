@@ -4,7 +4,7 @@ Browse your Pocket Casts queue, continue listening where you left off, and contr
 
 Sign in to the CLI to read Up Next. To play episodes in the Web Player, sign in there separately.
 
-[Install](#install) · [Quick start](#quick-start) · [Continue listening](#continue-listening) · [Commands](#everyday-commands) · [Upgrading](#setup-command-changes) · [Docs](#docs)
+[Install](#install) · [Quick start](#quick-start) · [Continue listening](#continue-listening) · [Commands](#everyday-commands) · [Upgrading](#configuration-changes) · [Docs](#docs)
 
 These examples use the development build. For the published release, see [v0.6.0](https://github.com/agisilaos/pocketcastsctl/tree/v0.6.0#readme). Earlier guides are available for [v0.5.0](https://github.com/agisilaos/pocketcastsctl/tree/v0.5.0#readme), [v0.4.0](https://github.com/agisilaos/pocketcastsctl/tree/v0.4.0#readme), [v0.3.0](https://github.com/agisilaos/pocketcastsctl/tree/v0.3.0#readme) and [v0.2.0](https://github.com/agisilaos/pocketcastsctl/tree/v0.2.0#readme).
 
@@ -295,8 +295,19 @@ for script output and flag matching.
 - The CLI no longer includes `har`, `queue inspect`, `queue compare`, `queue periods`, `queue repeats` or `web tabs`. Keep captures private.
 - Use the Web Player directly to skip forward or back. The `next` and `prev` commands and their `web` forms are removed.
 - Use `setup` for guided sign-in or `auth login` for direct sign-in. Standalone `setup auth` is removed.
-- Use `doctor` for full checks and `config init` to create a config. The `--full` and `--apply` flags are removed.
+- Use `doctor` for full checks. The `--full` and `--apply` flags are removed.
 - Queue add and removal previews now read Up Next. Regenerate [shell completions](docs/shell-completion.md#update-an-installed-completion-safely) after updating.
+
+## Configuration changes
+
+Configuration is optional. `pc config set browser safari` saves a preference and creates the file if needed. `pc doctor` treats missing files as normal.
+
+| Removed | What to use now |
+| --- | --- |
+| `pc config init` and its `--force` reset | Use defaults or [repair a damaged file](docs/configuration.md#recover-a-damaged-configuration). |
+| `pc config show --reveal-secrets` | `pc config show` always redacts sensitive URL components and nonempty header values. |
+| `--setting`, `--overrides`, `--columns`, `--header` and `--jsonl` on `pc config sources` | Use `--plain` for four columns or [filter the JSON report](docs/automation.md#trace-configuration-without-printing-values). |
+| `pc help --values` and `pc help --json-values` | Their only entries described `--setting`. Use `pc config sources` for names and descriptions. |
 
 ## Setup command changes
 

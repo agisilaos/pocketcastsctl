@@ -82,8 +82,8 @@ func TestLocalStatusPreservesCustomProfileFiles(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
 			t.Setenv(config.EnvConfigPath, filepath.Join(dir, tc.profile))
-			if code, _, stderr := runForTest(t, []string{"config", "init"}, ""); code != 0 {
-				t.Fatalf("config init: exit %d, stderr %q", code, stderr)
+			if _, err := config.UpdateBrowser(config.BrowserUpdate{}); err != nil {
+				t.Fatal(err)
 			}
 			// This can be the profile itself or another application's state.
 			path := filepath.Join(dir, "state.json")
@@ -117,7 +117,7 @@ func TestLocalStatusPreservesProfileInDefaultStateSlot(t *testing.T) {
 	defaultProfile := config.Path()
 	path := config.StatePath()
 	t.Setenv(config.EnvConfigPath, path)
-	if err := config.Init(false); err != nil {
+	if _, err := config.UpdateBrowser(config.BrowserUpdate{}); err != nil {
 		t.Fatal(err)
 	}
 	before, err := os.ReadFile(path)

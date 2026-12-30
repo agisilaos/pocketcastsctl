@@ -92,14 +92,11 @@ func assertLoadFailureReturnsNoRuntimeConfig(t *testing.T, path string) {
 	}
 }
 
-func TestInitRequiresForceAndLoadSavedPreservesAbsence(t *testing.T) {
+func TestLoadSavedPreservesAbsence(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.json")
 	t.Setenv(EnvConfigPath, path)
 	writeRawConfig(t, `{"browser":"safari","future":"keep"}`)
 
-	if err := Init(false); !errors.Is(err, ErrConfigExists) {
-		t.Fatalf("Init(false) error = %v, want ErrConfigExists", err)
-	}
 	saved, err := LoadSaved()
 	if err != nil {
 		t.Fatal(err)
@@ -113,17 +110,6 @@ func TestInitRequiresForceAndLoadSavedPreservesAbsence(t *testing.T) {
 	}
 	if strings.Contains(string(b), "future") || strings.Contains(string(b), "api_base_url") {
 		t.Fatalf("saved view exposed unknown or absent fields: %s", b)
-	}
-
-	if err := Init(true); err != nil {
-		t.Fatal(err)
-	}
-	doc := readRawConfig(t)
-	if doc["browser"] != "chrome" || doc["api_base_url"] != "https://api.pocketcasts.com" {
-		t.Fatalf("forced canonical config = %#v", doc)
-	}
-	if _, ok := doc["future"]; ok {
-		t.Fatal("forced init preserved an unknown field")
 	}
 }
 
@@ -306,7 +292,7 @@ func TestAtomicWritePermissionsFailureAndDirectorySync(t *testing.T) {
 			syncCalls++
 			return syncDirectory(dir)
 		}
-		if err := writer.initialize(false); err != nil {
+		if _, err := writer.updateBrowser(BrowserUpdate{}); err != nil {
 			t.Fatal(err)
 		}
 		info, err := os.Stat(path)
@@ -460,10 +446,10 @@ func TestStatePathAliases(t *testing.T) {
 	dir := filepath.Dir(Path())
 	t.Setenv(EnvConfigPath, dir+"/./config.json")
 	if got := StatePath(); got != filepath.Join(dir, "state.json") {
-		t.Errorf("alias before config init chose %s", got)
+		t.Errorf("alias before first write chose %s", got)
 	}
 	t.Setenv(EnvConfigPath, "")
-	if err := Init(false); err != nil {
+	if _, err := UpdateBrowser(BrowserUpdate{}); err != nil {
 		t.Fatal(err)
 	}
 	t.Chdir(dir)
@@ -472,7 +458,7 @@ func TestStatePathAliases(t *testing.T) {
 			profile := filepath.Join(dir, name)
 			t.Setenv(EnvConfigPath, profile)
 			if name != "config.json" {
-				if err := Init(false); err != nil {
+				if _, err := UpdateBrowser(BrowserUpdate{}); err != nil {
 					t.Fatal(err)
 				}
 			}

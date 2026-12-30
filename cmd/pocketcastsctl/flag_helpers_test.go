@@ -47,7 +47,7 @@ func TestRequireExactPositionalArgsOrExit(t *testing.T) {
 }
 
 func TestFlagHelpShortWrites(t *testing.T) {
-	for _, command := range []string{"auth status", "play", "config init", "config show", "local pause", "setup", "doctor explain"} {
+	for _, command := range []string{"auth status", "play", "config show", "local pause", "setup", "doctor explain"} {
 		t.Run(command, func(t *testing.T) {
 			cli := newInvocation("pc")
 			cli.stderr = &shortWriter{limit: 2}

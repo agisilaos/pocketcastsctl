@@ -192,33 +192,25 @@ func TestRunConfigShowSavedDistinguishesAbsentValues(t *testing.T) {
 func TestRunConfigShowSavedRequiresAFile(t *testing.T) {
 	t.Setenv(config.EnvConfigPath, filepath.Join(t.TempDir(), "missing.json"))
 	code, _, stderr := runForTest(t, []string{"config", "show", "--saved"}, "")
-	if code != 1 || !strings.Contains(stderr, "config init`") || strings.Contains(stderr, "config init --force") {
+	if code != 1 || !strings.Contains(stderr, "config show`") || strings.Contains(stderr, "config init") {
 		t.Fatalf("code=%d stderr=%q", code, stderr)
 	}
 }
 
-func TestRunConfigInitIsExplicitRecovery(t *testing.T) {
+func TestConfigInitRemoved(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.json")
 	t.Setenv(config.EnvConfigPath, path)
-	if err := os.WriteFile(path, []byte("{broken\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-
-	code, _, stderr := runForTest(t, []string{"config", "init"}, "")
-	if code != 1 || !strings.Contains(stderr, "already exists") {
-		t.Fatalf("code=%d stderr=%q", code, stderr)
-	}
-	b, _ := os.ReadFile(path)
-	if string(b) != "{broken\n" {
-		t.Fatal("ordinary init replaced malformed config")
-	}
-
-	code, _, stderr = runForTest(t, []string{"config", "init", "--force"}, "")
-	if code != 0 || stderr != "" {
-		t.Fatalf("code=%d stderr=%q", code, stderr)
-	}
-	if _, err := config.Load(); err != nil {
-		t.Fatalf("forced init did not recover config: %v", err)
+	for _, cmd := range []string{"config init", "config init --force", "config init --help", "help config init"} {
+		if err := os.WriteFile(path, []byte("{broken"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		code, _, diag := runForTest(t, strings.Fields(cmd), "")
+		if code != 2 || diag == "" {
+			t.Errorf("%s returned %d %q", cmd, code, diag)
+		}
+		if b, err := os.ReadFile(path); err != nil || string(b) != "{broken" {
+			t.Fatal("config changed", err)
+		}
 	}
 }
 
@@ -238,7 +230,7 @@ func TestConfigBootstrapErrorsFailClosedButRecoveryCommandsWork(t *testing.T) {
 		t.Fatalf("code=%d stdout=%q stderr=%q", code, stdout, stderr)
 	}
 	code, _, stderr = runForTest(t, []string{"config", "show", "--saved"}, "")
-	if code != 1 || !strings.Contains(stderr, "config init --force") {
+	if code != 1 || !strings.Contains(stderr, "config path") {
 		t.Fatalf("code=%d stderr=%q", code, stderr)
 	}
 }
@@ -412,27 +404,17 @@ func TestConfigRecoveryGuidance(t *testing.T) {
 		t.Fatal(err)
 	}
 	code, _, diag = runForTest(t, []string{"config", "show", "--saved"}, "")
-	if code != 1 || !strings.Contains(diag, "back up") || !strings.Contains(diag, "--force") {
+	if code != 1 || !strings.Contains(diag, "back up") || strings.Contains(diag, "--force") {
 		t.Errorf("malformed: %d %q", code, diag)
 	}
 	code, _, diag = runForTest(t, []string{"now", "--json"}, "")
 	if code != 1 || strings.Count(diag, "\n") != 1 || !strings.Contains(diag, "failed to load config:") {
 		t.Errorf("startup: %d %q", code, diag)
 	}
-	code, _, diag = runForTest(t, []string{"config", "init"}, "")
-	if code != 1 || !strings.Contains(diag, "config show --saved") || strings.Contains(diag, "--force") {
-		t.Errorf("exists: %d %q", code, diag)
-	}
 }
 
-func TestConfigHumanSourceAndReset(t *testing.T) {
+func TestConfigHumanSource(t *testing.T) {
 	t.Setenv(config.EnvConfigPath, filepath.Join(t.TempDir(), "config.json"))
-	for _, want := range []string{"Created config:", "Reset config to defaults:"} {
-		code, out, diag := runForTest(t, []string{"config", "init", "--force"}, "")
-		if code != 0 || !strings.HasPrefix(out, want) {
-			t.Fatalf("%d %s %s", code, out, diag)
-		}
-	}
 	t.Setenv(config.EnvBrowser, "safari")
 	code, out, diag := runForTest(t, []string{"config", "show"}, "")
 	if code != 0 || !strings.Contains(out, "Active settings\nBrowser: Safari (from POCKETCASTS_BROWSER)") {

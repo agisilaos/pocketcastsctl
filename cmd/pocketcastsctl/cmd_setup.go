@@ -169,8 +169,6 @@ func (cli invocation) setupStepCheck(cfg config.Config) setupOutcome {
 		case "doctor.browser.app_missing", "doctor.macos.automation.missing",
 			"doctor.browser.dia_javascript_disabled", "doctor.browser.dia_not_running", "doctor.browser.dia_unknown":
 			webIssues = append(webIssues, check.Message)
-		case "doctor.config.missing":
-			notices = append(notices, "Using default settings.")
 		case "doctor.picker.fzf_missing":
 			notices = append(notices, "Using the basic picker without fzf.")
 		case "doctor.auth.session_unavailable", "doctor.auth.conflicting_headers", "doctor.auth.lookup_interrupted":

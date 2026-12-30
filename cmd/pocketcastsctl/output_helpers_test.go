@@ -84,7 +84,7 @@ func checkShortWrite(t *testing.T, cli invocation, args []string, prefix string)
 func TestJSONShortWrite(t *testing.T) {
 	cli := newInvocation("pc")
 	cli.setupEnvironmentForTest(t, false, false)
-	checkShortWrite(t, cli, []string{"doctor", "explain", "doctor.config.missing", "--json"}, "{")
+	checkShortWrite(t, cli, []string{"doctor", "explain", "doctor.config.unreadable", "--json"}, "{")
 }
 
 func outputFixture(t *testing.T) invocation {
@@ -109,7 +109,7 @@ func TestJSONOutputFailure(t *testing.T) {
 	for _, tc := range []struct {
 		command, browserOutput, want string
 	}{
-		{command: "doctor explain doctor.config.missing --json"},
+		{command: "doctor explain doctor.config.unreadable --json"},
 		{command: "doctor --quick --json"},
 		{command: "config show --json"},
 		{command: "config show --saved --json"},
@@ -313,7 +313,7 @@ func TestHumanReportOutputFailure(t *testing.T) {
 	cli := outputFixture(t)
 	t.Chdir(t.TempDir())
 	t.Setenv("OSASCRIPT_OUT", `[{"title":"Example","href":"example"}]`)
-	for _, cmd := range []string{"--help", "help play", "help doctor", "queue --help", "config path --help", "doctor explain doctor.config.missing", "doctor --quick", "config show", "config show --saved", "queue", "local status", "auth status", "auth verify", "setup"} {
+	for _, cmd := range []string{"--help", "help play", "help doctor", "queue --help", "config path --help", "doctor explain doctor.config.unreadable", "doctor --quick", "config show", "config show --saved", "queue", "local status", "auth status", "auth verify", "setup"} {
 		t.Run(cmd, func(t *testing.T) {
 			args := strings.Fields(cmd)
 			code, out, diag := cli.runForTest(t, args, "")
@@ -336,7 +336,7 @@ func TestQueueReportOutputFailure(t *testing.T) {
 }
 
 func TestSavedChangeOutputFailure(t *testing.T) {
-	for _, cmd := range []string{"config init", "config set browser chrome", "web login --browser chrome"} {
+	for _, cmd := range []string{"config set browser chrome", "web login --browser chrome"} {
 		t.Run(cmd, func(t *testing.T) {
 			cli := newInvocation("pc")
 			cli.isolateBrowserSettings(t)

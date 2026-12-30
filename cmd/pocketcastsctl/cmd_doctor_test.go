@@ -280,7 +280,7 @@ func TestDoctorQuickOutputContractAndDryGuidance(t *testing.T) {
 	wantChecks := []doctorCheck{
 		{ID: "macos_automation", Status: "fail", Code: "doctor.macos.automation.missing", Message: "osascript not found", Hint: "run on macOS with AppleScript support"},
 		{ID: "browser_config", Status: "fail", Code: "doctor.browser.invalid_config", Message: "url-contains cannot be empty", Hint: "set a supported browser via --browser or POCKETCASTS_BROWSER"},
-		{ID: "config_file", Status: "warn", Code: "doctor.config.missing", Message: "config file not found", Hint: "run `pocketcastsctl config init`"},
+		{ID: "config_file", Status: "ok", Message: "Using default settings."},
 		{ID: "api_session", Status: "warn", Code: "doctor.auth.session_missing", Message: "API authentication is not configured", Hint: "run `pocketcastsctl auth login` or `pocketcastsctl auth import-browser --browser dia`"},
 		{ID: "local_player", Status: "warn", Code: "doctor.local_player.missing", Message: "no local player found (mpv/afplay)", Hint: "install mpv for better local playback"},
 		{ID: "picker_optional", Status: "warn", Code: "doctor.picker.fzf_missing", Message: "fzf not found (interactive picker will use basic prompt)", Hint: "install fzf for a faster picker UX"},
@@ -316,10 +316,10 @@ func TestDoctorQuickOutputContractAndDryGuidance(t *testing.T) {
 		if err := json.Unmarshal(got["suggested_fixes"], &suggestions); err != nil {
 			t.Fatal(err)
 		}
-		if !reflect.DeepEqual(checks, wantChecks) || !reflect.DeepEqual(counts, map[string]int{"ok": 0, "warn": 4, "fail": 2}) {
+		if !reflect.DeepEqual(checks, wantChecks) || !reflect.DeepEqual(counts, map[string]int{"ok": 1, "warn": 3, "fail": 2}) {
 			t.Fatalf("checks/counts changed: %+v %v", checks, counts)
 		}
-		if !reflect.DeepEqual(suggestions, []string{"pocketcastsctl config init", "pocketcastsctl auth login", "pocketcastsctl auth import-browser --browser dia", "brew install mpv", "brew install fzf"}) {
+		if !reflect.DeepEqual(suggestions, []string{"pocketcastsctl auth login", "pocketcastsctl auth import-browser --browser dia", "brew install mpv", "brew install fzf"}) {
 			t.Fatalf("suggestion ordering changed: %v", suggestions)
 		}
 	}
@@ -447,9 +447,21 @@ func TestDoctorDirectory(t *testing.T) {
 	if run(0, "--list", "absentword", "--json") != "[]\n" || run(0, "--list", "absentword", "--plain") != "" {
 		t.Error("no matches")
 	}
-	if got := run(0, "doctor.config.missing", "--plain"); strings.Count(got, "\t") != 3 || strings.Count(got, "\n") != 1 {
+	if got := run(0, "doctor.config.unreadable", "--plain"); strings.Count(got, "\t") != 3 || strings.Count(got, "\n") != 1 {
 		t.Error(got)
 	}
 	run(2, "--list", " ")
 	run(2, "--list", "--plain", "--json")
+}
+
+func TestMissingConfigUsesDefaultsWithoutRepair(t *testing.T) {
+	cli := newInvocation("pc")
+	cli.setupEnvironmentForTest(t, false, false)
+	code, out, diag := cli.runForTest(t, []string{"doctor", "--quick", "--fix"}, "")
+	if code != 0 || !strings.Contains(out, "[OK] config_file: Using default settings.") || strings.Contains(out+diag, "config init") || !strings.Contains(out, "suggested fixes: none") {
+		t.Fatalf("exit %d, output %q, diagnostic %q", code, out, diag)
+	}
+	if _, err := os.Stat(config.Path()); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("unexpected config state: %v", err)
+	}
 }
