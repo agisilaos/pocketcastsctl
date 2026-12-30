@@ -215,6 +215,9 @@ func TestCompletionScriptsEveryPath(t *testing.T) {
 						want = append(want, child.name)
 					}
 					for _, option := range node.options {
+						if path == "pick" && option.name == "from-start" {
+							continue
+						} // Requires --local first in completion.
 						want = append(want, "--"+option.name)
 					}
 					want = append(want, node.values...)
@@ -257,6 +260,8 @@ func TestCompletionValuesAndScope(t *testing.T) {
 		{"flag guide", []string{"help", "--flags"}, "--fo", []string{"--force"}},
 		{"export example option", []string{"help", "--json-examples"}, "--dry", []string{"--dry-run"}},
 		{"export flag name", []string{"help", "--json-flags"}, "--fo", []string{"--force"}},
+		{"example invocation", []string{"help", "--examples"}, "cmd.queue.sh", []string{"cmd.queue.shows"}},
+		{"example column", []string{"help", "--json-examples"}, "column.uu", []string{"column.uuid"}},
 		{"example command", []string{"help", "--examples"}, "que", []string{"queue"}},
 		{"example flag", []string{"help", "--examples"}, "--dry", []string{"--dry-run"}},
 		{"example omits unused flags", []string{"help", "--examples"}, "--force", nil},
@@ -287,6 +292,11 @@ func TestCompletionValuesAndScope(t *testing.T) {
 		{"queue pick unplayed", []string{"pick", "--unplayed"}, "--in", nil},
 		{"queue pick in progress", []string{"pick", "--in-progress"}, "--un", nil},
 		{"queue filter as search", []string{"pick", "--search", "--unplayed"}, "--in", []string{"--in-progress"}},
+		{"pick offers local", []string{"pick"}, "--lo", []string{"--local"}},
+		{"pick requires local first", []string{"pick"}, "--from", nil},
+		{"pick skips active local", []string{"pick", "--local"}, "--lo", nil},
+		{"pick can restart locally", []string{"pick", "--local"}, "--from", []string{"--from-start"}},
+		{"pick disabled local", []string{"pick", "--local=false"}, "--from", nil},
 		{"pick --local unplayed", []string{"pick", "--local", "--unplayed"}, "--in", nil},
 		{"pick --local in progress", []string{"pick", "--local", "--in-progress"}, "--un", nil},
 		{"pick --local recent", []string{"pick", "--local", "--in-progress"}, "--r", []string{"--recent"}},

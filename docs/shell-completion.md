@@ -7,14 +7,17 @@ Completions suggest flags for the current command, browser names where
 supported, and diagnostic codes for `doctor explain`. Type `pocketcastsctl help `
 and press Tab for help topics. Keep going after `help queue ` to see the
 operations for that group. Help completion stops at the last topic word.
-Use the command itself to complete flags.
+Use the command itself to complete flags. For `pick`, select `--local`
+before completing `--from-start`.
 
 For offline searches, type `pocketcastsctl help --` and press Tab to see
 the output modes. After `help --list `, complete a command name or start
 typing a flag like `--brow` to search across commands. Completion offers
 the first term. Add more terms by hand to narrow the results.
-After `help --examples ` or `help --json-examples `, Tab offers only commands and flags used in the
-examples. Try `help --examples --dr` for preview commands.
+After `help --examples ` or `help --json-examples `, Tab offers commands,
+flags and exact selectors from the examples. Try `help --examples --dr` for
+preview commands, `cmd.queue.` for queue subcommands or `column.` for
+explicitly selected columns. Regenerate installed scripts to see new terms.
 
 After `help --layout ` or `help --json-layout `, Tab suggests command words,
 formats, field names and layout options. Type `queue --columns ` and press

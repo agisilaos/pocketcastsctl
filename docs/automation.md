@@ -42,6 +42,18 @@ text, and flags must appear in the example itself. Help never executes
 the commands. Replace example titles, queue positions and file paths with
 your own before running one.
 
+To search by invocation, use `cmd.queue` for listings or `cmd.queue.shows`
+for grouped results. Use `column.id` to require an explicit `id` selection
+in `--columns`. It excludes `uuid` and implicit defaults. Tab completion
+offers both kinds of selectors. Combine them with ordinary search terms
+in either example format.
+
+```bash
+pocketcastsctl help --examples cmd.queue column.id
+pocketcastsctl help --json-examples cmd.queue.shows column.total --header
+pocketcastsctl help --examples cmd.doctor.explain timeout
+```
+
 For scripts, `help --json-flags` and `help --json-examples` accept the
 same searches as their text versions. Both return arrays and use `[]`
 for no matches. Each flag row includes `flag`, `description`, matching

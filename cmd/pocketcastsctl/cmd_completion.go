@@ -394,6 +394,13 @@ _pocketcastsctl_candidates() {
     [[ "$import_browser" =~ ^[[:space:]]*[sS][aA][fF][aA][rR][iI][[:space:]]*$ ]] && excluded+=(--profile)
     [[ "$import_profile" == *[![:space:]]* ]] && excluded+=(safari)
   fi
+  if [[ "$command_path" == pick ]]; then
+    if [[ "$active" == *' --local '* ]]; then
+      excluded+=(--local)
+    else
+      excluded+=(--from-start)
+    fi
+  fi
   if [[ "$command_path" == 'local status' || "$command_path" == 'status --local' ]]; then active=' '; fi
 `)
 	for _, rule := range completionExclusions() {
@@ -557,6 +564,13 @@ func renderFishCompletion(tree completionCommand, codes doctorCatalog) string {
     if test "$command_path" = 'auth import-browser'
         string match -qri -- '^[[:space:]]*safari[[:space:]]*$' "$import_browser"; and set -a excluded --profile
         string match -qr -- '[^[:space:]]' "$import_profile"; and set -a excluded safari
+    end
+    if test "$command_path" = pick
+        if contains -- --local $active
+            set -a excluded --local
+        else
+            set -a excluded --from-start
+        end
     end
     if contains -- "$command_path" 'local status' 'status --local'
         set active
