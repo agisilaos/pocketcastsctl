@@ -53,7 +53,7 @@ var commandSummaries = map[string]string{
 	"queue api move":      "Preview moving an episode to another queue position. Writes are blocked.",
 	"queue api pick":      "Choose from Up Next or print the selected UUID without playback.",
 	"queue api play":      "Play an Up Next episode in the Web Player by position, UUID or title.",
-	"queue api rm":        "Remove episodes from Up Next by UUID or preview removal offline.",
+	"queue api rm":        "Remove episodes from Up Next by UUID or preview removal against Up Next.",
 	"queue inspect":       "Inspect a saved Up Next export for missing metadata, repeated entries and audio link patterns offline.",
 	"queue compare":       "Compare two saved Up Next JSON exports offline without printing episode details.",
 	"queue ls":            "List visible episode links in the Web Player tab.",

@@ -27,6 +27,10 @@ func TestQueueRemoveTrailingSafetyFlags(t *testing.T) {
 			t.Run(name+"/"+tc.flag, func(t *testing.T) {
 				var requests atomic.Int32
 				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if r.URL.Path == "/up_next/list" {
+						fmt.Fprintf(w, `{"episodes":[{"title":"Test","uuid":"%s"}]}`, uuid)
+						return
+					}
 					requests.Add(1)
 					w.WriteHeader(http.StatusNoContent)
 				}))
@@ -70,7 +74,7 @@ func TestQueueFlagsRetainValuesAndExplicitOperandBoundary(t *testing.T) {
 		code int
 		want string
 	}{
-		{"literal help operand", []string{"queue", "api", "rm", "--dry-run", "--", "--help"}, 0, "--help\n"},
+		{"literal help operand", []string{"queue", "api", "rm", "--dry-run", "--", "--help"}, 2, "expected a full episode UUID"},
 		{"help as search value", []string{"queue", "api", "play", "1", "--search", "--help", "--dry-run"}, 1, "no episodes matched"},
 		{"missing value after selector", []string{"queue", "api", "play", "1", "--search"}, 2, "flag needs an argument"},
 	} {

@@ -85,11 +85,11 @@ func TestRunQueueRemoveRequiresForceNonInteractive(t *testing.T) {
 			t.Errorf("%s: exit %d, stdout %q, stderr %q", command, code, stdout, stderr)
 		}
 	}
-	code, stdout, stderr := cli.runForTest(t, strings.Fields("queue api rm --no-input --dry-run episode-1"), "")
-	if code != 0 || stdout != "episode-1\n" || stderr != "" {
+	code, stdout, stderr := cli.runForTest(t, strings.Fields("queue api rm --no-input --dry-run "+continueA), "")
+	if code != 0 || stdout != continueA+"\n" || stderr != "" {
 		t.Errorf("dry run: exit %d, stdout %q, stderr %q", code, stdout, stderr)
 	}
-	if requests.Load() != 0 {
+	if requests.Load() != 1 {
 		t.Errorf("unexpected requests for rejected or previewed removal: %d", requests.Load())
 	}
 }

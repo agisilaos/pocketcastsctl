@@ -161,7 +161,7 @@ func completionTreeFor(codes doctorCatalog) completionCommand {
 	for _, name := range episodeFieldFlags {
 		add = append(add, value(name))
 	}
-	add = append(add, completionOption{name: "raw"})
+	add = append(add, flags("raw", "dry-run")...)
 	filters := append(flags("unplayed", "in-progress"), value("search"), value("limit"), value("offset"), value("show-id"), value("since"), value("before"), value("audio", audioChoices...), value("publication", publicationChoices...), value("occurrence", occurrenceChoices...))
 	group := func(name string, extra ...completionOption) completionCommand {
 		return leaf(name, slices.Concat(output, filters, table("queue api "+name), []completionOption{value("min-count"), value("top")}, extra)...)

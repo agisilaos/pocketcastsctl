@@ -719,9 +719,11 @@ unchanged even when the indexes differ. A JSON dry run always uses the preview
 fields. A successful reorder command without `--dry-run` returns the smaller
 `status: "no-op"` JSON result when `--json` is set.
 
-`queue api rm --dry-run` prints the supplied nonblank IDs, one per line.
-It does not look them up in Up Next. Check membership in a fresh listing
-before [removing an episode](queue.md#remove-episodes).
+Both add and removal previews read a fresh, complete Up Next list without writing.
+Piped `queue api rm --dry-run` prints one full UUID per line after validation.
+Missing or repeated targets fail the entire preview. Use `--raw` for the
+server response to a write. Interactive confirmation checks are separate
+reads and never retry a write.
 
 ## Arguments and exit codes
 

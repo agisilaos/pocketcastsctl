@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -17,6 +18,7 @@ var episodeFieldFlags = []string{"uuid", "podcast", "title", "published", "url"}
 
 func (cli invocation) runQueueAPIAdd(args []string, cfg config.Config, ctx context.Context, serverModified string) int {
 	fs := cli.commandFlags("queue api add")
+	dryRun := fs.Bool("dry-run", false, "check Up Next without adding an episode")
 	episodeJSON := fs.String("episode-json", "", "one episode object containing uuid, mutually exclusive with individual fields")
 	uuid := fs.String("uuid", "", "episode UUID (required unless using --episode-json)")
 	podcast := fs.String("podcast", "", "podcast UUID")
@@ -65,11 +67,40 @@ func (cli invocation) runQueueAPIAdd(args []string, cfg config.Config, ctx conte
 		return 2
 	}
 
+	if *dryRun {
+		if !fullEpisodeID.MatchString(ep.UUID) {
+			cli.errln("queue api add: expected a full episode UUID")
+			return 2
+		}
+		episodes, err := cli.mutationQueue(ctx, cfg)
+		if err != nil {
+			cli.printQueueError("queue api add", err)
+			return 1
+		}
+		out := cli.checkedStdout()
+		fmt.Fprintln(out, "Play Next preview")
+		if t := displayField(ep.Title); t != "" {
+			fmt.Fprintln(out, "Title supplied:", t)
+		}
+		fmt.Fprintln(out, "Episode ID:", ep.UUID)
+		positions := episodePositions(episodes, ep.UUID)
+		if len(positions) == 0 {
+			fmt.Fprintln(out, "Not currently in Up Next.")
+		}
+		for _, i := range positions {
+			fmt.Fprintf(out, "Already in Up Next at position %d.\n", i+1)
+		}
+		fmt.Fprintln(out, "No changes made.")
+		return cli.outputStatus(fs.Name(), out.err)
+	}
 	client := cli.newAuthenticatedClient(cfg)
 	body, err := client.UpNextPlayNext(ctx, ep, serverModified)
 	if err != nil {
 		cli.printQueueError("queue api add failed", err)
 		return 1
+	}
+	if !*raw && cli.playbackTerminal() {
+		return cli.confirmQueueChange(ctx, cfg, fs.Name(), []string{ep.UUID}, true)
 	}
 	return cli.renderQueueMutation("queue api add", body, *raw)
 }
@@ -77,7 +108,7 @@ func (cli invocation) runQueueAPIAdd(args []string, cfg config.Config, ctx conte
 func (cli invocation) runQueueAPIRemove(args []string, cfg config.Config, ctx context.Context, serverModified string) int {
 	fs := cli.commandFlags("queue api rm")
 	raw := fs.Bool("raw", false, "output raw JSON response")
-	dryRun := fs.Bool("dry-run", false, "print trimmed UUIDs without prompting or sending a removal request")
+	dryRun := fs.Bool("dry-run", false, "check full episode UUIDs against Up Next without removing anything")
 	force := fs.Bool("force", false, "remove without confirmation (required for non-interactive removal)")
 	noInput := fs.Bool("no-input", false, "disable prompts (requires --force unless --dry-run)")
 	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
@@ -103,23 +134,55 @@ func (cli invocation) runQueueAPIRemove(args []string, cfg config.Config, ctx co
 		fmt.Fprintln(cli.stderr, "no uuids provided")
 		return 2
 	}
-	if *dryRun {
-		return cli.renderEpisodeUUIDs("queue api rm", uuids...)
+	if !*dryRun && !*force && (*noInput || !cli.stdinIsTTY()) {
+		cli.errln("queue api rm: non-interactive mode requires --force (or use --dry-run)")
+		return 2
 	}
-
-	if !*force {
-		if *noInput || !cli.stdinIsTTY() {
-			fmt.Fprintln(cli.stderr, "queue api rm: non-interactive mode requires --force (or use --dry-run)")
-			return 2
+	if *dryRun || !*force {
+		seen := map[string]bool{}
+		for _, id := range uuids {
+			if !fullEpisodeID.MatchString(id) {
+				cli.errln("queue api rm: expected a full episode UUID, not a queue position or prefix")
+				return 2
+			}
+			key := strings.ToLower(id)
+			if seen[key] {
+				cli.errln("queue api rm: duplicate episode UUID")
+				return 2
+			}
+			seen[key] = true
 		}
-		if _, err := fmt.Fprintf(cli.checkedStderr(), "Remove %d episode(s) from Up Next? [y/N]: ", len(uuids)); err != nil {
+		episodes, err := cli.mutationQueue(ctx, cfg)
+		if err != nil {
+			cli.printQueueError("queue api rm", err)
+			return 1
+		}
+		var preview strings.Builder
+		for j, id := range uuids {
+			positions := episodePositions(episodes, id)
+			if len(positions) != 1 {
+				cli.errf("queue api rm: expected one match for %s in Up Next, found %d. No episodes removed.\n", id, len(positions))
+				return 1
+			}
+			i := positions[0]
+			uuids[j] = strings.TrimSpace(episodes[i].UUID)
+			fmt.Fprintf(&preview, "%d. %s  %s\n", i+1, displayField(episodes[i].Title), uuids[j])
+		}
+		if *dryRun {
+			if !cli.stdoutIsTTY() {
+				return cli.renderEpisodeUUIDs(fs.Name(), uuids...)
+			}
+			_, err := fmt.Fprint(cli.checkedStdout(), preview.String(), "No changes made.\n")
+			return cli.outputStatus(fs.Name(), err)
+		}
+		if _, err := fmt.Fprintf(cli.checkedStderr(), "%sRemove %d episode(s) from Up Next? [y/N]: ", preview.String(), len(uuids)); err != nil {
 			cli.errf("\nqueue api rm: failed to write confirmation prompt: %v. No removal request sent.\n", err)
 			return 1
 		}
 		line, err := bufio.NewReader(cli.stdin).ReadString('\n')
 		answer := strings.ToLower(strings.TrimSpace(line))
 		if err != nil || (answer != "y" && answer != "yes") {
-			fmt.Fprintln(cli.stderr, "aborted")
+			fmt.Fprintln(cli.stderr, "Canceled. No episodes removed.")
 			return 1
 		}
 	}
@@ -132,6 +195,9 @@ func (cli invocation) runQueueAPIRemove(args []string, cfg config.Config, ctx co
 		cli.printQueueError("queue api rm failed", err)
 		return 1
 	}
+	if !*force && !*raw && cli.playbackTerminal() {
+		return cli.confirmQueueChange(ctx, cfg, fs.Name(), uuids, false)
+	}
 	return cli.renderQueueMutation("queue api rm", body, *raw)
 }
 
@@ -141,4 +207,47 @@ func (cli commandHost) renderQueueMutation(command string, body []byte, raw bool
 		return 1
 	}
 	return 0
+}
+
+var fullEpisodeID = regexp.MustCompile("(?i)^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$")
+
+func (cli invocation) mutationQueue(ctx context.Context, cfg config.Config) ([]pocketcasts.UpNextEpisode, error) {
+	readCtx, cancel := cli.queueOperationContext(ctx)
+	defer cancel()
+	snapshot, err := cli.loadCompleteQueue(readCtx, cfg)
+	return snapshot.Episodes, err
+}
+
+func episodePositions(episodes []pocketcasts.UpNextEpisode, id string) []int {
+	var matches []int
+	for i := range episodes {
+		if strings.EqualFold(strings.TrimSpace(episodes[i].UUID), id) {
+			matches = append(matches, i)
+		}
+	}
+	return matches
+}
+
+func (cli invocation) confirmQueueChange(ctx context.Context, cfg config.Config, command string, ids []string, adding bool) int {
+	episodes, err := cli.mutationQueue(ctx, cfg)
+	if err == nil {
+		for _, id := range ids {
+			matches := episodePositions(episodes, id)
+			if adding && len(matches) == 1 {
+				i := matches[0]
+				_, err := fmt.Fprintf(cli.checkedStdout(), "Confirmed in Up Next at position %d: %s\n", i+1, displayField(episodes[i].Title))
+				return cli.outputStatus(command, err)
+			}
+			if adding || len(matches) > 0 {
+				err = fmt.Errorf("unexpected number of matches for %s: %d", displayField(id), len(matches))
+				break
+			}
+		}
+	}
+	if err != nil {
+		cli.errf("%s: request accepted, but could not verify the result (%v). Check Up Next before retrying.\n", command, err)
+		return 1
+	}
+	_, err = fmt.Fprintln(cli.checkedStdout(), "Confirmed removal from Up Next.")
+	return cli.outputStatus(command, err)
 }

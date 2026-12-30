@@ -157,8 +157,10 @@ func flagNote(command, flag string) string {
 		return "Replace an existing configuration file."
 	case "queue api rm --force":
 		return "Remove without confirmation. Required for noninteractive removal."
+	case "queue api add --dry-run":
+		return "Check Up Next without adding the episode."
 	case "queue api rm --dry-run":
-		return "Print trimmed UUIDs without prompting or sending a removal request."
+		return "Check full episode UUIDs against Up Next without removing anything."
 	case "continue --dry-run":
 		return "List unfinished episodes and positions without choosing a target."
 	case "queue api bump --dry-run", "queue api move --dry-run", "queue api dedupe --dry-run":

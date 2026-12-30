@@ -128,6 +128,12 @@ zero position that disagrees with a positive one for the same episode.
 
 ## Remove episodes
 
+A preview or confirmation checks a fresh list and shows the position and title
+in the terminal. Use each full UUID once. Missing or ambiguous matches stop
+the operation. After an interactive removal the CLI checks the list again.
+If verification fails, check Up Next before retrying. Forced removal skips
+these checks.
+
 > [!WARNING]
 > Keep `--dry-run` for the preview. Check the episode before removing that flag.
 > `--force` skips confirmation and is required for non-interactive removal.
@@ -146,10 +152,14 @@ If stderr accepts another write, the CLI explains why it stopped.
 ## Add an episode
 
 > [!WARNING]
-> This command changes Up Next immediately. Check the episode details first.
+> Without `--dry-run` this command changes Up Next immediately. Check the episode details first.
 > When using individual flags, quote multiword titles, for example
 > `--title "First Episode"`. On v0.3.0 an unquoted title can be cut short and
 > sent to the server. v0.4.0 rejects extra arguments before sending the request.
+
+Preview with `pocketcastsctl queue api add --dry-run --uuid EPISODE_UUID`.
+The preview checks for existing copies and shows any title you supplied.
+An interactive add checks the resulting position without claiming a new copy.
 
 Choose either individual episode flags or `--episode-json`. Both require a
 nonblank UUID. You can use `--raw` with either input format.

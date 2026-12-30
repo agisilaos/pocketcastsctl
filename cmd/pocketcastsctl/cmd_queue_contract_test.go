@@ -109,6 +109,10 @@ func TestQueueRemoveMatchesPreview(t *testing.T) {
 	want := []string{testEpisodeB, testEpisodeA}
 	var requests atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/up_next/list" {
+			w.Write([]byte(`{"episodes":[{"title":"Test","uuid":"` + testEpisodeA + `"},{"title":"Test","uuid":"` + testEpisodeB + `"}]}`))
+			return
+		}
 		requests.Add(1)
 		if r.Method != http.MethodPost || r.URL.Path != "/up_next/remove" {
 			t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
@@ -161,5 +165,25 @@ func TestQueueReorderUsageErrors(t *testing.T) {
 				t.Fatalf("want usage %q, got code=%d stdout=%q stderr=%q", tc.want, code, stdout, stderr)
 			}
 		})
+	}
+}
+
+func TestQueueMutationPreviews(t *testing.T) {
+	cli := newInvocation("pc")
+	reads := cli.continueFixture(t, continueOne, continueOne, continueOne, `{"episodes":[{"title":"Test","uuid":"`+continueA+`"},{"title":"Test","uuid":"`+continueA+`"}]}`)
+	for _, a := range [][]string{{"--uuid", continueA, "--title", "Example", "--url", "https://private.invalid"}, {"--episode-json", `{"uuid":"` + continueA + `","title":"Example","url":"https://private.invalid"}`}} {
+		code, out, diag := cli.runForTest(t, append([]string{"queue", "api", "add", "--dry-run"}, a...), "")
+		if code != 0 || !strings.Contains(out, "position 1") || !strings.Contains(out, "Example") || strings.Contains(out, "private") {
+			t.Fatalf("%d %q %q", code, out, diag)
+		}
+	}
+	for _, id := range []string{"3", testEpisodeA, continueA} {
+		code, out, diag := cli.runForTest(t, []string{"queue", "api", "rm", "--dry-run", id}, "")
+		if code == 0 || out != "" || diag == "" {
+			t.Fatalf("%s: %d %q %q", id, code, out, diag)
+		}
+	}
+	if reads.Load() != 4 {
+		t.Fatal(reads.Load())
 	}
 }

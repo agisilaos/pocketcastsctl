@@ -323,7 +323,7 @@ func TestQueuePickUUIDOutputFailure(t *testing.T) {
 
 func TestQueueRemovePreviewUUIDOutputFailure(t *testing.T) {
 	cli := newInvocation("pc")
-	calls := cli.continueFixture(t, continueOne)
+	calls := cli.continueFixture(t, `{"episodes":[{"title":"Test","uuid":"`+firstID+`"},{"title":"Test","uuid":"`+secondID+`"},{"title":"Test","uuid":"`+continueA+`"}]}`)
 	for _, command := range []string{"rm --dry-run", "rm --dry-run --raw", "remove --force --dry-run"} {
 		t.Run(command, func(t *testing.T) {
 			args := append(strings.Fields("queue api "+command), firstID, secondID, continueA)
@@ -335,8 +335,8 @@ func TestQueueRemovePreviewUUIDOutputFailure(t *testing.T) {
 			checkShortWrite(t, cli, args, firstID+"\n"+secondID[:8])
 		})
 	}
-	if calls.Load() != 0 {
-		t.Errorf("removal previews made %d unexpected API requests", calls.Load())
+	if calls.Load() < 3 {
+		t.Errorf("removal previews made only %d reads", calls.Load())
 	}
 }
 

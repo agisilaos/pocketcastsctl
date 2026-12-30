@@ -435,6 +435,14 @@ func TestNowSuggestsInProgressPickerOnlyWithSavedProgress(t *testing.T) {
 func TestQueueRemoveRequiresCompleteConfirmation(t *testing.T) {
 	var calls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/up_next/list" {
+			if calls.Load() > 0 {
+				io.WriteString(w, `{"episodes":[]}`)
+			} else {
+				io.WriteString(w, `{"episodes":[{"uuid":"`+firstID+`","title":"Example"}]}`)
+			}
+			return
+		}
 		calls.Add(1)
 		if r.Method != http.MethodPost || r.URL.Path != "/up_next/remove" {
 			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
@@ -461,7 +469,7 @@ func TestQueueRemoveRequiresCompleteConfirmation(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			calls.Store(0)
 			code, out := cli.terminalCommand(t, 80, tc.input, "queue", "api", "rm", firstID)
-			if got := calls.Load(); code != tc.code || got != tc.posts || (tc.code != 0 && !strings.Contains(out, "aborted")) {
+			if got := calls.Load(); code != tc.code || got != tc.posts || (tc.code != 0 && !strings.Contains(out, "Canceled. No episodes removed.")) {
 				t.Fatalf("exit %d, requests %d, want exit %d, requests %d: %q", code, got, tc.code, tc.posts, out)
 			}
 		})
@@ -501,7 +509,7 @@ func TestQueueRemoveRequiresCompleteConfirmation(t *testing.T) {
 				t.Fatalf("exit %d, requests %d, stdout %q, unread %q, err %v", code, calls.Load(), out.String(), unread, err)
 			}
 			if short, ok := tc.stderr.(*shortWriter); ok {
-				want := "Remove 1 e\nqueue api rm: failed to write confirmation prompt: short write. No removal request sent.\n"
+				want := "1. Example\nqueue api rm: failed to write confirmation prompt: short write. No removal request sent.\n"
 				if got := short.buf.String(); got != want {
 					t.Errorf("stderr %q, want %q", got, want)
 				}
@@ -529,6 +537,10 @@ func TestQueueRemoveAllowsTimeForHumanConfirmation(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", home)
 	cli := newInvocation("pocketcastsctl")
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/up_next/list" {
+			io.WriteString(w, `{"episodes":[{"title":"Test","uuid":"`+firstID+`"}]}`)
+			return
+		}
 		if r.URL.Path != "/up_next/remove" {
 			t.Errorf("unexpected request: %s", r.URL.Path)
 		}
@@ -557,5 +569,39 @@ func TestQueueRemoveAllowsTimeForHumanConfirmation(t *testing.T) {
 	code := cli.run([]string{"queue", "api", "rm", firstID})
 	if code != 0 || !strings.Contains(output.String(), `"removed": true`) {
 		t.Fatalf("confirmation after API timeout failed: exit=%d output=%q prompt=%q", code, output.String(), prompt.output.String())
+	}
+}
+
+func TestInteractiveAddChecksResultOnce(t *testing.T) {
+	for _, present := range []bool{true, false} {
+		var writes, reads atomic.Int32
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/up_next/play_next":
+				writes.Add(1)
+				io.WriteString(w, `{}`)
+			case "/up_next/list":
+				if writes.Load() != 1 {
+					t.Error("unexpected pre-read")
+				}
+				reads.Add(1)
+				if present {
+					io.WriteString(w, continueOne)
+				} else {
+					io.WriteString(w, `{"episodes":[]}`)
+				}
+			default:
+				t.Error(r.URL.Path)
+			}
+		}))
+		defer server.Close()
+		t.Setenv(config.EnvAPIBaseURL, server.URL)
+		t.Setenv(config.EnvAccessToken, "fixture-token")
+		writeSmokeConfig(t, server.URL)
+		cli := newInvocation("pc")
+		code, out := cli.terminalCommand(t, 80, "", "queue", "api", "add", "--uuid", continueA)
+		if (code == 0) != present || writes.Load() != 1 || reads.Load() != 1 || (present && !strings.Contains(out, "position 1")) || (!present && !strings.Contains(out, "before retrying")) {
+			t.Fatalf("exit %d: %s", code, out)
+		}
 	}
 }
