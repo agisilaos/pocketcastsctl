@@ -356,7 +356,6 @@ func TestCompletionValuesAndScope(t *testing.T) {
 		{"separator used as option value", []string{"web", "login", "--browser-app", "--"}, "--u", []string{"--url"}},
 		{"inline option spelling in a free-form value", []string{"web", "login", "--url"}, "--browser=c", nil},
 		{"flag name containing spaces", []string{"web", "login", "--browser --browser-app"}, "--u", nil},
-		{"start subcommand", []string{"start"}, "ve", []string{"verify"}},
 		{"stop after separator", []string{"web", "status", "--"}, "", nil},
 		{"no subcommands after flags", []string{"setup", "--json"}, "r", nil},
 		{"single dash accepted", []string{"web", "login", "-browser"}, "c", []string{"chrome"}},

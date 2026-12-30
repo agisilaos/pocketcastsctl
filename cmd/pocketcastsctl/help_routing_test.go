@@ -103,7 +103,7 @@ func TestHelpRejectsExtraWordsAndMissingTopicsWithoutConfig(t *testing.T) {
 	cli := newInvocation("pocketcastsctl")
 
 	_, root, _ := cli.runForTest(t, []string{"help"}, "")
-	topics := []string{"missing", "auth missing", "queue unknown", "queue missing", "config set browser", "login", "queue rm extra", "start unexpected", "getting-started unexpected", "version"}
+	topics := []string{"missing", "auth missing", "queue unknown", "queue missing", "config set browser", "login", "queue rm extra", "version"}
 	for topic := range usageText {
 		topics = append(topics, topic+" unexpected", topic+" unexpected more")
 	}
@@ -169,46 +169,6 @@ func TestConfigLeafHelp(t *testing.T) {
 	}
 	if b, err := os.ReadFile(path); err != nil || string(b) != "{broken" {
 		t.Fatalf("config changed: %q, %v", b, err)
-	}
-}
-
-func TestCompatibilityHelp(t *testing.T) {
-	cli := newInvocation("pocketcastsctl")
-
-	cli.credentialStoreFactory = func() authn.Store { t.Error("help constructed credential store"); return newCommandMemoryStore() }
-	cli.browserReaderFactory = func() authn.BrowserReader { t.Error("help constructed browser reader"); return commandBrowserReader{} }
-	runHelpOnly := func(t *testing.T, cmd string) (int, string, string) {
-		return cli.runForTestWithRunner(t, strings.Fields(cmd), "", func(cli invocation, args []string) int {
-			return cli.runWithConfigLoader(args, func() (config.Config, error) {
-				t.Error("help loaded config")
-				return config.Config{}, errors.New("bad config")
-			})
-		})
-	}
-	for _, tc := range []struct {
-		alias, target string
-		deprecated    bool
-	}{
-		{"start", "setup", true}, {"getting-started", "setup", true},
-	} {
-		t.Run(tc.alias, func(t *testing.T) {
-			_, want, _ := runHelpOnly(t, "help "+tc.target)
-			code, out, stderr := runHelpOnly(t, "help "+tc.alias)
-			if code != 0 || out != want || out == "" || stderr != "" {
-				t.Errorf("explicit help exit=%d, stderr=%q", code, stderr)
-			}
-			for _, flag := range []string{"-h", "--help"} {
-				_, _, usage := runHelpOnly(t, tc.target+" "+flag)
-				code, out, stderr := runHelpOnly(t, tc.alias+" "+flag)
-				expected := usage
-				if tc.deprecated {
-					expected = fmt.Sprintf("warning: `%s` is deprecated; use `pocketcastsctl %s`\n", tc.alias, tc.target) + usage
-				}
-				if code != 0 || out != "" || usage == "" || stderr != expected {
-					t.Errorf("%s exit=%d stdout=%q stderr=%q, want %q", flag, code, out, stderr, expected)
-				}
-			}
-		})
 	}
 }
 

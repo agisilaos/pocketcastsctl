@@ -58,7 +58,7 @@ For an empty or incomplete list, check the account with `pocketcastsctl auth sta
 
 ## Setup
 
-`setup` guides you through sign-in and API session verification. [Older aliases](automation.md#compatibility-aliases) are deprecated.
+`setup` guides you through sign-in and API session verification.
 
 **On v0.2.0**, if setup stops before sign-in, run `pocketcastsctl doctor --quick`. If Chrome is missing and Safari is installed, run `POCKETCASTS_BROWSER=safari pocketcastsctl setup` to select Safari for this command only.
 

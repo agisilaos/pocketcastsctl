@@ -2,7 +2,7 @@
 
 > [v0.6.0 guide](https://github.com/agisilaos/pocketcastsctl/blob/v0.6.0/docs/automation.md) · Upgrading from [v0.5.0](../README.md#upgrading-from-v050), [v0.4.0](../README.md#upgrading-from-v040), [v0.3.0](../README.md#upgrading-from-v030) or [v0.2.0](../README.md#upgrading-from-v020)
 
-[Output modes](#output-modes) · [Check setup](#check-setup) · [Queue output](#queue-output) · [Select one episode](#select-one-episode-for-a-preview) · [Queue previews](#interpret-queue-previews) · [Exit codes](#arguments-and-exit-codes) · [Compatibility aliases](#compatibility-aliases) · [Removed aliases](#removed-aliases)
+[Output modes](#output-modes) · [Check setup](#check-setup) · [Queue output](#queue-output) · [Select one episode](#select-one-episode-for-a-preview) · [Queue previews](#interpret-queue-previews) · [Exit codes](#arguments-and-exit-codes) · [Removed aliases](#removed-aliases)
 
 ## Searchable command help
 
@@ -555,16 +555,6 @@ Help and invalid arguments do not perform local playback actions.
 
 See [setup exit codes](troubleshooting.md#setup) and [queue safety](queue.md#queue-safety) for command-specific behavior.
 
-## Compatibility aliases
-
-Use `help setup` for onboarding and `help queue rm` for removal.
-Explicit help topics also accept the aliases below without warnings.
-
-| Alias | Preferred command | Direct invocation |
-|---|---|---|
-| `start` | `setup` | Warns once on stderr |
-| `getting-started` | `setup` | Warns once on stderr |
-
 ## Removed aliases
 
 Replace these commands in scripts and shell aliases.
@@ -572,6 +562,7 @@ The old names now return exit status 2.
 
 | Removed | Replacement |
 |---|---|
+| `start`, `getting-started` | `setup` |
 | `ls` | `queue` |
 | `rm` | `queue rm` |
 | `login` | `auth login` |

@@ -296,7 +296,6 @@ for script output and flag matching.
 - Use the Web Player directly to skip forward or back. The `next` and `prev` commands and their `web` forms are removed.
 - Use `setup` for guided sign-in or `auth login` for direct sign-in. Standalone `setup auth` is removed.
 - Use `doctor` for full checks and `config init` to create a config. The `--full` and `--apply` flags are removed.
-- Switch from `start` and `getting-started` to `setup` before the next breaking release. Both aliases still warn on stderr.
 - Queue add and removal previews now read Up Next. Regenerate [shell completions](docs/shell-completion.md#update-an-installed-completion-safely) after updating.
 
 ## Queue command changes

@@ -119,8 +119,7 @@ func (cli commandHost) runHelp(args []string) int {
 			return cli.outputStatus("help", out.err)
 		}
 	}
-	canonical, _ := resolveCompatibilityAlias(args)
-	topic := strings.Join(canonical, " ")
+	topic := strings.Join(args, " ")
 	if render, ok := customHelp[topic]; ok {
 		render(cli)
 	} else if _, ok := usageText[topic]; ok {
@@ -172,33 +171,6 @@ func (cli commandHost) printPlaybackShortcut(name, target string) {
 
 func isQueueListingFlag(arg string) bool {
 	return strings.HasPrefix(arg, "-") && arg != "-" && arg != "--" && !isHelpArg(arg)
-}
-
-// Compatibility aliases share the canonical parser and help. Only direct
-// invocations of deprecated spellings emit a warning.
-type compatibilityAlias struct {
-	name, target []string
-	deprecated   bool
-}
-
-var compatibilityAliases = []compatibilityAlias{
-	{name: []string{"start"}, target: []string{"setup"}, deprecated: true},
-	{name: []string{"getting-started"}, target: []string{"setup"}, deprecated: true},
-}
-
-func resolveCompatibilityAlias(args []string) ([]string, string) {
-	for _, alias := range compatibilityAliases {
-		n := len(alias.name)
-		if len(args) < n || !slices.Equal(args[:n], alias.name) {
-			continue
-		}
-		var warning string
-		if alias.deprecated {
-			warning = fmt.Sprintf("warning: `%s` is deprecated; use `pocketcastsctl %s`", strings.Join(alias.name, " "), strings.Join(alias.target, " "))
-		}
-		return slices.Concat(alias.target, args[n:]), warning
-	}
-	return args, ""
 }
 
 func rewriteAliases(args []string) []string {

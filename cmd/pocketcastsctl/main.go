@@ -42,10 +42,6 @@ func (cli invocation) runWithConfigLoader(args []string, loadConfig configLoader
 	}
 
 	shortcut := args[0]
-	args, warning := resolveCompatibilityAlias(args)
-	if warning != "" {
-		fmt.Fprintln(cli.stderr, warning)
-	}
 	args = rewriteAliases(args)
 
 	if _, known := usageText[args[0]]; !known || strings.Contains(args[0], " ") {

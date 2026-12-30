@@ -152,7 +152,6 @@ func completionTreeFor(codes doctorCatalog) completionCommand {
 			{name: "explain", options: flags("json", "plain", "list"), flagsAfterArguments: true, values: doctorCodes},
 		}},
 		{name: "setup", options: onboarding, children: setupCommands},
-		{name: "start", options: onboarding, children: setupCommands},
 		{name: "config", children: []completionCommand{
 			leaf("sources", slices.Concat(output, table("config sources"), flags("overrides"), []completionOption{value("setting", sourceSettings...)})...),
 			leaf("init", flags("force")...), leaf("path"), leaf("show", flags("json", "reveal-secrets", "saved")...),

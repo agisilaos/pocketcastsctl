@@ -66,12 +66,6 @@ func helpAliases() map[string][]string {
 			aliases[local] = append(aliases[local], name+" --local")
 		}
 	}
-	for _, alias := range compatibilityAliases {
-		if !alias.deprecated {
-			key := strings.Join(alias.target, " ")
-			aliases[key] = append(aliases[key], strings.Join(alias.name, " "))
-		}
-	}
 	return aliases
 }
 

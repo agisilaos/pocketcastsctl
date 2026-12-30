@@ -26,8 +26,6 @@ func TestRequiresConfigFailsClosed(t *testing.T) {
 		{name: "web group help", args: []string{"web"}, want: false},
 		{name: "queue group help", args: []string{"queue", "--help"}, want: false},
 		{name: "setup", args: []string{"setup", "--json"}, want: true},
-		{name: "start", args: []string{"start", "--json"}, want: true},
-		{name: "getting started", args: []string{"getting-started", "--json"}, want: true},
 		{name: "now", args: []string{"now", "--json"}, want: true},
 		{name: "doctor", args: []string{"doctor", "--quick"}, want: true},
 		{name: "auth runtime", args: []string{"auth", "status"}, want: true},
@@ -103,8 +101,6 @@ func TestConfigDependentDispatchLoadsOnceBeforeRuntime(t *testing.T) {
 	}
 	commands := [][]string{
 		{"setup", "--json"},
-		{"start", "--json"},
-		{"getting-started", "--json"},
 		{"now", "--json"},
 		{"doctor", "--quick"},
 		{"auth", "status"},

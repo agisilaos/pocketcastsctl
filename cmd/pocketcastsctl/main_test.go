@@ -502,13 +502,10 @@ func TestApplyQueueOccurrenceFilters(t *testing.T) {
 	}
 }
 
-func TestRunStartNoInputMissingAuth(t *testing.T) {
-	code, stdout, stderr := runForTest(t, []string{"start", "--no-input"}, "")
+func TestRunSetupNoInputMissingAuth(t *testing.T) {
+	code, stdout, stderr := runForTest(t, []string{"setup", "--no-input"}, "")
 	if code != 0 {
-		t.Fatalf("exit code = %d, want 0", code)
-	}
-	if !strings.Contains(stderr, "`start` is deprecated; use `pocketcastsctl setup`") {
-		t.Fatalf("stderr missing deprecation warning: %q", stderr)
+		t.Fatalf("exit code = %d, want 0, stderr=%q", code, stderr)
 	}
 	if !strings.Contains(stdout, "pocketcastsctl help auth login") {
 		t.Fatalf("stdout missing sign-in help: %q", stdout)
@@ -516,18 +513,11 @@ func TestRunStartNoInputMissingAuth(t *testing.T) {
 }
 
 func TestRunSetupJSONMissingAuth(t *testing.T) {
-	for _, command := range []string{"setup", "start"} {
-		t.Run(command, func(t *testing.T) {
-			code, stdout, stderr := runForTest(t, []string{command, "--json"}, "")
-			var report setupReport
-			if code != 0 || json.Unmarshal([]byte(stdout), &report) != nil || report.Status != "warn" ||
-				len(report.Steps) < 2 || report.Steps[1].ID != "auth" {
-				t.Fatalf("exit=%d stdout=%q stderr=%q", code, stdout, stderr)
-			}
-			if strings.Contains(stderr, "`start` is deprecated; use `pocketcastsctl setup`") != (command == "start") {
-				t.Fatalf("unexpected deprecation warning state: %q", stderr)
-			}
-		})
+	code, stdout, stderr := runForTest(t, []string{"setup", "--json"}, "")
+	var report setupReport
+	if code != 0 || json.Unmarshal([]byte(stdout), &report) != nil || report.Status != "warn" ||
+		len(report.Steps) < 2 || report.Steps[1].ID != "auth" {
+		t.Fatalf("exit=%d stdout=%q stderr=%q", code, stdout, stderr)
 	}
 }
 
@@ -729,7 +719,6 @@ func TestNestedHelpBypassesMalformedConfig(t *testing.T) {
 		{"auth", "import-browser", "--help"},
 		{"doctor", "--quick", "--help"},
 		{"doctor", "explain", "CODE", "--help"},
-		{"getting-started", "--help"},
 		{"pick", "--local", "--from-start", "--help"},
 		{"queue", "help"},
 		{"queue", "--help"},
@@ -839,7 +828,7 @@ func writeSavedConfigForTest(t *testing.T, doc map[string]any) {
 }
 
 func TestRemovedAliases(t *testing.T) {
-	for _, cmd := range []string{"ls", "login", "rm", "auth sync", "auth tabs", "auth clear"} {
+	for _, cmd := range []string{"start", "getting-started", "ls", "login", "rm", "auth sync", "auth tabs", "auth clear"} {
 		t.Run(cmd, func(t *testing.T) {
 			for _, args := range [][]string{strings.Fields(cmd + " --help"), strings.Fields("help " + cmd)} {
 				code, _, stderr := runForTest(t, args, "")

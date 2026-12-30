@@ -98,11 +98,6 @@ func helpChildren() map[string][]string {
 	for shortcut := range playbackShortcuts {
 		add(shortcut)
 	}
-	for _, alias := range compatibilityAliases {
-		if !alias.deprecated {
-			add(strings.Join(alias.name, " "))
-		}
-	}
 	return children
 }
 

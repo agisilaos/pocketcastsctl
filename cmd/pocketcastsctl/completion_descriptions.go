@@ -25,7 +25,6 @@ var completionTopics = map[string]string{
 	"queue":                "List Up Next or choose a queue command.",
 	"web":                  "Control the Web Player in a browser.",
 	"version":              "Show build information.",
-	"start":                "Deprecated shortcut for setup.",
 	"help --list":          "Search commands and summaries.",
 	"help --json":          "Export matching commands and syntax as JSON.",
 	"help --plain":         "List matching command names only.",
@@ -39,11 +38,6 @@ func completionTopic(path string) string {
 	}
 	if name, ok := strings.CutSuffix(path, " --local"); ok && hasLocalVariant(name) {
 		return "local " + name
-	}
-	for _, alias := range compatibilityAliases {
-		if !alias.deprecated && strings.Join(alias.name, " ") == path {
-			return strings.Join(alias.target, " ")
-		}
 	}
 	return path
 }
