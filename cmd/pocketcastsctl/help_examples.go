@@ -85,7 +85,7 @@ var helpExamples = []helpExample{
 	{"Read the next title and unfinished count alongside player state for a script.", "now --plain"},
 	{"Review a suggested dashboard action and press Enter to skip it.", "now --interactive"},
 	{"Check Web Player state without episode details.", "web status --plain"},
-	{"Read the browser playback position and duration in seconds.", "web status --details --json"},
+	{"Read the Web Player position and duration in seconds.", "web status --details --json"},
 	{"Check a tab whose URL contains the Pocket Casts player domain.", "web status --url-contains play.pocketcasts.com"},
 	{"Read local playback state and title as shell key/value pairs.", "local status --plain"},
 	{"Inspect unfinished choices for Web Player playback before selecting one.", "continue --dry-run"},
