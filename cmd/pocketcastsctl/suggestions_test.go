@@ -12,7 +12,7 @@ func TestSpellingHints(t *testing.T) {
 	for _, tc := range []struct{ command, hint string }{
 		{"queeu", "help queue"}, {"statUs", "help status"}, {"help queue api remvoe", "help queue api remove"},
 		{"help paly", "help play"}, {"config shw", "help config show"}, {"auth verfy", "help auth verify"},
-		{"web statuz", "help web status"}, {"local pausse", "help local pause"}, {"har grahpql", "help har graphql"},
+		{"web statuz", "help web status"}, {"local pausse", "help local pause"},
 		{"setup chek", "help setup check"}, {"queue aip", "help queue api"}, {"queue api pla", "help queue api play"},
 		{"queue api add --titlte=PRIVATE", "--title"}, {"doctor explain doctor.auth.invlaid", "doctor.auth.invalid"},
 		{"queue api play --dryrun", "--dry-run"}, {"completion bahs", "bash"},
@@ -54,7 +54,7 @@ func TestFlagValueGuidance(t *testing.T) {
 		"queue --limit",
 		"now --interval",
 		"now --max-updates",
-		"har summarize file --host",
+
 		"now --interval 0s", "now --max-updates -1", "now --interval 3",
 		"queue --limit=three",
 		"now --max-updates abc",

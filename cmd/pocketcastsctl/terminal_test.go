@@ -28,7 +28,7 @@ func TestInvocationKeepsItsOwnOutput(t *testing.T) {
 			if code != 0 || out.String() != name+"\n" || !strings.Contains(diagnostics.String(), "running") {
 				t.Fatalf("nested command escaped its streams: %d %q %q", code, out.String(), diagnostics.String())
 			}
-			if code := child.run([]string{"help", name}); code != 2 || !strings.Contains(diagnostics.String(), "unknown help topic: "+name) || !strings.Contains(out.String(), "Start here") {
+			if code := child.run([]string{"help", name}); code != 2 || !strings.Contains(diagnostics.String(), "unknown help topic: "+name) || !strings.Contains(out.String(), "Get started") {
 				t.Errorf("help routed to the wrong output: exit %d", code)
 			}
 		})

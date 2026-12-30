@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"pocketcastsctl/internal/browsercontrol"
-	"pocketcastsctl/internal/har"
 )
 
 var shells = []string{"bash", "zsh", "fish"}
@@ -127,11 +126,10 @@ func completionTreeFor(codes doctorCatalog) completionCommand {
 	onboarding := flags("json", "plain", "no-input")
 	setupCommands := []completionCommand{
 		leaf("run", onboarding...), leaf("check", onboarding...),
-		leaf("auth", onboarding...), leaf("verify", onboarding...),
+		leaf("verify", onboarding...),
 	}
 	browser := []completionOption{value("browser", browsers...), value("browser-app"), value("url-contains")}
 	importOptions := append([]completionOption{value("browser", imports...), value("profile")}, flags("force", "no-input", "json", "plain")...)
-	tabs := []completionOption{value("browser", browsers...), value("browser-app"), {name: "json"}, {name: "plain"}}
 	reorder := flags("dry-run", "json", "raw")
 	picker := []completionOption{value("search"), value("limit"), {name: "recent"}, {name: "unplayed"}, {name: "in-progress"}}
 	doctorCodes := slices.Sorted(maps.Keys(codes))
@@ -139,23 +137,6 @@ func completionTreeFor(codes doctorCatalog) completionCommand {
 	remove := flags("dry-run", "force", "no-input", "raw")
 	table := func(command string) []completionOption {
 		return []completionOption{value("columns", plainTables[command].names()...), {name: "header"}, {name: "jsonl"}}
-	}
-	report := slices.Concat([]completionOption{value("host"), value("status", "1xx", "2xx", "3xx", "4xx", "5xx", "unknown"), value("method", "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"), value("path-prefix"), value("min-count"), value("top")}, flags("stdin"), output)
-	harReport := func(name string, extra ...string) completionCommand {
-		options := slices.Concat(report, table("har "+name), flags(extra...))
-		if name == "timeline" {
-			options = append(options, value("measure", har.MeasureNames()...), value("rank", har.MeasureRanks()...), value("window", har.TimelineWindows()...), value("from"), value("until"))
-		}
-		if name == "measures" {
-			options = append(options, value("measure", har.MeasureNames()...), value("group", har.MeasureGroups()...), value("rank", har.MeasureRanks()...))
-		}
-		if name == "compare" {
-			options = append(options, value("baseline"), value("change", har.ChangeNames()...), value("order", har.OrderNames()...), value("min-delta"))
-		}
-		if name == "stats" || name == "compare" {
-			options = append(options, value("section", har.StatsSections()...))
-		}
-		return withOperands(name, options...)
 	}
 	add := []completionOption{value("episode-json")}
 	for _, name := range episodeFieldFlags {
@@ -173,7 +154,7 @@ func completionTreeFor(codes doctorCatalog) completionCommand {
 		{name: "completion", values: shells},
 		leaf("continue", slices.Concat(flags("local", "dry-run"), browser, []completionOption{value("web-base")})...),
 		leaf("now", append(flags("json", "plain", "watch", "interactive", "verify-auth"), value("interval"), value("max-updates"))...),
-		{name: "doctor", options: flags("json", "plain", "quick", "full", "fix", "apply"), children: []completionCommand{
+		{name: "doctor", options: flags("json", "plain", "quick", "fix"), children: []completionCommand{
 			{name: "explain", options: flags("json", "plain", "list"), flagsAfterArguments: true, values: doctorCodes},
 		}},
 		{name: "setup", options: onboarding, children: setupCommands},
@@ -188,16 +169,14 @@ func completionTreeFor(codes doctorCatalog) completionCommand {
 			leaf("import-browser", importOptions...), leaf("refresh", output...), leaf("status", output...), leaf("verify", output...), leaf("logout", output...),
 		}},
 		{name: "web", children: []completionCommand{
-			leaf("login", value("browser", browsers...), value("browser-app"), value("url")), leaf("tabs", tabs...),
-			leaf("play", browser...), leaf("pause", browser...), leaf("toggle", browser...), leaf("next", browser...), leaf("prev", browser...),
+			leaf("login", value("browser", browsers...), value("browser-app"), value("url")),
+			leaf("play", browser...), leaf("pause", browser...), leaf("toggle", browser...),
 			leaf("status", slices.Concat(browser, flags("details", "json", "plain"))...),
 		}},
 		{name: "queue", options: listing, children: []completionCommand{
-			withOperands("inspect", slices.Concat(output, flags("stdin"), table("queue inspect"), []completionOption{value("area", inspectionAreas...), value("metric", inspectionMetrics...), value("samples"), value("show-id"), value("min-count"), value("top")})...),
-			withOperands("compare", slices.Concat(output, flags("stdin"), table("queue compare"), []completionOption{value("baseline"), value("kind", comparisonKinds...), value("sort-by", comparisonSorts...), value("min-shift"), value("show-id"), value("offset"), value("limit")})...),
 			leaf("ls", slices.Concat(flags("json", "plain", "count"), table("queue ls"), []completionOption{value("search"), value("limit"), value("offset")}, browser)...),
 			{name: "api", children: []completionCommand{
-				leaf("ls", listing...), group("shows"), group("periods", value("period", periodChoices...)), group("repeats"), leaf("stats", slices.Concat(output, filters)...),
+				leaf("ls", listing...), group("shows"), leaf("stats", slices.Concat(output, filters)...),
 				leaf("add", add...),
 				withOperands("rm", remove...), withOperands("remove", remove...),
 				withOperands("play", slices.Concat([]completionOption{value("search"), value("web-base")}, flags("dry-run"), browser)...),
@@ -209,7 +188,6 @@ func completionTreeFor(codes doctorCatalog) completionCommand {
 			leaf("pick", slices.Concat(picker, flags("from-start"))...),
 			withOperands("play", flags("from-start", "dry-run")...), leaf("pause"), leaf("resume"), leaf("stop"), leaf("status", output...),
 		}},
-		{name: "har", children: []completionCommand{harReport("summarize"), harReport("graphql"), harReport("hosts"), harReport("statuses", "by-host", "by-method"), harReport("stats"), harReport("compare"), harReport("measures"), harReport("timeline"), leaf("redact")}},
 	}}
 	// Reuse canonical flag scopes, including browser values and trailing flags.
 	paths := make(map[string]completionCommand, len(playbackShortcuts)+3)
@@ -325,8 +303,6 @@ func completionExclusions() []exclusion {
 		{"--browser-app", []string{"--local"}},
 		{"--url-contains", []string{"--local"}},
 		{"--web-base", []string{"--local"}},
-		{"--quick", []string{"--full"}},
-		{"--full", []string{"--quick"}},
 		{"--unplayed", []string{"--in-progress", "--raw"}},
 		{"--in-progress", []string{"--unplayed", "--raw"}},
 		{"--watch", []string{"--interactive", "--json", "--plain"}},
@@ -443,7 +419,6 @@ _pocketcastsctl_candidates() {
     pending="${cur%%=*}"; prefix="$pending="; cur="${cur#*=}"
     [[ "$pending" == --* ]] || pending="-$pending"
   fi
-  if [[ $positional -eq 1 && ( "$command_path" == 'har '* || "$command_path" == 'queue compare' || "$command_path" == 'queue inspect' ) ]]; then excluded+=(--stdin); fi
   if [[ "$command_path" == 'auth import-browser' ]]; then
     [[ "$import_browser" =~ ^[[:space:]]*[sS][aA][fF][aA][rR][iI][[:space:]]*$ ]] && excluded+=(--profile)
     [[ "$import_profile" == *[![:space:]]* ]] && excluded+=(safari)
@@ -608,9 +583,6 @@ func renderFishCompletion(tree completionCommand, codes doctorCatalog) string {
         end
     end
     set -l excluded
-    if test $positional -eq 1; and string match -qr -- '^(har |queue (compare|inspect)$)' "$command_path"
-        set -a excluded --stdin
-    end
     if test "$command_path" = 'auth import-browser'
         string match -qri -- '^[[:space:]]*safari[[:space:]]*$' "$import_browser"; and set -a excluded --profile
         string match -qr -- '[^[:space:]]' "$import_profile"; and set -a excluded safari

@@ -1,120 +1,23 @@
-pocketcastsctl controls Pocket Casts playback and queue workflows from macOS.
+pocketcastsctl — Browse Up Next and play podcasts on your Mac.
 
-Start here:
-  pocketcastsctl setup
-  pocketcastsctl now
-  pocketcastsctl doctor
-  pocketcastsctl help setup
+Get started
+  pocketcastsctl setup           Sign in to Pocket Casts
+  pocketcastsctl queue           List Up Next
+  pocketcastsctl now             Check playback and Up Next
+  pocketcastsctl doctor          Diagnose setup problems
 
-Common tasks:
-  Check playback and Up Next:
-  pocketcastsctl now
-  pocketcastsctl now --watch --max-updates 3
+Listen with pocketcastsctl <command>
+                       Web Player          This Mac
+  Play item 1          play 1              play --local 1
+  Unfinished episode   continue            continue --local (requires mpv)
+  Pause                pause               pause --local
+  Resume paused audio  web play            resume
+  Check status         status              status --local
+  Stop                 —                   stop
 
-  Diagnose setup:
-  pocketcastsctl doctor --quick          (skip API validation)
-  pocketcastsctl doctor --fix            (suggest repairs)
-  pocketcastsctl doctor --fix --apply    (can create a missing config)
-
-  Sign in to the API:
-  pocketcastsctl auth login              (email and password)
-  pocketcastsctl auth import-browser --browser dia   (alternative)
-  pocketcastsctl auth verify             (check the active session)
-
-  Everyday shortcuts:
-  pocketcastsctl queue                   (Up Next from the API)
-  pocketcastsctl queue ls                (visible Web Player links)
-  pocketcastsctl continue                (choose unfinished episodes)
-  pocketcastsctl continue --local        (requires mpv)
-  pocketcastsctl play 3                  (Web Player)
-  pocketcastsctl pause                   (Web Player)
-  pocketcastsctl web play                (resume Web Player)
-  pocketcastsctl play --local "Design Engineering"
-  pocketcastsctl pause --local
-  pocketcastsctl resume                  (local)
-  pocketcastsctl status --local
-  pocketcastsctl stop                    (local)
-  pocketcastsctl help alias
-
-  Control playback:
-  pocketcastsctl web status
-  pocketcastsctl web status --details
-  pocketcastsctl web toggle
-  pocketcastsctl web next
-
-  Browse Up Next, then choose a listed episode:
-  pocketcastsctl queue api ls
-  pocketcastsctl play 1 --dry-run       (check the target before playback)
-  pocketcastsctl local play 1           (on this Mac)
-  pocketcastsctl queue api play 1       (Web Player)
-
-Command reference:
-  pocketcastsctl --version
-  pocketcastsctl version
-  pocketcastsctl now [--watch [--interval duration] [--max-updates N] | --interactive | --json | --plain] [--verify-auth]
-  pocketcastsctl doctor [--json|--plain] [--quick|--full] [--fix [--apply]]
-  pocketcastsctl doctor explain (<code> | --list [terms ...]) [--json|--plain]
-  pocketcastsctl setup [run|check|auth|verify] [--json|--plain] [--no-input]
-  pocketcastsctl auth login [--email address] [--password-stdin] [--force] [--no-input] [--json|--plain]
-  pocketcastsctl auth import-browser --browser <chrome|dia|safari> [--profile name] [--force] [--no-input] [--json|--plain]
-  pocketcastsctl auth refresh [--json|--plain]
-  pocketcastsctl auth status [--json|--plain]
-  pocketcastsctl auth verify [--json|--plain]
-  pocketcastsctl auth logout [--json|--plain]
-  pocketcastsctl web login [--browser <name>] [--browser-app <app>] [--url url]
-  pocketcastsctl web tabs [--browser <name>] [--browser-app <app>] [--json|--plain]
-  pocketcastsctl web <play|pause|toggle|next|prev> [--browser <name>] [--browser-app <app>] [--url-contains needle]
-  pocketcastsctl web status [--details] [--json|--plain] [--browser <name>] [--browser-app <app>] [--url-contains needle]
-  pocketcastsctl alias <bash|zsh|fish>   (print optional pc shell function)
-  pocketcastsctl queue [--limit N] [--offset N] [--search q] [--show-id uuid] [--unplayed|--in-progress] [--since date] [--before date] [--publication state] [--occurrence kind] [--audio state] [--json|--plain|--jsonl|--count|--raw] [--columns names] [--header]
-    --raw ignores --search and --limit. Omit other filters and use zero offset with --raw.
-  pocketcastsctl continue [--dry-run] [--local | [--browser <name>] [--browser-app <app>] [--url-contains needle] [--web-base url]]
-  pocketcastsctl play|pause|status [--local] [options]  (Web Player by default)
-  pocketcastsctl next|prev|toggle         (Web Player)
-  pocketcastsctl resume|stop              (local)
-  pocketcastsctl queue ls [--json|--plain|--jsonl|--count] [--columns names] [--header] [--search q] [--offset N] [--limit N] [--browser <name>] [--browser-app <app>] [--url-contains needle]
-  pocketcastsctl queue inspect [--area name] [--metric name] [--show-id uuid] [--samples N] [--min-count N] [--top N] [--json|--plain|--jsonl] [--columns names] [--header] (<export.json>|--stdin)   (offline indicators)
-  pocketcastsctl queue compare --baseline before.json [--kind name] [--sort-by name] [--min-shift N] [--show-id uuid] [--offset N] [--limit N] [--json|--plain|--jsonl] [--columns names] [--header] (<current.json>|--stdin)   (offline exports)
-  pocketcastsctl queue api ls [--limit N] [--offset N] [--search q] [--show-id uuid] [--unplayed|--in-progress] [--since date] [--before date] [--publication state] [--occurrence kind] [--audio state] [--json|--plain|--jsonl|--count|--raw] [--columns names] [--header]
-    --raw ignores --search and --limit. Omit other filters and use zero offset with --raw.
-  pocketcastsctl queue api stats [--limit N] [--offset N] [--search q] [--show-id uuid] [--unplayed|--in-progress] [--since date] [--before date] [--publication state] [--occurrence kind] [--audio state] [--json|--plain]
-  pocketcastsctl queue api shows [--limit N] [--offset N] [--search q] [--show-id uuid] [--unplayed|--in-progress] [--since date] [--before date] [--publication state] [--occurrence kind] [--audio state] [--min-count N] [--top N] [--json|--plain|--jsonl] [--columns names] [--header]
-  pocketcastsctl queue api periods [--period unit] [--limit N] [--offset N] [--search q] [--show-id uuid] [--unplayed|--in-progress] [--since date] [--before date] [--publication state] [--occurrence kind] [--audio state] [--min-count N] [--top N] [--json|--plain|--jsonl] [--columns names] [--header]
-  pocketcastsctl queue api repeats [--limit N] [--offset N] [--search q] [--show-id uuid] [--unplayed|--in-progress] [--since date] [--before date] [--publication state] [--occurrence kind] [--audio state] [--min-count N] [--top N] [--json|--plain|--jsonl] [--columns names] [--header]
-  pocketcastsctl queue api add [--dry-run] (--uuid id [--podcast id] [--title t] [--published rfc3339] [--url audioUrl] | --episode-json json) [--raw]
-  pocketcastsctl queue api rm [--dry-run] [--force] [--no-input] [--raw] <episode-uuid...>
-    Non-interactive removal requires --force. Use --dry-run to preview without confirmation.
-  pocketcastsctl queue api play <index|uuid|title> [--search q] [--dry-run] [--browser <name>] [--browser-app <app>] [--url-contains needle] [--web-base url]
-  pocketcastsctl queue api pick [--search q] [--limit N] [--recent] [--unplayed|--in-progress] [--no-play] [--browser <name>] [--browser-app <app>] [--url-contains needle] [--web-base url]
-  pocketcastsctl queue api bump <index|uuid> [--dry-run] [--json|--raw]
-  pocketcastsctl queue api move <index|uuid> <to-index> [--dry-run] [--json|--raw]
-  pocketcastsctl queue api dedupe [--dry-run] [--json|--raw]
-  pocketcastsctl local pick [--search q] [--limit N] [--recent] [--unplayed|--in-progress] [--from-start]
-  pocketcastsctl local play [--from-start] [--dry-run] <index|uuid|title>
-  pocketcastsctl local pause|resume|stop
-  pocketcastsctl local status [--json] [--plain]
-  pocketcastsctl har summarize [--host host] [--method verb] [--status code|class|unknown] [--path-prefix /path] [--min-count N] [--top N] [--json|--plain|--jsonl] [--columns names] [--header] (<file.har>|--stdin)   (use --host= to include all hosts)
-  pocketcastsctl har graphql [--host host] [--method verb] [--status code|class|unknown] [--path-prefix /path] [--min-count N] [--top N] [--json|--plain|--jsonl] [--columns names] [--header] (<file.har>|--stdin)     (use --host= to include all hosts)
-  pocketcastsctl har hosts [--host host] [--method verb] [--status code|class|unknown] [--path-prefix /path] [--min-count N] [--top N] [--json|--plain|--jsonl] [--columns names] [--header] (<file.har>|--stdin)   (all hosts by default)
-  pocketcastsctl har statuses [--by-host] [--by-method] [--host host] [--method verb] [--status code|class|unknown] [--path-prefix /path] [--min-count N] [--top N] [--json|--plain|--jsonl] [--columns names] [--header] (<file.har>|--stdin)   (all hosts by default)
-  pocketcastsctl har stats [--section name] [--host host] [--method verb] [--status code|class|unknown] [--path-prefix /path] [--min-count N] [--top N] [--json|--plain|--jsonl] [--columns names] [--header] (<file.har>|--stdin)   (all hosts, counts only)
-  pocketcastsctl har compare --baseline before.har [--section name] [--change mode] [--order mode] [--min-delta N] [--host host] [--method verb] [--status code|class|unknown] [--path-prefix /path] [--min-count N] [--top N] [--json|--plain|--jsonl] [--columns names] [--header] (<file.har>|--stdin)   (current minus baseline)
-  pocketcastsctl har measures [--measure name] [--group dimension] [--rank statistic] [--host host] [--method verb] [--status code|class|unknown] [--path-prefix /path] [--min-count N] [--top N] [--json|--plain|--jsonl] [--columns names] [--header] (<file.har>|--stdin)   (all hosts, elapsed milliseconds by default)
-  pocketcastsctl har timeline [--window width] [--from timestamp] [--until timestamp] [--measure name] [--rank statistic] [--host host] [--method verb] [--status code|class|unknown] [--path-prefix /path] [--min-count N] [--top N] [--json|--plain|--jsonl] [--columns names] [--header] (<file.har>|--stdin)   (one-minute UTC windows by default)
-  pocketcastsctl har redact <in.har> <out.har>
-  pocketcastsctl config init [--force]
-  pocketcastsctl config path
-  pocketcastsctl config show [--saved] [--json] [--reveal-secrets]
-  pocketcastsctl config sources [--setting name] [--overrides] [--json|--plain|--jsonl] [--columns names] [--header]
-  pocketcastsctl config set browser <name>
-  pocketcastsctl completion <bash|zsh|fish>
-  pocketcastsctl help [command ...]
-  pocketcastsctl help --list|--plain|--json|--examples|--flags|--fields|--json-fields|--json-flags|--json-examples|--layout|--json-layout|--values|--json-values [terms ...]
-  pocketcastsctl help --layout queue --columns   (find selectable columns)
-  pocketcastsctl help --fields queue uuid   (find JSON paths)
-  pocketcastsctl help --flags --force   (compare effects by command)
-  pocketcastsctl help --examples queue --dry-run   (show preview commands)
-  pocketcastsctl help --list queue --dry-run   (find queue commands with previews)
-
-Deprecated shortcut:
-  pocketcastsctl start (use pocketcastsctl setup)
+Explore
+  pocketcastsctl help --list     Browse the command catalog
+  pocketcastsctl help play       See playback options
+  pocketcastsctl help queue      See queue commands and filters
+  pocketcastsctl help <topic>    auth, config, doctor, local, web
+  pocketcastsctl help alias      Set up the optional pc shortcut

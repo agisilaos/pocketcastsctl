@@ -98,8 +98,6 @@ func (cli invocation) dispatch(args []string, cfg config.Config, loadConfig conf
 		return cli.runWeb(args[1:], cfg)
 	case "queue":
 		return cli.runQueue(args[1:], cfg)
-	case "har":
-		return cli.runHAR(args[1:])
 	case "alias":
 		return cli.runAlias(args[1:])
 	case "completion":
@@ -118,7 +116,7 @@ func (cli commandHost) unknownCommand(word string) int {
 
 func requiresConfig(args []string) bool {
 	switch args[0] {
-	case "config", "completion", "har", "alias":
+	case "config", "completion", "alias":
 		return false
 	case "doctor":
 		return len(args) < 2 || args[1] != "explain"
@@ -135,7 +133,7 @@ func requiresConfig(args []string) bool {
 	case "auth", "web":
 		return len(args) > 1
 	case "queue":
-		return len(args) > 1 && args[1] != "compare" && args[1] != "inspect" && (len(args) != 2 || args[1] != "api")
+		return len(args) > 1 && (len(args) != 2 || args[1] != "api")
 	default:
 		return true
 	}

@@ -26,15 +26,6 @@ var commandSummaries = map[string]string{
 	"continue":            "Resume an unfinished episode from saved progress in the Web Player or locally.",
 	"doctor":              "Diagnose setup problems and preview available repairs with --fix.",
 	"doctor explain":      "Look up a diagnostic code, suggested fix and follow-up check.",
-	"har timeline":        "Locate traffic bursts, errors and latency changes in UTC windows of a HAR capture.",
-	"har measures":        "Compare latency percentiles and transfer sizes from a HAR capture.",
-	"har compare":         "Compare traffic counts and percentage points across two HAR captures offline.",
-	"har stats":           "Count traffic indicators without listing URLs, header values or bodies.",
-	"har statuses":        "Count exact HTTP statuses across a capture, optionally grouped by host and method.",
-	"har hosts":           "Count requests and HTTP response classes by hostname across a capture.",
-	"har graphql":         "List GraphQL operations and variable names from a network capture.",
-	"har redact":          "Write a masked HAR copy for inspection before sharing.",
-	"har summarize":       "Count requests by endpoint and inspect authentication hints in a HAR file.",
 	"local pause":         "Pause local playback started by pocketcastsctl.",
 	"local pick":          "Choose an episode from Up Next for local audio playback.",
 	"local play":          "Start local playback by queue position, UUID or title.",
@@ -45,8 +36,6 @@ var commandSummaries = map[string]string{
 	"queue api add":       "Add an episode to Up Next by UUID or episode JSON.",
 	"queue api bump":      "Preview moving one episode to the front of Up Next. Writes are blocked.",
 	"queue api dedupe":    "Preview removing duplicate occurrences while keeping the first. Writes are blocked.",
-	"queue api periods":   "Group Up Next by UTC publication period without printing episode details.",
-	"queue api repeats":   "Locate repeated episode IDs and compare their positions and metadata.",
 	"queue api shows":     "Group Up Next by podcast ID and compare episode counts and progress.",
 	"queue api stats":     "Count Up Next episodes, repeats, shows and progress without printing episode details.",
 	"queue api ls":        "List account Up Next episodes with their original queue positions.",
@@ -54,21 +43,15 @@ var commandSummaries = map[string]string{
 	"queue api pick":      "Choose from Up Next or print the selected UUID without playback.",
 	"queue api play":      "Play an Up Next episode in the Web Player by position, UUID or title.",
 	"queue api rm":        "Remove episodes from Up Next by UUID or preview removal against Up Next.",
-	"queue inspect":       "Inspect a saved Up Next export for missing metadata, repeated entries and audio link patterns offline.",
-	"queue compare":       "Compare two saved Up Next JSON exports offline without printing episode details.",
 	"queue ls":            "List visible episode links in the Web Player tab.",
 	"setup":               "Start first-run sign-in and verify API access.",
-	"setup auth":          "Configure sign-in without the final setup verification step.",
 	"setup check":         "Inspect the local environment and Web Player requirements.",
 	"setup run":           "Run the default setup flow explicitly, including API verification.",
 	"setup verify":        "Report API session verification in the setup report format.",
 	"web login":           "Open the Web Player in a browser to sign in.",
-	"web next":            "Activate the next control in the Web Player.",
 	"web pause":           "Pause playback in the Web Player.",
 	"web play":            "Start or resume playback in the current Web Player tab.",
-	"web prev":            "Activate the previous control in the Web Player.",
 	"web status":          "Read Web Player playback state and optional episode details.",
-	"web tabs":            "List tab URLs across all sites in the selected browser.",
 	"web toggle":          "Switch between play and pause in the Web Player.",
 }
 
@@ -114,7 +97,7 @@ func (entry helpEntry) matches(words []string) bool {
 }
 
 // Match prose and command text by substring, but flags only as whole
-// tokens in the supplied syntax. The empty --host= value is intentional.
+// tokens in the supplied syntax.
 func matchesHelp(words []string, summary, syntax string) bool {
 	var text string
 	var options []string

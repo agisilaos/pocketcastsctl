@@ -32,8 +32,6 @@ func TestWebActionsPreserveControlLabelOutput(t *testing.T) {
 		{"play", "Resume"},
 		{"pause", "Pause episode"},
 		{"toggle", "Play episode"},
-		{"next", "Skip forward"},
-		{"prev", "Skip back"},
 	} {
 		t.Run(tt.action, func(t *testing.T) {
 			cli.setupWebActionFakeOsa(t, `{"clicked":true,"clickedLabel":"`+tt.label+`"}`)
@@ -69,7 +67,6 @@ func TestWebActionOutputFailure(t *testing.T) {
 		{"web pause", "Pause episode"},
 		{"pause", "Pause episode"},
 		{"web toggle", "Pause episode"},
-		{"web next", "Skip forward"},
 	} {
 		t.Run(tc.command, func(t *testing.T) {
 			cli := newInvocation("pc")
@@ -130,15 +127,6 @@ func TestMalformedBrowserReplyIsNotRetried(t *testing.T) {
 	data, err := os.ReadFile(calls)
 	if code != 1 || out != "" || err != nil || string(data) != "x" || strings.Contains(diag, "PRIVATE_TITLE") {
 		t.Fatalf("code=%d diag=%q attempts=%q err=%v", code, diag, data, err)
-	}
-}
-
-func TestWebTabsPlainRows(t *testing.T) {
-	cli := newInvocation("pc")
-	cli.setupWebActionFakeOsa(t, `["one\n\rtwo","three\tfour"]`)
-	code, out, diag := cli.runForTest(t, []string{"web", "tabs", "--plain"}, "")
-	if code != 0 || out != "one two\nthree four\n" {
-		t.Fatalf("code=%d out=%q diag=%q", code, out, diag)
 	}
 }
 

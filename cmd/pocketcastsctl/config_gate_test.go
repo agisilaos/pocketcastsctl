@@ -16,7 +16,6 @@ func TestRequiresConfigFailsClosed(t *testing.T) {
 		want bool
 	}{
 		{name: "completion", args: []string{"completion", "bash"}, want: false},
-		{name: "har", args: []string{"har", "summarize", "capture.har"}, want: false},
 		{name: "doctor explain", args: []string{"doctor", "explain", "doctor.auth.invalid"}, want: false},
 		{name: "local pause", args: []string{"local", "pause"}, want: false},
 		{name: "local resume", args: []string{"local", "resume"}, want: false},
@@ -64,7 +63,6 @@ func TestConfigIndependentDispatchSkipsLoader(t *testing.T) {
 		{name: "auth group help", args: []string{"auth"}, code: 0},
 		{name: "queue api group help", args: []string{"queue", "api"}, code: 0},
 		{name: "completion parser", args: []string{"completion", "powershell"}, code: 2},
-		{name: "har parser", args: []string{"har", "unknown"}, code: 2},
 		{name: "doctor explain", args: []string{"doctor", "explain", "doctor.unknown"}, code: 2},
 		{name: "local status parser", args: []string{"local", "status", "extra"}, code: 2},
 		{name: "config path", args: []string{"config", "path"}, code: 0},

@@ -24,13 +24,3 @@ func TestRunSetupRejectsJSONAndPlainTogether(t *testing.T) {
 		t.Fatalf("stderr missing setup output-mode validation: %q", stderr)
 	}
 }
-
-func TestRunHARHelpFlag(t *testing.T) {
-	code, stdout, stderr := runForTest(t, []string{"har", "--help"}, "")
-	if code != 0 {
-		t.Fatalf("exit code = %d, want 0; stderr=%q", code, stderr)
-	}
-	if !strings.Contains(stdout, "pocketcastsctl har summarize") {
-		t.Fatalf("stdout missing har summarize usage: %q", stdout)
-	}
-}

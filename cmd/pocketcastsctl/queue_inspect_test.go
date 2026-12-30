@@ -1,8 +1,6 @@
 package main
 
 import (
-	"encoding/json"
-	"os"
 	"strings"
 	"testing"
 
@@ -19,23 +17,11 @@ func TestQueueInspect(t *testing.T) {
  {"uuid":" private ","title":"Another","url":"","podcast":"a","published":"2024-01-03"},
  {"uuid":"c","title":"Last","url":"%zz","podcast":"","published":"2024-01-02"}
  ]`
-	for name, text := range map[string]string{"broken": "{", "saved": data} {
-		if err := os.WriteFile(name, []byte(text), 0600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	run := func(query, input string, want int) string {
-		t.Helper()
-		code, out, diag := runForTest(t, strings.Fields("queue inspect "+query), input)
-		if code != want || strings.Contains(strings.ToLower(out+diag), "private") || (want == 0 && diag != "") || (want != 0 && out != "") {
-			t.Fatalf("%s: %d %q %q", query, code, out, diag)
-		}
-		return out
-	}
-	var report inspectionReport
-	if err := json.Unmarshal([]byte(run("saved --json --samples 1", "", 0)), &report); err != nil {
+	q, err := readQueueExport("", strings.NewReader(data))
+	if err != nil {
 		t.Fatal(err)
 	}
+	report := inspectQueue(q, inspectionOptions{samples: 1})
 	if report.Total != 5 || report.Matched != 5 || len(report.Rows) != 71 {
 		t.Fatal(report)
 	}
@@ -53,20 +39,5 @@ func TestQueueInspect(t *testing.T) {
 	}
 	if r := rows["repeated_id"]; *r.First != 1 || *r.Last != 4 || r.Positions[0] != 1 {
 		t.Error(r)
-	}
-	if got := run("--stdin --show-id A --metric returning_show --samples 2 --columns count,percent,positions --header", data, 0); got != "count\tpercent\tpositions\n1\t33.333333\t[4]\n" {
-		t.Fatal(got)
-	}
-	if got := run("--stdin --metric date_missing --columns first,last,percent,positions --jsonl", "[]", 0); got != "{\"first\":null,\"last\":null,\"percent\":null,\"positions\":[]}\n" {
-		t.Fatal(got)
-	}
-	if got := run("saved --area consistency --min-count 3 --top 2 --columns metric", "", 0); got != "title_variants\naudio_variants\n" {
-		t.Fatal(got)
-	}
-	run("saved", "", 0)
-	run("--stdin --header", "null", 1)
-	run("PRIVATE", "", 1)
-	for _, bad := range []string{"", "saved --stdin", "saved --json --header", "saved --json --plain", "saved --area title --metric mp3", "saved --min-count -1", "saved --samples -1", "saved --top -1", "saved --metric unknown"} {
-		run(bad, "", 2)
 	}
 }

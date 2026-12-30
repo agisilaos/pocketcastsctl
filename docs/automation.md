@@ -38,7 +38,7 @@ on one command, use `help --list`.
 
 Run `pocketcastsctl help --examples` for annotated commands. Narrow the
 results with `pocketcastsctl help --examples queue --dry-run` or
-`pocketcastsctl help --examples --host`. Words match the task and example
+`pocketcastsctl help --examples --columns`. Words match the task and example
 text, and flags must appear in the example itself. Help never executes
 the commands. Replace example titles, queue positions and file paths with
 your own before running one.
@@ -50,7 +50,7 @@ for no matches. Each flag row includes `flag`, `description`, matching
 The hint is prose. Use the boolean to decide whether to prompt for a value.
 
 Each example has a `task` and an `args` array of literal arguments,
-excluding the executable. Values like `capture.har` are examples.
+excluding the executable.
 Inspect and adapt the arguments before running a command.
 
 ```bash
@@ -77,7 +77,7 @@ pocketcastsctl help --fields logout warning
 
 `pocketcastsctl help --fields` lists jq paths for account and browser queues,
 reorder previews, queue statistics, Web Player and local status, API session
-status and verification, the dashboard, setup, Doctor and HAR reports. Search by command, field name, type or description. A question mark
+status and verification, the dashboard, setup and Doctor. Search by command, field name, type or description. A question mark
 after a type means the key can be absent. A question mark in a jq path
 makes that step optional. A missing value differs from zero or false.
 
@@ -85,7 +85,6 @@ makes that step optional. A missing value differs from zero or false.
 pocketcastsctl help --fields queue uuid
 pocketcastsctl help --fields --dry-run removed
 pocketcastsctl help --fields auth seconds
-pocketcastsctl help --fields har variableKeys
 pocketcastsctl help --fields now queue.status
 pocketcastsctl help --fields doctor --list
 pocketcastsctl help --fields setup api_verified
@@ -93,8 +92,8 @@ pocketcastsctl help --fields setup api_verified
 
 Check `.queue.status` before using `.queue.total` from `now --json`.
 A failed lookup can also give zero. In a Doctor report, `.status` summarizes
-the checks before repairs. Inspect `.applied_fixes[]?.status` separately
-and check the exit code. For diagnosis, `doctor explain --list --json`
+the checks. Use the exit code to detect failures.
+For diagnosis, `doctor explain --list --json`
 returns an array, while `doctor explain CODE --json` returns one object.
 
 Quote a path when passing it to jq so the shell leaves brackets intact.
@@ -166,13 +165,9 @@ short write. In v0.4.0, they can exit 0 with a partial script.
 
 | Command | Human | `--plain` | `--json` |
 | --- | --- | --- | --- |
-| `queue api periods` | publication groups | [period counts](#publication-periods-and-repeated-episodes) | array of periods |
-| `queue api repeats` | repeated IDs and positions | [copy details](#publication-periods-and-repeated-episodes) | array of repeated episodes |
 | `queue api shows` | podcast groups | [selectable counts](#compare-shows-in-up-next) | array of groups |
 | `queue api stats` | labeled counts | metric and integer per line | [queue statistics](#summarize-up-next) |
 | `queue api ls` | numbered episodes | tab-separated rows | [episode array](#queue-output) |
-| `queue inspect` | offline metadata indicators | [counts and positions](#inspect-a-saved-queue) | total, matched and rows |
-| `queue compare` | offline occurrence changes | [positions and metadata](#compare-saved-queues) | complete totals and a page of changes |
 | `queue ls` | numbered Web Player episodes | tab-separated rows | Web Player queue items |
 | `now` | dashboard with Web Player playback details | key/value lines | full snapshot object |
 | `setup` | guided onboarding | key/value step report | structured step report |
@@ -180,15 +175,6 @@ short write. In v0.4.0, they can exit 0 with a partial script.
 | `doctor explain` | one explanation | code, title, description and fix | explanation object |
 | `doctor explain --list` | matching codes and titles | one code per line | diagnostic array |
 | `config sources` | setting origins without values | setting, source, saved, environment | array with descriptions |
-| `har timeline` | occupied UTC windows | [traffic and sample statistics](troubleshooting.md#traffic-over-time) | time coverage, units and rows |
-| `har measures` | timings and byte distributions | [measurement rows](troubleshooting.md#har-diagnostics) | measure, unit, grouping, totals and rows |
-| `har compare` | two-capture differences | [counts and percentage points](troubleshooting.md#comparing-two-captures) | totals, matched counts and rows with follow-up checks |
-| `har stats` | traffic indicators | [section, metric, count](troubleshooting.md#har-diagnostics) | metrics with definitions and totals |
-| `har statuses` | exact response codes | [status rows](troubleshooting.md#har-diagnostics) | report with grouping flags and totals |
-| `har hosts` | host response classes | [host rows](troubleshooting.md#har-diagnostics) | report with totals |
-| `har summarize` | endpoints and counts | [endpoint rows](troubleshooting.md#har-diagnostics) | report with totals |
-| `har graphql` | names and variable keys | [operation rows](troubleshooting.md#har-diagnostics) | report with totals |
-| `web tabs` | URL list | one URL per row, embedded tabs and line breaks collapsed | JSON array preserving the original URLs |
 | `auth login` | guided terminal login | status fields | structured result/error |
 | `auth import-browser` | explicit session import | status fields | structured result/error |
 | `auth refresh` | refresh result | status fields | structured result/error |
@@ -202,7 +188,7 @@ All three formats identify the player while playing or paused. Scripts that supp
 
 ## Check setup
 
-`setup`, `setup run` and `setup verify` include `api_verified` in JSON and plain reports. It is true only when this invocation verified the API session. Skipped sign-in, a blocked check or failed verification gives false. Inspect `steps` for the reason. The `check` and `auth` subcommands omit this field.
+`setup`, `setup run` and `setup verify` include `api_verified` in JSON and plain reports. It is true only when this invocation verified the API session. Skipped sign-in, a blocked check or failed verification gives false. Inspect `steps` for the reason. The `check` subcommand omits this field.
 
 In Bash, use `pipefail` so command failures stop the check. A malformed config file exits 1 before setup can write a report. Both skipped sign-in and a verified session with warnings can return `warn` and exit 0.
 
@@ -277,16 +263,15 @@ before retrying. Since v0.4.0, JSON and plain `auth` error reports include
 
 ## Look up plain output
 
-`help --values` compares choices for queue filters, periods, inspection and comparisons, HAR window widths, measures,
-groups, ranks, comparison filters, ordering and statistics sections, and `config sources --setting`.
+`help --values` compares choices for queue filters and `config sources --setting`.
 It runs offline. Search by command word, exact flag, value fragment or use
 case. Words must all match the same row. The guide covers selected fixed
 lists. For free-form arguments and other options, use `help --flags`.
 
 ```sh
 pocketcastsctl help --values queue --occurrence
-pocketcastsctl help --values --measure download
-pocketcastsctl help --json-values --rank p9
+pocketcastsctl help --values --audio
+pocketcastsctl help --json-values --setting
 ```
 
 `--json-values` returns an array ordered by flag then value. Each item
@@ -307,10 +292,7 @@ pocketcastsctl help --json-layout --columns |
 
 The JSON export uses `[]` for no matches. Each entry has a canonical
 `command`, output `options`, `format`, `name` and `description`.
-Options identify a layout and can omit required operands. Reports
-can include more than one layout. For instance, `doctor --fix --apply`
-can append repair rows to the check rows. Check the second column
-for `doctor_fix` before interpreting the third.
+Options identify a layout and can omit required operands.
 
 | Format | How to parse it |
 | --- | --- |
@@ -326,25 +308,23 @@ error may exit before any report is available.
 ## Export JSON Lines
 
 Use `help --layout --jsonl` for the supported reports, including
-`queue inspect`, `queue compare` and `config sources`. Add `--jsonl` to write one
+`queue api shows` and `config sources`. Add `--jsonl` to write one
 compact object per table row. It uses the same
 display values and default columns as `--plain`. Use `--columns` to
 select keys. Key order is unspecified. Omit `--header` and other output
-modes. This writes rows individually after loading the snapshot or capture.
+modes. This writes rows individually after loading the snapshot.
 Check the exit code before relying on the complete export.
 
 ```bash
 pocketcastsctl queue --jsonl --columns position,uuid,podcast,title
 pocketcastsctl queue api shows --jsonl --top 5
-pocketcastsctl har statuses capture.har --jsonl --columns status,count
-pocketcastsctl help --layout --jsonl graphql
+pocketcastsctl help --layout --jsonl shows
 pocketcastsctl help --json-layout --jsonl queue
 ```
 
-Use `--json` for original queue title separators or HAR report totals.
-JSON Lines keeps display IDs and HTTP status codes as strings, positions
-and counts as numbers, and hints and variable keys as arrays. An unnamed
-GraphQL row has a null count. Empty text cells are empty strings.
+Use `--json` for original queue title separators.
+JSON Lines keeps display IDs as strings and positions and counts as numbers.
+Empty text cells are empty strings.
 Empty reports write no lines. A Web Player queue miss still exits 1.
 
 With `--jsonl` as a layout search term, the format is `jsonl` and
@@ -364,17 +344,14 @@ are errors. Run `pocketcastsctl help --flags --columns` to see the choices.
 pocketcastsctl queue --columns uuid,title,podcast --header
 pocketcastsctl queue api ls --columns published,position --limit 5
 pocketcastsctl queue ls --columns href
-pocketcastsctl har hosts capture.har --columns host,client_error,server_error --header
-pocketcastsctl har summarize capture.har --columns path,hints
-pocketcastsctl har graphql capture.har --columns operation,variables
 ```
 
 Queue `id` can be abbreviated. Use `uuid` for full episode IDs and
 `podcast` for `--show-id`. `published` retains the publication time,
-while `date` shows up to ten characters. The API queue and HAR reports
+while `date` shows up to ten characters. The API queue
 can print just a header when no rows match. The Web Player listing still
-exits 1 with no output on a miss. HAR hints and variable names remain
-JSON arrays in one cell. Projection changes neither grouping nor ordering,
+exits 1 with no output on a miss.
+Projection changes neither grouping nor ordering,
 so two rows can look identical if you omit the fields that distinguish them.
 
 ## Queue output
@@ -522,140 +499,6 @@ do not take these flags.
   These positions are determined before other filters. A title search can
   therefore exclude the first occurrence even when a later copy matches.
 
-## Inspect a saved queue
-
-Use `queue inspect` with one successful `queue --json` export. It accepts
-the [same arrays as queue compare](#compare-saved-queues), including `[]`.
-The inspection runs offline, with no account, configuration or media access.
-The input may contain signed links and episode titles. Keep it private.
-Reports contain fixed labels, counts and positions, with no original IDs,
-titles, dates or addresses.
-
-```bash
-pocketcastsctl queue inspect saved.json --min-count 1
-pocketcastsctl queue inspect saved.json --area consistency --samples 3 --header
-pocketcastsctl queue inspect --stdin --metric date_invalid --json < saved.json
-pocketcastsctl queue inspect saved.json --area format --top 5 --columns metric,count,percent --jsonl
-pocketcastsctl help --values --metric title
-```
-
-Each indicator counts occurrences once, and indicators can overlap.
-For `[A, B, A]`, `repeated_id` counts both occurrences of A, while
-`extra_copy` and `separated_copy` count only position 3. Positions start
-at one in this file. A filtered export may differ from live Up Next.
-`--show-id` limits counted rows while retaining full-file context for
-neighbor comparisons, shared metadata and occurrence totals.
-
-Use `--area` to select an indicator family or `--metric` for one name.
-When supplying both, choose a metric from that area.
-
-- `episode` and `show` describe repeated IDs, returns and consecutive runs.
-  Episode and podcast IDs ignore case and outer whitespace.
-- `consistency` flags every copy of an ID when its title, audio link,
-  publication text or podcast association differs across copies. A change
-  in signed parameters counts as a link difference. Shared audio addresses
-  ignore outer whitespace. Shared titles use lowercase and collapsed whitespace.
-- `title` checks formatting and compares adjacent normalized titles.
-- `publication` compares adjacent usable dates in UTC. Missing or invalid
-  neighbors break the comparison. A calendar date alone has no time of day.
-- `audio` describes parsed address components. `format` checks the decoded
-  path suffix ignoring case, query and fragment. Neither establishes
-  reachability, actual file type or playback support.
-
-`--min-count` filters indicators before `--top` ranks them by count.
-Ties keep catalog order. Zero for either option disables it. JSON includes
-`total`, `matched` and `rows`. Each percentage uses the matched occurrence
-count. With zero matches it is null. First and last positions are null for
-a zero count. Plain output uses empty cells for nulls. `--samples N` keeps
-up to N matching positions per metric in file order. The default is an
-empty array. Select `description` with `--columns` for the indicator definition.
-
-## Compare saved queues
-
-Save two successful `pocketcastsctl queue --json` outputs at different times
-using distinct private files. Each can include signed audio addresses and
-listening information. Use the same selection both times. An export filtered
-with `--search` or `--limit` describes only that selection. File positions
-start at 1 and can differ from live Up Next positions. Never use them as
-current queue indices without checking the live queue.
-
-`queue compare` reads both arrays offline. It skips configuration, account
-access and playback. It prints no IDs, titles, dates or audio addresses.
-Use the episode arrays from `queue --json` or `queue api ls --json`.
-Each row needs exactly one of each of the string fields `uuid`, `podcast`, `published`, `title` and
-`url` with a nonblank episode ID. Empty arrays are valid. Raw responses,
-Web Player lists and projected JSON Lines are unsuitable. A read or data
-error exits 1 before output. Invalid options exit 2.
-
-```bash
-pocketcastsctl queue compare --baseline before.json after.json --kind changed
-pocketcastsctl queue compare --baseline before.json after.json --kind reordered --sort-by rank --limit 10 --json
-pocketcastsctl queue compare --baseline before.json --stdin --kind extra-copy --header < after.json
-pocketcastsctl queue compare --baseline before.json after.json --kind metadata --columns old_position,new_position,changes --jsonl
-```
-
-The first occurrence of an episode ID pairs with the first in the other
-export, the second with the second, and so on. IDs ignore case and outer
-whitespace. A surplus occurrence is added or removed. The pairing cannot
-tell which physical copy was removed or whether someone moved an episode.
-
-For example, `[A, B, A]` becoming `[X, A, B, A]` gives each retained entry
-a `shift` of +1 and a `rank_shift` of zero. Rank excludes additions and
-removals. A negative shift means earlier. `--kind displaced` selects position
-changes with unchanged retained rank. `--kind reordered` selects changes
-in retained rank, including entries at the same absolute position.
-
-- `changes` lists changed title, audio URL, podcast association and
-  publication fields on pairs. Text comparisons are exact except for podcast
-  IDs. A refreshed signed URL counts as an edit. No audio link is fetched.
-- `--kind changed` includes additions, removals and pairs with position,
-  rank or metadata changes. Copy counts and show sizes provide context only.
-  `--show-id` accepts a match on either side. A positive `--min-shift`
-  excludes unpaired entries and requires that absolute position shift.
-- Current order followed by removals is the default. `--sort-by baseline`
-  puts additions last. Magnitude sorts use descending absolute differences,
-  breaking ties in default order. Missing shifts sort last.
-  `--offset` and `--limit` apply after sorting.
-- JSON totals cover both entire exports. `matched` counts filtered rows
-  before paging. `rows` contains the requested page. Plain output uses
-  blanks for unavailable numbers and booleans. JSON uses null. The default
-  columns include `changes` as a JSON array, even in plain output.
-
-Use `help --values --kind` to choose a filter, `help --layout queue compare`
-to select columns and `help --fields queue compare` for summary definitions.
-
-## Publication periods and repeated episodes
-
-Both reports use the same read-only snapshot policy as `queue api stats`.
-They group the selected page after filtering and paging. The default order
-follows the first original position. `--min-count` filters by matching entries
-per group. A positive `--top` ranks the largest groups first, with ties in
-original order. `--json` returns an array, empty when nothing qualifies.
-Use `--header` for the full column list or `--columns` for a smaller export.
-
-```bash
-pocketcastsctl queue api periods --period year --columns period,total,unplayed --header
-pocketcastsctl queue api repeats --columns positions,longest_run,largest_gap --jsonl
-```
-
-`periods` uses the publication date, not the date added to Up Next.
-The default is `month`. Choose `year`, `quarter`, `week` (ISO), `day`, `weekday`
-or `hour` with `--period`. Times use UTC. `weekday` and `hour` combine all
-dates. The `missing` and `invalid` groups retain unusable dates. `date_only`
-holds calendar dates in hourly reports. Each period counts distinct episodes
-independently, so a repeated ID with different dates can appear in two groups.
-
-`repeats` lists an ID only if at least two copies remain on the page.
-A filter or page boundary can hide a copy. For a full inventory omit all
-filters and pagination. `--occurrence duplicate` on the regular listing
-instead returns individual matching rows for IDs repeated anywhere in the
-snapshot. `positions` contains one-based original positions as a JSON array,
-including in a TSV cell. For positions 2, 3 and 7, `adjacent_pairs` is 1,
-`longest_run` is 2 and `largest_gap` is 3. Title, audio URL and publication variants
-count distinct trimmed nonblank strings. Progress describes the episode ID
-across the snapshot. Omit `uuid` with `--columns` to avoid printing IDs.
-Neither report removes or reorders episodes.
-
 ## Compare shows in Up Next
 
 `queue api shows` reads one snapshot under the same cache policy
@@ -797,7 +640,7 @@ The old names now return exit status 2.
 | `rm` | `queue api rm` |
 | `login` | `auth login` |
 | `auth sync` | `auth import-browser --browser <name>` |
-| `auth tabs` | `web tabs` |
+| `auth tabs` | Inspect tabs directly in the browser |
 | `auth clear` | `auth logout` |
 
 [All guides](../README.md#docs) · [Quick start](../README.md#quick-start)

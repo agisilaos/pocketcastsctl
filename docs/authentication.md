@@ -71,7 +71,7 @@ for script output and [the persistence decision](adr/0005-serialize-saved-api-se
 for how the CLI coordinates writes.
 
 Use `auth import-browser --browser <name>` instead of
-`auth sync`, `web tabs` instead of `auth tabs`, and `auth logout` instead of
+`auth sync` and `auth logout` instead of
 `auth clear`. The old commands have been removed.
 
 ## Recover from a rejected session

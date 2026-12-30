@@ -51,7 +51,7 @@ func (cli invocation) runSetup(args []string, cfg config.Config, loadConfig conf
 	subcmd := "run"
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 		switch args[0] {
-		case "run", "check", "auth", "verify":
+		case "run", "check", "verify":
 			subcmd = args[0]
 			args = args[1:]
 		default:
@@ -132,8 +132,6 @@ func (cli invocation) runSetup(args []string, cfg config.Config, loadConfig conf
 	switch subcmd {
 	case "check":
 		return finish(addStep(cli.setupStepCheck(cfgNow, subcmd)))
-	case "auth":
-		return finish(addStep(cli.setupStepAuth(cfgNow, opts)))
 	case "verify":
 		return finish(addStep(cli.setupStepVerify(cfgNow)))
 	case "run":
@@ -176,7 +174,7 @@ func (cli invocation) runSetup(args []string, cfg config.Config, loadConfig conf
 		fmt.Fprintln(cli.stderr, "setup step 4/4: ready")
 		return finish(addStep(setupOutcome{
 			step: setupStep{ID: "ready", Status: "ok", Message: "setup complete"},
-			next: []string{"pocketcastsctl queue api ls"},
+			next: []string{"pocketcastsctl queue"},
 		}))
 	default:
 		return finish(addStep(setupOutcome{
@@ -216,7 +214,7 @@ func (cli invocation) setupStepCheck(cfg config.Config, command string) setupOut
 			if check.Status == "fail" {
 				return setupOutcome{step: setupStep{
 					ID: "check", Status: "fail", Message: check.Message,
-					Hint: "run `pocketcastsctl doctor --full --fix`",
+					Hint: "run `pocketcastsctl doctor --fix`",
 				}, exitCode: 1}
 			}
 			notices = append(notices, check.Message+".")
@@ -408,7 +406,7 @@ func (cli commandHost) printSetupHuman(report setupReport, exitCode int) {
 	if exitCode == 0 {
 		if report.APIVerified != nil && *report.APIVerified {
 			fmt.Fprintln(cli.stdout, "API session verified.")
-		} else if report.Command == "run" || (report.Command == "auth" && len(report.Next) > 0) {
+		} else if report.Command == "run" {
 			fmt.Fprintln(cli.stdout, "Setup incomplete. Sign-in is required.")
 			fmt.Fprintln(cli.stdout, "Run pocketcastsctl setup in a terminal.")
 			fmt.Fprintln(cli.stdout, "For unattended sign-in, see pocketcastsctl help auth login.")

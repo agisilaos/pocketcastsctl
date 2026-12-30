@@ -52,7 +52,7 @@ func TestRedactedConfig(t *testing.T) {
 
 func TestQueueRemoveHelp(t *testing.T) {
 	const usage = "pocketcastsctl queue api rm [--dry-run] [--force] [--no-input] [--raw] <episode-uuid...>"
-	for _, command := range []string{"help", "help queue", "help queue api", "help queue api rm"} {
+	for _, command := range []string{"help queue", "help queue api", "help queue api rm"} {
 		code, stdout, stderr := runForTest(t, strings.Fields(command), "")
 		if code != 0 || stderr != "" || !strings.Contains(stdout, usage) ||
 			!strings.Contains(stdout, "Non-interactive removal requires --force") ||
@@ -550,19 +550,6 @@ func TestRunSetupCheckJSON(t *testing.T) {
 	}
 }
 
-func TestRunSetupAuthNoInputPlain(t *testing.T) {
-	code, stdout, stderr := runForTest(t, []string{"setup", "auth", "--no-input", "--plain"}, "")
-	if code != 0 {
-		t.Fatalf("exit code = %d, want 0; stderr=%q", code, stderr)
-	}
-	if !strings.Contains(stdout, "command\tauth") {
-		t.Fatalf("stdout missing command auth: %q", stdout)
-	}
-	if !strings.Contains(stdout, "step_1_id\tauth") {
-		t.Fatalf("stdout missing auth step id: %q", stdout)
-	}
-}
-
 func TestRunSetupVerifyJSONMissingAuth(t *testing.T) {
 	code, stdout, stderr := runForTest(t, []string{"setup", "verify", "--json"}, "")
 	if code != 1 {
@@ -698,16 +685,6 @@ func TestRunDoctorJSON(t *testing.T) {
 	}
 }
 
-func TestRunDoctorModeConflict(t *testing.T) {
-	code, _, stderr := runForTest(t, []string{"doctor", "--quick", "--full"}, "")
-	if code != 2 {
-		t.Fatalf("exit code = %d, want 2", code)
-	}
-	if !strings.Contains(stderr, "use only one of --quick or --full") {
-		t.Fatalf("stderr missing mode conflict message: %q", stderr)
-	}
-}
-
 func TestRunDoctorQuickJSON(t *testing.T) {
 	code, stdout, stderr := runForTest(t, []string{"doctor", "--json", "--quick"}, "")
 	if code != 0 && code != 1 {
@@ -722,7 +699,7 @@ func TestRunDoctorQuickJSON(t *testing.T) {
 }
 
 func TestRunDoctorFullModeMessage(t *testing.T) {
-	codeFull, _, errFull := runForTest(t, []string{"doctor", "--full"}, "")
+	codeFull, _, errFull := runForTest(t, []string{"doctor"}, "")
 	if codeFull != 0 && codeFull != 1 {
 		t.Fatalf("full exit code = %d, want 0 or 1", codeFull)
 	}
@@ -736,7 +713,7 @@ func TestRunDoctorFixPrintsSuggestions(t *testing.T) {
 	if code != 0 && code != 1 {
 		t.Fatalf("exit code = %d, want 0 or 1", code)
 	}
-	if !strings.Contains(stdout, "suggested fixes") {
+	if !strings.Contains(stdout, "suggested fixes") && !strings.Contains(stdout, "next:") {
 		t.Fatalf("stdout missing suggested fixes section: %q", stdout)
 	}
 }

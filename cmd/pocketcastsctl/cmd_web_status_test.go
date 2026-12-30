@@ -233,8 +233,6 @@ func TestWebTextOutputFailure(t *testing.T) {
 	for _, tc := range []struct{ command, reply, prefix string }{
 		{"web status", richWebPlaybackSnapshotJSON, "play"},
 		{"web status --details", richWebPlaybackSnapshotJSON, "State   : PLAYING\nEpisode : Epi"},
-		{"web tabs", `["https://one.invalid/","https://two.invalid/","https://three.invalid/"]`, "https://one.invalid/\nhttps://two"},
-		{"web tabs", `[]`, "(no tabs"},
 	} {
 		t.Run(tc.command, func(t *testing.T) {
 			cli := newInvocation("pc")

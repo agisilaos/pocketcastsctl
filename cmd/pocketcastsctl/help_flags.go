@@ -6,51 +6,33 @@ import (
 	"maps"
 	"slices"
 	"strings"
-
-	"pocketcastsctl/internal/har"
 )
-
-var statsSectionNames = strings.Join(har.StatsSections(), ", ")
 
 // The command synopsis determines where a flag is available. These notes
 // describe its effect, including exceptions to the common meaning.
 var flagNotes = map[string]string{
 	"--setting":     "Limit the source report to one setting. Run config sources to list names.",
 	"--overrides":   "Show only settings selected by the environment, even without saved values.",
-	"--period":      "Group publication times in UTC by year, quarter, month (default), week, day, weekday or hour.",
 	"--since":       "Include episodes published on or after the given UTC date.",
 	"--before":      "Exclude episodes published on or after the given UTC date. Undated entries are omitted.",
 	"--audio":       "Match a present or missing audio URL without checking reachability.",
 	"--publication": "Select dated, missing or invalid publication values.",
 	"--occurrence":  "Match episode IDs across the full queue before filtering or paging.",
-	"--measure":     "Choose elapsed time (default), a timing phase or a byte measurement.",
-	"--group":       "Split measurements by host, method, status, class or path. The default all hides captured labels.",
-	"--rank":        "Rank groups descending by a statistic. Defaults to usable sample count.",
-	"--baseline":    "Read the earlier HAR from this required file. The current capture can use --stdin.",
-	"--change":      "Filter by count change, independently of percentages. The default is all.",
-	"--order":       "Rank by absolute count change by default. Ties keep catalog order.",
-	"--min-delta":   "Keep absolute count differences at or above this nonnegative threshold.",
-	"--section":     "Limit traffic metrics to one section: " + statsSectionNames + ".",
-	"--by-host":     "Split status groups by hostname. This includes hostnames in the output.",
-	"--by-method":   "Split status groups by normalized HTTP method.",
 	"--jsonl":       "Write one JSON object per row. Use --columns to select keys and omit --header.",
 	"--header":      "Start plain output with column names. Omit JSON, JSON Lines, raw and count modes.",
 
 	"--count":          "Print only the number of matches on this page, including zero.",
 	"--offset":         "Skip N matches before applying the limit. Numbered rows retain original positions.",
 	"--show-id":        "Match an exact podcast UUID, ignoring case. Read the podcast field from queue --json.",
-	"--apply":          "Make supported Doctor repairs. Requires --fix.",
 	"--browser":        "Choose the browser for Web Player automation.",
 	"--browser-app":    "Specify the macOS application name, quoting any spaces.",
 	"--details":        "Include episode and position details in text output.",
 	"--dry-run":        "Resolve the episode without starting playback.",
 	"--email":          "Set the sign-in address without prompting for it.",
 	"--episode-json":   "Pass one quoted episode object instead of individual fields.",
-	"--fix":            "Preview suggested repairs. Add --apply to make supported changes.",
+	"--fix":            "Suggest repairs without applying them.",
 	"--force":          "Skip account replacement confirmation. Unset POCKETCASTS_ACCESS_TOKEN first.",
 	"--from-start":     "Play from the beginning even when a saved position exists.",
-	"--full":           "Run default checks including API validation, which can refresh credentials.",
-	"--host":           "Include a hostname and its subdomains. Use --host= for all hosts.",
 	"--in-progress":    "Show episodes with a saved position, excluding conflicting progress.",
 	"--interactive":    "Prompt to run a suggested dashboard action.",
 	"--interval":       "Set the delay between watch updates with a positive duration such as 5s.",
@@ -59,13 +41,9 @@ var flagNotes = map[string]string{
 	"--list":           "Browse diagnostic codes or filter by code, title and description.",
 	"--local":          "Resume with mpv instead of the Web Player. Omit browser flags.",
 	"--max-updates":    "Stop watch mode after N snapshots. Zero keeps watching.",
-	"--status":         "Match an HTTP code (404), class (4xx) or unknown for missing or out-of-range responses.",
-	"--method":         "Match an HTTP method such as POST without regard to case.",
-	"--min-count":      "Hide groups below a request count.",
 	"--no-input":       "Disable interactive prompts.",
 	"--no-play":        "Print the chosen episode UUID without opening the Web Player.",
 	"--password-stdin": "Read the password from standard input so it stays out of command arguments.",
-	"--path-prefix":    "Match the start of the escaped URL path, including the leading slash.",
 	"--plain":          "Write line-oriented output for shell pipelines.",
 	"--podcast":        "Supply the parent podcast UUID alongside the episode UUID.",
 	"--profile":        "Choose a Chrome or Dia profile directory. Omit for Safari.",
@@ -76,7 +54,6 @@ var flagNotes = map[string]string{
 	"--reveal-secrets": "Expose the API base URL and header values. Keep this output private.",
 	"--saved":          "Read stored settings without defaults or environment overrides.",
 	"--search":         "Filter episodes by a title substring.",
-	"--stdin":          "Read one complete HAR capture from standard input instead of a file.",
 	"--title":          "Set the episode title. Quote titles containing spaces.",
 	"--top":            "Rank counted groups by frequency and keep the first N. Zero restores default order.",
 	"--unplayed":       "Show episodes without saved progress, excluding conflicting positions.",
@@ -93,62 +70,6 @@ func flagNote(command, flag string) string {
 		return "Choose columns for plain or JSON Lines output from " + strings.Join(plainTables[command].names(), ", ") + "."
 	}
 	switch command + " " + flag {
-	case "queue inspect --stdin":
-		return "Read a saved queue --json array from standard input."
-	case "queue inspect --area":
-		return "Limit inspection to one indicator family."
-	case "queue inspect --metric":
-		return "Show a single indicator. Search help --values --metric for names."
-	case "queue inspect --samples":
-		return "Include the first N matching export positions per indicator. Zero omits samples."
-	case "queue inspect --min-count":
-		return "Keep indicators matching at least this many occurrences."
-	case "queue inspect --top":
-		return "Rank by count, keeping the first N indicators. Zero preserves catalog order."
-	case "queue inspect --show-id":
-		return "Count one podcast ID, retaining full-export context for neighboring entries and copies."
-	case "queue compare --baseline":
-		return "Use an earlier queue --json file as the comparison baseline."
-	case "queue compare --stdin":
-		return "Read the current queue --json array from standard input."
-	case "queue compare --show-id":
-		return "Match a podcast ID on either side, ignoring case."
-	case "queue compare --kind":
-		return "Select changes by occurrence, relative order or metadata. Defaults to all."
-	case "queue compare --sort-by":
-		return "Order comparison rows before paging. Defaults to current order with removals last."
-	case "queue compare --min-shift":
-		return "Keep retained entries with at least this absolute position change. Zero disables."
-	case "har graphql --min-count":
-		return flagNotes[flag] + " Positive thresholds exclude unnamed paths."
-	case "har timeline --window":
-		return "Group request starts in fixed UTC windows. Default 1m. Empty windows are omitted."
-	case "har timeline --from":
-		return "Include starts at or after this RFC3339 instant with a time zone."
-	case "har timeline --until":
-		return "Exclude starts at or after this RFC3339 instant with a time zone."
-	case "har timeline --rank":
-		return "Sort windows descending by statistic with earlier windows first on ties. Omit for chronological order."
-	case "har timeline --min-count":
-		return "Require this many usable measurement samples per window."
-	case "har timeline --top":
-		return "Keep the first N qualifying windows in chronological or ranked order. Zero keeps all."
-	case "har measures --min-count":
-		return "Require this many usable samples per group, ignoring missing measurements."
-	case "har measures --top":
-		return "Keep the first N groups after ranking. Zero includes all qualifying groups."
-	case "har compare --min-count":
-		return "Require this many occurrences in at least one capture."
-	case "har compare --top":
-		return "Limit compared metrics after filtering and ordering. Zero keeps all."
-	case "har stats --min-count":
-		return "Hide indicators below this count. Use 1 to omit zeros."
-	case "har stats --top":
-		return "Keep the N most frequent indicators. Ties follow catalog order."
-	case "queue api periods --min-count":
-		return "Hide periods below this entry count after paging."
-	case "queue api repeats --min-count":
-		return "Require at least this many matching copies. The minimum is always two."
 	case "queue api shows --min-count":
 		return "Hide podcast groups below this entry count after filtering and paging."
 	case "auth import-browser --browser":

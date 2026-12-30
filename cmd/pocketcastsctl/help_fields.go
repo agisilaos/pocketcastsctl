@@ -20,14 +20,6 @@ func groupedJSONFields(command, prefix string) []jsonField {
 	var fields []jsonField
 	for _, field := range plainTables[command].fields {
 		kind, note := columnType(command, field.name), field.note
-		if command == "har statuses" {
-			switch field.name {
-			case "host":
-				kind, note = "string?", "Hostname, omitted unless grouping with --by-host."
-			case "method":
-				kind, note = "string?", "Method, omitted when unavailable or grouping without --by-method."
-			}
-		}
 		fields = append(fields, jsonField{prefix + field.name, kind, note})
 	}
 	return fields
@@ -36,36 +28,6 @@ func groupedJSONFields(command, prefix string) []jsonField {
 // Shared fields appear once. Modifiers distinguish reports with different
 // shapes, such as a single Doctor explanation and a list of diagnostics.
 var fieldGuide = []fieldSection{
-	{commands: []string{"queue inspect"}, fields: append([]jsonField{
-		{".total", "number", "Occurrences in the saved export."},
-		{".matched", "number", "Occurrences selected by podcast ID before indicator thresholds."},
-		{".rows", "array", "Indicators after filtering and optional ranking. Their counts may overlap."},
-	}, groupedJSONFields("queue inspect", ".rows[].")...)},
-	{commands: []string{"queue compare"}, fields: append([]jsonField{
-		{".before_total", "number", "Number of baseline occurrences."},
-		{".after_total", "number", "Number of current occurrences."},
-		{".net", "number", "Current length minus baseline length."},
-		{".added", "number", "Current occurrences without a baseline pair."},
-		{".removed", "number", "Baseline occurrences without a current pair."},
-		{".retained", "number", "Paired occurrences including repeated IDs."},
-		{".new_episodes", "number", "Distinct episode IDs found only in the current export."},
-		{".lost_episodes", "number", "Distinct episode IDs found only in the baseline."},
-		{".new_shows", "number", "Distinct nonblank podcast IDs found only in the current export."},
-		{".lost_shows", "number", "Distinct nonblank podcast IDs found only in the baseline."},
-		{".added_repeats", "number", "Added occurrences beyond the first copy of an ID."},
-		{".removed_repeats", "number", "Removed occurrences beyond the first copy of an ID."},
-		{".earlier", "number", "Retained occurrences at a smaller position."},
-		{".later", "number", "Retained occurrences at a larger position."},
-		{".stationary", "number", "Retained occurrences at the same position, including metadata edits."},
-		{".rank_changed", "number", "Retained occurrences whose rank among paired entries changed."},
-		{".metadata_changed", "number", "Paired occurrences with at least one changed metadata field."},
-		{".title_changed", "number", "Paired occurrences with different title text."},
-		{".audio_changed", "number", "Paired occurrences with different audio URL text, including query changes."},
-		{".show_changed", "number", "Paired occurrences with a different normalized podcast ID."},
-		{".published_changed", "number", "Paired occurrences with different publication text."},
-		{".matched", "number", "Rows matching all filters before offset and limit."},
-		{".rows", "array", "Occurrence comparison rows after filtering, ordering and paging."},
-	}, groupedJSONFields("queue compare", ".rows[].")...)},
 	{commands: []string{"help"}, modifier: "--json-values", fields: []jsonField{
 		{".[].flag", "string", "Long option accepting this choice."},
 		{".[].value", "string", "Literal argument to pass after the option."},
@@ -73,8 +35,6 @@ var fieldGuide = []fieldSection{
 		{".[].commands", "array", "Canonical commands accepting this flag and value."},
 	}},
 	{commands: []string{"config sources"}, fields: groupedJSONFields("config sources", ".[].")},
-	{commands: []string{"queue api periods"}, fields: groupedJSONFields("queue api periods", ".[].")},
-	{commands: []string{"queue api repeats"}, fields: groupedJSONFields("queue api repeats", ".[].")},
 	{commands: []string{"queue api shows"}, fields: groupedJSONFields("queue api shows", ".[].")},
 	{commands: []string{"help"}, modifier: "--json-layout", fields: []jsonField{
 		{".[].command", "string", "Canonical command path for the plain report."},
@@ -192,78 +152,6 @@ var fieldGuide = []fieldSection{
 		{".title", "string", "Selected episode title with an untitled fallback. Empty for dedupe."},
 		{".removed_uuids", "array|null", "Repeated IDs after the first occurrence in a dedupe preview. Null for moves and bumps."},
 	}},
-	{commands: []string{"har summarize", "har graphql", "har hosts", "har statuses"}, fields: []jsonField{
-		{".hostFilter", "string", "Host filter supplied to the report. An empty string includes all hosts."},
-		{".total", "number", "Number of capture entries before filtering, including unusable URLs."},
-		{".matched", "number", "Requests accepted by host, method, status and path before grouping. Includes non-GraphQL traffic."},
-	}},
-	{commands: []string{"har timeline"}, fields: append([]jsonField{
-		{".total", "number", "Capture entries before request filtering."},
-		{".matched", "number", "Entries passing the request filters before time selection."},
-		{".missing_start", "number", "Matched entries with absent, null or blank startedDateTime."},
-		{".invalid_start", "number", "Matched entries with malformed or unsupported timestamps."},
-		{".before_range", "number", "Matched entries starting before --from."},
-		{".after_range", "number", "Matched entries starting at or after --until."},
-		{".included", "number", "Starts in range before sample thresholds and limits."},
-		{".windows", "number", "Occupied UTC windows before thresholds and limits."},
-		{".measure", "string", "Selected timing or size field."},
-		{".unit", "string", "ms for timings or bytes for sizes."},
-		{".window", "string", "Fixed UTC window width."},
-		{".rows", "array", "Nonempty windows remaining after thresholds and limits."},
-	}, groupedJSONFields("har timeline", ".rows[].")...)},
-	{commands: []string{"har measures"}, fields: append([]jsonField{
-		{".total", "number", "Capture entries before filters."},
-		{".matched", "number", "Entries passing filters, including missing samples and groups hidden by ranking."},
-		{".measure", "string", "Selected duration or byte measurement."},
-		{".unit", "string", "ms for durations or bytes for sizes."},
-		{".group", "string", "Grouping dimension or all for an aggregate."},
-		{".rows", "array", "Groups after sample thresholds and ranking. Statistics are null without usable samples."},
-	}, groupedJSONFields("har measures", ".rows[].")...)},
-	{commands: []string{"har compare"}, fields: append([]jsonField{
-		{".before_total", "number", "Baseline entries before filtering."},
-		{".after_total", "number", "Current entries before filtering."},
-		{".before_matched", "number", "Baseline denominator after request filters."},
-		{".after_matched", "number", "Current denominator after request filters."},
-		{".rows", "array", "Compared metrics after thresholds, ranking and limits."},
-	}, groupedJSONFields("har compare", ".rows[].")...)},
-	{commands: []string{"har stats"}, fields: append([]jsonField{
-		{".total", "number", "Capture entries before filtering, including unusable URLs."},
-		{".matched", "number", "Entries matching request filters before metric selection and ranking."},
-		{".metrics", "array", "Indicators in catalog order unless ranked. Zero counts appear by default."},
-	}, groupedJSONFields("har stats", ".metrics[].")...)},
-	{commands: []string{"har statuses"}, fields: append([]jsonField{
-		{".byHost", "boolean", "True when each hostname forms a separate group per status."},
-		{".byMethod", "boolean", "True when each method forms a separate group per status."},
-		{".statuses", "array", "Status groups after threshold and ranking, with unknown sorting after numeric codes on ties."},
-	}, groupedJSONFields("har statuses", ".statuses[].")...)},
-	{commands: []string{"har hosts"}, fields: []jsonField{
-		{".hosts", "array", "Hosts left after minimum count and ranking, in hostname order unless ranked."},
-		{".hosts[].host", "string", "Lowercase hostname shared by all ports and schemes."},
-		{".hosts[].count", "number", "All matching entries for this host, including unknown responses."},
-		{".hosts[].informational", "number", "Responses with an informational status (100–199)."},
-		{".hosts[].success", "number", "Successful HTTP responses (200–299). Application errors can still occur."},
-		{".hosts[].redirect", "number", "Redirection statuses (300–399), including 304 Not Modified."},
-		{".hosts[].clientError", "number", "Client errors (400–499), including rate limiting with 429."},
-		{".hosts[].serverError", "number", "Server errors (500–599), including gateway failures."},
-		{".hosts[].unknown", "number", "Entries without a status or with one outside 100–599."},
-	}},
-	{commands: []string{"har summarize"}, fields: []jsonField{
-		{".endpoints", "array", "Array of endpoint groups after any count threshold and ranking."},
-		{".endpoints[].host", "string", "Lowercase hostname without the port."},
-		{".endpoints[].method", "string", "HTTP method normalized to uppercase."},
-		{".endpoints[].path", "string", "Escaped URL path without the query or fragment."},
-		{".endpoints[].count", "number", "Requests for this host, method and path after filtering. Different statuses can share a count."},
-		{".endpoints[].hints", "array?", "Optional list of indicators observed across the group. No header values are included."},
-	}},
-	{commands: []string{"har graphql"}, fields: []jsonField{
-		{".ops", "array", "Array of named operations after count filtering and ranking."},
-		{".ops[].operationName", "string", "Name from the JSON body, grouped separately for each path."},
-		{".ops[].path", "string", "Escaped path. Matching hosts with the same path and operation name share a group."},
-		{".ops[].count", "number", "Requests with this operation name and path, independent of variable values."},
-		{".ops[].variableKeys", "array?", "Sorted top-level variable names across the group. Omitted when empty."},
-		{".unknown", "array?", "Optional array of distinct unnamed query paths. Positive --top or --min-count excludes these."},
-		{".unknown[]?.path", "string", "One escaped path with an unnamed query. No frequency is recorded."},
-	}},
 	{commands: []string{"auth status"}, fields: []jsonField{
 		{".account_id", "string?", "Account identifier when available. Keep it private."},
 		{".api_headers_count", "number", "Number of configured API header values that contain non-whitespace text."},
@@ -322,16 +210,11 @@ var fieldGuide = []fieldSection{
 		{".checks[].code", "string?", "Diagnostic code for doctor explain, when assigned."},
 		{".checks[].message", "string", "Human-readable observation. Prefer code and status for branching."},
 		{".checks[].hint", "string?", "Suggested next step when the check has recovery guidance."},
-		{".counts", "object", "Check totals before repairs. Repair attempts have separate outcomes."},
+		{".counts", "object", "Check totals."},
 		{".counts.ok", "number", "Number of successful checks."},
 		{".counts.warn", "number", "Number of warnings. Warnings alone do not cause a failing exit."},
 		{".counts.fail", "number", "Number of failed checks, each of which makes Doctor exit unsuccessfully."},
 		{".suggested_fixes", "array", "Distinct suggested commands from nonpassing checks. A suggestion does not mean it ran."},
-		{".applied_fixes", "array?", "Repair attempts made with --fix --apply. Omitted when none were attempted."},
-		{".applied_fixes[]?.action", "string", "Identifier of the attempted repair."},
-		{".applied_fixes[]?.command", "string", "Command associated with the attempted repair."},
-		{".applied_fixes[]?.status", "string", "Repair outcome. A failed repair can produce exit 1 independently of check counts."},
-		{".applied_fixes[]?.message", "string", "Details of the repair outcome."},
 	}},
 	{commands: []string{"doctor explain"}, fields: []jsonField{
 		{".code", "string", "Diagnostic identifier supplied for the single-code lookup."},
@@ -344,7 +227,7 @@ var fieldGuide = []fieldSection{
 		{".[].title", "string", "Short label for a matching diagnostic."},
 		{".[].description", "string", "Catalog description searched along with the code and title."},
 	}},
-	{commands: []string{"setup", "setup run", "setup auth", "setup check", "setup verify"}, fields: []jsonField{
+	{commands: []string{"setup", "setup run", "setup check", "setup verify"}, fields: []jsonField{
 		{".command", "string", "Selected setup subcommand. Bare setup uses run."},
 		{".mode", "string", "Prompt policy. JSON output selects agentic mode without interactive prompts."},
 		{".status", "string", "Aggregate result. A warning or skipped step can yield warn even on exit 0."},

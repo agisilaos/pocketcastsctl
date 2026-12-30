@@ -42,10 +42,7 @@ func plainLayouts() []plainSection {
 		{[]string{"web status"}, "--details", "keys", []plainField{
 			{"state", "State of the selected Web Player tab."},
 		}},
-		{[]string{"web tabs"}, "", "line", []plainField{
-			{"url", "One tab URL per line across all sites. An empty list writes nothing. URLs can be private."},
-		}},
-		{[]string{"setup", "setup run", "setup auth", "setup check", "setup verify"}, "", "keys", []plainField{
+		{[]string{"setup", "setup run", "setup check", "setup verify"}, "", "keys", []plainField{
 			{"status", "Overall result. A warning can include skipped steps."},
 			{"mode", "Plain output disables prompts and uses agentic mode."},
 			{"command", "Setup subcommand. Bare setup reports run."},
@@ -102,15 +99,9 @@ func plainLayouts() []plainSection {
 		}},
 		{[]string{"doctor"}, "", "row", []plainField{
 			{"status", "Check result before any repairs."},
-			{"id", "Check identifier. Repair rows use doctor_fix instead."},
+			{"id", "Check identifier."},
 			{"code", "Diagnostic code for doctor explain."},
 			{"message", "Check result text with tabs and line breaks collapsed."},
-		}},
-		{[]string{"doctor"}, "--fix --apply", "row", []plainField{
-			{"status", "Repair result, appended after the check rows."},
-			{"id", "Literal doctor_fix distinguishes this row from a check."},
-			{"action", "Repair action name in place of a diagnostic code."},
-			{"message", "Repair outcome, including skipped work."},
 		}},
 		{[]string{"doctor explain"}, "", "row", []plainField{
 			{"code", "Diagnostic code being explained."},

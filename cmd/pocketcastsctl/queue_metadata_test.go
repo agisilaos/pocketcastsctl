@@ -2,6 +2,7 @@ package main
 
 import (
 	"net/http"
+	"pocketcastsctl/internal/config"
 	"strings"
 	"testing"
 )
@@ -41,19 +42,21 @@ func TestQueuePeriodsAndRepeats(t *testing.T) {
  {"uuid":"`+firstID+`","title":"Other"},
  {"uuid":"`+continueA+`","title":"Later","published":"2021-01-01T01:00:00+02:00","playedUpTo":8}
  ]}`, func(http.ResponseWriter, *http.Request) { t.Error("unexpected lookup") })
-	for args, want := range map[string]string{
-		"periods --columns period,total": "2021-01\t2\ninvalid\t1\nmissing\t1\n2020-12\t1\n",
-		"periods --period week --top 1 --columns period,total,unique_episodes,date_only":                  "2020-W53\t3\t1\t2\n",
-		"periods --period hour --publication dated --columns period,total":                                "date_only\t2\n23\t1\n",
-		"repeats --columns positions,adjacent_pairs,longest_run,largest_gap,title_variants,saved_seconds": "[1,2,5]\t1\t2\t2\t2\t8\n",
-		"repeats --offset 1 --columns positions,largest_gap --jsonl":                                      "{\"largest_gap\":2,\"positions\":[2,5]}\n",
-		"repeats --limit 1 --json":                           "[]\n",
-		"repeats --min-count 4 --header --columns positions": "positions\n",
-	} {
-		code, out, diag := runForTest(t, strings.Fields("queue api "+args), "")
-		if code != 0 || out != want || diag != "" {
-			t.Errorf("%s: %d %q %q", args, code, out, diag)
-		}
+	cli := newInvocation("pc")
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err := cli.loadCompleteQueue(t.Context(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := newQueuePage(len(snapshot.Episodes), 0, 0, nil)
+	if rows := queuePeriods(snapshot, page, "week", 0, 1); len(rows) != 1 || rows[0].Period != "2020-W53" || rows[0].DateOnly != 2 {
+		t.Fatal(rows)
+	}
+	if rows := queueRepeats(snapshot, page, 0, 0); len(rows) != 1 || rows[0].LongestRun != 2 || rows[0].LargestGap != 2 || rows[0].TitleVariants != 2 {
+		t.Fatal(rows)
 	}
 }
 

@@ -268,8 +268,6 @@ func (s NowSnapshot) SuggestedCommands() [][]string {
 	switch s.Web.State {
 	case browsercontrol.PlaybackStatePaused:
 		add("web", "toggle")
-	case browsercontrol.PlaybackStatePlaying:
-		add("web", "next")
 	}
 	switch s.Local.Status {
 	case LocalPaused:

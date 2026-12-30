@@ -107,9 +107,6 @@ func outputFixture(t *testing.T) invocation {
 func TestJSONOutputFailure(t *testing.T) {
 	cli := outputFixture(t)
 	t.Chdir(t.TempDir())
-	if err := os.WriteFile("sample.har", []byte(`{"log":{"entries":[]}}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
 
 	for _, tc := range []struct {
 		command, browserOutput, want string
@@ -123,10 +120,7 @@ func TestJSONOutputFailure(t *testing.T) {
 		{command: "now --json", browserOutput: richWebPlaybackSnapshotJSON},
 		{command: "local status --json"},
 		{command: "web status --json", browserOutput: richWebPlaybackSnapshotJSON},
-		{command: "web tabs --json", browserOutput: `[]`, want: "[]\n"},
 		{command: "queue ls --json", browserOutput: `[{"title":"Example","href":"example"}]`},
-		{command: "har summarize --json sample.har"},
-		{command: "har graphql --json sample.har"},
 		{command: "auth status --json"},
 		{command: "auth verify --json"},
 		{command: "setup check --json"},
@@ -159,36 +153,6 @@ func checkWriteFailure(t *testing.T, cli invocation, args []string, wantCode int
 		t.Errorf("closed stdout: exit %d, stderr %q, want exit %d and one write diagnostic", code, diag.String(), wantCode)
 	}
 	return diag.String()
-}
-
-func TestDoctorRepairOutputFailure(t *testing.T) {
-	for _, mode := range []string{"--json", "--plain"} {
-		t.Run(mode, func(t *testing.T) {
-			cli := newInvocation("pc")
-			cli.setupEnvironmentForTest(t, false, false)
-			diag := checkWriteFailure(t, cli, []string{"doctor", "--quick", "--fix", "--apply", mode}, 1)
-			if _, err := os.Stat(config.Path()); err != nil {
-				t.Fatalf("expected doctor to create the config: %v", err)
-			}
-			if !strings.Contains(diag, "config show --saved") {
-				t.Errorf("missing repair recovery hint: %q", diag)
-			}
-		})
-	}
-}
-
-func TestDoctorRepairPlainShortWrite(t *testing.T) {
-	cli := newInvocation("pc")
-	cli.setupEnvironmentForTest(t, false, false)
-	code, checks, stderr := cli.runForTest(t, []string{"doctor", "--quick", "--plain"}, "")
-	if code != 0 || !strings.Contains(checks, "doctor.config.missing") {
-		t.Fatalf("before repair: exit %d, checks %q, stderr %q", code, checks, stderr)
-	}
-	args := []string{"doctor", "--quick", "--fix", "--apply", "--plain"}
-	diag := checkShortWrite(t, cli, args, checks+"ok\tdoctor_fix\t")
-	if _, err := os.Stat(config.Path()); err != nil || !strings.Contains(diag, "config show --saved") {
-		t.Errorf("repair result: config error %v, stderr %q", err, diag)
-	}
 }
 
 func TestAuthOutputFailure(t *testing.T) {
@@ -282,7 +246,6 @@ func TestPlainOutputFailure(t *testing.T) {
 		{"local status --plain", "", "status\tstopped\n"},
 		{"web status --plain", richWebPlaybackSnapshotJSON, "playing\n"},
 		{"web status --details --plain", richWebPlaybackSnapshotJSON, "episode_title\tEpisode 7\n"},
-		{"web tabs --plain", `["https://example.invalid/"]`, "https://example.invalid/\n"},
 		{"queue ls --plain", `[{"title":"Example","href":"example"}]`, "1\tExample\texample\n"},
 		{"auth status --plain", "", "authorization_present\ttrue\n"},
 		{"auth verify --plain", "", "verified\ttrue\n"},
@@ -361,11 +324,8 @@ func TestShellScriptOutputFailure(t *testing.T) {
 func TestHumanReportOutputFailure(t *testing.T) {
 	cli := outputFixture(t)
 	t.Chdir(t.TempDir())
-	if err := os.WriteFile("sample.har", []byte(`{"log":{"entries":[]}}`), 0600); err != nil {
-		t.Fatal(err)
-	}
 	t.Setenv("OSASCRIPT_OUT", `[{"title":"Example","href":"example"}]`)
-	for _, cmd := range []string{"--help", "help play", "help doctor", "queue api --help", "config path --help", "doctor explain doctor.config.missing", "doctor --quick", "config show", "config show --saved", "queue", "local status", "queue ls", "har summarize sample.har", "har graphql sample.har", "auth status", "auth verify", "setup verify"} {
+	for _, cmd := range []string{"--help", "help play", "help doctor", "queue api --help", "config path --help", "doctor explain doctor.config.missing", "doctor --quick", "config show", "config show --saved", "queue", "local status", "queue ls", "auth status", "auth verify", "setup verify"} {
 		t.Run(cmd, func(t *testing.T) {
 			args := strings.Fields(cmd)
 			code, out, diag := cli.runForTest(t, args, "")
@@ -402,15 +362,6 @@ func TestSavedChangeOutputFailure(t *testing.T) {
 				t.Fatal(err)
 			}
 		})
-	}
-}
-
-func TestDoctorRepairHumanOutputFailure(t *testing.T) {
-	cli := newInvocation("pc")
-	cli.setupEnvironmentForTest(t, false, false)
-	diag := checkWriteFailure(t, cli, strings.Fields("doctor --quick --fix --apply"), 1)
-	if !strings.Contains(diag, "after attempting repairs") {
-		t.Errorf("missing repair outcome: %s", diag)
 	}
 }
 

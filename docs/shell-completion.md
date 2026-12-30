@@ -39,14 +39,8 @@ inserted without showing its description. To compare what `--force` changes
 in `config init` and `queue api rm`, run `pocketcastsctl help --flags --force`
 in any shell. Descriptions are stored in the generated script.
 
-For HAR reports, try `har hosts --status ` to compare response ranges
-with `unknown`. Switch to `har hosts --columns ` to see what the
-`unknown` count measures. `--method ` offers common methods with
-descriptions. You can also type an exact status such as `429`.
-
 To turn off a switch, type `pocketcastsctl now --watch=f` and press Tab.
-An explicit `=` offers boolean values for switches. With `doctor --full`
-already set, `--quick=` offers only `false`. A space starts the next
+An explicit `=` offers boolean values for switches. A space starts the next
 argument, so keep the value attached as in `--watch=false`.
 
 For `auth import-browser`, selecting Safari hides `--profile`. Supplying a
@@ -129,8 +123,8 @@ Try pressing Tab after `pocketcastsctl queue api rm <episode-uuid> --d` (replace
 `<episode-uuid>` with a UUID), `pocketcastsctl config show --sa`, or
 `pocketcastsctl web login --browser c`.
 
-After `pocketcastsctl doctor --quick --f`, Tab should offer `--fix` and omit
-`--full`. Completion also hides incompatible `now` modes and picker filters.
+After `pocketcastsctl doctor --quick --f`, Tab should offer `--fix`.
+Completion also hides incompatible `now` modes and picker filters.
 
 To check the two input forms for `queue api add`, type
 `pocketcastsctl queue api add --uuid= --` and press Tab. The shell

@@ -10,7 +10,6 @@ import (
 	"pocketcastsctl/internal/app"
 	"pocketcastsctl/internal/browsercontrol"
 	"pocketcastsctl/internal/config"
-	"pocketcastsctl/internal/har"
 	"pocketcastsctl/internal/pocketcasts"
 )
 
@@ -34,16 +33,11 @@ func TestHelpFieldTypes(t *testing.T) {
 		"doctor explain --list":      []doctorListing{},
 		"setup":                      setupReport{},
 		"setup run":                  setupReport{},
-		"setup auth":                 setupReport{},
 		"setup check":                setupReport{},
 		"setup verify":               setupReport{},
 		"auth verify":                verificationReport{},
 		"now":                        app.NowSnapshot{},
-		"queue inspect":              inspectionReport{},
-		"queue compare":              queueComparison{},
 		"queue api shows":            []showStats{},
-		"queue api periods":          []periodStats{},
-		"queue api repeats":          []repeatStats{},
 		"queue api stats":            queueStats{},
 		"queue api ls":               []pocketcasts.UpNextEpisode{},
 		"queue ls":                   []browsercontrol.QueueItem{},
@@ -52,14 +46,6 @@ func TestHelpFieldTypes(t *testing.T) {
 		"queue api dedupe --dry-run": reorderPreview{},
 		"local status":               localStatusReport{},
 		"web status":                 browsercontrol.PlaybackSnapshot{},
-		"har summarize":              har.Summary{},
-		"har statuses":               har.StatusReport{},
-		"har compare":                har.Comparison{},
-		"har stats":                  har.StatsReport{},
-		"har timeline":               har.TimelineReport{},
-		"har measures":               har.MeasureReport{},
-		"har hosts":                  har.HostReport{},
-		"har graphql":                har.GraphQLOpsSummary{},
 		"auth status":                authStatusReport{},
 	}
 	for name, report := range reports {

@@ -2,10 +2,8 @@ package main
 
 import (
 	"cmp"
-	"encoding/json"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 
 	"pocketcastsctl/internal/pocketcasts"
@@ -168,27 +166,6 @@ func progressLabel(state pocketcasts.ProgressState) string {
 	default:
 		return "unplayed"
 	}
-}
-
-func (r periodStats) cells() []string {
-	n := strconv.Itoa
-	return []string{r.Period, n(r.Total), n(r.UniqueEpisodes), n(r.RepeatedEntries), n(r.Shows), n(r.MissingShow), n(r.Unplayed), n(r.InProgress), n(r.ConflictingProgress), n(r.MissingAudioURL), n(r.MissingPublished), n(r.FirstPosition), n(r.LastPosition), n(r.InvalidPublished), n(r.DateOnly)}
-}
-func (r periodStats) summary() string {
-	return fmt.Sprintf("%s  entries=%d distinct=%d shows=%d unplayed=%d in_progress=%d conflicts=%d", r.Period, r.Total, r.UniqueEpisodes, r.Shows, r.Unplayed, r.InProgress, r.ConflictingProgress)
-}
-
-func (r repeatStats) cells() []string {
-	positions, _ := json.Marshal(r.Positions)
-	seconds := ""
-	if r.SavedSeconds != nil {
-		seconds = strconv.Itoa(*r.SavedSeconds)
-	}
-	n := strconv.Itoa
-	return []string{plainQueueField(r.UUID), n(r.Total), n(r.RepeatedEntries), n(r.FirstPosition), n(r.LastPosition), string(positions), n(r.AdjacentPairs), n(r.LongestRun), n(r.LargestGap), n(r.TitleVariants), n(r.Shows), n(r.PublishedVariants), n(r.AudioVariants), n(r.MissingShow), n(r.MissingAudioURL), n(r.MissingPublished), r.Progress, seconds}
-}
-func (r repeatStats) summary() string {
-	return fmt.Sprintf("%s  copies=%d positions=%v progress=%s", displayField(r.UUID), r.Total, r.Positions, r.Progress)
 }
 
 type queueGroupRow interface {

@@ -14,12 +14,6 @@ func (cli invocation) runQueue(args []string, cfg config.Config) int {
 	if len(args) == 0 || isHelpArg(args[0]) {
 		return cli.runHelp([]string{"queue"})
 	}
-	if args[0] == "inspect" {
-		return cli.runQueueInspect(args[1:])
-	}
-	if args[0] == "compare" {
-		return cli.runQueueCompare(args[1:])
-	}
 	if args[0] == "api" {
 		return cli.runQueueAPI(args[1:], cfg)
 	}
@@ -158,7 +152,7 @@ func (cli invocation) runQueueAPI(args []string, cfg config.Config) int {
 		return cli.runQueueAPIRemove(args[1:], cfg, ctx, serverModified())
 	case "bump", "move", "dedupe":
 		return cli.runQueueAPIReorder(args[0], args[1:], cfg, ctx)
-	case "stats", "shows", "periods", "repeats":
+	case "stats", "shows":
 		return cli.runQueueSummary(ctx, cfg, args[0], args[1:], serverModified())
 	case "ls":
 		return cli.runQueueAPILS(args[1:], cfg, ctx, serverModified())

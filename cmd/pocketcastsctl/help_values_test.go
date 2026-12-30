@@ -51,7 +51,7 @@ func TestHelpValues(t *testing.T) {
 			}
 		}
 	})
-	if len(rows) != 196 {
+	if len(rows) != len(expected) {
 		t.Fatal(len(rows))
 	}
 	for _, r := range rows {
@@ -69,9 +69,6 @@ func TestHelpValues(t *testing.T) {
 	}
 	if len(expected) != 0 {
 		t.Fatal(expected)
-	}
-	if got := run("--values HAR --measure download"); !strings.Contains(got, "receive") || strings.Contains(got, "--rank") {
-		t.Error(got)
 	}
 	if got := run("--json-values --mea"); got != "[]\n" {
 		t.Error(got)

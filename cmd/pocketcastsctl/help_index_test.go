@@ -74,17 +74,7 @@ func TestHelpDirectory(t *testing.T) {
 			t.Errorf("%s: %v", cmd, names)
 		}
 	}
-	layouts = nil // Omitted positions must not inherit values from a previous decode.
-	if err := json.Unmarshal([]byte(query("--json-layout", "--jsonl", "graphql", "number")), &layouts); err != nil || len(layouts) != 1 || layouts[0].Name != "count" || layouts[0].ValueType != "number|null" || !slices.Equal(layouts[0].Options, []string{"--jsonl"}) {
-		t.Fatalf("%v %+v", err, layouts)
-	}
-	if got := query("--layout", "GRAPHQL", "variables"); !strings.Contains(got, "5. variables") {
-		t.Error(got)
-	}
 	if got := query("--layout", "--details", "progress_percent"); !strings.Contains(got, "web status --plain --details") || strings.Contains(got, "web_progress_percent") {
-		t.Error(got)
-	}
-	if got := query("--fields", "HAR", "variablekeys"); !strings.Contains(got, ".ops[].variableKeys") || strings.Contains(got, ".total") {
 		t.Error(got)
 	}
 	if got := query("--fields", "--dry-run", "uuid"); !strings.Contains(got, ".removed_uuids") || strings.Contains(got, ".[].uuid") {
@@ -97,9 +87,6 @@ func TestHelpDirectory(t *testing.T) {
 		t.Error(got)
 	}
 	if got := query("--fields", "now", "queue.in_progress_count"); !strings.Contains(got, "Distinct queued episode IDs") {
-		t.Error(got)
-	}
-	if got := query("--fields", "har", "endpoints[].count"); !strings.Contains(got, "host, method and path") {
 		t.Error(got)
 	}
 	var fields []fieldDescription
@@ -189,9 +176,6 @@ func TestHelpDirectory(t *testing.T) {
 	if got := query("--examples", "QUEUE", "--dry-run"); !strings.Contains(got, "queue api move") || strings.Contains(got, "queue api pick") {
 		t.Error(got)
 	}
-	if got := query("--examples", "--host"); !strings.Contains(got, "--host=") || !strings.Contains(got, "--host pocketcasts.com") {
-		t.Error(got)
-	}
 	if got := query("--examples", "--dry"); !strings.Contains(got, "No examples matched") {
 		t.Error(got)
 	}
@@ -208,7 +192,7 @@ func TestHelpDirectory(t *testing.T) {
 	}
 	for topic := range usageText {
 		switch topic {
-		case "auth", "web", "queue", "queue api", "config", "har", "local":
+		case "auth", "web", "queue", "queue api", "config", "local":
 			continue
 		}
 		if !slices.Contains(names, topic) {
@@ -229,21 +213,5 @@ func TestHelpDirectory(t *testing.T) {
 	}
 	if query("--json", "not-a-topic") != "[]\n" || !strings.Contains(query("--list", "not-a-topic"), "No commands matched") {
 		t.Error("wrong no-match output")
-	}
-	if got := query("--list", "har", "mask"); !strings.Contains(got, "har redact") {
-		t.Error(got)
-	}
-}
-
-func TestHARMinCountFlagNotes(t *testing.T) {
-	const threshold = "Hide groups below a request count."
-	for _, command := range []string{"har hosts", "har statuses", "har summarize"} {
-		if got := flagNote(command, "--min-count"); got != threshold {
-			t.Errorf("%s --min-count: got %q, want %q", command, got, threshold)
-		}
-	}
-	const graphql = threshold + " Positive thresholds exclude unnamed paths."
-	if got := flagNote("har graphql", "--min-count"); got != graphql {
-		t.Errorf("har graphql --min-count: got %q, want %q", got, graphql)
 	}
 }

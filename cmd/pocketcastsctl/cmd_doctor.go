@@ -24,12 +24,11 @@ type doctorCounts struct {
 }
 
 type doctorReport struct {
-	AppliedFixes   []doctorFixResult `json:"applied_fixes,omitempty"`
-	Checks         []doctorCheck     `json:"checks"`
-	Counts         doctorCounts      `json:"counts"`
-	Mode           string            `json:"mode"`
-	Status         string            `json:"status"`
-	SuggestedFixes []string          `json:"suggested_fixes"`
+	Checks         []doctorCheck `json:"checks"`
+	Counts         doctorCounts  `json:"counts"`
+	Mode           string        `json:"mode"`
+	Status         string        `json:"status"`
+	SuggestedFixes []string      `json:"suggested_fixes"`
 }
 
 func (cli invocation) runDoctor(args []string, cfg config.Config) int {
@@ -40,23 +39,13 @@ func (cli invocation) runDoctor(args []string, cfg config.Config) int {
 	fs := cli.commandFlags("doctor")
 	jsonOut := fs.Bool("json", false, "output JSON")
 	plain := fs.Bool("plain", false, "plain tab-separated output")
-	quick := fs.Bool("quick", false, "skip API validation checks")
-	full := fs.Bool("full", false, "run full checks (default). API validation can refresh saved credentials. Use --quick to skip it")
-	fix := fs.Bool("fix", false, "suggest repairs (use --apply to make supported changes)")
-	apply := fs.Bool("apply", false, "apply supported doctor fixes (use with --fix)")
+	quick := fs.Bool("quick", false, "skip API validation checks (default checks can refresh saved credentials)")
+	fix := fs.Bool("fix", false, "suggest repairs without applying them")
 	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
 		return code
 	}
 	if *jsonOut && *plain {
 		fmt.Fprintln(cli.stderr, "doctor: use only one of --json or --plain")
-		return 2
-	}
-	if *quick && *full {
-		fmt.Fprintln(cli.stderr, "doctor: use only one of --quick or --full")
-		return 2
-	}
-	if *apply && !*fix {
-		fmt.Fprintln(cli.stderr, "doctor: --apply requires --fix")
 		return 2
 	}
 	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 0); !ok {
@@ -87,15 +76,11 @@ func (cli invocation) runDoctor(args []string, cfg config.Config) int {
 	if *jsonOut || (*fix && !*plain) {
 		fixes = doctorSuggestedFixes(checks, catalog)
 	}
-	appliedFixes := []doctorFixResult{}
-	if *fix && *apply {
-		appliedFixes = applyDoctorFixes(checks, catalog)
-	}
 
 	var writeErr error
 	if *jsonOut {
 		out := doctorReport{
-			AppliedFixes: appliedFixes, Checks: checks,
+			Checks: checks,
 			Counts: doctorCounts{Fail: failCount, OK: okCount, Warn: warnCount},
 			Mode:   mode, Status: overall, SuggestedFixes: fixes,
 		}
@@ -105,9 +90,6 @@ func (cli invocation) runDoctor(args []string, cfg config.Config) int {
 		for _, c := range checks {
 			fmt.Fprintf(out, "%s\t%s\t%s\t%s\n", c.Status, c.ID, c.Code, plainQueueField(c.Message))
 		}
-		for _, fx := range appliedFixes {
-			fmt.Fprintf(out, "%s\tdoctor_fix\t%s\t%s\n", fx.Status, plainQueueField(fx.Action), plainQueueField(fx.Message))
-		}
 		writeErr = out.err
 	} else {
 		out := cli.checkedStdout()
@@ -116,95 +98,38 @@ func (cli invocation) runDoctor(args []string, cfg config.Config) int {
 		fmt.Fprintf(out, "checks: %d ok, %d warn, %d fail\n", okCount, warnCount, failCount)
 		for _, c := range checks {
 			fmt.Fprintf(out, "[%s] %s: %s\n", strings.ToUpper(c.Status), c.ID, displayField(c.Message))
+			if c.Status != "ok" && c.Code != "" {
+				fmt.Fprintf(out, "      pocketcastsctl doctor explain %s\n", c.Code)
+			}
 			if strings.TrimSpace(c.Hint) != "" {
 				fmt.Fprintf(out, "      next: %s\n", c.Hint)
 			}
 		}
 		if *fix {
+			fixes = slices.DeleteFunc(fixes, func(cmd string) bool {
+				return slices.ContainsFunc(checks, func(c doctorCheck) bool { return strings.Contains(c.Hint, cmd) })
+			})
 			if len(fixes) > 0 {
 				fmt.Fprintln(out, "suggested fixes (dry guidance):")
 				for _, cmd := range fixes {
 					fmt.Fprintln(out, "  ", cmd)
 				}
-			} else {
+			} else if overall == "ok" {
 				fmt.Fprintln(out, "suggested fixes: none")
-			}
-			if *apply {
-				if len(appliedFixes) == 0 {
-					fmt.Fprintln(out, "applied fixes: none")
-				} else {
-					fmt.Fprintln(out, "applied fixes:")
-					for _, fx := range appliedFixes {
-						fmt.Fprintf(out, "  [%s] %s - %s\n", strings.ToUpper(fx.Status), fx.Command, displayField(fx.Message))
-					}
-				}
 			}
 		}
 		writeErr = out.err
 	}
 	if writeErr != nil {
 		format := reportFormat(*jsonOut, *plain)
-		if len(appliedFixes) > 0 {
-			cli.errf("doctor: failed to write %s after attempting repairs: %v. Check config show --saved before retrying.\n", format, writeErr)
-		} else {
-			cli.errf("doctor: failed to write %s: %v\n", format, writeErr)
-		}
+		cli.errf("doctor: failed to write %s: %v\n", format, writeErr)
 		return 1
 	}
 	exitCode := 0
-	if failCount > 0 || hasFailedDoctorFix(appliedFixes) {
+	if failCount > 0 {
 		exitCode = 1
 	}
 	return exitCode
-}
-
-type doctorFixResult struct {
-	Action  string `json:"action"`
-	Command string `json:"command"`
-	Status  string `json:"status"`
-	Message string `json:"message"`
-}
-
-func applyDoctorFixes(checks []doctorCheck, catalog doctorCatalog) []doctorFixResult {
-	actions := planDoctorFixes(checks, catalog)
-
-	results := make([]doctorFixResult, 0, len(actions))
-	for _, action := range actions {
-		res := doctorFixResult{
-			Action:  string(action.Action),
-			Command: action.Command,
-			Status:  "ok",
-		}
-		switch action.Action {
-		case doctorRepairConfigInit:
-			if _, err := os.Stat(config.Path()); err == nil {
-				res.Message = "config already exists; skipped"
-			} else if !errors.Is(err, os.ErrNotExist) {
-				res.Status = "fail"
-				res.Message = fmt.Sprintf("stat config: %v", err)
-			} else if err := config.Init(false); err != nil {
-				res.Status = "fail"
-				res.Message = fmt.Sprintf("write config: %v", err)
-			} else {
-				res.Message = fmt.Sprintf("wrote default config to %s", redactUserPath(config.Path()))
-			}
-		default:
-			res.Status = "fail"
-			res.Message = "unknown fix action"
-		}
-		results = append(results, res)
-	}
-
-	return results
-}
-
-func hasFailedDoctorFix(results []doctorFixResult) bool {
-	for _, r := range results {
-		if r.Status == "fail" {
-			return true
-		}
-	}
-	return false
 }
 
 func (cli invocation) collectDoctorChecks(cfg config.Config, includeAPIValidation bool) ([]doctorCheck, doctorCatalog) {
@@ -452,29 +377,6 @@ func doctorSuggestedFixes(checks []doctorCheck, catalog doctorCatalog) []string 
 	return out
 }
 
-type doctorRepairKind string
-
-const doctorRepairConfigInit doctorRepairKind = "config_init"
-
-type doctorFixAction struct {
-	Action  doctorRepairKind
-	Command string
-}
-
-func planDoctorFixes(checks []doctorCheck, catalog doctorCatalog) []doctorFixAction {
-	actions := []doctorFixAction{}
-	seen := map[doctorRepairKind]bool{}
-	for _, c := range checks {
-		entry := catalog[c.Code]
-		if c.Status == "ok" || entry.Repair == "" || seen[entry.Repair] {
-			continue
-		}
-		seen[entry.Repair] = true
-		actions = append(actions, doctorFixAction{Action: entry.Repair, Command: entry.Commands[0]})
-	}
-	return actions
-}
-
 type doctorExplanation struct {
 	Code        string `json:"code"`
 	Description string `json:"description"`
@@ -589,7 +491,6 @@ type doctorCodeEntry struct {
 	Hint        string
 	Check       string
 	Commands    []string
-	Repair      doctorRepairKind
 }
 
 type doctorCatalog map[string]doctorCodeEntry
@@ -674,7 +575,6 @@ func (cli invocation) doctorCodeCatalogForBrowser(fallbackBrowser string, target
 			Hint:        fmt.Sprintf("run `%s`", initConfig),
 			Check:       "Confirm the destination with `config path` before creating the file.",
 			Commands:    []string{initConfig},
-			Repair:      doctorRepairConfigInit,
 		},
 		"doctor.auth.session_missing": {
 			Title:       "API session missing",

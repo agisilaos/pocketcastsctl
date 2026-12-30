@@ -21,7 +21,7 @@ func TestShortcutTargets(t *testing.T) {
 		{"play 3 --browser chrome", "queue api play 3 --browser chrome"},
 		{"play --search --local 3", "queue api play --search --local 3"},
 		{"play -- --local", "queue api play -- --local"},
-		{"pause", "web pause"}, {"status --details", "web status --details"}, {"next", "web next"}, {"prev", "web prev"}, {"toggle", "web toggle"},
+		{"pause", "web pause"}, {"status --details", "web status --details"}, {"toggle", "web toggle"},
 		{"play --local 3 --from-start", "local play 3 --from-start"},
 		{"pause --local", "local pause"}, {"status --local --json", "local status --json"},
 		{"resume", "local resume"}, {"stop", "local stop"},
@@ -68,7 +68,7 @@ func TestShortcutPlaybackAndQueue(t *testing.T) {
 func TestShortcutsSkipConfigForHelpAndLocalControls(t *testing.T) {
 	cli := newInvocation("pocketcastsctl")
 
-	for _, args := range []string{"help play", "help pause", "help status", "help next", "help alias", "queue --help", "queue --json --help", "play 3 --help", "play --local 3 --help", "status --local --json", "alias zsh", "stop extra", "resume extra", "pause --local extra"} {
+	for _, args := range []string{"help play", "help pause", "help status", "help alias", "queue --help", "queue --json --help", "play 3 --help", "play --local 3 --help", "status --local --json", "alias zsh", "stop extra", "resume extra", "pause --local extra"} {
 		t.Run(args, func(t *testing.T) {
 			t.Setenv(config.EnvConfigPath, filepath.Join(t.TempDir(), "config.json"))
 			code, out, errOut := cli.runForTestWithRunner(t, strings.Fields(args), "", func(cli invocation, argv []string) int {
@@ -199,7 +199,7 @@ func TestShortcutBrowserIsolation(t *testing.T) {
 		t.Fatal(err)
 	}
 	probe := cli.installWebRuntimeProbe(t)
-	for _, name := range []string{"pause", "status", "next", "prev", "toggle"} {
+	for _, name := range []string{"pause", "status", "toggle"} {
 		before := len(probe.controllerOptions)
 		code, _, errOut := cli.runForTest(t, []string{name, "--browser", "safari", "--url-contains", "--local"}, "")
 		if code != 2 || !strings.Contains(errOut, "web controller probe") || len(probe.controllerOptions) != before+1 {
@@ -215,7 +215,7 @@ func TestShortcutBrowserIsolation(t *testing.T) {
 		if args == "stop --help" {
 			want = 0
 		}
-		if code != want || len(probe.controllerOptions) != 5 {
+		if code != want || len(probe.controllerOptions) != 3 {
 			t.Fatalf("unexpected dispatch: %s (%d)", args, code)
 		}
 	}

@@ -6,8 +6,6 @@ import (
 	"strings"
 )
 
-const harReportUsage = " [--host host] [--method verb] [--status code|class|unknown] [--path-prefix /path] [--min-count N] [--top N] [--json|--plain|--jsonl] [--columns names] [--header] (<file.har>|--stdin)"
-
 const queueFilterUsage = " [--limit N] [--offset N] [--search q] [--show-id uuid] [--unplayed|--in-progress] [--since date] [--before date] [--publication state] [--occurrence kind] [--audio state]"
 const queueGroupUsage = " [--min-count N] [--top N] [--json|--plain|--jsonl] [--columns names] [--header]"
 const queueListingUsage = queueFilterUsage + " [--json|--plain|--jsonl|--count|--raw] [--columns names] [--header]\n    --raw ignores --search and --limit. Omit other filters and use zero offset with --raw."
@@ -27,18 +25,11 @@ var usageText = map[string]string{
 	"auth verify":         "pocketcastsctl auth verify [--json|--plain]",
 	"auth logout":         "pocketcastsctl auth logout [--json|--plain]",
 	"web login":           "pocketcastsctl web login [--browser <name>] [--browser-app <app>] [--url url]",
-	"web tabs":            "pocketcastsctl web tabs [--browser <name>] [--browser-app <app>] [--json|--plain]",
 	"web play":            "pocketcastsctl web play [--browser <name>] [--browser-app <app>] [--url-contains needle]",
 	"web pause":           "pocketcastsctl web pause [--browser <name>] [--browser-app <app>] [--url-contains needle]",
 	"web toggle":          "pocketcastsctl web toggle [--browser <name>] [--browser-app <app>] [--url-contains needle]",
-	"web next":            "pocketcastsctl web next [--browser <name>] [--browser-app <app>] [--url-contains needle]",
-	"web prev":            "pocketcastsctl web prev [--browser <name>] [--browser-app <app>] [--url-contains needle]",
 	"web status":          "pocketcastsctl web status [--details] [--json|--plain] [--browser <name>] [--browser-app <app>] [--url-contains needle]",
-	"queue inspect":       "pocketcastsctl queue inspect [--area name] [--metric name] [--show-id uuid] [--samples N]" + queueGroupUsage + " (<export.json>|--stdin)",
-	"queue compare":       "pocketcastsctl queue compare --baseline before.json [--kind name] [--sort-by name] [--min-shift N] [--show-id uuid] [--offset N] [--limit N] [--json|--plain|--jsonl] [--columns names] [--header] (<current.json>|--stdin)",
 	"queue ls":            "pocketcastsctl queue ls [--json|--plain|--jsonl|--count] [--columns names] [--header] [--search q] [--offset N] [--limit N] [--browser <name>] [--browser-app <app>] [--url-contains needle]",
-	"queue api periods":   "pocketcastsctl queue api periods [--period unit]" + queueFilterUsage + queueGroupUsage,
-	"queue api repeats":   "pocketcastsctl queue api repeats" + queueFilterUsage + queueGroupUsage,
 	"queue api shows":     "pocketcastsctl queue api shows" + queueFilterUsage + queueGroupUsage,
 	"queue api stats":     "pocketcastsctl queue api stats" + queueFilterUsage + " [--json|--plain]",
 	"queue api ls":        "pocketcastsctl queue api ls" + queueListingUsage,
@@ -55,32 +46,21 @@ var usageText = map[string]string{
 	"local resume":        "pocketcastsctl local resume",
 	"local stop":          "pocketcastsctl local stop",
 	"local status":        "pocketcastsctl local status [--json] [--plain]",
-	"har timeline":        "pocketcastsctl har timeline [--window width] [--from timestamp] [--until timestamp] [--measure name] [--rank statistic]" + harReportUsage,
-	"har measures":        "pocketcastsctl har measures [--measure name] [--group dimension] [--rank statistic]" + harReportUsage,
-	"har compare":         "pocketcastsctl har compare --baseline before.har [--section name] [--change mode] [--order mode] [--min-delta N]" + harReportUsage,
-	"har stats":           "pocketcastsctl har stats [--section name]" + harReportUsage,
-	"har statuses":        "pocketcastsctl har statuses [--by-host] [--by-method]" + harReportUsage,
-	"har hosts":           "pocketcastsctl har hosts" + harReportUsage,
-	"har summarize":       "pocketcastsctl har summarize" + harReportUsage,
-	"har graphql":         "pocketcastsctl har graphql" + harReportUsage,
-	"har redact":          "pocketcastsctl har redact <in.har> <out.har>",
 	"doctor explain":      "pocketcastsctl doctor explain (<code> | --list [terms ...]) [--json|--plain]",
 	"setup":               setupUsage,
 	"setup run":           "pocketcastsctl setup run [--json|--plain] [--no-input]",
 	"setup check":         "pocketcastsctl setup check [--json|--plain] [--no-input]",
-	"setup auth":          "pocketcastsctl setup auth [--json|--plain] [--no-input]",
 	"setup verify":        "pocketcastsctl setup verify [--json|--plain] [--no-input]",
 	"continue":            "pocketcastsctl continue [--dry-run] [--local | [--browser <name>] [--browser-app <app>] [--url-contains needle] [--web-base url]]",
 	"now":                 "pocketcastsctl now [--watch [--interval duration] [--max-updates N] | --interactive | --json | --plain] [--verify-auth]",
 	"completion":          "pocketcastsctl completion <bash|zsh|fish>",
-	"doctor":              "pocketcastsctl doctor [--json|--plain] [--quick|--full] [--fix [--apply]]",
+	"doctor":              "pocketcastsctl doctor [--json|--plain] [--quick] [--fix]",
 	"auth":                "pocketcastsctl auth <login|import-browser|refresh|status|verify|logout>",
 	"config":              "pocketcastsctl config <init|path|show|sources|set>",
-	"web":                 "pocketcastsctl web <login|tabs|play|pause|toggle|next|prev|status> [--browser <name>] [--browser-app <app>]",
+	"web":                 "pocketcastsctl web <login|play|pause|toggle|status> [--browser <name>] [--browser-app <app>]",
 	"queue":               "pocketcastsctl queue" + queueListingUsage,
-	"queue api":           "pocketcastsctl queue api <ls|stats|shows|periods|repeats|add|rm|play|pick|bump|move|dedupe>",
+	"queue api":           "pocketcastsctl queue api <ls|stats|shows|add|rm|play|pick|bump|move|dedupe>",
 	"local":               "pocketcastsctl local <pick|play|pause|resume|stop|status>",
-	"har":                 "pocketcastsctl har <summarize|graphql|hosts|statuses|stats|compare|measures|timeline|redact>",
 }
 
 func (cli commandHost) printUsage(topic string) {
@@ -118,7 +98,6 @@ var customHelp = map[string]func(commandHost){
 	"queue":            commandHost.printQueueHelp,
 	"queue api":        commandHost.printQueueAPIHelp,
 	"local":            commandHost.printLocalHelp,
-	"har":              commandHost.printHARHelp,
 	"completion":       commandHost.printCompletionHelp,
 	"doctor":           commandHost.printDoctorHelp,
 	"setup":            commandHost.printSetupHelp,
@@ -174,8 +153,6 @@ var playbackShortcuts = map[string]string{
 	"play":   "queue api play",
 	"pause":  "web pause",
 	"status": "web status",
-	"next":   "web next",
-	"prev":   "web prev",
 	"toggle": "web toggle",
 	"resume": "local resume",
 	"stop":   "local stop",
@@ -252,143 +229,21 @@ func rewriteAliases(args []string) []string {
 	return args
 }
 
-func (cli commandHost) printRootHelp() {
-	fmt.Fprint(cli.stdout, strings.TrimSpace(`
-pocketcastsctl controls Pocket Casts playback and queue workflows from macOS.
-
-Start here:
-  pocketcastsctl setup
-  pocketcastsctl now
-  pocketcastsctl doctor
-  pocketcastsctl help setup
-
-Common tasks:
-  Check playback and Up Next:
-  pocketcastsctl now
-  pocketcastsctl now --watch --max-updates 3
-
-  Diagnose setup:
-  pocketcastsctl doctor --quick          (skip API validation)
-  pocketcastsctl doctor --fix            (suggest repairs)
-  pocketcastsctl doctor --fix --apply    (can create a missing config)
-
-  Sign in to the API:
-  pocketcastsctl auth login              (email and password)
-  pocketcastsctl auth import-browser --browser dia   (alternative)
-  pocketcastsctl auth verify             (check the active session)
-
-  Everyday shortcuts:
-  pocketcastsctl queue                   (Up Next from the API)
-  pocketcastsctl queue ls                (visible Web Player links)
-  pocketcastsctl continue                (choose unfinished episodes)
-  pocketcastsctl continue --local        (requires mpv)
-  pocketcastsctl play 3                  (Web Player)
-  pocketcastsctl pause                   (Web Player)
-  pocketcastsctl web play                (resume Web Player)
-  pocketcastsctl play --local "Design Engineering"
-  pocketcastsctl pause --local
-  pocketcastsctl resume                  (local)
-  pocketcastsctl status --local
-  pocketcastsctl stop                    (local)
-  pocketcastsctl help alias
-
-  Control playback:
-  pocketcastsctl web status
-  pocketcastsctl web status --details
-  pocketcastsctl web toggle
-  pocketcastsctl web next
-
-  Browse Up Next, then choose a listed episode:
-  pocketcastsctl queue api ls
-  pocketcastsctl play 1 --dry-run       (check the target before playback)
-  pocketcastsctl local play 1           (on this Mac)
-  pocketcastsctl queue api play 1       (Web Player)
-
-Command reference:
-  pocketcastsctl --version
-  pocketcastsctl version
-  `+usageText["now"]+`
-  `+usageText["doctor"]+`
-  `+usageText["doctor explain"]+`
-  `+usageText["setup"]+`
-  `+usageText["auth login"]+`
-  `+usageText["auth import-browser"]+`
-  `+usageText["auth refresh"]+`
-  `+usageText["auth status"]+`
-  `+usageText["auth verify"]+`
-  `+usageText["auth logout"]+`
-  `+usageText["web login"]+`
-  `+usageText["web tabs"]+`
-  pocketcastsctl web <play|pause|toggle|next|prev> [--browser <name>] [--browser-app <app>] [--url-contains needle]
-  `+usageText["web status"]+`
-  pocketcastsctl alias <bash|zsh|fish>   (print optional pc shell function)
-  `+usageText["queue"]+`
-  `+usageText["continue"]+`
-  pocketcastsctl play|pause|status [--local] [options]  (Web Player by default)
-  pocketcastsctl next|prev|toggle         (Web Player)
-  pocketcastsctl resume|stop              (local)
-  `+usageText["queue ls"]+`
-  `+usageText["queue inspect"]+`   (offline indicators)
-  `+usageText["queue compare"]+`   (offline exports)
-  `+usageText["queue api ls"]+`
-  `+usageText["queue api stats"]+`
-  `+usageText["queue api shows"]+`
-  `+usageText["queue api periods"]+`
-  `+usageText["queue api repeats"]+`
-  `+usageText["queue api add"]+`
-  `+usageText["queue api rm"]+`
-  `+usageText["queue api play"]+`
-  `+usageText["queue api pick"]+`
-  `+usageText["queue api bump"]+`
-  `+usageText["queue api move"]+`
-  `+usageText["queue api dedupe"]+`
-  `+usageText["local pick"]+`
-  `+usageText["local play"]+`
-  pocketcastsctl local pause|resume|stop
-  `+usageText["local status"]+`
-  `+usageText["har summarize"]+`   (use --host= to include all hosts)
-  `+usageText["har graphql"]+`     (use --host= to include all hosts)
-  `+usageText["har hosts"]+`   (all hosts by default)
-  `+usageText["har statuses"]+`   (all hosts by default)
-  `+usageText["har stats"]+`   (all hosts, counts only)
-  `+usageText["har compare"]+`   (current minus baseline)
-  `+usageText["har measures"]+`   (all hosts, elapsed milliseconds by default)
-  `+usageText["har timeline"]+`   (one-minute UTC windows by default)
-  `+usageText["har redact"]+`
-  `+usageText["config init"]+`
-  `+usageText["config path"]+`
-  `+usageText["config show"]+`
-  `+usageText["config sources"]+`
-  `+usageText["config set"]+`
-  `+usageText["completion"]+`
-  pocketcastsctl help [command ...]
-  pocketcastsctl help --list|--plain|--json|--examples|--flags|--fields|--json-fields|--json-flags|--json-examples|--layout|--json-layout|--values|--json-values [terms ...]
-  pocketcastsctl help --layout queue --columns   (find selectable columns)
-  pocketcastsctl help --fields queue uuid   (find JSON paths)
-  pocketcastsctl help --flags --force   (compare effects by command)
-  pocketcastsctl help --examples queue --dry-run   (show preview commands)
-  pocketcastsctl help --list queue --dry-run   (find queue commands with previews)
-
-Deprecated shortcut:
-  pocketcastsctl start (use pocketcastsctl setup)
-`)+"\n")
-}
-
 func (cli commandHost) printSetupHelp() {
 	fmt.Fprint(cli.stdout, setupHelpText)
 }
 
-const setupUsage = "pocketcastsctl setup [run|check|auth|verify] [--json|--plain] [--no-input]"
+const setupUsage = "pocketcastsctl setup [check|verify] [--json|--plain] [--no-input]"
 
 const setupHelpText = `Usage:
   ` + setupUsage + `
 
 Recommended first-run flow:
   1. pocketcastsctl setup          Sign in or import a session in a terminal.
-  2. pocketcastsctl queue api ls   Choose a number from Up Next.
+  2. pocketcastsctl queue          Choose a number from Up Next.
   3. If item 1 is listed, choose a player:
-     pocketcastsctl local play 1       On this Mac
-     pocketcastsctl queue api play 1   In a signed-in Web Player tab
+     pocketcastsctl play --local 1     On this Mac
+     pocketcastsctl play 1             In a signed-in Web Player tab
 
   Preview your selection with pocketcastsctl play 1 --dry-run.
   For Web Player controls, sign in separately in the browser and check
@@ -399,14 +254,13 @@ Recommended first-run flow:
   If setup can't find a valid browser session, enter y to switch to email.
 
 Modes:
-  run      Sign in and verify the API session (default). Web Player optional.
-  check    Check the environment, including Web Player requirements.
-  auth     Configure sign-in without the final verification step.
-  verify   Check whether the API accepts the active session.
+  Default  Sign in and verify the API session. Web Player optional.
+  check    Require Web Player readiness. For diagnostic details, use pocketcastsctl doctor --quick.
+  verify   Produce a setup report. For a session check, use pocketcastsctl auth verify.
 
 Automation:
   --json, --plain and --no-input disable prompts. Skipped sign-in exits 0.
-  Check api_verified in run or verify reports, then check Up Next separately.
+  Check api_verified in setup or verify reports, then check Up Next separately.
   For unattended sign-in, see pocketcastsctl help auth login.
 `
 
@@ -457,14 +311,14 @@ func (cli commandHost) printAuthHelp() {
 }
 
 func (cli commandHost) printWebHelp() {
-	cli.printUsageList("web login", "web tabs", "web play", "web pause", "web toggle", "web next", "web prev", "web status")
+	cli.printUsageList("web login", "web play", "web pause", "web toggle", "web status")
 }
 
 const queueReorderNotice = `
-Queue reordering (preview only)
-  bump      Move an episode to the front
-  move      Move an episode to another position
-  dedupe    Remove duplicate episodes
+Preview only · Queue reordering
+  queue api bump      Move an episode to the front
+  queue api move      Move an episode to another position
+  queue api dedupe    Remove duplicate episodes
 
   Use --dry-run to preview changes. These commands never change Up Next.
 `
@@ -511,29 +365,15 @@ Flags:
 `, description, usageText[topic], example, example)
 }
 
-var queueAPITopics = []string{"queue api ls", "queue api stats", "queue api shows", "queue api periods", "queue api repeats", "queue api add", "queue api rm", "queue api play", "queue api pick", "queue api bump", "queue api move", "queue api dedupe"}
-
-func (cli commandHost) printQueueHelp() {
-	cli.printUsageList(append([]string{"queue", "queue ls", "queue inspect", "queue compare"}, queueAPITopics...)...)
-	fmt.Fprint(cli.stdout, queueReorderNotice)
-}
-
-func (cli commandHost) printQueueAPIHelp() {
-	cli.printUsageList(queueAPITopics...)
-	fmt.Fprint(cli.stdout, queueReorderNotice)
-}
-
 func (cli commandHost) printLocalHelp() {
 	cli.printUsageList("local pick", "local play", "local pause", "local resume", "local stop", "local status")
-}
-
-func (cli commandHost) printHARHelp() {
-	cli.printUsageList("har summarize", "har graphql", "har hosts", "har statuses", "har stats", "har compare", "har measures", "har timeline", "har redact")
 }
 
 func (cli commandHost) printCompletionHelp() {
 	cli.printUsage("completion")
 	fmt.Fprint(cli.stdout, `
+Complete commands, flags and values in your shell. Load completion before the optional pc alias.
+
 Install (zsh):
   mkdir -p ~/.zsh/completions
   pocketcastsctl completion zsh > ~/.zsh/completions/_pocketcastsctl
@@ -556,4 +396,52 @@ Install (fish):
 
 func (cli commandHost) printDoctorHelp() {
 	cli.printUsageList("doctor", "doctor explain")
+}
+
+func (cli commandHost) printRootHelp() {
+	fmt.Fprintln(cli.stdout, `pocketcastsctl — Browse Up Next and play podcasts on your Mac.
+
+Get started
+  pocketcastsctl setup           Sign in to Pocket Casts
+  pocketcastsctl queue           List Up Next
+  pocketcastsctl now             Check playback and Up Next
+  pocketcastsctl doctor          Diagnose setup problems
+
+Listen with pocketcastsctl <command>
+                       Web Player          This Mac
+  Play item 1          play 1              play --local 1
+  Unfinished episode   continue            continue --local (requires mpv)
+  Pause                pause               pause --local
+  Resume paused audio  web play            resume
+  Check status         status              status --local
+  Stop                 —                   stop
+
+Explore
+  pocketcastsctl help --list     Browse the command catalog
+  pocketcastsctl help play       See playback options
+  pocketcastsctl help queue      See queue commands and filters
+  pocketcastsctl help <topic>    auth, config, doctor, local, web
+  pocketcastsctl help alias      Set up the optional pc shortcut`)
+}
+
+func (cli commandHost) printQueueHelp() {
+	cli.printUsage("queue")
+	fmt.Fprintln(cli.stdout, `
+Use the numbers from Up Next with pocketcastsctl play 1.
+For listing flags and filters, see pocketcastsctl help queue api ls.
+
+Web Player links
+  pocketcastsctl queue ls   List visible episode links. These numbers are separate from Up Next.
+
+Up Next commands`)
+	cli.printQueueOperations()
+}
+
+func (cli commandHost) printQueueAPIHelp() {
+	cli.printQueueOperations("queue api ls")
+}
+
+func (cli commandHost) printQueueOperations(topics ...string) {
+	cli.printUsageList(append(topics, "queue api stats", "queue api shows", "queue api add", "queue api rm", "queue api play", "queue api pick")...)
+	fmt.Fprint(cli.stdout, queueReorderNotice)
 }

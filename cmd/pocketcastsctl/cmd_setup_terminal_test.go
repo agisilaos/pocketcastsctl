@@ -42,7 +42,7 @@ func TestSetupAuthSwitchToEmail(t *testing.T) {
 	defer server.Close()
 	configureAPIBaseURLForTest(t, server.URL)
 
-	code, stdout, stderr := cli.runSetupTerminal(t, []string{"setup", "auth"}, "2\nsafari\nmaybe\nYES\nperson@example.invalid\ntest-password\n")
+	code, stdout, stderr := cli.runSetupTerminal(t, []string{"setup"}, "2\nsafari\nmaybe\nYES\nperson@example.invalid\ntest-password\n")
 	if code != 0 || !strings.Contains(stdout, "auth login: OK") ||
 		!strings.Contains(stderr, "no valid Pocket Casts session") ||
 		strings.Count(stderr, "email and password instead?") != 2 ||
@@ -170,11 +170,11 @@ func TestSetupBrowserProfileRetry(t *testing.T) {
 	defer server.Close()
 	configureAPIBaseURLForTest(t, server.URL)
 
-	code, _, stderr := cli.runSetupTerminal(t, []string{"setup", "auth"}, "2\nchrome\n9\n\x04")
+	code, _, stderr := cli.runSetupTerminal(t, []string{"setup"}, "2\nchrome\n9\n\x04")
 	if code != 2 || strings.Count(stderr, "Choose a profile:") != 2 || strings.Contains(stderr, "email and password instead?") {
 		t.Fatalf("closed input exit=%d stderr=%q", code, stderr)
 	}
-	code, stdout, stderr := cli.runSetupTerminal(t, []string{"setup", "auth"}, "2\nchrome\ntypo\n2\n")
+	code, stdout, stderr := cli.runSetupTerminal(t, []string{"setup"}, "2\nchrome\ntypo\n2\n")
 	if code != 0 || !strings.Contains(stdout, "auth import-browser: OK") ||
 		strings.Count(stderr, "Choose a profile:") != 2 || strings.Contains(stderr, "email and password instead?") {
 		t.Fatalf("exit=%d stdout=%q stderr=%q", code, stdout, stderr)
@@ -207,7 +207,7 @@ func TestSetupLostSignInConfirmation(t *testing.T) {
 			}))
 			defer server.Close()
 			configureAPIBaseURLForTest(t, server.URL)
-			code, _, diag := cli.runSetupTerminalWithOutput(t, []string{"setup", "auth"}, tc.answers, &shortWriter{limit: 1})
+			code, _, diag := cli.runSetupTerminalWithOutput(t, []string{"setup"}, tc.answers, &shortWriter{limit: 1})
 			if code != 1 || store.saves != 1 || !strings.Contains(diag, "succeeded") || strings.Contains(diag, "next: run") || strings.Contains(diag, "import failed") || strings.Contains(diag, "test-session") {
 				t.Fatalf("exit %d, saves %d, stderr %q", code, store.saves, diag)
 			}

@@ -75,7 +75,6 @@ func TestPlainColumnValidation(t *testing.T) {
 	for _, args := range [][]string{
 		{"queue", "--jsonl", "--raw"}, {"queue", "--jsonl", "--count"}, {"queue", "--jsonl", "--header"}, {"queue", "ls", "--jsonl", "--plain"}, {"queue", "--header", "--raw"}, {"queue", "--columns=uuid", "--count"}, {"queue", "--columns="}, {"queue", "--columns=title, title"},
 		{"queue", "ls", "--columns=uuid"}, {"queue", "ls", "--json", "--header"},
-		{"har", "hosts", "--columns=method", "absent.har"}, {"har", "graphql", "--columns=path,", "absent.har"}, {"har", "summarize", "--header", "--json", "absent.har"},
 	} {
 		code, out, diag := runForTest(t, args, "")
 		if code != 2 || out != "" || diag == "" {

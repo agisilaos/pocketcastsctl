@@ -7,12 +7,11 @@ import (
 	"strings"
 
 	"pocketcastsctl/internal/browsercontrol"
-	"pocketcastsctl/internal/har"
 )
 
 var completionTopics = map[string]string{
 	"help --json-flags":    "Export flag meanings and value hints as JSON.",
-	"help --values":        "Compare choices for queue, HAR and config flags.",
+	"help --values":        "Compare choices for queue and config flags.",
 	"help --json-values":   "Export choices with use cases and commands.",
 	"help --layout":        "Find plain output columns and keys.",
 	"help --json-layout":   "Export plain output layouts as JSON.",
@@ -21,7 +20,6 @@ var completionTopics = map[string]string{
 	"help --fields":        "Find JSON paths, types and optional fields.",
 	"auth":                 "Manage the API session.",
 	"config":               "Inspect and change saved settings.",
-	"har":                  "Analyze or redact a network capture.",
 	"help":                 "Look up commands, flags and examples offline.",
 	"local":                "Control local audio playback.",
 	"queue":                "List Up Next or choose a queue command.",
@@ -49,22 +47,6 @@ func completionTopic(path string) string {
 		}
 	}
 	return path
-}
-
-var harFilterNotes = map[string]string{
-	"1xx":     "Informational responses (100–199).",
-	"2xx":     "Successful responses (200–299).",
-	"3xx":     "Redirection responses (300–399), including 304 Not Modified.",
-	"4xx":     "Client errors (400–499), including 401 and 403.",
-	"5xx":     "Server errors (500–599).",
-	"unknown": "Missing response status or code outside 100–599.",
-	"GET":     "Requests to retrieve a resource.",
-	"POST":    "Requests to submit data for processing.",
-	"PUT":     "Requests to create or replace a resource.",
-	"PATCH":   "Requests to apply partial changes.",
-	"DELETE":  "Requests to remove a resource.",
-	"HEAD":    "Requests for response headers without the body.",
-	"OPTIONS": "Requests for communication options, including CORS preflights.",
 }
 
 func browserNote(name string) string {
@@ -132,16 +114,6 @@ func completionDescriptions(tree completionCommand, codes doctorCatalog) map[str
 			add(flag, flagNote(command, flag))
 			for _, value := range opt.values {
 				switch opt.name {
-				case "measure":
-					add(flag+"|"+value, har.MeasureNote(value))
-				case "rank":
-					for _, field := range plainTables[command].fields {
-						if field.name == value {
-							add(flag+"|"+value, field.note)
-						}
-					}
-				case "method", "status":
-					add(flag+"|"+value, harFilterNotes[value])
 				case "browser":
 					add(flag+"|"+value, browserNote(value))
 				default:

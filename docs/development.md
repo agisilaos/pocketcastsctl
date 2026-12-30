@@ -30,13 +30,12 @@ lists the variables and how to isolate a run.
 
 ### Commands and browser retries
 
-Check the top-level test names in the verbose output. `web login` and
-`web tabs` have their own tests. The last command exercises startup retry
+Check the top-level test names in the verbose output. The last command exercises startup retry
 decisions with a virtual clock.
 
 ```bash
 go test ./cmd/pocketcastsctl -count=1 -v -run '^Test(RunQueueAPIAdd|CLISmokeQueueAPIPlay|PickRequires|QueuePick)'
-go test ./cmd/pocketcastsctl -count=1 -v -run '^TestRunWeb(Login|Tabs)'
+go test ./cmd/pocketcastsctl -count=1 -v -run '^TestRunWebLogin'
 go test ./cmd/pocketcastsctl -count=1 -v -run '^Test(RunAuth|Auth)'
 go test ./cmd/pocketcastsctl -run '^TestPlaybackStart' -count=100
 ```

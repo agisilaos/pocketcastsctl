@@ -144,7 +144,7 @@ func TestDoctorResolvesSavedSessionOncePerRun(t *testing.T) {
 	}
 
 	store.credentials["active"] = authn.Credentials{AccessToken: "current"}
-	code, out, stderr = cli.runForTest(t, []string{"doctor", "--full", "--json"}, "")
+	code, out, stderr = cli.runForTest(t, []string{"doctor", "--json"}, "")
 	if code != 0 || stderr != "" || !strings.Contains(out, "API session verified") || store.loads != 2 || requests.Load() != 1 {
 		t.Fatalf("full doctor: exit %d, additional loads %d, requests %d", code, store.loads-1, requests.Load())
 	}
@@ -286,7 +286,10 @@ func TestDoctorQuickOutputContractAndDryGuidance(t *testing.T) {
 		{ID: "picker_optional", Status: "warn", Code: "doctor.picker.fzf_missing", Message: "fzf not found (interactive picker will use basic prompt)", Hint: "install fzf for a faster picker UX"},
 	}
 	for _, mode := range []string{"quick", "full"} {
-		args := []string{"--" + mode, "--fix", "--json"}
+		args := []string{"--fix", "--json"}
+		if mode == "quick" {
+			args = append(args, "--quick")
+		}
 		exit, stdout, stderr := cli.runForTestWithRunner(t, args, "", func(cli invocation, args []string) int { return cli.runDoctor(args, cfg) })
 		var got map[string]json.RawMessage
 		if exit != 1 || stderr != "" || json.Unmarshal([]byte(stdout), &got) != nil {
@@ -346,16 +349,15 @@ func TestDoctorUsesOneBrowserFallbackObservation(t *testing.T) {
 	}
 	t.Setenv(config.EnvAccessToken, "")
 	t.Setenv(config.EnvConfigPath, filepath.Join(t.TempDir(), "config.json"))
-	exit, stdout, stderr := cli.runForTestWithRunner(t, []string{"--quick", "--fix", "--apply", "--json"}, "", func(cli invocation, args []string) int {
+	exit, stdout, stderr := cli.runForTestWithRunner(t, []string{"--quick", "--fix", "--json"}, "", func(cli invocation, args []string) int {
 		return cli.runDoctor(args, config.Default())
 	})
 	if exit != 1 || stderr != "" || fallbackProbes != 1 {
 		t.Fatalf("exit=%d stderr=%q fallback probes=%d", exit, stderr, fallbackProbes)
 	}
 	var report struct {
-		Checks      []doctorCheck     `json:"checks"`
-		Suggestions []string          `json:"suggested_fixes"`
-		Repairs     []doctorFixResult `json:"applied_fixes"`
+		Checks      []doctorCheck `json:"checks"`
+		Suggestions []string      `json:"suggested_fixes"`
 	}
 	if err := json.Unmarshal([]byte(stdout), &report); err != nil {
 		t.Fatal(err)
@@ -367,9 +369,6 @@ func TestDoctorUsesOneBrowserFallbackObservation(t *testing.T) {
 		if check.Code == "doctor.browser.app_missing" && check.Hint != "run `pocketcastsctl config set browser safari`" {
 			t.Fatalf("fallback hint disagrees: %+v", check)
 		}
-	}
-	if len(report.Repairs) != 1 || report.Repairs[0].Action != "config_init" || report.Repairs[0].Status != "ok" {
-		t.Fatalf("repairs = %+v", report.Repairs)
 	}
 }
 
@@ -389,7 +388,7 @@ func TestDoctorExplainUnrelatedCodeDoesNotProbeBrowsers(t *testing.T) {
 func TestDoctorHelpDistinguishesFixesFromRefresh(t *testing.T) {
 	code, out, stderr := runForTest(t, []string{"doctor", "--help"}, "")
 	help := out + stderr
-	if code != 0 || strings.Contains(help, "no changes are made") || !strings.Contains(help, "--apply") ||
+	if code != 0 || strings.Contains(help, "no changes are made") || strings.Contains(help, "--apply") ||
 		!strings.Contains(help, "default") || !strings.Contains(help, "refresh saved credentials") {
 		t.Fatalf("doctor help does not distinguish suggested fixes and credential refresh: %s", help)
 	}

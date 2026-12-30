@@ -37,7 +37,7 @@ func TestCLISmokeCoreCommands(t *testing.T) {
 			name:        "help",
 			args:        []string{"help"},
 			wantCode:    0,
-			stdoutParts: []string{"Command reference:", "pocketcastsctl now"},
+			stdoutParts: []string{"Get started", "pocketcastsctl now"},
 		},
 		{
 			name:        "now json",

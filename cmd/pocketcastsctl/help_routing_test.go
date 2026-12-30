@@ -19,12 +19,11 @@ func TestHelpExactUsageTopics(t *testing.T) {
 		"config init", "config path", "config show", "config sources", "config set",
 		"auth import-browser", "auth refresh",
 		"auth status", "auth verify", "auth logout",
-		"web login", "web tabs", "web play", "web pause", "web toggle", "web next", "web prev", "web status",
-		"queue ls", "queue inspect", "queue compare", "queue api ls", "queue api stats", "queue api shows", "queue api periods", "queue api repeats", "queue api add", "queue api rm", "queue api play",
+		"web login", "web play", "web pause", "web toggle", "web status",
+		"queue ls", "queue api ls", "queue api stats", "queue api shows", "queue api add", "queue api rm", "queue api play",
 		"queue api pick",
 		"local pick", "local play", "local pause", "local resume", "local stop", "local status",
-		"har summarize", "har graphql", "har hosts", "har statuses", "har stats", "har compare", "har measures", "har timeline", "har redact", "doctor explain",
-		"setup run", "setup check", "setup auth", "setup verify",
+		"setup run", "setup check", "setup verify",
 	}
 	for _, topic := range topics {
 		t.Run(topic, func(t *testing.T) {
@@ -85,14 +84,6 @@ func TestQueueReorderHelp(t *testing.T) {
 }
 
 func TestHelpParentOrdering(t *testing.T) {
-	const previewNotice = `
-Queue reordering (preview only)
-  bump      Move an episode to the front
-  move      Move an episode to another position
-  dedupe    Remove duplicate episodes
-
-  Use --dry-run to preview changes. These commands never change Up Next.
-`
 	tests := []struct {
 		topic string
 		keys  []string
@@ -100,11 +91,8 @@ Queue reordering (preview only)
 	}{
 		{"config", []string{"config init", "config path", "config show", "config sources", "config set"}, ""},
 		{"auth", []string{"auth login", "auth import-browser", "auth refresh", "auth status", "auth verify", "auth logout"}, ""},
-		{"web", []string{"web login", "web tabs", "web play", "web pause", "web toggle", "web next", "web prev", "web status"}, ""},
-		{"queue", []string{"queue", "queue ls", "queue inspect", "queue compare", "queue api ls", "queue api stats", "queue api shows", "queue api periods", "queue api repeats", "queue api add", "queue api rm", "queue api play", "queue api pick", "queue api bump", "queue api move", "queue api dedupe"}, previewNotice},
-		{"queue api", []string{"queue api ls", "queue api stats", "queue api shows", "queue api periods", "queue api repeats", "queue api add", "queue api rm", "queue api play", "queue api pick", "queue api bump", "queue api move", "queue api dedupe"}, previewNotice},
+		{"web", []string{"web login", "web play", "web pause", "web toggle", "web status"}, ""},
 		{"local", []string{"local pick", "local play", "local pause", "local resume", "local stop", "local status"}, ""},
-		{"har", []string{"har summarize", "har graphql", "har hosts", "har statuses", "har stats", "har compare", "har measures", "har timeline", "har redact"}, ""},
 		{"doctor", []string{"doctor", "doctor explain"}, ""},
 	}
 	for _, tt := range tests {
@@ -131,7 +119,7 @@ func TestFirstRunHelp(t *testing.T) {
 		topic string
 		want  []string
 	}{
-		{"setup", []string{"Recommended first-run flow:", "pocketcastsctl queue api ls", "pocketcastsctl local play 1", "pocketcastsctl queue api play 1", "Web Player", "api_verified", "pocketcastsctl help auth login", "switch to email"}},
+		{"setup", []string{"Recommended first-run flow:", "pocketcastsctl queue", "pocketcastsctl play --local 1", "pocketcastsctl play 1", "Web Player", "api_verified", "pocketcastsctl help auth login", "switch to email"}},
 		{"auth login", []string{"--password-stdin", "op read", "pocketcastsctl auth import-browser --browser safari", "pocketcastsctl auth verify --json"}},
 	} {
 		for _, command := range []string{"help " + tt.topic, tt.topic + " --help"} {
@@ -277,5 +265,29 @@ func TestQueueFlagHelpSkipsCredentialSetup(t *testing.T) {
 	code, stdout, stderr := cli.runForTest(t, []string{"queue", "api", "ls", "--help"}, "")
 	if code != 0 || stdout != "" || !strings.Contains(stderr, "-plain") {
 		t.Fatalf("exit=%d stdout=%q stderr=%q", code, stdout, stderr)
+	}
+}
+
+func TestRetiredCommands(t *testing.T) {
+	for _, cmd := range []string{"har", "har timeline", "har summarize", "har hosts", "har stats", "har graphql", "har redact", "har measures", "har statuses", "har compare", "web tabs", "web next", "web prev", "next", "prev", "setup auth", "queue compare", "queue inspect", "queue api periods", "queue api repeats", "doctor --apply", "doctor --full"} {
+		code, _, diag := runForTest(t, strings.Fields(cmd), "")
+		if code != 2 {
+			t.Errorf("%s still accepted: exit %d %q", cmd, code, diag)
+		}
+	}
+}
+
+func TestQueueHelpSeparatesPreviews(t *testing.T) {
+	for _, topic := range []string{"help queue", "help queue api"} {
+		code, out, _ := runForTest(t, strings.Fields(topic), "")
+		usage, preview, ok := strings.Cut(out, "Preview only")
+		if !ok || code != 0 || !strings.Contains(preview, "never change Up Next") {
+			t.Fatal(out)
+		}
+		for _, cmd := range []string{"queue api bump", "queue api move", "queue api dedupe"} {
+			if strings.Contains(usage, cmd) || strings.Count(preview, cmd) != 1 {
+				t.Error(out)
+			}
+		}
 	}
 }

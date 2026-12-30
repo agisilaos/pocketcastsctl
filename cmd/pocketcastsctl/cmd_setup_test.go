@@ -87,7 +87,7 @@ func TestSetupUnavailableKeychain(t *testing.T) {
 	cfg := config.Default()
 	cfg.Auth.SessionKey = "unavailable"
 	writeEffectiveConfigForTest(t, cfg)
-	for _, command := range []string{"setup", "setup --json", "setup check --json", "setup auth --plain"} {
+	for _, command := range []string{"setup", "setup --json", "setup check --json"} {
 		code, stdout, stderr := cli.runForTest(t, strings.Fields(command), "")
 		output := stdout + stderr
 		if code != 1 || !strings.Contains(output, "active Keychain session is unavailable") ||
@@ -138,7 +138,6 @@ func TestSetupReportOutcomes(t *testing.T) {
 		{name: "verify accepted", command: "verify", apiStatus: 200, wantVerified: true, wantStatus: "ok", wantSteps: []string{"verify:ok"}, wantRequests: 1},
 		{name: "warning only check", command: "check", warning: true, wantStatus: "warn", wantSteps: []string{"check:warn"}},
 		{name: "missing auth run", command: "run", missingAuth: true, wantStatus: "warn", wantSteps: []string{"check:warn", "auth:skip"}, wantNext: true},
-		{name: "skipped auth", command: "auth", missingAuth: true, wantStatus: "warn", wantSteps: []string{"auth:skip"}, wantNext: true},
 		{name: "missing osascript", command: "run", blocking: true, apiStatus: 200, wantVerified: true, wantStatus: "warn", wantSteps: []string{"check:warn", "auth:ok", "verify:ok", "ready:ok"}, wantNext: true, wantRequests: 1},
 		{name: "blocking check", command: "check", blocking: true, wantCode: 1, wantStatus: "fail", wantSteps: []string{"check:fail"}},
 		{name: "verify rejected after warning", command: "run", warning: true, apiStatus: 401, wantCode: 1, wantStatus: "fail", wantSteps: []string{"check:warn", "auth:ok", "verify:fail"}, wantRequests: 1},
@@ -209,7 +208,7 @@ func TestSetupReportOutcomes(t *testing.T) {
 					if tt.wantVerified && (!strings.Contains(stdout, "API session verified.") || strings.Contains(stdout, "play 1")) {
 						t.Fatalf("unexpected verification summary: %q", stdout)
 					}
-					if tt.wantVerified && tt.command == "run" && !strings.Contains(stdout, "pocketcastsctl queue api ls") {
+					if tt.wantVerified && tt.command == "run" && !strings.Contains(stdout, "pocketcastsctl queue") {
 						t.Fatalf("missing Up Next action: %q", stdout)
 					}
 					if tt.missingAuth && tt.wantCode == 0 && (!strings.Contains(stdout, "Setup incomplete") ||
@@ -263,7 +262,7 @@ func TestSetupReportOutcomes(t *testing.T) {
 				if verified != wantVerified {
 					t.Fatalf("api_verified=%q, want %q", verified, wantVerified)
 				}
-				if tt.wantVerified && tt.command == "run" && !reflect.DeepEqual(report.Next, []string{"pocketcastsctl queue api ls"}) {
+				if tt.wantVerified && tt.command == "run" && !reflect.DeepEqual(report.Next, []string{"pocketcastsctl queue"}) {
 					t.Fatalf("unexpected verified next steps: %v", report.Next)
 				}
 				if tt.missingAuth && tt.wantCode == 0 && (len(report.Next) != 2 || !strings.Contains(report.Next[0], "--password-stdin") || !strings.Contains(report.Next[1], "auth import-browser")) {
@@ -308,7 +307,7 @@ func TestRejectedEnvironmentTokenRecovery(t *testing.T) {
 	defer server.Close()
 	configureAPIBaseURLForTest(t, server.URL)
 	for _, command := range []string{
-		"setup", "setup --json", "setup verify --plain", "auth verify", "doctor --full --fix",
+		"setup", "setup --json", "setup verify --plain", "auth verify", "doctor --fix",
 		"queue api ls", "queue api play --dry-run 1", "queue api pick --no-play",
 		"queue api bump --dry-run 1", "queue api move --dry-run 1 2", "queue api dedupe --dry-run",
 	} {

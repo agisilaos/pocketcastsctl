@@ -4,7 +4,6 @@ import (
 	"flag"
 	"fmt"
 	"iter"
-	"pocketcastsctl/internal/har"
 	"slices"
 	"strings"
 )
@@ -141,12 +140,6 @@ func flagValueHint(command, name string) string {
 	if name == "setting" {
 		return "Choose one setting from " + strings.Join(sourceSettings, ", ") + "."
 	}
-	if command == "queue api repeats" && name == "min-count" {
-		return "Use --min-count 3 to require at least three matching copies."
-	}
-	if (command == "har timeline" || command == "queue inspect" || command == "har compare" || command == "har measures") && (name == "min-count" || name == "top") {
-		return flagNote(command, "--"+name)
-	}
 	if command == "auth import-browser" && name == "browser" {
 		return "Choose an import source with --browser chrome, --browser dia or --browser safari."
 	}
@@ -194,61 +187,16 @@ func flagValueHint(command, name string) string {
 		return "Choose comma-separated names from " + strings.Join(plainTables[command].names(), ", ") + "."
 	case "since", "before":
 		return "Use a UTC calendar date such as 2026-01-01."
-	case "period":
-		return "Choose " + strings.Join(periodChoices, ", ") + ". Weeks use ISO week-years."
 	case "audio":
 		return "Choose present or missing."
 	case "publication":
 		return "Choose dated, missing or invalid. Date bounds require dated entries."
 	case "occurrence":
 		return "Choose unique, duplicate, first, repeat or last. Duplicate includes the first copy."
-	case "window":
-		return "Choose from " + strings.Join(har.TimelineWindows(), ", ") + "."
-	case "from", "until":
-		return "Supply a timestamp with a zone, for example 2026-01-02T15:04:05Z."
-	case "measure":
-		return "Choose from " + strings.Join(har.MeasureNames(), ", ") + "."
-	case "rank":
-		return "Choose from " + strings.Join(har.MeasureRanks(), ", ") + "."
-	case "group":
-		return "Choose from " + strings.Join(har.MeasureGroups(), ", ") + "."
-	case "area":
-		return "Choose from " + strings.Join(inspectionAreas, ", ") + "."
-	case "metric":
-		return "Use --metric audio_missing or search help --values --metric."
-	case "samples":
-		return "Use --samples 3 for up to three example positions per indicator."
-	case "kind":
-		return "Choose from " + strings.Join(comparisonKinds, ", ") + "."
-	case "sort-by":
-		return "Choose from " + strings.Join(comparisonSorts, ", ") + "."
-	case "min-shift":
-		return "Use --min-shift 2 for shifts of two or more positions."
-	case "baseline":
-		if command == "queue compare" {
-			return "Use --baseline before.json with a current queue export or --stdin."
-		}
-		return "Use --baseline before.har with a current capture file or --stdin."
-	case "change":
-		return "Choose from " + strings.Join(har.ChangeNames(), ", ") + "."
-	case "order":
-		return "Choose from " + strings.Join(har.OrderNames(), ", ") + "."
-	case "min-delta":
-		return "Use --min-delta 2 to ignore count changes smaller than two."
-	case "section":
-		return "Choose a section from " + statsSectionNames + ". For example, --section status."
-	case "status":
-		return "Choose an HTTP code such as 404, a class such as 4xx or unknown."
-	case "method":
-		return "Use an HTTP method such as --method POST."
-	case "path-prefix":
-		return "Start with a slash, for example --path-prefix /api/."
 	case "min-count":
 		return "Use --min-count 2 to hide groups seen only once."
 	case "top":
 		return "Use --top 10 for the ten most frequent groups. Zero keeps the default order."
-	case "host":
-		return "Use a hostname without a scheme, for example --host pocketcasts.com. Use --host= for all hosts."
 	}
 	return ""
 }

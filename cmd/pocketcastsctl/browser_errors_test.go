@@ -246,7 +246,7 @@ func TestDiaRecoveryKeepsSelectedApp(t *testing.T) {
 	for _, active := range []bool{true, false} {
 		running = active
 		_, out, _ := cli.runForTest(t, []string{"doctor", "--quick", "--fix"}, "")
-		if strings.Count(out, login) != 2 || strings.Contains(out, "web login --browser dia`") {
+		if strings.Count(out, login) != 1 || strings.Contains(out, "web login --browser dia`") {
 			t.Errorf("doctor running=%v: %s", running, out)
 		}
 	}

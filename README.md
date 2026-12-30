@@ -45,6 +45,17 @@ Add the directory printed by `go env GOBIN` to your `PATH`. If it’s empty, use
 
 </details>
 
+### Optional pc alias
+
+In Zsh, load [completions](docs/shell-completion.md#zsh) first if you use them. Check for an existing command with `type pc`. If the name is free, load the generated function for this session.
+
+```zsh
+eval "$(pocketcastsctl alias zsh)"
+type pc
+```
+
+Once you confirm that `pc` points to pocketcastsctl, try `pc queue` or `pc now`. See [Bash, Fish and persistent setup](docs/shell-completion.md#optional-pc-alias).
+
 ## Usage
 
 ### Quick start
@@ -130,22 +141,9 @@ Add `pocketcastsctl` before each command. For example, `pocketcastsctl pause --l
 | Pause | `pause` | `pause --local` |
 | Resume | `web play` | `resume` |
 | Check status | `status` | `status --local` |
-| Next episode | `next` | — |
-| Previous episode | `prev` | — |
 | Stop | — | `stop` |
 
 The [shortcuts](docs/playback.md#everyday-shortcuts) `play`, `pause` and `status` default to the Web Player. Put `--local` immediately after the command to target your Mac. The longer `web`, `local` and `queue api` commands still work.
-
-### Optional pc alias
-
-In Zsh, load [completions](docs/shell-completion.md#zsh) first if you use them. Check for an existing command with `type pc`. If the name is free, load the generated function for this session.
-
-```zsh
-eval "$(pocketcastsctl alias zsh)"
-type pc
-```
-
-Once you confirm that `pc` points to pocketcastsctl, try `pc queue` or `pc now`. See [Bash, Fish and persistent setup](docs/shell-completion.md#optional-pc-alias).
 
 <a name="now-playing-cockpit"></a>
 
@@ -273,11 +271,9 @@ Extract episode titles with `jq` in a subshell so the pipeline setting stays loc
 )
 ```
 
-<a name="har-diagnostics"></a>
-
 ## Troubleshooting
 
-[Diagnose a problem](docs/troubleshooting.md#doctor) or [inspect and redact a HAR capture](docs/troubleshooting.md#har-diagnostics).
+[Diagnose a problem](docs/troubleshooting.md#doctor) or [check Web Player permissions](docs/playback.md#permissions-and-browser-behavior).
 
 Run `doctor` to check your API session and browser separately. Use `doctor explain` with a code from the report.
 
@@ -297,6 +293,17 @@ For commands you can adapt, use `pocketcastsctl help --examples queue`.
 See [searchable command help](docs/automation.md#searchable-command-help)
 for script output and flag matching.
 
+<a name="har-diagnostics"></a>
+
+## Upcoming command changes
+
+- The CLI no longer includes `har`, `queue inspect`, `queue compare`, `queue api periods`, `queue api repeats` or `web tabs`. Keep captures private.
+- Use the Web Player directly to skip forward or back. The `next` and `prev` commands and their `web` forms are removed.
+- Use `setup` for guided sign-in or `auth login` for direct sign-in. Standalone `setup auth` is removed.
+- Use `doctor` for full checks and `config init` to create a config. The `--full` and `--apply` flags are removed.
+- Switch from `start` and `getting-started` to `setup` before the next breaking release. Both aliases still warn on stderr.
+- Queue add and removal previews now read Up Next. Regenerate [shell completions](docs/shell-completion.md#update-an-installed-completion-safely) after updating.
+
 ## Upgrading from v0.5.0
 
 A command can exit 1 if it cannot print the full confirmation after changing your session, saving settings or starting local playback. Check stderr before retrying. For example, run `pocketcastsctl local status` before starting an episode again.
@@ -307,7 +314,7 @@ Pass each episode ID to `queue api rm` as a separate argument. An ID containing 
 
 ## Upgrading from v0.4.0
 
-Check the [exit code](docs/automation.md#arguments-and-exit-codes) before using plain output, queue previews or generated shell scripts. In v0.5.0, incomplete output can cause exit 1 even after a command takes effect. Check the Web Player before repeating a command like `web next`. If `har redact` reports that it wrote the file, inspect it before running the command again.
+Check the [exit code](docs/automation.md#arguments-and-exit-codes) before using plain output, queue previews or generated shell scripts. In v0.5.0, incomplete output can cause exit 1 even after a command takes effect. Check the Web Player before repeating a command like `web toggle`.
 
 Use `--json` if you need tabs or line breaks inside fields from `auth`, `setup` or `doctor`. If your scripts set `POCKETCASTS_API_BASE_URL` to spaces or slashes, unset it to use the saved or default endpoint.
 
@@ -328,7 +335,6 @@ Since v0.4.0, [each custom profile has its own playback state](docs/playback.md#
 | Local playback respects saved positions | [Install `mpv`](docs/playback.md#local-playback) to resume or add `--from-start` to `local play` or `local pick` to start over. |
 | [JSON and raw queue writes](docs/automation.md#arguments-and-exit-codes) can fail after an action succeeds | Check the exit status and verify the result before retrying a change. |
 | [Session reports](docs/automation.md#session-and-dashboard-results) distinguish missing credentials from failed lookups | Handle `unavailable` separately from `missing`. Check [`persistence_outcome`](docs/automation.md#partial-changes-to-a-saved-session) after a partial session update. |
-| [HAR redaction](docs/troubleshooting.md#har-diagnostics) now masks page titles | Check copies made with v0.3.0 for private titles before sharing. |
 
 See the [changelog](CHANGELOG.md) for stricter argument checks and [regenerate shell completions](docs/shell-completion.md) to pick up the new suggestions.
 
@@ -377,7 +383,6 @@ The Makefile calls `scripts/changelog-context.sh`, `scripts/release-check.sh` an
 | Configure my browser and preferences | [Configuration](docs/configuration.md) |
 | Enable autocomplete in Zsh, Bash or Fish | [Shell completion](docs/shell-completion.md) |
 | Diagnose problems | [Troubleshooting](docs/troubleshooting.md) |
-| Inspect or redact a browser capture | [HAR diagnostics](docs/troubleshooting.md#har-diagnostics) |
 | Find the code behind a command | [Architecture and decisions](docs/README.md) |
 | Build, test or contribute | [Development](docs/development.md) |
 

@@ -8,7 +8,7 @@ Browse, search and manage your Pocket Casts queue.
 
 ## Browse the queue
 
-Run `pocketcastsctl queue api shows --top 5` to see which podcasts have the most entries. Use `pocketcastsctl queue api repeats` to find duplicate episodes and their positions without changing Up Next. See [filters and paging](automation.md#filter-and-page-a-queue) and [queue statistics](automation.md#summarize-up-next).
+Run `pocketcastsctl queue api shows --top 5` to see which podcasts have the most entries. Use `pocketcastsctl queue --occurrence repeat --columns position,title,uuid` to find repeated episodes. See [filters and paging](automation.md#filter-and-page-a-queue) and [queue statistics](automation.md#summarize-up-next).
 
 This path calls Pocket Casts’ private API (`up_next/list`, `up_next/play_next`, and `up_next/remove`) with the active API session.
 

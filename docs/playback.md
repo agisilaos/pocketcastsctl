@@ -83,19 +83,16 @@ Open and sign into the Web Player, then control it independently from API authen
 
 ```bash
 pocketcastsctl web login --browser dia
-pocketcastsctl web tabs --browser chrome
 pocketcastsctl web status
 pocketcastsctl web status --details
 pocketcastsctl web status --json
 pocketcastsctl web toggle
-pocketcastsctl web next
 ```
 
-In v0.5.0, `web status` and `web tabs` exit 1 if they cannot write the full
+`web status` exits 1 if it cannot write the full
 result. A playback control can also exit 1 after the browser clicks it.
 If stderr says the confirmation failed, check the Web Player before retrying.
-Repeating `web toggle` can undo the first click, and repeating `web next`
-can advance playback twice.
+Repeating `web toggle` can undo the first click.
 
 In v0.5.0, `play`, `queue api play`, `queue api pick` and non-interactive
 `continue` can also fail after clicking Play in the Web Player. If the
@@ -192,7 +189,7 @@ still reads the Web Player tab.
 
 `play`, `pause` and `status` default to the Web Player even when local audio is active.
 Put `--local` immediately after the command to select local playback.
-`next`, `prev` and `toggle` always target the Web Player.
+`toggle` always targets the Web Player.
 Preview either route with `play 3 --dry-run` or `play --local 3 --dry-run`.
 [Check the exit status](queue.md#browse-the-queue) before relying on a preview.
 The longer `local`, `web` and `queue api` commands remain available.

@@ -32,10 +32,6 @@ func (cli invocation) runQueueSummary(ctx context.Context, cfg config.Config, re
 	var table *tableOptions
 	var top, minCount int
 	jsonHelp, plainHelp := "print a JSON object with all counts and matching positions", "print a metric name and integer separated by a tab per line"
-	period := "month"
-	if report == "periods" {
-		registerChoice(fs, "period", &period, periodChoices, "group by UTC publication period")
-	}
 	if report != "stats" {
 		table = registerTable(fs)
 		fs.IntVar(&top, "top", 0, "show the N largest groups, breaking ties by first position")
@@ -85,10 +81,6 @@ func (cli invocation) runQueueSummary(ctx context.Context, cfg config.Config, re
 	switch report {
 	case "shows":
 		return printQueueGroups(cli.commandHost, queueShows(snapshot, page, minCount, top), table, *jsonOut, *plain, "No podcast groups matched.")
-	case "periods":
-		return printQueueGroups(cli.commandHost, queuePeriods(snapshot, page, period, minCount, top), table, *jsonOut, *plain, "No publication periods matched.")
-	case "repeats":
-		return printQueueGroups(cli.commandHost, queueRepeats(snapshot, page, minCount, top), table, *jsonOut, *plain, "No repeated episodes matched.")
 	}
 	stats := summarizeQueue(snapshot, page)
 	if *jsonOut {
