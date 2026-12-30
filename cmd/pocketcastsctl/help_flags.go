@@ -11,12 +11,10 @@ import (
 // The command synopsis determines where a flag is available. These notes
 // describe its effect, including exceptions to the common meaning.
 var flagNotes = map[string]string{
-	"--setting":   "Limit the source report to one setting. Run config sources to list names.",
-	"--overrides": "Show only settings selected by the environment, even without saved values.",
-	"--since":     "Include episodes published on or after the given UTC date.",
-	"--before":    "Exclude episodes published on or after the given UTC date. Undated entries are omitted.",
-	"--jsonl":     "Write one JSON object per row. Use --columns to select keys and omit --header.",
-	"--header":    "Start plain output with column names. Omit JSON, JSON Lines and count modes.",
+	"--since":  "Include episodes published on or after the given UTC date.",
+	"--before": "Exclude episodes published on or after the given UTC date. Undated entries are omitted.",
+	"--jsonl":  "Write one JSON object per row. Use --columns to select keys and omit --header.",
+	"--header": "Start plain output with column names. Omit JSON, JSON Lines and count modes.",
 
 	"--count":          "Print only the number of matches on this page, including zero.",
 	"--offset":         "Skip N matches before applying the limit. Numbered rows retain original positions.",

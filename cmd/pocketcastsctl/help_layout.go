@@ -16,6 +16,12 @@ type plainSection struct {
 
 func plainLayouts() []plainSection {
 	sections := []plainSection{
+		{[]string{"config sources"}, "", "row", []plainField{
+			{"setting", "Stable setting name."},
+			{"source", "Selected layer or credential source before command flags."},
+			{"saved", "File presence or saved value status."},
+			{"environment", "Variable name, even if inactive. Empty for saved-only settings."},
+		}},
 		{[]string{"now"}, "", "keys", []plainField{
 			{"generated_at", "Snapshot time in RFC3339 format with a time zone."},
 			{"web_status", "Web Player state for this snapshot."},

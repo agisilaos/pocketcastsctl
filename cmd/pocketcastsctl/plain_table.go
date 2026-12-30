@@ -29,13 +29,6 @@ var (
 )
 
 var plainTables = map[string]tableLayout{
-	"config sources": {4, []plainField{
-		{"setting", "Stable name accepted by --setting."},
-		{"source", "Selected layer or credential source before command flags. No availability check."},
-		{"saved", "File presence for profile, absent, empty or set for saved fields, n/a for derived settings."},
-		{"environment", "Variable name, even if inactive. Empty for saved-only settings."},
-		{"description", "What this setting controls."},
-	}},
 	"queue shows": {9, []plainField{
 		{"podcast", "Podcast ID using the first matching spelling, or an empty string for entries without an ID."},
 		{"total", "Matching entries for this podcast."},

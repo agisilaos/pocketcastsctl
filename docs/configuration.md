@@ -33,6 +33,8 @@ values actually present in the file. `config set browser` persists the Web
 Player browser and clears a stale application-name override. `config init`
 creates a missing config and refuses to replace an existing file.
 
+Use `pc config sources` to see which settings come from defaults, the file or the environment without printing their values. Use `--plain` for four tab-separated columns or `--json` to include descriptions. See [filtering examples](automation.md#trace-configuration-without-printing-values).
+
 ## Recover a damaged configuration
 
 Check `pocketcastsctl config path` first. If it points to a directory or an

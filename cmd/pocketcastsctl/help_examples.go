@@ -9,8 +9,8 @@ import (
 // These are displayed as text only. Keep the arguments literal so examples
 // can be checked against the CLI without shell expansion.
 var helpExamples = []struct{ task, args string }{
-	{"List active configuration overrides without showing their values.", "config sources --overrides --header"},
-	{"Check the credential source without opening Keychain.", "config sources --setting credential --json"},
+	{"List configuration sources without showing values.", "config sources --plain"},
+	{"Inspect setting origins and descriptions without opening Keychain.", "config sources --json"},
 	{"Inspect effective browser settings including environment overrides.", "config show --json"},
 	{"Locate the configuration file before editing it.", "config path"},
 	{"Inspect saved settings without defaults or environment overrides.", "config show --saved --json"},

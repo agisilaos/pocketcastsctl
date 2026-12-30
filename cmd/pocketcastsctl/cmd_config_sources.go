@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"slices"
 
 	"pocketcastsctl/internal/authutil"
 	"pocketcastsctl/internal/config"
@@ -18,8 +17,6 @@ type sourceRow struct {
 	Environment string `json:"environment"`
 	Description string `json:"description"`
 }
-
-var sourceSettings = []string{"profile", "browser", "browser_app", "url_contains", "api_base_url", "api_headers", "auth", "credential", "queue_cache"}
 
 func stringSource(name, env string, saved *string, description string) sourceRow {
 	row := sourceRow{name, "default", "absent", env, description}
@@ -77,10 +74,6 @@ func (cli invocation) runConfigSources(args []string) int {
 	fs := cli.commandFlags("config sources")
 	jsonOut := fs.Bool("json", false, "write an array of setting sources")
 	plain := fs.Bool("plain", false, "write tab-separated sources")
-	overrides := fs.Bool("overrides", false, "only show settings selected by the environment")
-	var setting string
-	registerChoice(fs, "setting", &setting, sourceSettings, "limit output to one setting")
-	table := registerTable(fs)
 	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
 		return code
 	}
@@ -91,37 +84,21 @@ func (cli invocation) runConfigSources(args []string) int {
 		cli.errf("%s: choose either --json or --plain\n", fs.Name())
 		return 2
 	}
-	if err := table.selectRows(plain, *jsonOut); err != nil {
-		cli.errf("%s: %v\n", fs.Name(), err)
-		return 2
-	}
 	saved, err := config.LoadSourceInputs()
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		cli.errf("%s: cannot read or parse configuration. Check config path and the saved file.\n", fs.Name())
 		return 1
 	}
-	rows := slices.DeleteFunc(configSources(saved, err == nil), func(r sourceRow) bool {
-		return (setting != "" && setting != r.Setting) || (*overrides && r.Source != "environment")
-	})
+	rows := configSources(saved, err == nil)
 	if *jsonOut {
 		return cli.renderJSON(fs.Name(), rows)
 	}
 	out := cli.checkedStdout()
-	if *plain {
-		if err := table.writeHeader(out); err != nil {
-			return cli.tableStatus(table, err)
-		}
-		for _, r := range rows {
-			if err := table.writeRow(out, r.Setting, r.Source, r.Saved, r.Environment, r.Description); err != nil {
-				return cli.tableStatus(table, err)
-			}
-		}
-		return cli.tableStatus(table, out.err)
-	}
-	if len(rows) == 0 {
-		fmt.Fprintln(out, "No matching environment overrides.")
-	}
 	for _, r := range rows {
+		if *plain {
+			fmt.Fprintf(out, "%s\t%s\t%s\t%s\n", r.Setting, r.Source, r.Saved, r.Environment)
+			continue
+		}
 		fmt.Fprintf(out, "%-14s %-14s saved=%-8s %s\n", r.Setting, r.Source, r.Saved, r.Environment)
 		fmt.Fprintf(out, "  %s\n", r.Description)
 	}

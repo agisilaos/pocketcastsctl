@@ -125,9 +125,7 @@ file stops the report with exit 1. Check `config path` locally before sharing lo
 `source` shows the layer selected before command-specific flags. For the four
 string settings, a nonempty environment variable wins over a nonempty saved
 string, then defaults apply. Whitespace counts. `environment` names the variable
-even when inactive. `--overrides` includes active variables even when there
-is no saved setting, including a custom profile path. With no matches,
-`--json` returns `[]` and `--jsonl` writes no lines.
+even when inactive. The report always includes all nine settings.
 
 `saved` reports file presence for `profile`. For stored settings, `absent`
 includes null, `empty` marks an empty string or object with no populated
@@ -137,9 +135,9 @@ means a session key was selected. Use `auth status` to check availability.
 A `queue_cache` environment source indicates opt-in, independent of cache hits.
 
 ```sh
-pocketcastsctl config sources --overrides --columns setting,environment --header
-pocketcastsctl config sources --setting credential --json
-pocketcastsctl config sources --setting browser --columns source,saved --jsonl
+pocketcastsctl config sources --plain
+pocketcastsctl config sources --json | jq '.[] | select(.setting == "credential")'
+pocketcastsctl config sources --json | jq '.[] | select(.source == "environment")'
 ```
 
 ## Output modes
@@ -261,20 +259,6 @@ before retrying. Since v0.4.0, JSON and plain `auth` error reports include
 
 ## Look up plain output
 
-`help --values` compares choices for queue filters and `config sources --setting`.
-It runs offline. Search by command word, exact flag, value fragment or use
-case. Words must all match the same row. The guide covers selected fixed
-lists. For free-form arguments and other options, use `help --flags`.
-
-```sh
-pocketcastsctl help --values --setting
-pocketcastsctl help --json-values --setting
-```
-
-`--json-values` returns an array ordered by flag then value. Each item
-includes `flag`, `value`, `guidance` and the canonical `commands` that
-accept the choice. No matches produce `[]`.
-
 `help --layout` describes `--plain` output offline. Search by
 command, field, description or format. Options match whole tokens.
 Use `--columns` as a search term to find only selectable tables.
@@ -305,7 +289,7 @@ error may exit before any report is available.
 ## Export JSON Lines
 
 Use `help --layout --jsonl` for the supported reports, including
-`queue shows` and `config sources`. Add `--jsonl` to write one
+`queue` and `queue shows`. Add `--jsonl` to write one
 compact object per table row. It uses the same
 display values and default columns as `--plain`. Use `--columns` to
 select keys. Key order is unspecified. Omit `--header` and other output

@@ -28,13 +28,13 @@ func groupedJSONFields(command, prefix string) []jsonField {
 // Shared fields appear once. Modifiers distinguish reports with different
 // shapes, such as a single Doctor explanation and a list of diagnostics.
 var fieldGuide = []fieldSection{
-	{commands: []string{"help"}, modifier: "--json-values", fields: []jsonField{
-		{".[].flag", "string", "Long option accepting this choice."},
-		{".[].value", "string", "Literal argument to pass after the option."},
-		{".[].guidance", "string", "When to choose this value."},
-		{".[].commands", "array", "Canonical commands accepting this flag and value."},
+	{commands: []string{"config sources"}, fields: []jsonField{
+		{".[].setting", "string", "Stable setting name."},
+		{".[].source", "string", "Selected layer or credential source before command flags. No availability check."},
+		{".[].saved", "string", "File presence for profile, absent, empty or set for saved fields, n/a for derived settings."},
+		{".[].environment", "string", "Variable name, even if inactive. Empty for saved-only settings."},
+		{".[].description", "string", "What this setting controls."},
 	}},
-	{commands: []string{"config sources"}, fields: groupedJSONFields("config sources", ".[].")},
 	{commands: []string{"queue shows"}, fields: groupedJSONFields("queue shows", ".[].")},
 	{commands: []string{"help"}, modifier: "--json-layout", fields: []jsonField{
 		{".[].command", "string", "Canonical command path for the plain report."},

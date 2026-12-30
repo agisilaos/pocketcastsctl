@@ -132,9 +132,6 @@ func suggestFlagValue(fs *flag.FlagSet, message string) {
 }
 
 func flagValueHint(command, name string) string {
-	if name == "setting" {
-		return "Choose one setting from " + strings.Join(sourceSettings, ", ") + "."
-	}
 	if command == "auth import-browser" && name == "browser" {
 		return "Choose an import source with --browser chrome, --browser dia or --browser safari."
 	}

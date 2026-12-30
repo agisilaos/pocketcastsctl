@@ -12,6 +12,7 @@ import (
 )
 
 func TestConfigSources(t *testing.T) {
+	sourceSettings := []string{"profile", "browser", "browser_app", "url_contains", "api_base_url", "api_headers", "auth", "credential", "queue_cache"}
 	path := filepath.Join(t.TempDir(), "PRIVATE")
 	t.Setenv(config.EnvConfigPath, path)
 	for _, env := range []string{config.EnvBrowser, config.EnvBrowserApp, config.EnvURLContains, config.EnvAPIBaseURL, config.EnvAccessToken, upnextcache.EnvUpNextCache} {
@@ -25,7 +26,7 @@ func TestConfigSources(t *testing.T) {
 		}
 		return out
 	}
-	if out := run("--setting browser --overrides --json", 0); strings.TrimSpace(out) != "[]" {
+	if out := run("--plain", 0); !strings.Contains(out, "profile\tenvironment\tabsent\tPOCKETCASTS_CONFIG\n") {
 		t.Fatal(out)
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
@@ -52,11 +53,8 @@ func TestConfigSources(t *testing.T) {
 		}
 	}
 	t.Setenv(config.EnvAccessToken, "PRIVATE")
-	if got := run("--setting credential --overrides --columns source --jsonl", 0); got != "{\"source\":\"environment\"}\n" {
-		t.Error(got)
-	}
-	if got := run("--setting browser --header --columns saved,setting", 0); got != "saved\tsetting\nset\tbrowser\n" {
-		t.Error(got)
+	if got := run("--plain", 0); strings.Count(got, "\n") != 9 || !strings.Contains(got, "credential\tenvironment\tn/a\tPOCKETCASTS_ACCESS_TOKEN\n") || !strings.Contains(got, "browser\tenvironment\tset\tPOCKETCASTS_BROWSER\n") {
+		t.Fatal(got)
 	}
 	run("", 0)
 	if b, err := os.ReadFile(path); err != nil || string(b) != data {
@@ -65,12 +63,12 @@ func TestConfigSources(t *testing.T) {
 	t.Setenv(config.EnvAccessToken, "")
 	t.Setenv(config.EnvBrowser, "")
 	write(`{"Auth":{"session_key":"PRIVATE"},"auth":null,"Browser":"PRIVATE","browser":null,"API_HEADERS":{"X":"PRIVATE"},"api_headers":null}`)
-	if got := run("--columns setting,source", 0); !strings.Contains(got, "credential\tkeychain\n") || !strings.Contains(got, "browser\tsaved\n") || !strings.Contains(got, "api_headers\tdefault\n") {
+	if got := run("--plain", 0); !strings.Contains(got, "credential\tkeychain\t") || !strings.Contains(got, "browser\tsaved\t") || !strings.Contains(got, "api_headers\tdefault\t") {
 		t.Fatal(got)
 	}
 	write(`{"browser":42,"PRIVATE":true}`)
 	run("--json", 1)
-	for _, bad := range []string{"--setting unknown", "--plain --json", "--header --jsonl", "--json --columns setting", "extra"} {
+	for _, bad := range []string{"--setting browser", "--overrides", "--plain --json", "--header", "--jsonl", "--columns setting", "extra"} {
 		run(bad, 2)
 	}
 }

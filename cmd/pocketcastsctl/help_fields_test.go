@@ -15,7 +15,6 @@ import (
 
 func TestHelpFieldTypes(t *testing.T) {
 	reports := map[string]any{
-		"help --json-values":   []valueDescription{},
 		"help --json-layout":   []layoutEntry{},
 		"help --json":          []helpEntry{},
 		"help --json-flags":    []flagDescription{},

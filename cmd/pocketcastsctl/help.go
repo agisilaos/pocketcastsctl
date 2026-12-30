@@ -16,7 +16,7 @@ var usageText = map[string]string{
 
 	"config init":         "pocketcastsctl config init [--force]",
 	"config path":         "pocketcastsctl config path\n    Print the path without reading or creating the file. POCKETCASTS_CONFIG overrides the default.",
-	"config sources":      "pocketcastsctl config sources [--setting name] [--overrides] [--json|--plain|--jsonl] [--columns names] [--header]",
+	"config sources":      "pocketcastsctl config sources [--json|--plain]",
 	"config show":         "pocketcastsctl config show [--saved] [--json]",
 	"config set":          "pocketcastsctl config set browser <name>",
 	"auth login":          "pocketcastsctl auth login [--email address] [--password-stdin] [--force] [--no-input] [--json|--plain]",

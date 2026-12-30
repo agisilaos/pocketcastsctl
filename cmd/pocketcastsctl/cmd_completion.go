@@ -85,8 +85,6 @@ func helpCompletion() completionCommand {
 	for _, mode := range helpListModes {
 		values := terms
 		switch mode {
-		case "--values", "--json-values":
-			values = valueTerms()
 		case "--layout", "--json-layout":
 			values = layoutTerms()
 		case "--examples", "--json-examples":
@@ -149,7 +147,7 @@ func completionTreeFor(codes doctorCatalog) completionCommand {
 		}},
 		leaf("setup", onboarding...),
 		{name: "config", children: []completionCommand{
-			leaf("sources", slices.Concat(output, table("config sources"), flags("overrides"), []completionOption{value("setting", sourceSettings...)})...),
+			leaf("sources", output...),
 			leaf("init", flags("force")...), leaf("path"), leaf("show", flags("json", "saved")...),
 			{name: "set", children: []completionCommand{{name: "browser", values: browsers}}},
 		}},

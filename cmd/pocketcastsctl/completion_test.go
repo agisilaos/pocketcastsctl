@@ -247,7 +247,7 @@ func TestCompletionValuesAndScope(t *testing.T) {
 		{"unknown option assignment", []string{"local", "play"}, "--wat=", nil},
 		{"free text assignment", []string{"queue"}, "--search=", nil},
 		{"explicit empty field still conflicts", []string{"queue", "add", "--url="}, "--ep", nil},
-		{"directory modes", []string{"help"}, "--", []string{"--list", "--plain", "--json", "--examples", "--flags", "--fields", "--json-fields", "--json-flags", "--json-examples", "--layout", "--json-layout", "--values", "--json-values"}},
+		{"directory modes", []string{"help"}, "--", []string{"--list", "--plain", "--json", "--examples", "--flags", "--fields", "--json-fields", "--json-flags", "--json-examples", "--layout", "--json-layout"}},
 		{"field option", []string{"help", "--fields"}, "--l", []string{"--list"}},
 		{"layout key", []string{"help", "--layout"}, "queue_in", []string{"queue_in_progress"}},
 		{"layout selector", []string{"help", "--json-layout"}, "--col", []string{"--columns"}},

@@ -11,8 +11,6 @@ import (
 
 var completionTopics = map[string]string{
 	"help --json-flags":    "Export flag meanings and value hints as JSON.",
-	"help --values":        "Compare choices for queue and config flags.",
-	"help --json-values":   "Export choices with use cases and commands.",
 	"help --layout":        "Find plain output columns and keys.",
 	"help --json-layout":   "Export plain output layouts as JSON.",
 	"help --json-examples": "Export tasks and argument lists as JSON.",
@@ -102,14 +100,9 @@ func completionDescriptions(tree completionCommand, codes doctorCatalog) map[str
 		for _, opt := range node.options {
 			flag := "--" + opt.name
 			add(flag, flagNote(command, flag))
-			for _, value := range opt.values {
-				switch opt.name {
-				case "browser":
+			if opt.name == "browser" {
+				for _, value := range opt.values {
 					add(flag+"|"+value, browserNote(value))
-				default:
-					if note := valueNotes[flag][value]; note != "" {
-						add(flag+"|"+value, note)
-					}
 				}
 			}
 		}
