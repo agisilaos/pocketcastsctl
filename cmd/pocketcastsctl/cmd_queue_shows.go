@@ -75,7 +75,7 @@ func (cli commandHost) printShowSummary(rows []showStats, names map[string]strin
 	out := cli.checkedStdout()
 	if len(rows) == 0 {
 		fmt.Fprintln(out, "No podcast groups matched.")
-		return cli.outputStatus("queue api shows", out.err)
+		return cli.outputStatus("queue shows", out.err)
 	}
 	tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(tw, "Podcast\tEntries\tIn progress")
@@ -101,7 +101,7 @@ func (cli commandHost) printShowSummary(rows []showStats, names map[string]strin
 		fmt.Fprintln(tw)
 	}
 	if err := tw.Flush(); err != nil {
-		return cli.outputStatus("queue api shows", err)
+		return cli.outputStatus("queue shows", err)
 	}
-	return cli.outputStatus("queue api shows", out.err)
+	return cli.outputStatus("queue shows", out.err)
 }

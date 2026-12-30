@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"slices"
@@ -96,6 +97,10 @@ func (cli invocation) dispatch(args []string, cfg config.Config, loadConfig conf
 		return cli.runLocal(args[1:], cfg)
 	case "web":
 		return cli.runWeb(args[1:], cfg)
+	case "play":
+		return cli.runPlay(args[1:], cfg, context.Background())
+	case "pick":
+		return cli.runPick(args[1:], cfg, context.Background())
 	case "queue":
 		return cli.runQueue(args[1:], cfg)
 	case "alias":
@@ -133,7 +138,7 @@ func requiresConfig(args []string) bool {
 	case "auth", "web":
 		return len(args) > 1
 	case "queue":
-		return len(args) > 1 && (len(args) != 2 || args[1] != "api")
+		return len(args) == 1 || !isHelpArg(args[1])
 	default:
 		return true
 	}
@@ -144,7 +149,7 @@ func hasDirectGroupHelp(topic string, args []string) bool {
 		return false
 	}
 	switch topic {
-	case "auth", "local", "queue", "queue api", "web":
+	case "auth", "local", "queue", "web":
 		return isHelpArg(args[0])
 	case "doctor", "setup":
 		return args[0] == "-h" || args[0] == "--help"
@@ -184,6 +189,9 @@ func hasHelpSubtopics(topic string) bool {
 }
 
 func (cli invocation) probeDirectFlagHelp(args []string, topic string, argumentStart int) (string, bool) {
+	if topic == "queue" && (argumentStart >= len(args) || !isQueueListingFlag(args[argumentStart])) {
+		return "", false
+	}
 	if topic == "" || !strings.Contains(usageText[topic], "--") {
 		return "", false
 	}
@@ -201,7 +209,7 @@ func (cli invocation) probeDirectFlagHelp(args []string, topic string, argumentS
 		return "", false
 	}
 
-	if hasHelpSubtopics(topic) && topic != "doctor" && topic != "setup" {
+	if hasHelpSubtopics(topic) && topic != "doctor" && topic != "setup" && topic != "queue" {
 		return "", false
 	}
 	probe := &flagHelpProbeState{}

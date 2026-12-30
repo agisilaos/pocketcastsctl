@@ -17,13 +17,13 @@ func TestRunQueueAPIAddPlayPickErrors(t *testing.T) {
 	for _, tc := range []struct {
 		args, want string
 	}{
-		{"add", "missing episode uuid"},
-		{"add --episode-json {", "invalid --episode-json"},
-		{"play", "usage: pocketcastsctl queue api play <index|uuid|title>"},
+		{"queue add", "missing episode uuid"},
+		{"queue add --episode-json {", "invalid --episode-json"},
+		{"play", "usage: pocketcastsctl play <index|uuid|title>"},
 		{"pick --unplayed --in-progress", "use only one of --unplayed or --in-progress"},
 	} {
 		t.Run(tc.args, func(t *testing.T) {
-			code, stdout, stderr := runForTest(t, strings.Fields("queue api "+tc.args), "")
+			code, stdout, stderr := runForTest(t, strings.Fields(tc.args), "")
 			if code != 2 || stdout != "" || !strings.Contains(stderr, tc.want) {
 				t.Fatalf("want usage error containing %q, got code=%d stdout=%q stderr=%q", tc.want, code, stdout, stderr)
 			}
@@ -56,8 +56,8 @@ func TestRunQueueAPIAddRejectsExtraArgumentsBeforeMutation(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			before := requests.Load()
-			code, stdout, stderr := runForTest(t, append([]string{"queue", "api", "add"}, tc.args...), "")
-			if n := requests.Load() - before; n != 0 || code != 2 || stdout != "" || !strings.Contains(stderr, "usage: pocketcastsctl queue api add") {
+			code, stdout, stderr := runForTest(t, append([]string{"queue", "add"}, tc.args...), "")
+			if n := requests.Load() - before; n != 0 || code != 2 || stdout != "" || !strings.Contains(stderr, "usage: pocketcastsctl queue add") {
 				t.Fatalf("want usage error and zero requests, got requests=%d code=%d stdout=%q stderr=%q", n, code, stdout, stderr)
 			}
 		})
@@ -88,7 +88,7 @@ func TestRunQueueAPIAddEpisodeJSON(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			before := requests.Load()
-			code, stdout, stderr := runForTest(t, append([]string{"queue", "api", "add"}, tc.args...), "")
+			code, stdout, stderr := runForTest(t, append([]string{"queue", "add"}, tc.args...), "")
 			if n := requests.Load() - before; n != 0 || code != 2 || stdout != "" || !strings.Contains(stderr, tc.want) {
 				t.Fatalf("want usage error and zero requests, got requests=%d code=%d stdout=%q stderr=%q", n, code, stdout, stderr)
 			}
@@ -96,7 +96,7 @@ func TestRunQueueAPIAddEpisodeJSON(t *testing.T) {
 	}
 	t.Run("trim UUID and format response", func(t *testing.T) {
 		before := requests.Load()
-		code, out, stderr := runForTest(t, []string{"queue", "api", "add", "--episode-json", `{"uuid":" ` + continueA + ` "}`}, "")
+		code, out, stderr := runForTest(t, []string{"queue", "add", "--episode-json", `{"uuid":" ` + continueA + ` "}`}, "")
 		if n := requests.Load() - before; n != 1 || code != 0 || !strings.Contains(out, `"result": "ok"`) {
 			t.Fatalf("requests=%d code=%d stdout=%q stderr=%q", n, code, out, stderr)
 		}
@@ -131,19 +131,19 @@ func TestQueueRemoveMatchesPreview(t *testing.T) {
 	t.Setenv(config.EnvAPIBaseURL, server.URL)
 
 	ids := []string{" " + testEpisodeB, "  ", testEpisodeA + " "}
-	code, out, stderr := runForTest(t, append([]string{"queue", "api", "rm", "--dry-run"}, ids...), "")
+	code, out, stderr := runForTest(t, append([]string{"queue", "rm", "--dry-run"}, ids...), "")
 	if n := requests.Load(); n != 0 || code != 0 || out != strings.Join(want, "\n")+"\n" || stderr != "" {
 		t.Fatalf("preview: requests=%d code=%d stdout=%q stderr=%q", n, code, out, stderr)
 	}
-	code, out, stderr = runForTest(t, []string{"queue", "api", "rm", "--force"}, "")
-	if n := requests.Load(); n != 0 || code != 2 || out != "" || stderr != "usage: pocketcastsctl queue api rm <episode-uuid> [more-uuids...]\n" {
+	code, out, stderr = runForTest(t, []string{"queue", "rm", "--force"}, "")
+	if n := requests.Load(); n != 0 || code != 2 || out != "" || stderr != "usage: pocketcastsctl queue rm <episode-uuid> [more-uuids...]\n" {
 		t.Fatalf("missing IDs: requests=%d code=%d stdout=%q stderr=%q", n, code, out, stderr)
 	}
-	code, out, stderr = runForTest(t, []string{"queue", "api", "rm", "--force", "  "}, "")
+	code, out, stderr = runForTest(t, []string{"queue", "rm", "--force", "  "}, "")
 	if n := requests.Load(); n != 0 || code != 2 || out != "" || !strings.Contains(stderr, "no uuids provided") {
 		t.Fatalf("blank IDs: requests=%d code=%d stdout=%q stderr=%q", n, code, out, stderr)
 	}
-	code, out, stderr = runForTest(t, append([]string{"queue", "api", "rm", "--force"}, ids...), "")
+	code, out, stderr = runForTest(t, append([]string{"queue", "rm", "--force"}, ids...), "")
 	if n := requests.Load(); n != 1 || code != 0 || stderr != "" {
 		t.Fatalf("remove: requests=%d code=%d stdout=%q stderr=%q", n, code, out, stderr)
 	}
@@ -153,13 +153,13 @@ func TestQueueMutationPreviews(t *testing.T) {
 	cli := newInvocation("pc")
 	reads := cli.continueFixture(t, continueOne, continueOne, continueOne, `{"episodes":[{"title":"Test","uuid":"`+continueA+`"},{"title":"Test","uuid":"`+continueA+`"}]}`)
 	for _, a := range [][]string{{continueA}, {"--episode-json", `{"uuid":"` + continueA + `","title":"Example","url":"https://private.invalid"}`}} {
-		code, out, diag := cli.runForTest(t, append([]string{"queue", "api", "add", "--dry-run"}, a...), "")
+		code, out, diag := cli.runForTest(t, append([]string{"queue", "add", "--dry-run"}, a...), "")
 		if code != 0 || !strings.Contains(out, "position 1") || (len(a) > 1 && !strings.Contains(out, "Example")) || strings.Contains(out, "private") {
 			t.Fatalf("%d %q %q", code, out, diag)
 		}
 	}
 	for _, id := range []string{"3", testEpisodeA, continueA} {
-		code, out, diag := cli.runForTest(t, []string{"queue", "api", "rm", "--dry-run", id}, "")
+		code, out, diag := cli.runForTest(t, []string{"queue", "rm", "--dry-run", id}, "")
 		if code == 0 || out != "" || diag == "" {
 			t.Fatalf("%s: %d %q %q", id, code, out, diag)
 		}
@@ -179,7 +179,7 @@ func TestRemovalPreviewWarnsOnceForLegacyCredential(t *testing.T) {
 	defer srv.Close()
 	writeSmokeConfig(t, srv.URL)
 	t.Setenv(config.EnvAccessToken, "")
-	code, out, diag := runForTest(t, []string{"queue", "api", "rm", "--dry-run", continueA}, "")
+	code, out, diag := runForTest(t, []string{"queue", "rm", "--dry-run", continueA}, "")
 	if code != 0 || out != continueA+"\n" || strings.Count(diag, "plaintext") != 1 {
 		t.Fatalf("%d %q %q", code, out, diag)
 	}
@@ -192,10 +192,10 @@ func TestVerifiedQueueChangeShortWrite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, command := range []string{"queue api add", "queue api rm"} {
+	for _, command := range []string{"queue add", "queue rm"} {
 		var diag strings.Builder
 		cli.stdout, cli.stderr = &shortWriter{limit: 1}, &diag
-		code := cli.confirmQueueChange(t.Context(), cli.newQueueClient(cfg), command, queueChange{ids: []string{continueA}, adding: command == "queue api add", removedTitle: "One"})
+		code := cli.confirmQueueChange(t.Context(), cli.newQueueClient(cfg), command, queueChange{ids: []string{continueA}, adding: command == "queue add", removedTitle: "One"})
 		want := command + ": Up Next change verified, but printing the confirmation failed: short write. Check Up Next before retrying.\n"
 		if code != 1 || diag.String() != want {
 			t.Errorf("%s: exit %d, stderr %q", command, code, diag.String())
@@ -220,12 +220,12 @@ func TestQueueRemoveBatchValidation(t *testing.T) {
 		code      int
 		out, diag string
 	}{
-		{strings.ToUpper(continueB), 2, "", "queue api rm: duplicate episode UUID\n"},
+		{strings.ToUpper(continueB), 2, "", "queue rm: duplicate episode UUID\n"},
 		{continueA, 0, continueB + "\n" + upper + "\n", ""},
-		{continueA, 1, "", "queue api rm: expected one match for " + continueA + " in Up Next, found 0. No episodes removed.\n"},
-		{continueA, 1, "", "queue api rm: expected one match for " + continueA + " in Up Next, found 3. No episodes removed.\n"},
+		{continueA, 1, "", "queue rm: expected one match for " + continueA + " in Up Next, found 0. No episodes removed.\n"},
+		{continueA, 1, "", "queue rm: expected one match for " + continueA + " in Up Next, found 3. No episodes removed.\n"},
 	} {
-		code, out, diag := cli.runForTest(t, []string{"queue", "api", "rm", "--dry-run", continueB, tc.second}, "")
+		code, out, diag := cli.runForTest(t, []string{"queue", "rm", "--dry-run", continueB, tc.second}, "")
 		if code != tc.code || out != tc.out || diag != tc.diag {
 			t.Errorf("exit %d, stdout %q, stderr %q", code, out, diag)
 		}
@@ -238,10 +238,21 @@ func TestQueueRemoveBatchValidation(t *testing.T) {
 func TestRetiredQueueOptionsFailBeforeRequest(t *testing.T) {
 	cli := newInvocation("pc")
 	reads := cli.continueFixture(t, continueOne)
-	for _, cmd := range []string{"queue --raw", "queue api rm --force --raw " + continueA, "queue api rm --force --no-input " + continueA, "queue api add --uuid " + continueA, "queue api add " + continueA + " --raw", "queue api add invalid", "queue api add --episode-json {\"uuid\":\"invalid\"}"} {
+	for _, cmd := range []string{"queue --raw", "queue rm --force --raw " + continueA, "queue rm --force --no-input " + continueA, "queue add --uuid " + continueA, "queue add " + continueA + " --raw", "queue add invalid", "queue add --episode-json {\"uuid\":\"invalid\"}"} {
 		code, out, diag := cli.runForTest(t, strings.Fields(cmd), "")
 		if code != 2 || out != "" || diag == "" || reads.Load() != 0 {
 			t.Errorf("%s: %d %q %q", cmd, code, out, diag)
+		}
+	}
+}
+
+func TestRetiredQueueRoutesAndIncompatiblePickModes(t *testing.T) {
+	cli := newInvocation("pc")
+	reads := cli.continueFixture(t, continueOne)
+	for _, cmd := range []string{"queue api ls", "queue api rm --force " + continueA, "queue ls", "queue remove --force " + continueA, "queue pick", "queue play 1", "local pick", "pick --no-play", "pick --local --id-only", "pick --local --browser safari", "pick --id-only --web-base https://example.org", "pick --from-start"} {
+		code, out, diag := cli.runForTest(t, strings.Fields(cmd), "")
+		if code != 2 || diag == "" || reads.Load() != 0 {
+			t.Errorf("%s: exit %d, stdout %q, stderr %q, reads %d", cmd, code, out, diag, reads.Load())
 		}
 	}
 }

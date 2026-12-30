@@ -185,7 +185,7 @@ func TestQueueMutationJSONOutputFailure(t *testing.T) {
 	cli.setupEnvironmentForTest(t, false, false)
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
-	for _, command := range []string{"queue api add " + continueA, "queue api rm --force fixture"} {
+	for _, command := range []string{"queue add " + continueA, "queue rm --force fixture"} {
 		t.Run(command, func(t *testing.T) {
 			var calls atomic.Int32
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -222,7 +222,7 @@ func TestQueuePlainOutputFailure(t *testing.T) {
 func TestQueuePlainDiagnosticOutputFailure(t *testing.T) {
 	cli := newInvocation("pc")
 	cli.continueFixture(t, "not JSON")
-	checkWriteFailure(t, cli, []string{"queue", "api", "ls", "--plain"}, 1)
+	checkWriteFailure(t, cli, []string{"queue", "--plain"}, 1)
 }
 
 func TestPlainOutputFailure(t *testing.T) {
@@ -257,7 +257,7 @@ func TestQueuePickUUIDOutputFailure(t *testing.T) {
 	calls := cli.continueFixture(t, continueOne)
 	web := cli.installWebRuntimeProbe(t)
 	installFakeFZF(t, "#!/bin/sh\nexec /bin/cat\n")
-	args := []string{"queue", "api", "pick", "--no-play"}
+	args := []string{"pick", "--id-only"}
 	code, out, stderr := cli.runForTest(t, args, "")
 	if code != 0 || out != continueA+"\n" || stderr != "" {
 		t.Fatalf("writable stdout: exit %d, output %q, stderr %q", code, out, stderr)
@@ -265,7 +265,7 @@ func TestQueuePickUUIDOutputFailure(t *testing.T) {
 	checkWriteFailure(t, cli, args, 1)
 	checkShortWrite(t, cli, args, continueA[:8])
 	if len(web.controllerOptions) != 0 || len(web.applicationNames) != 0 {
-		t.Error("--no-play unexpectedly accessed the Web Player")
+		t.Error("--id-only unexpectedly accessed the Web Player")
 	}
 	if calls.Load() != 3 {
 		t.Errorf("expected one listing per pick, got %d", calls.Load())
@@ -275,9 +275,9 @@ func TestQueuePickUUIDOutputFailure(t *testing.T) {
 func TestQueueRemovePreviewUUIDOutputFailure(t *testing.T) {
 	cli := newInvocation("pc")
 	calls := cli.continueFixture(t, `{"episodes":[{"title":"Test","uuid":"`+firstID+`"},{"title":"Test","uuid":"`+secondID+`"},{"title":"Test","uuid":"`+continueA+`"}]}`)
-	for _, command := range []string{"rm --dry-run", "remove --force --dry-run"} {
+	for _, command := range []string{"rm --dry-run", "rm --force --dry-run"} {
 		t.Run(command, func(t *testing.T) {
-			args := append(strings.Fields("queue api "+command), firstID, secondID, continueA)
+			args := append(strings.Fields("queue "+command), firstID, secondID, continueA)
 			code, out, stderr := cli.runForTest(t, args, "")
 			if code != 0 || out != firstID+"\n"+secondID+"\n"+continueA+"\n" || stderr != "" {
 				t.Fatalf("writable stdout: exit %d, output %q, stderr %q", code, out, stderr)
@@ -313,7 +313,7 @@ func TestHumanReportOutputFailure(t *testing.T) {
 	cli := outputFixture(t)
 	t.Chdir(t.TempDir())
 	t.Setenv("OSASCRIPT_OUT", `[{"title":"Example","href":"example"}]`)
-	for _, cmd := range []string{"--help", "help play", "help doctor", "queue api --help", "config path --help", "doctor explain doctor.config.missing", "doctor --quick", "config show", "config show --saved", "queue", "local status", "auth status", "auth verify", "setup verify"} {
+	for _, cmd := range []string{"--help", "help play", "help doctor", "queue --help", "config path --help", "doctor explain doctor.config.missing", "doctor --quick", "config show", "config show --saved", "queue", "local status", "auth status", "auth verify", "setup verify"} {
 		t.Run(cmd, func(t *testing.T) {
 			args := strings.Fields(cmd)
 			code, out, diag := cli.runForTest(t, args, "")

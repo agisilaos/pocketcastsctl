@@ -4,9 +4,9 @@ Browse your Pocket Casts queue, continue listening where you left off, and contr
 
 Sign in to the CLI to read Up Next. To play episodes in the Web Player, sign in there separately.
 
-[Install](#install) · [Quick start](#quick-start) · [Continue listening](#continue-listening) · [Commands](#everyday-commands) · [Upgrading](#upgrading-from-v050) · [Docs](#docs)
+[Install](#install) · [Quick start](#quick-start) · [Continue listening](#continue-listening) · [Commands](#everyday-commands) · [Upgrading](#queue-command-changes) · [Docs](#docs)
 
-These examples use [v0.6.0](https://github.com/agisilaos/pocketcastsctl/tree/v0.6.0#readme). Earlier guides are available for [v0.5.0](https://github.com/agisilaos/pocketcastsctl/tree/v0.5.0#readme), [v0.4.0](https://github.com/agisilaos/pocketcastsctl/tree/v0.4.0#readme), [v0.3.0](https://github.com/agisilaos/pocketcastsctl/tree/v0.3.0#readme) and [v0.2.0](https://github.com/agisilaos/pocketcastsctl/tree/v0.2.0#readme).
+These examples use the development build. For the published release, see [v0.6.0](https://github.com/agisilaos/pocketcastsctl/tree/v0.6.0#readme). Earlier guides are available for [v0.5.0](https://github.com/agisilaos/pocketcastsctl/tree/v0.5.0#readme), [v0.4.0](https://github.com/agisilaos/pocketcastsctl/tree/v0.4.0#readme), [v0.3.0](https://github.com/agisilaos/pocketcastsctl/tree/v0.3.0#readme) and [v0.2.0](https://github.com/agisilaos/pocketcastsctl/tree/v0.2.0#readme).
 
 > [!WARNING]
 > Automating v0.5.0? [Check exit codes and queue removal arguments](#upgrading-from-v050).
@@ -68,7 +68,7 @@ pocketcastsctl setup
 
 You can leave the Web Player closed for Up Next and local playback. For scripts, [check the API session](docs/automation.md#check-setup) without prompting.
 
-List Up Next without starting playback. On v0.2.0, use `pocketcastsctl queue api ls` instead.
+List Up Next without starting playback.
 
 ```sh
 pocketcastsctl queue
@@ -137,13 +137,13 @@ Add `pocketcastsctl` before each command. For example, `pocketcastsctl pause --l
 |---|---|---|
 | Play episode 3 | `play 3` | `play --local 3` |
 | Continue listening | `continue` | `continue --local` |
-| Choose an episode | `queue api pick` | `local pick` |
+| Choose an episode | `pick` | `pick --local` |
 | Pause | `pause` | `pause --local` |
 | Resume | `web play` | `resume` |
 | Check status | `status` | `status --local` |
 | Stop | — | `stop` |
 
-The [shortcuts](docs/playback.md#everyday-shortcuts) `play`, `pause` and `status` default to the Web Player. Put `--local` immediately after the command to target your Mac. The longer `web`, `local` and `queue api` commands still work.
+The [shortcuts](docs/playback.md#everyday-shortcuts) `play`, `pause` and `status` default to the Web Player. Put `--local` immediately after the command to target your Mac. The longer `web` and `local` commands still work.
 
 <a name="now-playing-cockpit"></a>
 
@@ -166,7 +166,7 @@ For an interactive dashboard, use `pocketcastsctl now --interactive`.
 
 ```sh
 pocketcastsctl queue --search "Design"
-pocketcastsctl queue api shows --top 5
+pocketcastsctl queue shows --top 5
 pocketcastsctl queue --in-progress --jsonl --columns position,title,uuid
 pocketcastsctl play "Design Engineering" --dry-run
 ```
@@ -177,7 +177,7 @@ To play that episode on your Mac, run the following command.
 pocketcastsctl play --local "Design Engineering"
 ```
 
-Filtered results keep their original queue numbers. Use `index:7` for position 7 or [select by title or ID](docs/queue.md#select-an-episode-by-title-or-id). To [choose interactively](docs/queue.md#choose-an-episode-interactively), use `pocketcastsctl queue api pick --unplayed` or `pocketcastsctl queue api pick --in-progress` for Web Player playback.
+Filtered results keep their original queue numbers. Use `index:7` for position 7 or [select by title or ID](docs/queue.md#select-an-episode-by-title-or-id). To [choose interactively](docs/queue.md#choose-an-episode-interactively), use `pocketcastsctl pick --unplayed` or `pocketcastsctl pick --in-progress` for Web Player playback.
 
 <a name="up-next-read-retries"></a>
 <a name="optional-cache-for-repeated-reads"></a>
@@ -192,7 +192,7 @@ See [queue safety](docs/queue.md#queue-safety) before making changes.
 
 ```bash
 # Replace EPISODE_UUID with the full ID to preview a removal
-pocketcastsctl queue api rm EPISODE_UUID --dry-run
+pocketcastsctl queue rm EPISODE_UUID --dry-run
 ```
 
 ## Features
@@ -224,7 +224,7 @@ pocketcastsctl web status --details
 
 ### Local playback
 
-Choose an episode with `pocketcastsctl local pick` or play the third item with `pocketcastsctl local play 3`. Use `pocketcastsctl local status` to see which player is active and `pocketcastsctl local stop` to stop it.
+Choose an episode with `pocketcastsctl pick --local` or play the third item with `pocketcastsctl local play 3`. Use `pocketcastsctl local status` to see which player is active and `pocketcastsctl local stop` to stop it.
 
 You can listen with built-in macOS audio tools. To start episodes at their saved Pocket Casts position, install `mpv` with `brew install mpv`. [More about local playback](docs/playback.md#local-playback)
 
@@ -260,7 +260,7 @@ Extract episode titles with `jq` in a subshell so the pipeline setting stays loc
 ```bash
 (
   set -o pipefail
-  pocketcastsctl queue api ls --json |
+  pocketcastsctl queue --json |
     jq -r 'if type == "array" then .[].title
            else error("Unexpected queue response") end'
 )
@@ -292,18 +292,34 @@ for script output and flag matching.
 
 ## Upcoming command changes
 
-- The CLI no longer includes `har`, `queue inspect`, `queue compare`, `queue api periods`, `queue api repeats` or `web tabs`. Keep captures private.
+- The CLI no longer includes `har`, `queue inspect`, `queue compare`, `queue periods`, `queue repeats` or `web tabs`. Keep captures private.
 - Use the Web Player directly to skip forward or back. The `next` and `prev` commands and their `web` forms are removed.
 - Use `setup` for guided sign-in or `auth login` for direct sign-in. Standalone `setup auth` is removed.
 - Use `doctor` for full checks and `config init` to create a config. The `--full` and `--apply` flags are removed.
 - Switch from `start` and `getting-started` to `setup` before the next breaking release. Both aliases still warn on stderr.
 - Queue add and removal previews now read Up Next. Regenerate [shell completions](docs/shell-completion.md#update-an-installed-completion-safely) after updating.
 
+## Queue command changes
+
+Update scripts before switching builds. The old routes have no compatibility aliases. Here `pc` is the optional alias for `pocketcastsctl`.
+
+| Before | Now |
+| --- | --- |
+| `pc queue api ls` | `pc queue` |
+| `pc queue api play 3` | `pc play 3` |
+| `pc queue api pick --no-play` | `pc pick --id-only` |
+| `pc local pick` | `pc pick --local` |
+| `pc queue api add --uuid ID` | `pc queue add ID` or supply metadata with `--episode-json` |
+| `pc queue api remove ID` | `pc queue rm ID` or choose interactively with `pc queue rm` |
+| `pc queue api stats` and `pc queue api shows` | `pc queue stats` and `pc queue shows` |
+
+Browser listing, reorder previews, duplicate reports and filters, `--audio`, `--publication` and raw queue output are gone. Drop `--no-input` from removal scripts. Summaries cover all matches. Use JSON for scripted statistics and filter by podcast with `queue stats --show-id ID`.
+
 ## Upgrading from v0.5.0
 
 A command can exit 1 if it cannot print the full confirmation after changing your session, saving settings or starting local playback. Check stderr before retrying. For example, run `pocketcastsctl local status` before starting an episode again.
 
-Pass each episode ID to `queue api rm` as a separate argument. An ID containing a line break now exits 2 before removal. Preview the selection with `--dry-run`.
+Pass each episode ID to `queue rm` as a separate argument. An ID containing a line break now exits 2 before removal. Preview the selection with `--dry-run`.
 
 [Regenerate shell completions](docs/shell-completion.md) to get the new suggestions.
 
@@ -327,7 +343,7 @@ Since v0.4.0, [each custom profile has its own playback state](docs/playback.md#
 
 | Change | What to do |
 |---|---|
-| Local playback respects saved positions | [Install `mpv`](docs/playback.md#local-playback) to resume or add `--from-start` to `local play` or `local pick` to start over. |
+| Local playback respects saved positions | [Install `mpv`](docs/playback.md#local-playback) to resume or add `--from-start` to `local play` or `pick --local` to start over. |
 | [JSON and raw queue writes](docs/automation.md#arguments-and-exit-codes) can fail after an action succeeds | Check the exit status and verify the result before retrying a change. |
 | [Session reports](docs/automation.md#session-and-dashboard-results) distinguish missing credentials from failed lookups | Handle `unavailable` separately from `missing`. Check [`persistence_outcome`](docs/automation.md#partial-changes-to-a-saved-session) after a partial session update. |
 

@@ -27,7 +27,7 @@ For command syntax, start with [help](../cmd/pocketcastsctl/help.go),
 
 ### Up Next and episode selection
 
-- [Queue dispatch](../cmd/pocketcastsctl/cmd_queue_dispatch.go) routes `queue api ls` to the [API listing](../cmd/pocketcastsctl/cmd_queue_api_ls.go). The shortcut `queue` uses this path.
+- [Queue dispatch](../cmd/pocketcastsctl/cmd_queue_dispatch.go) routes `queue` to the [API listing](../cmd/pocketcastsctl/cmd_queue_api_ls.go).
 - An [Up Next snapshot](../internal/pocketcasts/upnext.go) distinguishes an empty queue from an unreadable response. Only listings and one-shot dashboards can [reuse a queue](../internal/upnextcache/policy.go). The [queue reader](../cmd/pocketcastsctl/cmd_queue_fetch.go) applies the [retry policy](../internal/upnextretry/policy.go) and [server delays](../internal/retryafter/retryafter.go) within the [read limits](queue.md#up-next-read-retries).
 - [Play and pick](../cmd/pocketcastsctl/cmd_queue_api_play_pick.go) use [episode selectors](../cmd/pocketcastsctl/episode_selection.go). [`continue`](../cmd/pocketcastsctl/cmd_continue.go) checks [unfinished episodes](../internal/pocketcasts/continue.go) again after an interactive choice.
 - [Add and remove](../cmd/pocketcastsctl/cmd_queue_api_mutations.go) change the queue.

@@ -34,7 +34,7 @@ func TestInvocationAdaptersReachDashboard(t *testing.T) {
 
 func TestIndependentFlagProbes(t *testing.T) {
 	cli := newInvocation("pc-test")
-	for _, command := range []string{"now", "auth login", "queue api ls", "continue"} {
+	for _, command := range []string{"now", "auth login", "queue rm", "continue"} {
 		t.Run(command, func(t *testing.T) {
 			t.Parallel()
 			for range 20 {

@@ -149,7 +149,7 @@ func TestHelpDirectory(t *testing.T) {
 			}
 		}
 	}
-	if got := query("--flags", "QUEUE", "--force"); !strings.Contains(got, "queue api rm") || strings.Contains(got, "auth login") || strings.Contains(got, "--dry-run  ") {
+	if got := query("--flags", "QUEUE", "--force"); !strings.Contains(got, "queue rm") || strings.Contains(got, "auth login") || strings.Contains(got, "--dry-run  ") {
 		t.Error(got)
 	}
 	if got := query("--flags", "--raw"); !strings.Contains(got, "No flags matched") {
@@ -167,7 +167,7 @@ func TestHelpDirectory(t *testing.T) {
 			t.Error(example.args)
 		}
 	}
-	if got := query("--examples", "QUEUE", "--dry-run"); !strings.Contains(got, "queue api play") || strings.Contains(got, "queue api pick") {
+	if got := query("--examples", "QUEUE", "--dry-run"); !strings.Contains(got, "play") || strings.Contains(got, "pick") {
 		t.Error(got)
 	}
 	if got := query("--examples", "--dry"); !strings.Contains(got, "No examples matched") {
@@ -186,7 +186,7 @@ func TestHelpDirectory(t *testing.T) {
 	}
 	for topic := range usageText {
 		switch topic {
-		case "auth", "web", "queue", "queue api", "config", "local":
+		case "auth", "web", "config", "local":
 			continue
 		}
 		if !slices.Contains(names, topic) {
@@ -197,9 +197,9 @@ func TestHelpDirectory(t *testing.T) {
 		t.Fatal("inconsistent order")
 	}
 	for term, want := range map[string]string{
-		"SAVED progress": "continue\n", "--local": "continue\nlocal pause\nlocal play\nlocal status\n",
+		"SAVED progress": "continue\n", "--local": "continue\nlocal pause\nlocal play\nlocal status\npick\n",
 		"--browser-app --details": "web status\n", "--browser-a": "", "--no-input --email": "auth login\n",
-		"queue api remove": "queue api rm\n", "--dry-run --force": "queue api rm\n", "--password-stdin": "auth login\n",
+		"--dry-run --force": "queue rm\n", "--password-stdin": "auth login\n",
 	} {
 		if got := query("--plain", term); got != want {
 			t.Errorf("%s: %q, want %q", term, got, want)

@@ -35,7 +35,7 @@ var fieldGuide = []fieldSection{
 		{".[].commands", "array", "Canonical commands accepting this flag and value."},
 	}},
 	{commands: []string{"config sources"}, fields: groupedJSONFields("config sources", ".[].")},
-	{commands: []string{"queue api shows"}, fields: groupedJSONFields("queue api shows", ".[].")},
+	{commands: []string{"queue shows"}, fields: groupedJSONFields("queue shows", ".[].")},
 	{commands: []string{"help"}, modifier: "--json-layout", fields: []jsonField{
 		{".[].command", "string", "Canonical command path for the plain report."},
 		{".[].options", "array", "Output selectors for this layout. A command may also need operands."},
@@ -101,7 +101,7 @@ var fieldGuide = []fieldSection{
 		{".auth.expires_at", "number?", "Saved Unix expiry time in seconds, independent of the current credential source."},
 	}},
 
-	{commands: []string{"queue api stats"}, fields: []jsonField{
+	{commands: []string{"queue stats"}, fields: []jsonField{
 		{".total", "number", "Matching queue entries."},
 		{".shows", "number", "Different nonempty podcast IDs, ignoring case and outer whitespace."},
 		{".missing_show", "number", "Entries without a podcast ID. These do not contribute to the distinct show count."},
@@ -113,7 +113,7 @@ var fieldGuide = []fieldSection{
 		{".first_position", "number", "Original one-based position of the first match, or zero when empty."},
 		{".last_position", "number", "Original one-based position of the last match, or zero when empty."},
 	}},
-	{commands: []string{"queue api ls"}, fields: []jsonField{
+	{commands: []string{"queue"}, fields: []jsonField{
 		{".[].uuid", "string", "Full episode ID as returned by the API."},
 		{".[].podcast", "string", "Podcast ID for --show-id. Can be empty when the show is unknown."},
 		{".[].published", "string", "Publication text from the API. Check for an empty or malformed date before parsing."},

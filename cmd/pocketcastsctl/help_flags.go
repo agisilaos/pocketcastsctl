@@ -39,7 +39,7 @@ var flagNotes = map[string]string{
 	"--local":          "Resume with mpv instead of the Web Player. Omit browser flags.",
 	"--max-updates":    "Stop watch mode after N snapshots. Zero keeps watching.",
 	"--no-input":       "Disable interactive prompts.",
-	"--no-play":        "Print the chosen episode UUID without opening the Web Player.",
+	"--id-only":        "Print the chosen episode UUID without opening the Web Player.",
 	"--password-stdin": "Read the password from standard input so it stays out of command arguments.",
 	"--plain":          "Write line-oriented output for shell pipelines.",
 	"--profile":        "Choose a Chrome or Dia profile directory. Omit for Safari.",
@@ -61,17 +61,21 @@ func flagNote(command, flag string) string {
 		return "Choose columns for plain or JSON Lines output from " + strings.Join(plainTables[command].names(), ", ") + "."
 	}
 	switch command + " " + flag {
-	case "queue api shows --min-count":
+	case "pick --local":
+		return "Play the selected episode on this Mac."
+	case "pick --from-start":
+		return "With --local, ignore any saved position."
+	case "queue shows --min-count":
 		return "Include podcasts with at least this many matching entries."
 	case "auth import-browser --browser":
 		return "Select Chrome, Dia or Safari as the API session source."
 	case "config init --force":
 		return "Replace an existing configuration file."
-	case "queue api rm --force":
+	case "queue rm --force":
 		return "Remove without confirmation. Required for noninteractive removal."
-	case "queue api add --dry-run":
+	case "queue add --dry-run":
 		return "Check Up Next without adding the episode."
-	case "queue api rm --dry-run":
+	case "queue rm --dry-run":
 		return "Check full episode UUIDs against Up Next without removing anything."
 	case "continue --dry-run":
 		return "List unfinished episodes and positions without choosing a target."
@@ -81,11 +85,11 @@ func flagNote(command, flag string) string {
 		return "Open the named macOS application and save the app preference."
 	case "web login --url":
 		return "Open this page instead of the default Web Player sign-in page."
-	case "queue api play --search":
+	case "play --search":
 		return "Filter titles before resolving a selector. Use index:N for an original position."
 	case "doctor explain --plain":
 		return "Print codes only with --list or one tab-separated explanation."
-	case "queue api ls --plain":
+	case "queue --plain":
 		return "Print position, title, disambiguated ID and date as tab-separated fields."
 	}
 	return flagNotes[flag]

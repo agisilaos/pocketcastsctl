@@ -60,13 +60,13 @@ func TestFlagHelpShortWrites(t *testing.T) {
 }
 
 func TestFlagHelpIncludesOperands(t *testing.T) {
-	for _, topic := range []string{"queue api play", "local play", "queue api rm", "doctor explain"} {
+	for _, topic := range []string{"play", "local play", "queue rm", "doctor explain"} {
 		code, out, diag := runForTest(t, append(strings.Fields(topic), "--help"), "")
 		if code != 0 || out != "" || !strings.Contains(diag, usageText[topic]) {
 			t.Errorf("missing synopsis for %s", topic)
 		}
 	}
-	code, _, diag := runForTest(t, []string{"queue", "api", "add", "--unexpected"}, "")
+	code, _, diag := runForTest(t, []string{"queue", "add", "--unexpected"}, "")
 	if code != 2 || strings.Count(diag, "flag provided but not defined") != 1 {
 		t.Errorf("flag error reported incorrectly: %q", diag)
 	}

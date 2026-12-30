@@ -23,7 +23,6 @@ var completionTopics = map[string]string{
 	"help":                 "Look up commands, flags and examples offline.",
 	"local":                "Control local audio playback.",
 	"queue":                "List Up Next or choose a queue command.",
-	"queue api":            "Work with the account's Up Next queue.",
 	"web":                  "Control the Web Player in a browser.",
 	"version":              "Show build information.",
 	"start":                "Deprecated shortcut for setup.",
@@ -103,9 +102,6 @@ func completionDescriptions(tree completionCommand, codes doctorCatalog) map[str
 			}
 		}
 		command := completionTopic(path)
-		if command == "queue" {
-			command = "queue api ls"
-		}
 		for _, field := range plainTables[command].fields {
 			add("--columns|"+field.name, field.note)
 		}

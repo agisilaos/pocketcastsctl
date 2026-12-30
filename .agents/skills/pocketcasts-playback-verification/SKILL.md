@@ -38,7 +38,7 @@ go test -count=1 -v ./internal/browsercontrol -run '^Test(ControllerStatusExtrac
 go test -count=1 -v ./internal/app -run '^Test(CollectNowSnapshotSharesOneRequest|NowSnapshotStartsIndependentCollectorsConcurrently|NowSnapshotCancellationReachesAllCollectors|NowProbeUsesOneManagerThroughRefresh)$'
 ```
 
-- For `queue api play`, trace selection through navigation to the intended
+- For `pc play`, trace selection through navigation to the intended
   episode. A stale page must not receive the click. If a click may already
   have happened, do not retry automatically. Offline fixtures cannot establish
   what happened in a live tab.

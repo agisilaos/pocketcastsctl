@@ -24,8 +24,7 @@ func TestRequiresConfigFailsClosed(t *testing.T) {
 		{name: "auth group help", args: []string{"auth"}, want: false},
 		{name: "local group help", args: []string{"local"}, want: false},
 		{name: "web group help", args: []string{"web"}, want: false},
-		{name: "queue group help", args: []string{"queue"}, want: false},
-		{name: "queue api group help", args: []string{"queue", "api"}, want: false},
+		{name: "queue group help", args: []string{"queue", "--help"}, want: false},
 		{name: "setup", args: []string{"setup", "--json"}, want: true},
 		{name: "start", args: []string{"start", "--json"}, want: true},
 		{name: "getting started", args: []string{"getting-started", "--json"}, want: true},
@@ -33,8 +32,8 @@ func TestRequiresConfigFailsClosed(t *testing.T) {
 		{name: "doctor", args: []string{"doctor", "--quick"}, want: true},
 		{name: "auth runtime", args: []string{"auth", "status"}, want: true},
 		{name: "web runtime", args: []string{"web", "status"}, want: true},
-		{name: "queue runtime", args: []string{"queue", "api", "ls"}, want: true},
-		{name: "local pick", args: []string{"local", "pick"}, want: true},
+		{name: "queue runtime", args: []string{"queue"}, want: true},
+		{name: "pick --local", args: []string{"pick", "--local"}, want: true},
 		{name: "local play", args: []string{"local", "play", "1"}, want: true},
 		{name: "unknown defaults closed", args: []string{"future-command"}, want: true},
 	}
@@ -61,7 +60,6 @@ func TestConfigIndependentDispatchSkipsLoader(t *testing.T) {
 		{name: "version", args: []string{"version"}, code: 0},
 		{name: "unknown root", args: []string{"future-command"}, code: 2},
 		{name: "auth group help", args: []string{"auth"}, code: 0},
-		{name: "queue api group help", args: []string{"queue", "api"}, code: 0},
 		{name: "completion parser", args: []string{"completion", "powershell"}, code: 2},
 		{name: "doctor explain", args: []string{"doctor", "explain", "doctor.unknown"}, code: 2},
 		{name: "local status parser", args: []string{"local", "status", "extra"}, code: 2},
@@ -111,8 +109,8 @@ func TestConfigDependentDispatchLoadsOnceBeforeRuntime(t *testing.T) {
 		{"doctor", "--quick"},
 		{"auth", "status"},
 		{"web", "status"},
-		{"queue", "api", "ls"},
-		{"local", "pick"},
+		{"queue"},
+		{"pick", "--local"},
 		{"local", "play", "1"},
 		{"queue"},
 	}
@@ -143,7 +141,7 @@ func TestConfigDependentDispatchLoadsOnceBeforeRuntime(t *testing.T) {
 }
 
 func TestRequiresConfigDoesNotAllocate(t *testing.T) {
-	args := []string{"queue", "api", "ls"}
+	args := []string{"queue"}
 	if allocs := testing.AllocsPerRun(1000, func() { _ = requiresConfig(args) }); allocs != 0 {
 		t.Fatalf("requiresConfig allocations = %f, want 0", allocs)
 	}
@@ -154,7 +152,7 @@ func BenchmarkRequiresConfig(b *testing.B) {
 		{"completion", "bash"},
 		{"doctor", "explain", "doctor.auth.invalid"},
 		{"local", "status", "--json"},
-		{"queue", "api", "ls"},
+		{"queue"},
 	}
 	b.ReportAllocs()
 	for b.Loop() {

@@ -14,19 +14,19 @@ func TestFishCompletionUsesExactCommandFlags(t *testing.T) {
 		command string
 		want    string
 	}{
-		{"queue api shows", "--json --plain --search --since --before --unplayed --in-progress --jsonl --header --columns --min-count --top"},
-		{"queue api stats", "--json --search --show-id --since --before --unplayed --in-progress"},
-		{"queue api ls", "--jsonl --header --columns --json --plain --search --limit --offset --show-id --since --before --unplayed --in-progress --count"},
-		{"queue api pick", "--search --limit --recent --unplayed --in-progress --no-play --browser --browser-app --url-contains --web-base"},
+		{"queue shows", "--json --plain --search --since --before --unplayed --in-progress --jsonl --header --columns --min-count --top"},
+		{"queue stats", "--json --search --show-id --since --before --unplayed --in-progress"},
+		{"queue", "--jsonl --header --columns --json --plain --search --limit --offset --show-id --since --before --unplayed --in-progress --count"},
+		{"pick", "--search --limit --recent --unplayed --in-progress --id-only --browser --browser-app --url-contains --web-base"},
 		{"auth status", "--json --plain"},
 		{"auth refresh", "--json --plain"},
 		{"auth verify", "--json --plain"},
 		{"auth logout", "--json --plain"},
-		{"local pick", "--search --limit --recent --unplayed --in-progress --from-start"},
+		{"pick --local", "--search --limit --recent --unplayed --in-progress --from-start"},
 		{"local status", "--json --plain"},
 		{"config show", "--json --saved --reveal-secrets"},
 		{"config init", "--force"},
-		{"queue api add", "--episode-json --dry-run"},
+		{"queue add", "--episode-json --dry-run"},
 	} {
 		t.Run(tc.command, func(t *testing.T) {
 			assertCandidates(t, query(t, "--", strings.Fields(tc.command)), strings.Fields(tc.want))
@@ -43,7 +43,7 @@ func TestFishCompletionDescriptions(t *testing.T) {
 		{"completion z", "zsh", "Generate an autoload"},
 		{"alias f", "fish", "Define pc as a Fish wrapper"},
 		{"config init --fo", "--force", "Replace an existing"},
-		{"queue api remove --fo", "--force", "Remove without"},
+		{"queue rm --fo", "--force", "Remove without"},
 		{"doctor explain doctor.auth.session_m", "doctor.auth.session_missing", ""},
 		{"play --lo", "--local", "Start local playback"},
 		{"help --fl", "--flags", "Compare flag"},

@@ -13,10 +13,10 @@ import (
 	"pocketcastsctl/internal/upnextcache"
 )
 
-const emptyUpNextMessage = "Up Next is empty. Add an episode in Pocket Casts, then run pocketcastsctl queue api ls again."
+const emptyUpNextMessage = "Up Next is empty. Add an episode in Pocket Casts, then run pocketcastsctl queue again."
 
-func (cli invocation) runQueueAPILS(args []string, cfg config.Config, ctx context.Context, serverModified string) int {
-	fs := cli.commandFlags("queue api ls")
+func (cli invocation) runQueueList(args []string, cfg config.Config, ctx context.Context, serverModified string) int {
+	fs := cli.commandFlags("queue")
 	jsonOut := fs.Bool("json", false, "print an episode array with full UUIDs, or [] for no matches")
 	table := registerTable(fs)
 	plain := fs.Bool("plain", false, "print tab-separated position, title, ID and date (IDs expand when ambiguous)")
@@ -41,18 +41,18 @@ func (cli invocation) runQueueAPILS(args []string, cfg config.Config, ctx contex
 		return 2
 	}
 	if *countOnly && (*plain || *jsonOut) {
-		cli.errln("queue api ls: use --count without --plain or --json")
+		cli.errln("queue: use --count without --plain or --json")
 		return 2
 	}
 	if *plain && *jsonOut {
-		cli.errln("queue api ls: use only one of --json or --plain")
+		cli.errln("queue: use only one of --json or --plain")
 		return 2
 	}
 	ctx = upnextcache.ReadOnly(ctx, cfg, cli.listing)
 	client := cli.newAuthenticatedClient(cfg)
 	snapshot, err := fetchUpNextWithRetry(ctx, client, serverModified)
 	if err != nil {
-		cli.printQueueError("queue api ls failed", err)
+		cli.printQueueError("queue failed", err)
 		return 1
 	}
 
@@ -63,11 +63,11 @@ func (cli invocation) runQueueAPILS(args []string, cfg config.Config, ctx contex
 		}
 		if diagnostic, ok := snapshot.ListingDiagnostic(); ok {
 			if *plain {
-				return cli.plainStatus("queue api ls", cli.writeLine(string(diagnostic)))
+				return cli.plainStatus("queue", cli.writeLine(string(diagnostic)))
 			}
 			return cli.outputStatus(fs.Name(), cli.writeLine(string(diagnostic)))
 		}
-		fmt.Fprintf(cli.stderr, "queue api ls: %v\n", err)
+		fmt.Fprintf(cli.stderr, "queue: %v\n", err)
 		return 1
 	}
 
@@ -96,7 +96,7 @@ func (cli invocation) runQueueAPILS(args []string, cfg config.Config, ctx contex
 		}
 		message := emptyUpNextMessage
 		if len(episodes) > 0 {
-			message = "No episodes matched your search. Run pocketcastsctl queue api ls to see all of Up Next."
+			message = "No episodes matched your search. Run pocketcastsctl queue to see all of Up Next."
 		}
 		if filters.offset > 0 && len(episodes) > 0 {
 			message = "No episodes on this page. Try a smaller --offset or omit it."

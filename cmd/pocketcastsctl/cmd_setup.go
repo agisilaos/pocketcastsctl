@@ -189,7 +189,7 @@ func (cli invocation) setupStepCheck(cfg config.Config, command string) setupOut
 	// Only the guided flow can proceed without Web Player automation.
 	// Keep invalid settings and standalone diagnostics strict.
 	var webIssues, notices []string
-	var webFailed, noPlayer bool
+	var webFailed, idOnlyer bool
 	for _, check := range checks {
 		if check.Status == "ok" {
 			continue
@@ -208,7 +208,7 @@ func (cli invocation) setupStepCheck(cfg config.Config, command string) setupOut
 		case "doctor.auth.session_missing":
 			notices = append(notices, "Sign-in required.")
 		case "doctor.local_player.missing":
-			noPlayer = true
+			idOnlyer = true
 			notices = append(notices, "Local playback requires mpv or afplay.")
 		default:
 			if check.Status == "fail" {
@@ -228,7 +228,7 @@ func (cli invocation) setupStepCheck(cfg config.Config, command string) setupOut
 				Hint: "For Up Next, run `pocketcastsctl setup --json` and check api_verified. For the Web Player, run `pocketcastsctl doctor --quick`.",
 			}, exitCode: 1}
 		}
-		if noPlayer {
+		if idOnlyer {
 			message += " You can still use Up Next."
 		} else {
 			message += " You can still use Up Next and local playback."

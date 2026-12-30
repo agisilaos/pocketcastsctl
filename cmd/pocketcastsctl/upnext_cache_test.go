@@ -54,7 +54,7 @@ func TestUpNextDisplayCacheBoundaries(t *testing.T) {
 		}
 	}
 	const flag = "POCKETCASTS_UP_NEXT_CACHE"
-	const ls = "queue api ls"
+	const ls = "queue"
 	t.Setenv(flag, "")
 	check(ls, 1, "Alpha0")
 	t.Setenv(flag, "true")
@@ -63,8 +63,8 @@ func TestUpNextDisplayCacheBoundaries(t *testing.T) {
 	check(ls, 1, "Alpha0")
 	check(ls+" --json --search Alpha", 0, "Alpha0")
 	check(ls+" --plain --limit 1", 0, "Alpha0")
-	check("queue api shows --search Alpha --columns total", 0, "1\n")
-	check("queue api stats --search Alpha --json", 0, `"total": 1`)
+	check("queue shows --search Alpha --columns total", 0, "1\n")
+	check("queue stats --search Alpha --json", 0, `"total": 1`)
 	check("now --json", 1, "Alpha0")
 	check("now --plain", 0, "Alpha0")
 	revision.Add(1)
@@ -74,20 +74,20 @@ func TestUpNextDisplayCacheBoundaries(t *testing.T) {
 	check("now --interactive", 1, "Alpha1")
 	check("auth verify", 1, "")
 	check("local play 1 --dry-run", 1, "Alpha1")
-	check("queue api play 1 --dry-run", 1, "Alpha1")
+	check("play 1 --dry-run", 1, "Alpha1")
 	t.Setenv(config.EnvAccessToken, "fixture-c")
-	check("queue api stats --search Alpha --json", 1, `"total": 1`)
+	check("queue stats --search Alpha --json", 1, `"total": 1`)
 	check(ls, 0, "Alpha1")
 	t.Setenv(config.EnvAccessToken, "fixture-b")
 	check(ls, 1, "Beta1")
 	check(ls, 0, "Beta1")
 	check("now --json", 1, "Beta1")
 	t.Setenv(flag, "")
-	check("queue api add "+continueA, 1, "")
+	check("queue add "+continueA, 1, "")
 	t.Setenv(flag, "1")
 	check(ls, 1, "Beta2")
 	check("now --json", 1, "Beta2")
-	check("queue api rm --force test", 1, "")
+	check("queue rm --force test", 1, "")
 	check(ls, 1, "Beta3")
 	check(ls, 0, "Beta3")
 	denied.Store(true)
@@ -120,7 +120,7 @@ func TestInteractiveListingStaysLive(t *testing.T) {
 	}))
 	defer server.Close()
 	t.Setenv(config.EnvAPIBaseURL, server.URL)
-	if code, out, _ := runForTest(t, []string{"queue", "api", "ls"}, ""); code != 0 || !strings.Contains(out, "obsolete") {
+	if code, out, _ := runForTest(t, []string{"queue"}, ""); code != 0 || !strings.Contains(out, "obsolete") {
 		t.Fatal("listing failed")
 	}
 	code, out, err := runForTest(t, []string{"now", "--interactive"}, "1\n")

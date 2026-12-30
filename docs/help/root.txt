@@ -9,6 +9,7 @@ Get started
 Listen with pocketcastsctl <command>
                        Web Player          This Mac
   Play item 1          play 1              play --local 1
+  Choose an episode    pick                pick --local
   Unfinished episode   continue            continue --local (requires mpv)
   Pause                pause               pause --local
   Resume paused audio  web play            resume

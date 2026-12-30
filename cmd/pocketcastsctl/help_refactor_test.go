@@ -32,8 +32,8 @@ func TestDirectHelpRejectsQuotedCommandWordsOnce(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		code, out, diag := runForTest(t, []string{"queue api rm", "--help"}, "")
-		if code != 2 || diag != "unknown command: queue api rm\n\n" || out != root {
+		code, out, diag := runForTest(t, []string{"queue rm", "--help"}, "")
+		if code != 2 || diag != "unknown command: queue rm\n\n" || out != root {
 			t.Errorf("quoted root, broken config %t: exit %d, root copies %d, stderr %q", broken, code, strings.Count(out, root), diag)
 		}
 	}
@@ -47,18 +47,18 @@ func TestDirectHelpDoesNotProbeQuotedSubcommand(t *testing.T) {
 }
 
 func TestCommandTopicWorkIndependentOfOperandCount(t *testing.T) {
-	args := []string{"queue", "api", "rm", "--dry-run"}
+	args := []string{"queue", "rm", "--dry-run"}
 	for range 256 {
 		args = append(args, "a1111111-1111-1111-1111-111111111111")
 	}
 	cost := func(argv []string) float64 {
 		return testing.AllocsPerRun(5, func() {
-			if topic, n := commandTopic(argv); topic != "queue api rm" || n != 3 {
+			if topic, n := commandTopic(argv); topic != "queue rm" || n != 2 {
 				t.Fatalf("topic %q ends at %d", topic, n)
 			}
 		})
 	}
-	if one, many := cost(args[:5]), cost(args); many > one+1 {
+	if one, many := cost(args[:4]), cost(args); many > one+1 {
 		t.Fatalf("help lookup allocated %.0f times with one ID and %.0f times with 256 IDs", one, many)
 	}
 }

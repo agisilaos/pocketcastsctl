@@ -5,7 +5,7 @@
 Generate a script with `pocketcastsctl completion bash`, `zsh`, or `fish`.
 Completions suggest flags for the current command, browser names where
 supported, and diagnostic codes for `doctor explain`. Type `pocketcastsctl help `
-and press Tab for help topics. Keep going after `help queue api ` to see the
+and press Tab for help topics. Keep going after `help queue ` to see the
 operations for that group. Help completion stops at the last topic word.
 Use the command itself to complete flags.
 
@@ -35,7 +35,7 @@ Zsh and Fish show descriptions beside commands, help topics, diagnostic codes,
 flags and column names. Press Tab twice in Zsh if
 the first press only completes the common prefix. A single match can be
 inserted without showing its description. To compare what `--force` changes
-in `config init` and `queue api rm`, run `pocketcastsctl help --flags --force`
+in `config init` and `queue rm`, run `pocketcastsctl help --flags --force`
 in any shell. Descriptions are stored in the generated script.
 
 To turn off a switch, type `pocketcastsctl now --watch=f` and press Tab.
@@ -118,14 +118,14 @@ pocketcastsctl completion fish > ~/.config/fish/completions/pocketcastsctl.fish
 
 ## Verify completion
 
-Try pressing Tab after `pocketcastsctl queue api rm <episode-uuid> --d` (replace
+Try pressing Tab after `pocketcastsctl queue rm <episode-uuid> --d` (replace
 `<episode-uuid>` with a UUID), `pocketcastsctl config show --sa`, or
 `pocketcastsctl web login --browser c`.
 
 After `pocketcastsctl doctor --quick --f`, Tab should offer `--fix`.
 Completion also hides incompatible `now` modes and picker filters.
 
-Type `pocketcastsctl queue api add --ep` and press Tab to complete `--episode-json`. Press Ctrl-C to discard the line.
+Type `pocketcastsctl queue add --ep` and press Tab to complete `--episode-json`. Press Ctrl-C to discard the line.
 These checks require no sign-in.
 
 ## Optional pc alias

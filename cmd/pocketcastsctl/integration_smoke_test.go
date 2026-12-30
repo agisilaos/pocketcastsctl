@@ -98,14 +98,14 @@ func TestCLISmokeQueueAPILSPlainUnauthorized(t *testing.T) {
 
 	writeSmokeConfig(t, srv.URL)
 
-	code, stdout, stderr := runForTest(t, []string{"queue", "api", "ls", "--plain"}, "")
+	code, stdout, stderr := runForTest(t, []string{"queue", "--plain"}, "")
 	if code != 1 {
 		t.Fatalf("exit code = %d, want 1; stdout=%q stderr=%q", code, stdout, stderr)
 	}
 	if strings.TrimSpace(stdout) != "" {
 		t.Fatalf("stdout expected empty on error, got: %q", stdout)
 	}
-	if !strings.Contains(stderr, "queue api ls failed") {
+	if !strings.Contains(stderr, "queue failed") {
 		t.Fatalf("stderr missing failure line: %q", stderr)
 	}
 	if !strings.Contains(stderr, "auth login") {
@@ -125,7 +125,7 @@ func TestCLISmokeQueueAPIPlayDryRun(t *testing.T) {
 	defer srv.Close()
 	writeSmokeConfig(t, srv.URL)
 
-	code, stdout, stderr := runForTest(t, []string{"queue", "api", "play", "--dry-run", "1"}, "")
+	code, stdout, stderr := runForTest(t, []string{"play", "--dry-run", "1"}, "")
 	if code != 0 {
 		t.Fatalf("exit code = %d, want 0; stderr=%q", code, stderr)
 	}

@@ -20,9 +20,9 @@ func TestHelpExactUsageTopics(t *testing.T) {
 		"auth import-browser", "auth refresh",
 		"auth status", "auth verify", "auth logout",
 		"web login", "web play", "web pause", "web toggle", "web status",
-		"queue api ls", "queue api stats", "queue api shows", "queue api add", "queue api rm", "queue api play",
-		"queue api pick",
-		"local pick", "local play", "local pause", "local resume", "local stop", "local status",
+		"queue stats", "queue shows", "queue add", "queue rm",
+		"pick",
+		"local play", "local pause", "local resume", "local stop", "local status",
 		"setup run", "setup check", "setup verify",
 	}
 	for _, topic := range topics {
@@ -49,7 +49,7 @@ func TestHelpParentOrdering(t *testing.T) {
 		{"config", []string{"config init", "config path", "config show", "config sources", "config set"}, ""},
 		{"auth", []string{"auth login", "auth import-browser", "auth refresh", "auth status", "auth verify", "auth logout"}, ""},
 		{"web", []string{"web login", "web play", "web pause", "web toggle", "web status"}, ""},
-		{"local", []string{"local pick", "local play", "local pause", "local resume", "local stop", "local status"}, ""},
+		{"local", []string{"local play", "local pause", "local resume", "local stop", "local status"}, ""},
 		{"doctor", []string{"doctor", "doctor explain"}, ""},
 	}
 	for _, tt := range tests {
@@ -103,7 +103,7 @@ func TestHelpRejectsExtraWordsAndMissingTopicsWithoutConfig(t *testing.T) {
 	cli := newInvocation("pocketcastsctl")
 
 	_, root, _ := cli.runForTest(t, []string{"help"}, "")
-	topics := []string{"missing", "auth missing", "queue api unknown", "queue api missing", "config set browser", "login", "queue api remove extra", "start unexpected", "getting-started unexpected", "version"}
+	topics := []string{"missing", "auth missing", "queue unknown", "queue missing", "config set browser", "login", "queue rm extra", "start unexpected", "getting-started unexpected", "version"}
 	for topic := range usageText {
 		topics = append(topics, topic+" unexpected", topic+" unexpected more")
 	}
@@ -189,7 +189,7 @@ func TestCompatibilityHelp(t *testing.T) {
 		alias, target string
 		deprecated    bool
 	}{
-		{"start", "setup", true}, {"getting-started", "setup", true}, {"queue api remove", "queue api rm", false},
+		{"start", "setup", true}, {"getting-started", "setup", true},
 	} {
 		t.Run(tc.alias, func(t *testing.T) {
 			_, want, _ := runHelpOnly(t, "help "+tc.target)
@@ -219,14 +219,14 @@ func TestQueueFlagHelpSkipsCredentialSetup(t *testing.T) {
 		t.Error("queue help constructed a credential store")
 		return newCommandMemoryStore()
 	}
-	code, stdout, stderr := cli.runForTest(t, []string{"queue", "api", "ls", "--help"}, "")
-	if code != 0 || stdout != "" || !strings.Contains(stderr, "-plain") {
+	code, stdout, stderr := cli.runForTest(t, []string{"queue", "--help"}, "")
+	if code != 0 || stderr != "" || !strings.Contains(stdout, "--plain") {
 		t.Fatalf("exit=%d stdout=%q stderr=%q", code, stdout, stderr)
 	}
 }
 
 func TestRetiredCommands(t *testing.T) {
-	for _, cmd := range []string{"queue ls", "queue api bump", "queue api move", "queue api dedupe", "har", "har timeline", "har summarize", "har hosts", "har stats", "har graphql", "har redact", "har measures", "har statuses", "har compare", "web tabs", "web next", "web prev", "next", "prev", "setup auth", "queue compare", "queue inspect", "queue api periods", "queue api repeats", "doctor --apply", "doctor --full"} {
+	for _, cmd := range []string{"queue ls", "queue bump", "queue move", "queue dedupe", "har", "har timeline", "har summarize", "har hosts", "har stats", "har graphql", "har redact", "har measures", "har statuses", "har compare", "web tabs", "web next", "web prev", "next", "prev", "setup auth", "queue compare", "queue inspect", "queue periods", "queue repeats", "doctor --apply", "doctor --full"} {
 		code, _, diag := runForTest(t, strings.Fields(cmd), "")
 		if code != 2 {
 			t.Errorf("%s still accepted: exit %d %q", cmd, code, diag)

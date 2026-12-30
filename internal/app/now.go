@@ -273,14 +273,14 @@ func (s NowSnapshot) SuggestedCommands() [][]string {
 		add("local", "resume")
 	case LocalStopped:
 		if s.Queue.Status == QueueReady && s.Queue.InProgressCount > 0 {
-			add("local", "pick", "--in-progress", "--recent")
+			add("pick", "--local", "--in-progress", "--recent")
 		}
 	}
 	if s.Queue.Status == QueueReady {
-		add("queue", "api", "pick", "--recent")
+		add("pick", "--recent")
 	}
 	if s.Queue.Status == QueueEmpty || len(actions) == 0 {
-		add("queue", "api", "ls")
+		add("queue")
 	}
 	return actions
 }

@@ -40,7 +40,7 @@ func TestQueueRetryUsesHTTPStatus(t *testing.T) {
 			}))
 			defer srv.Close()
 			writeSmokeConfig(t, srv.URL)
-			code, out, stderr := runForTest(t, []string{"queue", "api", "ls", "--json"}, "")
+			code, out, stderr := runForTest(t, []string{"queue", "--json"}, "")
 			if calls.Load() != tc.wantCalls {
 				t.Fatalf("calls=%d, want %d", calls.Load(), tc.wantCalls)
 			}
@@ -78,8 +78,8 @@ func TestQueueAuthRecoveryAcrossCommands(t *testing.T) {
 		t.Setenv(config.EnvAPIBaseURL, srv.URL)
 		for _, args := range [][]string{
 			{"local", "play", "--dry-run", "1"},
-			{"queue", "api", "add", continueA},
-			{"queue", "api", "rm", "--force", "test"},
+			{"queue", "add", continueA},
+			{"queue", "rm", "--force", "test"},
 		} {
 			code, out, diag := runForTest(t, args, "")
 			if code != 1 || out != "" || strings.Contains(diag, rejectedEnvironmentHint) != (status == 401) {

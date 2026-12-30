@@ -95,7 +95,7 @@ func TestNowInteractiveNestedPicker(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			var out, diagnostics strings.Builder
 			cli.stdin, cli.stdout, cli.stderr = input, &out, &diagnostics
-			code := cli.runNowInteractive([][]string{{"queue", "api", "pick", "--recent", "--no-play"}})
+			code := cli.runNowInteractive([][]string{{"pick", "--recent", "--id-only"}})
 			if code != 0 || out.String() != continueA+"\n" {
 				t.Fatalf("exit=%d output=%q diagnostics=%q", code, out.String(), diagnostics.String())
 			}

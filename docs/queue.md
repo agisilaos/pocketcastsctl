@@ -8,7 +8,7 @@ Browse, search and manage your Pocket Casts queue.
 
 ## Browse the queue
 
-Run `pocketcastsctl queue api shows --top 5` to see which podcasts have the most entries. See [filters and paging](automation.md#filter-and-page-a-queue) and [queue statistics](automation.md#summarize-up-next).
+Run `pocketcastsctl queue shows --top 5` to see which podcasts have the most entries. See [filters and paging](automation.md#filter-and-page-a-queue) and [queue statistics](automation.md#summarize-up-next).
 
 This path calls Pocket Casts’ private API (`up_next/list`, `up_next/play_next`, and `up_next/remove`) with the active API session.
 
@@ -18,7 +18,7 @@ If Up Next is empty, add an episode in Pocket Casts and run `pocketcastsctl queu
 pocketcastsctl auth verify
 pocketcastsctl queue
 pocketcastsctl play 1 --dry-run
-pocketcastsctl queue api pick --in-progress --recent --no-play
+pocketcastsctl pick --in-progress --recent --id-only
 ```
 
 In v0.5.0, if a playback or `continue` preview fails to write
@@ -37,16 +37,16 @@ pocketcastsctl play index:7 --search "Design" --dry-run
 In the numbered picker, press Enter without a number to cancel. The prompt
 identifies the player or asks for the episode ID selection. Local choices
 show whether they start from the beginning or resume at a saved position.
-Use `local pick --from-start` to ignore progress.
+Use `pick --local --from-start` to ignore progress.
 
 Use the arrow keys to select an episode in `fzf`. If `fzf` is unavailable or fails, the CLI falls back to a numbered prompt. Pressing Escape or Ctrl-C in `fzf` cancels the command without opening the fallback prompt.
 
-With `queue api pick --no-play`, stdout contains only the selected UUID.
+With `pick --id-only`, stdout contains only the selected UUID.
 The fallback menu and prompt go to stderr. Both pickers keep
 each episode on one line even when its title contains line breaks.
 
 In v0.5.0, if the numbered menu or prompt cannot be written in full,
-`queue api pick` and `local pick` stop before reading your choice.
+`pick` and `pick --local` stop before reading your choice.
 They print no UUID and start no playback.
 
 Time spent choosing an episode or confirming
@@ -58,7 +58,7 @@ Picker filters:
 - `--unplayed`: only episodes without saved progress
 - `--in-progress`: only episodes with saved progress
 
-These are available on both `queue api pick` and `local pick`.
+These are available on both `pick` and `pick --local`.
 
 ## Play by position
 
@@ -67,21 +67,21 @@ In a terminal, `play 1 --dry-run` shows the Web Player target and position.
 A missing audio URL exits 1 for local previews. Neither preview starts audio.
 
 ```bash
-pocketcastsctl queue api ls
-pocketcastsctl queue api play 3
+pocketcastsctl queue
+pocketcastsctl play 3
 ```
 
 ## Queue safety
 
-In a terminal, run `pocketcastsctl queue api rm` without IDs to pick one episode. Use `--dry-run` to preview. The CLI checks the selected ID against a fresh list before asking for confirmation. Press Enter at the confirmation to cancel. Scripts and forced removals require explicit IDs.
+In a terminal, run `pocketcastsctl queue rm` without IDs to pick one episode. Use `--dry-run` to preview. The CLI checks the selected ID against a fresh list before asking for confirmation. Press Enter at the confirmation to cancel. Scripts and forced removals require explicit IDs.
 
-Pass each episode UUID as a separate argument to `queue api rm`. A quoted list with embedded line breaks exits 2 before preview or confirmation. A removal preview checks every full UUID against a fresh Up Next list before printing any matches.
+Pass each episode UUID as a separate argument to `queue rm`. A quoted list with embedded line breaks exits 2 before preview or confirmation. A removal preview checks every full UUID against a fresh Up Next list before printing any matches.
 
 The [Up Next sync experiments](research/queue-sync.md) show how two successful requests can still lose an edit.
 
 Previews require a complete, direct queue response. Custom API base URLs can include a path prefix. Up Next requests reject redirects and base URLs with queries or fragments because they can route a POST to the wrong endpoint.
 
-For a recognized empty queue, `queue api ls --json` prints `[]`, the plain listing prints no items, and `now` reports the queue as empty. Playback commands report a parse failure if they cannot read the queue.
+For a recognized empty queue, `queue --json` prints `[]`, the plain listing prints no items, and `now` reports the queue as empty. Playback commands report a parse failure if they cannot read the queue.
 
 [JSON listings](automation.md#queue-output) report a parse failure with exit status 1 and empty stdout. Human-readable and `--plain` listings can still display malformed JSON or an unknown response with no readable episodes for inspection.
 
@@ -123,10 +123,10 @@ these checks.
 > `--force` skips confirmation and is required for non-interactive removal.
 
 ```bash
-pocketcastsctl queue api rm --dry-run EPISODE_UUID
+pocketcastsctl queue rm --dry-run EPISODE_UUID
 ```
 
-Replace `EPISODE_UUID` with a full UUID from `queue api ls --json`. In an interactive terminal, the CLI asks for confirmation by default. Type `y` or `yes` and press Enter. If input ends before Enter, the CLI aborts without sending the removal request.
+Replace `EPISODE_UUID` with a full UUID from `queue --json`. In an interactive terminal, the CLI asks for confirmation by default. Type `y` or `yes` and press Enter. If input ends before Enter, the CLI aborts without sending the removal request.
 
 In v0.5.0, if the CLI cannot write the entire confirmation prompt to stderr,
 it stops without reading your answer or sending a removal request.
@@ -137,7 +137,7 @@ If stderr accepts another write, the CLI explains why it stopped.
 > [!WARNING]
 > Without `--dry-run` this command changes Up Next immediately. Check the episode details first.
 
-Preview with `pocketcastsctl queue api add --dry-run EPISODE_UUID`.
+Preview with `pocketcastsctl queue add --dry-run EPISODE_UUID`.
 The preview checks for existing copies and shows any title you supplied.
 An interactive add checks the resulting position without claiming a new copy.
 
@@ -146,7 +146,7 @@ Pass one full episode UUID or use `--episode-json` with a full UUID and optional
 Supply the episode fields for “Play Next” with `--episode-json` using this template.
 
 ```bash
-pocketcastsctl queue api add --episode-json '{"uuid":"...","podcast":"...","published":"...","title":"...","url":"..."}'
+pocketcastsctl queue add --episode-json '{"uuid":"...","podcast":"...","published":"...","title":"...","url":"..."}'
 ```
 
 ## Up Next read retries
@@ -159,7 +159,7 @@ A token refresh and its replay count as part of one list attempt.
 | Up Next read | Time limit | Maximum list attempts | Initial backoff |
 | --- | ---: | ---: | ---: |
 | Queue listing, selection and `continue` | 15 s | 3 | 200 ms |
-| `local play` and `local pick` | 20 s | 1 | — |
+| `local play` and `pick --local` | 20 s | 1 | — |
 | `now` | 6 s | 1 | — |
 | `now --verify-auth` | 6 s | 2 | 150 ms |
 | `auth verify`, setup verification and doctor verification | 8 s | 3 | 200 ms |
@@ -168,15 +168,15 @@ Full Doctor allows up to five seconds for its local credential check before
 the eight-second API verification window starts. Verification reuses that
 session. Individual HTTP requests can time out sooner.
 
-Up Next reads in `queue api` allow up to three attempts. A dropped connection gets one quick retry after 25 ms. If that fails, the final attempt retains the original recovery window. HTTP 408, 429, and 5xx responses use longer backoff. A valid `Retry-After` can extend the wait. If it is ambiguous or exceeds the remaining budget, the CLI returns the server error. A 401 with a `Retry-After` header stops without refreshing. Other permanent failures stop immediately, regardless of the diagnostic text. These retries never repeat a queue mutation or a playback action.
+Up Next reads in `queue` allow up to three attempts. A dropped connection gets one quick retry after 25 ms. If that fails, the final attempt retains the original recovery window. HTTP 408, 429, and 5xx responses use longer backoff. A valid `Retry-After` can extend the wait. If it is ambiguous or exceeds the remaining budget, the CLI returns the server error. A 401 with a `Retry-After` header stops without refreshing. Other permanent failures stop immediately, regardless of the diagnostic text. These retries never repeat a queue mutation or a playback action.
 
 ## Optional cache for repeated reads
 
 By default each command fetches a fresh queue. On macOS and Linux, set `POCKETCASTS_UP_NEXT_CACHE=1` to let repeated listings and one-shot dashboards reuse a queue for up to five seconds from the start of the request.
 
 ```bash
-POCKETCASTS_UP_NEXT_CACHE=1 pocketcastsctl queue api ls
-POCKETCASTS_UP_NEXT_CACHE=1 pocketcastsctl queue api ls --search news
+POCKETCASTS_UP_NEXT_CACHE=1 pocketcastsctl queue
+POCKETCASTS_UP_NEXT_CACHE=1 pocketcastsctl queue --search news
 POCKETCASTS_UP_NEXT_CACHE=1 pocketcastsctl now
 ```
 
@@ -226,7 +226,7 @@ an ID-like or numeric title. Queue edits do not accept titles.
 
 ## Podcast names in the terminal
 
-`queue api ls` shows the podcast beside the episode at 90 columns or more.
+`queue` shows the podcast beside the episode at 90 columns or more.
 The podcast column grows with the longest visible show name, up to 40% of
 the space shared with episode titles. In narrower windows the podcast,
 short ID and date move to a second line, where show names can use the

@@ -51,8 +51,8 @@ func TestRedactedConfig(t *testing.T) {
 }
 
 func TestQueueRemoveHelp(t *testing.T) {
-	const usage = "pocketcastsctl queue api rm [--dry-run] [--force] [episode-uuid...]"
-	for _, command := range []string{"help queue", "help queue api", "help queue api rm"} {
+	const usage = "pocketcastsctl queue rm [--dry-run] [--force] [episode-uuid...]"
+	for _, command := range []string{"help queue", "help queue rm"} {
 		code, stdout, stderr := runForTest(t, strings.Fields(command), "")
 		if code != 0 || stderr != "" || !strings.Contains(stdout, usage) ||
 			!strings.Contains(stdout, "Non-interactive removal requires --force") ||
@@ -60,9 +60,9 @@ func TestQueueRemoveHelp(t *testing.T) {
 			t.Errorf("%s: expected removal flags and confirmation guidance, exit %d, stderr %q", command, code, stderr)
 		}
 	}
-	code, stdout, stderr := runForTest(t, strings.Fields("queue api rm --help"), "")
+	code, stdout, stderr := runForTest(t, strings.Fields("queue rm --help"), "")
 	if code != 0 || stdout != "" || !strings.Contains(stderr, "required for non-interactive removal") {
-		t.Errorf("queue api rm --help: exit %d, stdout %q, stderr %q", code, stdout, stderr)
+		t.Errorf("queue rm --help: exit %d, stdout %q, stderr %q", code, stdout, stderr)
 	}
 }
 
@@ -71,7 +71,7 @@ func TestRunQueueHelpFlag(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit code = %d, want 0; stderr=%q", code, stderr)
 	}
-	if !strings.Contains(stdout, "pocketcastsctl queue api stats") {
+	if !strings.Contains(stdout, "pocketcastsctl queue stats") {
 		t.Fatalf("stdout missing queue help: %q", stdout)
 	}
 }
@@ -79,13 +79,13 @@ func TestRunQueueHelpFlag(t *testing.T) {
 func TestRunQueueRemoveRequiresForceNonInteractive(t *testing.T) {
 	cli := newInvocation("pc")
 	requests := cli.continueFixture(t, continueOne)
-	for _, command := range []string{"queue api rm episode-1"} {
+	for _, command := range []string{"queue rm episode-1"} {
 		code, stdout, stderr := cli.runForTest(t, strings.Fields(command), "")
 		if code != 2 || stdout != "" || !strings.Contains(stderr, "non-interactive mode requires --force") {
 			t.Errorf("%s: exit %d, stdout %q, stderr %q", command, code, stdout, stderr)
 		}
 	}
-	code, stdout, stderr := cli.runForTest(t, strings.Fields("queue api rm --dry-run "+continueA), "")
+	code, stdout, stderr := cli.runForTest(t, strings.Fields("queue rm --dry-run "+continueA), "")
 	if code != 0 || stdout != continueA+"\n" || stderr != "" {
 		t.Errorf("dry run: exit %d, stdout %q, stderr %q", code, stdout, stderr)
 	}
@@ -95,7 +95,7 @@ func TestRunQueueRemoveRequiresForceNonInteractive(t *testing.T) {
 }
 
 func TestRunQueueAPILSMutuallyExclusiveOutputFlags(t *testing.T) {
-	code, _, stderr := runForTest(t, []string{"queue", "api", "ls", "--json", "--plain"}, "")
+	code, _, stderr := runForTest(t, []string{"queue", "--json", "--plain"}, "")
 	if code != 2 {
 		t.Fatalf("exit code = %d, want 2", code)
 	}
@@ -126,7 +126,7 @@ func TestSingleValueOutput(t *testing.T) {
 }
 
 func TestRunQueueRemoveErrorWritesStderrOnly(t *testing.T) {
-	code, stdout, stderr := runForTest(t, []string{"queue", "api", "rm", "episode-1"}, "")
+	code, stdout, stderr := runForTest(t, []string{"queue", "rm", "episode-1"}, "")
 	if code != 2 {
 		t.Fatalf("exit code = %d, want 2", code)
 	}
@@ -730,11 +730,11 @@ func TestNestedHelpBypassesMalformedConfig(t *testing.T) {
 		{"doctor", "--quick", "--help"},
 		{"doctor", "explain", "CODE", "--help"},
 		{"getting-started", "--help"},
-		{"local", "pick", "--from-start", "--help"},
-		{"queue", "api", "help"},
-		{"queue", "api", "ls", "--help"},
-		{"queue", "api", "remove", "--help"},
-		{"queue", "api", "play", "1", "--help"},
+		{"pick", "--local", "--from-start", "--help"},
+		{"queue", "help"},
+		{"queue", "--help"},
+		{"queue", "rm", "--help"},
+		{"play", "1", "--help"},
 		{"setup", "--no-input", "--help"},
 		{"web", "login", "--url=https://example.com", "--help"},
 	} {
@@ -839,7 +839,7 @@ func writeSavedConfigForTest(t *testing.T, doc map[string]any) {
 }
 
 func TestRemovedAliases(t *testing.T) {
-	for _, cmd := range []string{"ls", "pick", "login", "rm", "auth sync", "auth tabs", "auth clear"} {
+	for _, cmd := range []string{"ls", "login", "rm", "auth sync", "auth tabs", "auth clear"} {
 		t.Run(cmd, func(t *testing.T) {
 			for _, args := range [][]string{strings.Fields(cmd + " --help"), strings.Fields("help " + cmd)} {
 				code, _, stderr := runForTest(t, args, "")

@@ -24,7 +24,7 @@ type queueStats struct {
 }
 
 func (cli invocation) runQueueSummary(ctx context.Context, cfg config.Config, report string, args []string, serverModified string) int {
-	fs := cli.commandFlags("queue api " + report)
+	fs := cli.commandFlags("queue " + report)
 	var filters listingFilters
 	filters.register(fs)
 	var table *tableOptions
@@ -171,5 +171,5 @@ func (cli commandHost) printQueueStats(s queueStats, positions bool) int {
 			fmt.Fprintf(out, "%s: %d\n", row.label, row.value)
 		}
 	}
-	return cli.outputStatus("queue api stats", out.err)
+	return cli.outputStatus("queue stats", out.err)
 }

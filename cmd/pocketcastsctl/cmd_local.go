@@ -22,8 +22,6 @@ func (cli invocation) runLocal(args []string, cfg config.Config) int {
 		return cli.runHelp([]string{"local"})
 	}
 	switch args[0] {
-	case "pick":
-		return cli.runLocalPick(args[1:], cfg)
 	case "play":
 		return cli.runLocalPlay(args[1:], cfg)
 	case "pause", "resume", "stop":
@@ -74,35 +72,6 @@ func localStartOffset(snapshot pocketcasts.UpNextSnapshot, ep pocketcasts.UpNext
 		return 0
 	}
 	return snapshot.Progress[ep.EpisodeKey()].ResumeSeconds()
-}
-
-func (cli invocation) runLocalPick(args []string, cfg config.Config) int {
-	fs := cli.commandFlags("local pick")
-	var filters pickerFilters
-	filters.register(fs)
-	fromStart := fs.Bool("from-start", false, fromStartHelp)
-	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
-		return code
-	}
-	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 0); !ok {
-		return code
-	}
-	if filters.conflict() {
-		fmt.Fprintln(cli.stderr, "local pick: use only one of --unplayed or --in-progress")
-		return 2
-	}
-
-	snapshot, ok := cli.loadLocalPlaybackQueue(cfg, fs.Name())
-	if !ok {
-		return 1
-	}
-	chosen, err := cli.pickQueueEpisode(snapshot, filters, pickerMenu{local: true, fromStart: *fromStart, snapshot: snapshot})
-	if err != nil {
-		fmt.Fprintf(cli.stderr, "local pick: %v\n", err)
-		return 1
-	}
-	startAt := localStartOffset(snapshot, chosen.Episode, *fromStart)
-	return cli.playLocalEpisode(chosen.Episode, startAt)
 }
 
 func (cli invocation) runLocalPlay(args []string, cfg config.Config) int {
@@ -201,7 +170,7 @@ func (cli invocation) launchLocalEpisode(ep pocketcasts.UpNextEpisode, startAt i
 	cli.printWarnings("local play", snapshot.Warnings)
 	if errors.Is(err, localplayback.ErrResumeRequiresMPV) {
 		fmt.Fprintf(cli.stderr, "local playback unchanged: continuing from %s requires mpv.\n", formatHMS(int64(startAt)))
-		fmt.Fprintln(cli.stderr, "Install mpv with `brew install mpv`, or use --from-start with local play or local pick to play from the beginning.")
+		fmt.Fprintln(cli.stderr, "Install mpv with `brew install mpv`, or use --from-start with local play or pick --local to play from the beginning.")
 		return localplayback.Snapshot{}, 1
 	}
 	if errors.Is(err, context.Canceled) && interrupt.Err() != nil {

@@ -19,7 +19,7 @@ func TestQueuePlainFields(t *testing.T) {
 	const want = "1\tDesign Notes Part 2\t11111111\t2026-12-24\n" +
 		"2\tΗ   ιστορία της μουσικής 🎙️\t22222222\t\n" +
 		"3\tA B\t33333333\t2026 12 24\n"
-	for _, args := range [][]string{{"queue", "--plain"}, {"queue", "api", "ls", "--plain"}} {
+	for _, args := range [][]string{{"queue", "--plain"}, {"queue", "--plain"}} {
 		code, out, err := runForTest(t, args, "")
 		if code != 0 || out != want || err != "" {
 			t.Errorf("%v: code=%d stdout=%q stderr=%q, want %q", args, code, out, err, want)
@@ -31,7 +31,7 @@ func TestQueuePlainFields(t *testing.T) {
 		want string
 	}{
 		{[]string{"queue", "--header"}, "position\ttitle\tid\tdate\n" + want},
-		{[]string{"queue", "api", "ls", "--columns", "uuid, title,published,podcast", "--limit", "1", "--header"}, "uuid\ttitle\tpublished\tpodcast\n" + firstID + "\tDesign Notes Part 2\t2026-12-24T00:00:00Z\t\n"},
+		{[]string{"queue", "--columns", "uuid, title,published,podcast", "--limit", "1", "--header"}, "uuid\ttitle\tpublished\tpodcast\n" + firstID + "\tDesign Notes Part 2\t2026-12-24T00:00:00Z\t\n"},
 		{[]string{"queue", "--columns=title,position", "--offset", "2"}, "A B\t3\n"},
 		{[]string{"queue", "--columns=uuid", "--header", "--offset", "10"}, "uuid\n"},
 	} {

@@ -40,9 +40,9 @@ func TestLocalLifecycleArgumentsNeverActOnHelpOrInvalidInput(t *testing.T) {
 
 func TestLocalPickRejectsExtraArgumentsBeforeFetchingOrPlaying(t *testing.T) {
 	for _, args := range [][]string{
-		{"local", "pick", "unexpected"},
-		{"local", "pick", "--search", "One", "extra", "--from-start"},
-		{"local", "pick", "--", "unexpected"},
+		{"pick", "--local", "unexpected"},
+		{"pick", "--local", "--search", "One", "extra", "--from-start"},
+		{"pick", "--local", "--", "unexpected"},
 	} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
 			cli := newInvocation("pocketcastsctl")
@@ -57,7 +57,7 @@ func TestLocalPickRejectsExtraArgumentsBeforeFetchingOrPlaying(t *testing.T) {
 
 			// A scripted selection must never turn invalid arguments into playback.
 			code, stdout, stderr := cli.runForTest(t, args, "1\n")
-			if code != 2 || stdout != "" || !strings.Contains(stderr, "usage: pocketcastsctl local pick") {
+			if code != 2 || stdout != "" || !strings.Contains(stderr, "usage: pocketcastsctl pick ") {
 				t.Errorf("want usage error, got code=%d stdout=%q stderr=%q", code, stdout, stderr)
 			}
 			if requests.Load() != 0 || strings.Contains(stderr, "Enter to cancel") {

@@ -25,7 +25,7 @@ Omit all terms for all runnable task topics. The directory excludes
 in alphabetical order. Plain output writes one name per line. JSON
 returns an array with `command`, `summary`, `usage` and optional `aliases`.
 No matches means exit 0 with no plain rows or an empty JSON array.
-Use `pocketcastsctl help queue api play` for one command's syntax.
+Use `pocketcastsctl help play` for one command's syntax.
 
 ### Find a working example
 
@@ -147,7 +147,7 @@ pocketcastsctl config sources --setting browser --columns source,saved --jsonl
 Human queue listings, playback previews and dashboard rows collapse embedded
 control characters and line separators in titles. Human configuration and
 account summaries also keep individual fields on one line. For episode titles with
-embedded whitespace, use `pocketcastsctl queue api ls --json`. Dashboard
+embedded whitespace, use `pocketcastsctl queue --json`. Dashboard
 and local status titles may have surrounding whitespace trimmed.
 
 - Primary command output is written to `stdout`. Check the exit code before using redirected output. If output stops while you’re changing settings, check `pocketcastsctl config show --saved` before retrying a change.
@@ -156,7 +156,7 @@ and local status titles may have surrounding whitespace trimmed.
   - Prefer `--json` where available for structured output.
   - Prefer `--plain` for stable tab/line-oriented output. In `auth`, `setup` and `doctor`, embedded tabs and line breaks in a field collapse to a space. Use `--json` to preserve them.
 - Choose one output mode. API authentication commands reject `--json` and `--plain` together. For `local status`, `--json` takes precedence.
-- Destructive safety checks (for example `queue api rm` without `--force` in non-interactive mode) fail with a non-zero exit code and error text on `stderr`.
+- Destructive safety checks (for example `queue rm` without `--force` in non-interactive mode) fail with a non-zero exit code and error text on `stderr`.
 
 When redirecting `alias` or `completion` output to a file, check the exit code
 before loading the script. In v0.5.0, both commands exit 1 on a failed or
@@ -164,9 +164,9 @@ short write. In v0.4.0, they can exit 0 with a partial script.
 
 | Command | Human | `--plain` | `--json` |
 | --- | --- | --- | --- |
-| `queue api shows` | podcast groups | [selectable counts](#compare-shows-in-up-next) | array of groups |
-| `queue api stats` | labeled counts | — | [queue statistics](#summarize-up-next) |
-| `queue api ls` | numbered episodes | tab-separated rows | [episode array](#queue-output) |
+| `queue shows` | podcast groups | [selectable counts](#compare-shows-in-up-next) | array of groups |
+| `queue stats` | labeled counts | — | [queue statistics](#summarize-up-next) |
+| `queue` | numbered episodes | tab-separated rows | [episode array](#queue-output) |
 | `now` | dashboard with Web Player playback details | key/value lines | full snapshot object |
 | `setup` | guided onboarding | key/value step report | structured step report |
 | `doctor` | checklist | tab-separated checks | structured checks + counts |
@@ -200,7 +200,7 @@ For scripts that also support v0.2.0, use the following check. It verifies the s
 ```bash
 set -o pipefail
 pocketcastsctl auth verify --json | jq -e '.verified == true' >/dev/null || exit 1
-rows=$(pocketcastsctl queue api ls --json) || exit 1
+rows=$(pocketcastsctl queue --json) || exit 1
 printf '%s\n' "$rows" | jq -se '
   if length == 1 and (.[0] | type) == "array"
   then .[0] | length
@@ -284,7 +284,7 @@ pocketcastsctl help --layout queue --columns
 pocketcastsctl help --layout --details
 pocketcastsctl help --layout setup step_N
 pocketcastsctl help --json-layout --columns |
-  jq -r '.[] | select(.command == "queue api ls") | .name'
+  jq -r '.[] | select(.command == "queue") | .name'
 ```
 
 The JSON export uses `[]` for no matches. Each entry has a canonical
@@ -305,7 +305,7 @@ error may exit before any report is available.
 ## Export JSON Lines
 
 Use `help --layout --jsonl` for the supported reports, including
-`queue api shows` and `config sources`. Add `--jsonl` to write one
+`queue shows` and `config sources`. Add `--jsonl` to write one
 compact object per table row. It uses the same
 display values and default columns as `--plain`. Use `--columns` to
 select keys. Key order is unspecified. Omit `--header` and other output
@@ -314,7 +314,7 @@ Check the exit code before relying on the complete export.
 
 ```bash
 pocketcastsctl queue --jsonl --columns position,uuid,podcast,title
-pocketcastsctl queue api shows --jsonl --top 5
+pocketcastsctl queue shows --jsonl --top 5
 pocketcastsctl help --layout --jsonl shows
 pocketcastsctl help --json-layout --jsonl queue
 ```
@@ -339,7 +339,7 @@ are errors. Run `pocketcastsctl help --flags --columns` to see the choices.
 
 ```bash
 pocketcastsctl queue --columns uuid,title,podcast --header
-pocketcastsctl queue api ls --columns published,position --limit 5
+pocketcastsctl queue --columns published,position --limit 5
 ```
 
 Queue `id` can be abbreviated. Use `uuid` for full episode IDs and
@@ -351,17 +351,17 @@ so two rows can look identical if you omit the fields that distinguish them.
 
 ## Queue output
 
-Use `queue api ls --json` for episode objects. A recognized empty queue produces `[]` and exits 0. Stop there if the array is empty. With no episode to select, `local play 1 --dry-run` exits 2. On v0.2.0, tabs or line breaks in titles can split plain output into extra fields or rows.
+Use `queue --json` for episode objects. A recognized empty queue produces `[]` and exits 0. Stop there if the array is empty. With no episode to select, `local play 1 --dry-run` exits 2. On v0.2.0, tabs or line breaks in titles can split plain output into extra fields or rows.
 
 **Plain listings.** Each parsed episode occupies one line with tab-separated fields.
 
 | Command | Fields in order |
 |---|---|
-| `queue --plain` or `queue api ls --plain` | Position, title, episode ID, publication date |
+| `queue --plain` | Position, title, episode ID, publication date |
 
 A missing date leaves the fourth field empty, including the tab before it. Within a field, each run of tabs, carriage returns and line feeds becomes one space. Ordinary internal spaces and Unicode text are preserved by the formatter. Use `--json` to retain embedded separators in episode titles.
 
-**JSON changes in v0.3.0.** Both `queue --json` and `queue api ls --json` write an episode array on success, including `[]` when no episodes match. If the CLI cannot parse the queue, it exits 1, leaves stdout empty and prints a diagnostic and recovery hint to stderr. Invalid arguments exit 2.
+`queue --json` writes an episode array on success, including `[]` when no episodes match. If the CLI cannot parse the queue, it exits 1, leaves stdout empty and prints a diagnostic to stderr. Invalid arguments exit 2.
 
 Human-readable and `--plain` listings can display malformed JSON or unknown payloads for inspection. They reject incomplete or conflicting queues.
 
@@ -377,14 +377,6 @@ In Bash or Zsh, enable `pipefail` so that a failed queue command also fails the 
 ```bash
 set -o pipefail
 pocketcastsctl queue --json | jq -r '.[].title'
-```
-
-**Supporting v0.2.0.** On that version, `queue api ls --json` can exit 0 with malformed JSON or an unexpected object. Keep the shape check if you support that version.
-
-```bash
-set -o pipefail
-pocketcastsctl queue api ls --json |
-  jq -r 'if type == "array" then .[].title else error("Unexpected queue response") end'
 ```
 
 ### Select one episode for a preview
@@ -419,7 +411,7 @@ Two listing details matter when switching commands.
 
 ### Filter and page a queue
 
-`queue` and `queue api ls` accept `--show-id` with a full podcast
+`queue` accepts `--show-id` with a full podcast
 UUID from the `podcast` field of `queue --json`. The comparison ignores case.
 Skip entries with an empty podcast ID. An explicitly blank `--show-id` exits 2.
 Add `--in-progress` for a saved position or `--unplayed` for no saved
@@ -453,7 +445,7 @@ pocketcastsctl queue --columns position,progress,saved_seconds,has_audio --heade
 pocketcastsctl queue --columns position,uuid,show_entries --jsonl
 ```
 
-`show_entries` counts all entries for that podcast across Up Next. It is blank or null for a missing podcast ID. Use `queue api shows` for counts restricted to matching entries.
+`show_entries` counts all entries for that podcast across Up Next. It is blank or null for a missing podcast ID. Use `queue shows` for counts restricted to matching entries.
 
 Select `published_day`, `published_month`, `published_year`, `published_quarter`,
 `published_week`, `published_weekday` or `published_hour` for UTC components.
@@ -471,15 +463,15 @@ Use date filters on the listing, stats and shows. Only the listing accepts `--of
 
 ## Compare shows in Up Next
 
-`queue api shows` reads one snapshot under the same cache policy
-as `queue api stats`. It groups by podcast ID. The human table looks up podcast names for displayed groups and falls back to IDs. Structured output skips the lookup. IDs ignore case and outer whitespace. Each group
+`queue shows` reads one snapshot under the same cache policy
+as `queue stats`. It groups by podcast ID. The human table looks up podcast names for displayed groups and falls back to IDs. Structured output skips the lookup. IDs ignore case and outer whitespace. Each group
 uses its first matching spelling. Missing IDs form one group with a blank
 `podcast` value, excluded from the distinct show count in `stats`.
 
 ```bash
-pocketcastsctl queue api shows --top 5
-pocketcastsctl queue api shows --unplayed --min-count 2 --columns podcast,total --header
-pocketcastsctl queue api shows --search news --json
+pocketcastsctl queue shows --top 5
+pocketcastsctl queue shows --unplayed --min-count 2 --columns podcast,total --header
+pocketcastsctl queue shows --search news --json
 ```
 
 Filters apply before grouping. Position
@@ -492,14 +484,14 @@ Use `help --layout shows --columns` for the default column order.
 
 ## Summarize Up Next
 
-`queue api stats` reads one Up Next snapshot with the same
-display cache policy as `queue api ls`. Use `--show-id` for one podcast. The report contains
+`queue stats` reads one Up Next snapshot with the same
+display cache policy as `queue`. Use `--show-id` for one podcast. The report contains
 only numbers and labels. The human summary shows nonzero issues and adds first and last positions for filtered results. It omits episode titles, IDs and audio URLs.
 
 ```bash
-pocketcastsctl queue api stats
-pocketcastsctl queue api stats --search news --json
-pocketcastsctl queue api stats --in-progress --json
+pocketcastsctl queue stats
+pocketcastsctl queue stats --search news --json
+pocketcastsctl queue stats --in-progress --json
 ```
 
 All counts describe matching entries. Each contributes to exactly one of `in_progress`, `unplayed` or `conflicting_progress`.
@@ -511,7 +503,7 @@ without a report. Run `pocketcastsctl help --fields stats` for the JSON fields.
 ### Interpret queue previews
 
 Both add and removal previews read a fresh, complete Up Next list without writing.
-Piped `queue api rm --dry-run` prints one full UUID per line after validation.
+Piped `queue rm --dry-run` prints one full UUID per line after validation.
 Missing or repeated targets fail the entire preview. Interactive confirmation checks are separate
 reads and never retry a write. If the CLI verifies an add or removal but
 cannot print its confirmation, it exits 1 and reports the verified change on
@@ -534,7 +526,7 @@ In v0.5.0, `config path`, `version` and `--version` also report a failed or
 short write on stderr and exit 1. Check the exit status before using the
 value. In v0.4.0, these commands can exit 0 with missing or partial output.
 
-In v0.5.0, `queue api pick --no-play` and `queue api rm --dry-run` stop
+`pick --id-only` and `queue rm --dry-run` stop
 at the first failed or short UUID write, report it on stderr and exit 1.
 Discard the entire result on failure. The picker starts no playback and
 the preview sends no removal request, even with `--force`. In v0.4.0,
@@ -546,11 +538,11 @@ succeed even if its output fails. Before retrying, check `pocketcastsctl queue`,
 `pocketcastsctl auth status` or `pocketcastsctl config show --saved` as appropriate.
 
 `help` topics must match a complete command topic, such as `help auth login`
-or `help queue api rm`. Unknown topics and extra trailing words return exit
+or `help queue rm`. Unknown topics and extra trailing words return exit
 status 2, with a diagnostic on stderr and root help on stdout.
 
 Command flags may appear before or after positional arguments, including safety
-flags such as `queue api rm <episode-uuid> --dry-run`. Use `--` to end flag
+flags such as `queue rm <episode-uuid> --dry-run`. Use `--` to end flag
 parsing when an argument begins with a dash. The shortcut selector `--local`
 must immediately follow `play`, `pause` or `status` to choose the playback source.
 
@@ -565,17 +557,13 @@ See [setup exit codes](troubleshooting.md#setup) and [queue safety](queue.md#que
 
 ## Compatibility aliases
 
-Use `help setup` for onboarding and `help queue api rm` for removal.
+Use `help setup` for onboarding and `help queue rm` for removal.
 Explicit help topics also accept the aliases below without warnings.
 
 | Alias | Preferred command | Direct invocation |
 |---|---|---|
 | `start` | `setup` | Warns once on stderr |
 | `getting-started` | `setup` | Warns once on stderr |
-| `queue api remove` | `queue api rm` | No alias warning |
-
-For example, `pocketcastsctl help queue api remove` shows the same usage as
-`pocketcastsctl help queue api rm`. Neither command changes Up Next.
 
 ## Removed aliases
 
@@ -584,9 +572,8 @@ The old names now return exit status 2.
 
 | Removed | Replacement |
 |---|---|
-| `ls` | `queue api ls` |
-| `pick` | `queue api pick` |
-| `rm` | `queue api rm` |
+| `ls` | `queue` |
+| `rm` | `queue rm` |
 | `login` | `auth login` |
 | `auth sync` | `auth import-browser --browser <name>` |
 | `auth tabs` | Inspect tabs directly in the browser |

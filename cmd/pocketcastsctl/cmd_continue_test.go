@@ -252,7 +252,7 @@ func TestPlaybackDryRunOutputFailure(t *testing.T) {
 	for _, tc := range []struct{ command, queue, prefix string }{
 		{"local play 1 --dry-run", continueOne, "dry-run: would play local audio: One (" + continueA + ") [from 1:"},
 		{"play --local 1 --from-start --dry-run", continueOne, "dry-run: would play local audio: One (" + continueA[:8]},
-		{"queue api play 1 --dry-run", continueOne, "dry-run: would play in web player: One (" + continueA[:8]},
+		{"play 1 --dry-run", continueOne, "dry-run: would play in web player: One (" + continueA[:8]},
 		{"continue --dry-run", continueMany, "dry-run: continue with Web Player\n 2. \"First\"  [saved 1:"},
 		{"continue --local --dry-run", continueMany, "dry-run: continue with local audio (requires mpv)\n 2. \"First"},
 	} {

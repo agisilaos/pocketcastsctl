@@ -10,12 +10,12 @@ func TestSpellingHints(t *testing.T) {
 	cli := newInvocation("pc")
 	cli.isolateBrowserSettings(t)
 	for _, tc := range []struct{ command, hint string }{
-		{"queeu", "help queue"}, {"statUs", "help status"}, {"help queue api remvoe", "help queue api remove"},
+		{"queeu", "help queue"}, {"statUs", "help status"}, {"help queue statz", "help queue stats"},
 		{"help paly", "help play"}, {"config shw", "help config show"}, {"auth verfy", "help auth verify"},
 		{"web statuz", "help web status"}, {"local pausse", "help local pause"},
-		{"setup chek", "help setup check"}, {"queue aip", "help queue api"}, {"queue api pla", "help queue api play"},
-		{"queue api add --episode-jsno=PRIVATE", "--episode-json"}, {"doctor explain doctor.auth.invlaid", "doctor.auth.invalid"},
-		{"queue api play --dryrun", "--dry-run"}, {"completion bahs", "bash"},
+		{"setup chek", "help setup check"}, {"queue shwos", "help queue shows"},
+		{"queue add --episode-jsno=PRIVATE", "--episode-json"}, {"doctor explain doctor.auth.invlaid", "doctor.auth.invalid"},
+		{"play --dryrun", "--dry-run"}, {"completion bahs", "bash"},
 	} {
 		code, _, diag := cli.runForTest(t, strings.Fields(tc.command), "")
 		if code != 2 || !strings.Contains(diag, "hint:") || !strings.Contains(diag, tc.hint) || strings.Contains(diag, "PRIVATE") {
@@ -39,13 +39,13 @@ func TestFlagValueGuidance(t *testing.T) {
 		"web status --browser",
 		"auth import-browser --browser",
 		"web login --browser-app",
-		"queue api pick --url-contains",
+		"pick --url-contains",
 		"continue --web-base",
 		"auth import-browser --profile",
 		"auth login --email",
-		"queue api add --episode-json",
+		"queue add --episode-json",
 		"web login --url",
-		"queue api play 1 --search",
+		"play 1 --search",
 		"queue --limit",
 		"now --interval",
 		"now --max-updates",

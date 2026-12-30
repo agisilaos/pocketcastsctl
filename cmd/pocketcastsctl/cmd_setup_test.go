@@ -308,7 +308,7 @@ func TestRejectedEnvironmentTokenRecovery(t *testing.T) {
 	configureAPIBaseURLForTest(t, server.URL)
 	for _, command := range []string{
 		"setup", "setup --json", "setup verify --plain", "auth verify", "doctor --fix",
-		"queue api ls", "queue api play --dry-run 1", "queue api pick --no-play",
+		"queue", "play --dry-run 1", "pick --id-only",
 	} {
 		t.Run(command, func(t *testing.T) {
 			code, stdout, stderr := cli.runForTest(t, strings.Fields(command), "")
@@ -353,7 +353,7 @@ func TestSetupImportKeepsPlaybackBrowser(t *testing.T) {
 	if err != nil || saved.Browser != "safari" || saved.Auth.Method != "browser-chrome" {
 		t.Fatalf("browser=%q method=%q err=%v", saved.Browser, saved.Auth.Method, err)
 	}
-	code, stdout, stderr = cli.runForTest(t, []string{"queue", "api", "ls", "--json"}, "")
+	code, stdout, stderr = cli.runForTest(t, []string{"queue", "--json"}, "")
 	if code != 0 || strings.TrimSpace(stdout) != "[]" {
 		t.Fatalf("could not list with imported session, exit=%d stdout=%q stderr=%q", code, stdout, stderr)
 	}

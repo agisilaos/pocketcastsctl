@@ -115,7 +115,7 @@ func (f pickerFilters) conflict() bool {
 }
 
 type pickerMenu struct {
-	local, fromStart, noPlay, removal bool
+	local, fromStart, idOnly, removal bool
 	snapshot                          pocketcasts.UpNextSnapshot
 }
 
@@ -123,7 +123,7 @@ func (m pickerMenu) action() string {
 	switch {
 	case m.removal:
 		return "Select for removal,"
-	case m.noPlay:
+	case m.idOnly:
 		return "Print episode ID for"
 	case m.local && m.fromStart:
 		return "Play from start on this Mac,"
@@ -170,7 +170,7 @@ func (cli commandHost) pickWithFZF(fzfPath string, candidates []queueOccurrence,
 	prompt := "Play> "
 	if menu.removal {
 		prompt = "Select for removal> "
-	} else if menu.noPlay {
+	} else if menu.idOnly {
 		prompt = "Episode ID> "
 	}
 	cmd := exec.Command(fzfPath, "--prompt="+prompt, "--no-multi", "--ansi")

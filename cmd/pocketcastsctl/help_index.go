@@ -27,19 +27,18 @@ var commandSummaries = map[string]string{
 	"doctor":              "Diagnose setup problems and preview available repairs with --fix.",
 	"doctor explain":      "Look up a diagnostic code, suggested fix and follow-up check.",
 	"local pause":         "Pause local playback started by pocketcastsctl.",
-	"local pick":          "Choose an episode from Up Next for local audio playback.",
 	"local play":          "Start local playback by queue position, UUID or title.",
 	"local resume":        "Continue paused local audio without selecting another episode.",
 	"local status":        "Check the current local player and episode.",
 	"local stop":          "End local playback and wait for the player to stop.",
 	"now":                 "Monitor playback, session health and Up Next in one dashboard.",
-	"queue api add":       "Add an episode to Up Next by UUID or episode JSON.",
-	"queue api shows":     "Group Up Next by podcast ID and compare episode counts and progress.",
-	"queue api stats":     "Count Up Next episodes, shows and progress without printing episode details.",
-	"queue api ls":        "List account Up Next episodes with their original queue positions.",
-	"queue api pick":      "Choose from Up Next or print the selected UUID without playback.",
-	"queue api play":      "Play an Up Next episode in the Web Player by position, UUID or title.",
-	"queue api rm":        "Remove episodes from Up Next by UUID or preview removal against Up Next.",
+	"queue add":           "Add an episode to Up Next by UUID or episode JSON.",
+	"queue shows":         "Group Up Next by podcast ID and compare episode counts and progress.",
+	"queue stats":         "Count Up Next episodes, shows and progress without printing episode details.",
+	"queue":               "List account Up Next episodes with their original queue positions.",
+	"pick":                "Choose an episode for web or local playback, or print its UUID.",
+	"play":                "Play an Up Next episode in the Web Player by position, UUID or title.",
+	"queue rm":            "Choose an episode to remove or supply full episode UUIDs.",
 	"setup":               "Start first-run sign-in and verify API access.",
 	"setup check":         "Inspect the local environment and Web Player requirements.",
 	"setup run":           "Run the default setup flow explicitly, including API verification.",
@@ -59,7 +58,7 @@ type helpEntry struct {
 }
 
 func helpAliases() map[string][]string {
-	aliases := map[string][]string{"queue api ls": {"queue"}}
+	aliases := map[string][]string{"local play": {"play --local"}}
 	for name, target := range playbackShortcuts {
 		aliases[target] = append(aliases[target], name)
 		if hasLocalVariant(name) {

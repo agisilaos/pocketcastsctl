@@ -2,53 +2,33 @@ package main
 
 import (
 	"context"
-
 	"strconv"
-
 	"time"
 
 	"pocketcastsctl/internal/config"
 )
 
 func (cli invocation) runQueue(args []string, cfg config.Config) int {
-	if len(args) == 0 || isHelpArg(args[0]) {
+	if len(args) > 0 && isHelpArg(args[0]) {
 		return cli.runHelp([]string{"queue"})
 	}
-	if args[0] == "api" {
-		return cli.runQueueAPI(args[1:], cfg)
-	}
-	return cli.unknownSubcommand("queue", args[0])
-}
-
-func (cli invocation) runQueueAPI(args []string, cfg config.Config) int {
-	if len(args) == 0 || isHelpArg(args[0]) {
-		return cli.runHelp([]string{"queue", "api"})
-	}
-
-	// Interactive commands bound each operation separately so human input does
-	// not consume the subsequent request or playback deadline.
 	ctx := context.Background()
-	if args[0] != "play" && args[0] != "pick" && args[0] != "rm" {
-		var cancel context.CancelFunc
-		ctx, cancel = cli.queueOperationContext(ctx)
-		defer cancel()
+	serverModified := strconv.FormatInt(time.Now().UnixMilli(), 10)
+	// Confirmation and picking must not use the write timeout.
+	if len(args) > 0 && args[0] == "rm" {
+		return cli.runQueueRemove(args[1:], cfg, ctx, serverModified)
 	}
-
-	serverModified := func() string { return strconv.FormatInt(time.Now().UnixMilli(), 10) }
+	ctx, cancel := cli.queueOperationContext(ctx)
+	defer cancel()
+	if len(args) == 0 || isQueueListingFlag(args[0]) {
+		return cli.runQueueList(args, cfg, ctx, serverModified)
+	}
 	switch args[0] {
-	case "rm":
-		return cli.runQueueAPIRemove(args[1:], cfg, ctx, serverModified())
 	case "stats", "shows":
-		return cli.runQueueSummary(ctx, cfg, args[0], args[1:], serverModified())
-	case "ls":
-		return cli.runQueueAPILS(args[1:], cfg, ctx, serverModified())
+		return cli.runQueueSummary(ctx, cfg, args[0], args[1:], serverModified)
 	case "add":
-		return cli.runQueueAPIAdd(args[1:], cfg, ctx, serverModified())
-	case "play":
-		return cli.runQueueAPIPlay(args[1:], cfg, ctx)
-	case "pick":
-		return cli.runQueueAPIPick(args[1:], cfg, ctx)
+		return cli.runQueueAdd(args[1:], cfg, ctx, serverModified)
 	default:
-		return cli.unknownSubcommand("queue api", args[0])
+		return cli.unknownSubcommand("queue", args[0])
 	}
 }

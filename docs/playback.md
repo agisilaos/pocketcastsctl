@@ -14,7 +14,7 @@ Install `mpv` to start at a saved Pocket Casts position (`playedUpTo`).
 brew install mpv
 ```
 
-If `local play` or `local pick` finds [one consistent saved position](queue.md#saved-playback-positions)
+If `local play` or `pick --local` finds [one consistent saved position](queue.md#saved-playback-positions)
 and `mpv` is missing, the command exits 1 and leaves playback unchanged.
 Add `--from-start` to start over deliberately. In v0.3.0 a fallback player
 could start from the beginning even when `--dry-run` showed a saved position.
@@ -24,8 +24,8 @@ confirm where audio actually started. Use `local resume` to unpause an
 existing player. [`continue --local`](#continue-listening) requires `mpv`.
 
 ```bash
-pocketcastsctl local pick
-pocketcastsctl local pick --from-start
+pocketcastsctl pick --local
+pocketcastsctl pick --local --from-start
 pocketcastsctl local play 3
 pocketcastsctl local play --from-start 3
 pocketcastsctl local pause
@@ -94,7 +94,7 @@ result. A playback control can also exit 1 after the browser clicks it.
 If stderr says the confirmation failed, check the Web Player before retrying.
 Repeating `web toggle` can undo the first click.
 
-In v0.5.0, `play`, `queue api play`, `queue api pick` and non-interactive
+`play`, `pick` and non-interactive
 `continue` can also fail after clicking Play in the Web Player. If the
 `playing:` line is missing or incomplete, check the player before retrying.
 The CLI never clicks Play again to recover from an output failure.
@@ -117,7 +117,7 @@ On macOS, the CLI sends Apple Events directly to Google Chrome. Other browsers u
 
 When a Chrome read finds no matching tab, the CLI checks again briefly. Two identical, fully loaded tab lists confirm the miss. Loading tabs, `about:blank` documents, and changing tab lists keep the longer retry window. The CLI can miss a tab that opens or starts navigating after the second check.
 
-After navigating to an episode, `queue api play` and `queue api pick` wait up to ten seconds for Play on the requested page. The CLI checks the destination URL before clicking Play. Native Chrome control also checks the tab ID. A redirect to a different URL can prevent playback. If a click may already have happened, the CLI stops and reports the error. Check the player before retrying.
+After navigating to an episode, `play` and `pick` wait up to ten seconds for Play on the requested page. The CLI checks the destination URL before clicking Play. Native Chrome control also checks the tab ID. A redirect to a different URL can prevent playback. If a click may already have happened, the CLI stops and reports the error. Check the player before retrying.
 
 Rich Web Player playback details also require the browser to allow JavaScript from Apple Events. Safari exposes this in Settings > Developer. Dia must be launched with `--enable-applescript-javascript`; `web login --browser dia` adds the flag automatically when Dia is not already running. If Dia is already running without it, quit Dia and rerun the login command. Dia supports rich status inspection, but some versions refuse scripted playback actions; the CLI verifies those actions and recommends Safari or Chrome instead of reporting false success. Dia must expose the current navigation entry ID for playback verification. The CLI reads Dia’s player state before clicking and checks the same document again after the click handler returns. If the change is unclear, the CLI rechecks status for half a second without repeating the click. Other browser applications are best effort and may not expose a compatible AppleScript interface.
 
@@ -166,8 +166,7 @@ Use `--max-updates N` to stop watch mode after N snapshots; `0` (the default) is
 
 ## Everyday shortcuts
 
-Run `pocketcastsctl queue` to list Up Next. It accepts the same flags as
-`queue api ls`, including `--search`, `--limit`, `--json` and `--plain`.
+Run `pocketcastsctl queue` to list Up Next. It supports `--search`, `--limit`, `--json` and `--plain`.
 For group help use `queue --help` or `help queue`.
 
 | Task | Web Player | Local audio |
@@ -183,7 +182,7 @@ Put `--local` immediately after the command to select local playback.
 `toggle` always targets the Web Player.
 Preview either route with `play 3 --dry-run` or `play --local 3 --dry-run`.
 [Check the exit status](queue.md#browse-the-queue) before relying on a preview.
-The longer `local`, `web` and `queue api` commands remain available.
+The longer `local` and `web` commands remain available.
 
 ## Continue listening
 

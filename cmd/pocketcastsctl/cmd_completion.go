@@ -140,8 +140,8 @@ func completionTreeFor(codes doctorCatalog) completionCommand {
 	add := append([]completionOption{value("episode-json")}, flags("dry-run")...)
 	filters := append(flags("unplayed", "in-progress"), value("search"), value("since"), value("before"))
 	episodes := slices.Concat(filters, []completionOption{value("show-id")})
-	shows := slices.Concat(output, filters, table("queue api shows"), []completionOption{value("min-count"), value("top")})
-	listing := slices.Concat(flags("json", "plain", "count"), episodes, []completionOption{value("limit"), value("offset")}, table("queue api ls"))
+	shows := slices.Concat(output, filters, table("queue shows"), []completionOption{value("min-count"), value("top")})
+	listing := slices.Concat(flags("json", "plain", "count"), episodes, []completionOption{value("limit"), value("offset")}, table("queue"))
 	tree := completionCommand{children: []completionCommand{
 		{name: "alias", values: shells},
 		helpCompletion(), {name: "version"},
@@ -168,16 +168,12 @@ func completionTreeFor(codes doctorCatalog) completionCommand {
 			leaf("status", slices.Concat(browser, flags("details", "json", "plain"))...),
 		}},
 		{name: "queue", options: listing, children: []completionCommand{
-			{name: "api", children: []completionCommand{
-				leaf("ls", listing...), leaf("shows", shows...), leaf("stats", slices.Concat(flags("json"), episodes)...),
-				withOperands("add", add...),
-				withOperands("rm", remove...), withOperands("remove", remove...),
-				withOperands("play", slices.Concat([]completionOption{value("search"), value("web-base")}, flags("dry-run"), browser)...),
-				leaf("pick", slices.Concat(picker, flags("no-play"), browser, []completionOption{value("web-base")})...),
-			}},
+			leaf("shows", shows...), leaf("stats", slices.Concat(flags("json"), episodes)...),
+			withOperands("add", add...), withOperands("rm", remove...),
 		}},
+		leaf("pick", slices.Concat(picker, flags("local", "from-start", "id-only"), browser, []completionOption{value("web-base")})...),
+		{name: "play", options: slices.Concat([]completionOption{value("search"), value("web-base")}, flags("dry-run"), browser), flagsAfterArguments: true, children: []completionCommand{withOperands("--local", flags("from-start", "dry-run")...)}},
 		{name: "local", children: []completionCommand{
-			leaf("pick", slices.Concat(picker, flags("from-start"))...),
 			withOperands("play", flags("from-start", "dry-run")...), leaf("pause"), leaf("resume"), leaf("stop"), leaf("status", output...),
 		}},
 	}}
@@ -185,7 +181,7 @@ func completionTreeFor(codes doctorCatalog) completionCommand {
 	paths := make(map[string]completionCommand, len(playbackShortcuts)+3)
 	for _, group := range tree.children {
 		switch group.name {
-		case "web", "local", "queue":
+		case "web", "local":
 			walkCompletion(group, group.name, func(node completionCommand, path string) { paths[path] = node })
 		}
 	}
@@ -282,11 +278,13 @@ type exclusion struct {
 
 func completionExclusions() []exclusion {
 	return []exclusion{
-		{"--local", []string{"--browser", "--browser-app", "--url-contains", "--web-base"}},
-		{"--browser", []string{"--local"}},
-		{"--browser-app", []string{"--local"}},
-		{"--url-contains", []string{"--local"}},
-		{"--web-base", []string{"--local"}},
+		{"--from-start", []string{"--id-only", "--browser", "--browser-app", "--url-contains", "--web-base"}},
+		{"--id-only", []string{"--local", "--from-start", "--browser", "--browser-app", "--url-contains", "--web-base"}},
+		{"--local", []string{"--id-only", "--browser", "--browser-app", "--url-contains", "--web-base"}},
+		{"--browser", []string{"--local", "--id-only", "--from-start"}},
+		{"--browser-app", []string{"--local", "--id-only", "--from-start"}},
+		{"--url-contains", []string{"--local", "--id-only", "--from-start"}},
+		{"--web-base", []string{"--local", "--id-only", "--from-start"}},
 		{"--unplayed", []string{"--in-progress"}},
 		{"--in-progress", []string{"--unplayed"}},
 		{"--watch", []string{"--interactive", "--json", "--plain"}},

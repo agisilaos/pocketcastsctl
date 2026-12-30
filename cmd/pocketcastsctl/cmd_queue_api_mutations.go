@@ -13,8 +13,8 @@ import (
 	"pocketcastsctl/internal/pocketcasts"
 )
 
-func (cli invocation) runQueueAPIAdd(args []string, cfg config.Config, ctx context.Context, serverModified string) int {
-	fs := cli.commandFlags("queue api add")
+func (cli invocation) runQueueAdd(args []string, cfg config.Config, ctx context.Context, serverModified string) int {
+	fs := cli.commandFlags("queue add")
 	dryRun := fs.Bool("dry-run", false, "check Up Next without adding an episode")
 	episodeJSON := fs.String("episode-json", "", "one episode object containing uuid, instead of a positional ID")
 	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
@@ -46,14 +46,14 @@ func (cli invocation) runQueueAPIAdd(args []string, cfg config.Config, ctx conte
 	}
 
 	if !pocketcasts.ValidEpisodeUUID(ep.UUID) {
-		cli.errln("queue api add: expected a full episode UUID")
+		cli.errln("queue add: expected a full episode UUID")
 		return 2
 	}
 	client := cli.newAuthenticatedClient(cfg)
 	if *dryRun {
 		episodes, err := cli.mutationQueue(ctx, client)
 		if err != nil {
-			cli.printQueueError("queue api add", err)
+			cli.printQueueError("queue add", err)
 			return 1
 		}
 		out := cli.checkedStdout()
@@ -74,17 +74,17 @@ func (cli invocation) runQueueAPIAdd(args []string, cfg config.Config, ctx conte
 	}
 	body, err := client.UpNextPlayNext(ctx, ep, serverModified)
 	if err != nil {
-		cli.printQueueError("queue api add failed", err)
+		cli.printQueueError("queue add failed", err)
 		return 1
 	}
 	if cli.playbackTerminal() {
 		return cli.confirmQueueChange(ctx, client, fs.Name(), queueChange{ids: []string{ep.UUID}, adding: true})
 	}
-	return cli.renderQueueMutation("queue api add", body)
+	return cli.renderQueueMutation("queue add", body)
 }
 
-func (cli invocation) runQueueAPIRemove(args []string, cfg config.Config, ctx context.Context, serverModified string) int {
-	fs := cli.commandFlags("queue api rm")
+func (cli invocation) runQueueRemove(args []string, cfg config.Config, ctx context.Context, serverModified string) int {
+	fs := cli.commandFlags("queue rm")
 	dryRun := fs.Bool("dry-run", false, "check full episode UUIDs against Up Next without removing anything")
 	force := fs.Bool("force", false, "remove without confirmation (required for non-interactive removal)")
 	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
@@ -92,14 +92,14 @@ func (cli invocation) runQueueAPIRemove(args []string, cfg config.Config, ctx co
 	}
 	client := cli.newAuthenticatedClient(cfg)
 	if fs.NArg() == 0 && (*force || !cli.playbackTerminal()) {
-		cli.errln("usage: pocketcastsctl queue api rm <episode-uuid> [more-uuids...]")
+		cli.errln("usage: pocketcastsctl queue rm <episode-uuid> [more-uuids...]")
 		return 2
 	}
 	uuids := make([]string, 0, fs.NArg())
 	for _, arg := range fs.Args() {
 		u := strings.TrimSpace(arg)
 		if strings.ContainsAny(u, "\r\n") {
-			cli.errln("queue api rm: an episode UUID contains a line break. Pass each UUID as a separate argument.")
+			cli.errln("queue rm: an episode UUID contains a line break. Pass each UUID as a separate argument.")
 			return 2
 		}
 		if u != "" {
@@ -113,7 +113,7 @@ func (cli invocation) runQueueAPIRemove(args []string, cfg config.Config, ctx co
 			return 1
 		}
 		if len(episodes) == 0 {
-			cli.errln("queue api rm: Up Next is empty")
+			cli.errln("queue rm: Up Next is empty")
 			return 1
 		}
 		chosen, err := cli.pickEpisodeInteractive(playbackOccurrences(episodes), pickerMenu{removal: true})
@@ -129,7 +129,7 @@ func (cli invocation) runQueueAPIRemove(args []string, cfg config.Config, ctx co
 		return 2
 	}
 	if !*dryRun && !*force && !cli.stdinIsTTY() {
-		cli.errln("queue api rm: non-interactive mode requires --force (or use --dry-run)")
+		cli.errln("queue rm: non-interactive mode requires --force (or use --dry-run)")
 		return 2
 	}
 	var removedTitle string
@@ -137,19 +137,19 @@ func (cli invocation) runQueueAPIRemove(args []string, cfg config.Config, ctx co
 		seen := map[string]bool{}
 		for _, id := range uuids {
 			if !pocketcasts.ValidEpisodeUUID(id) {
-				cli.errln("queue api rm: expected a full episode UUID, not a queue position or prefix")
+				cli.errln("queue rm: expected a full episode UUID, not a queue position or prefix")
 				return 2
 			}
 			key := strings.ToLower(id)
 			if seen[key] {
-				cli.errln("queue api rm: duplicate episode UUID")
+				cli.errln("queue rm: duplicate episode UUID")
 				return 2
 			}
 			seen[key] = true
 		}
 		episodes, err := cli.mutationQueue(ctx, client)
 		if err != nil {
-			cli.printQueueError("queue api rm", err)
+			cli.printQueueError("queue rm", err)
 			return 1
 		}
 		matches := episodeMatches(episodes, uuids)
@@ -157,7 +157,7 @@ func (cli invocation) runQueueAPIRemove(args []string, cfg config.Config, ctx co
 		for j, id := range uuids {
 			match := matches[j]
 			if match.count != 1 {
-				cli.errf("queue api rm: expected one match for %s in Up Next, found %d. No episodes removed.\n", id, match.count)
+				cli.errf("queue rm: expected one match for %s in Up Next, found %d. No episodes removed.\n", id, match.count)
 				return 1
 			}
 			i := match.index
@@ -175,7 +175,7 @@ func (cli invocation) runQueueAPIRemove(args []string, cfg config.Config, ctx co
 			return cli.outputStatus(fs.Name(), err)
 		}
 		if _, err := fmt.Fprintf(cli.checkedStderr(), "%sRemove %d episode(s) from Up Next? [y/N]: ", preview.String(), len(uuids)); err != nil {
-			cli.errf("\nqueue api rm: failed to write confirmation prompt: %v. No removal request sent.\n", err)
+			cli.errf("\nqueue rm: failed to write confirmation prompt: %v. No removal request sent.\n", err)
 			return 1
 		}
 		line, err := bufio.NewReader(cli.stdin).ReadString('\n')
@@ -190,13 +190,13 @@ func (cli invocation) runQueueAPIRemove(args []string, cfg config.Config, ctx co
 	defer cancel()
 	body, err := client.UpNextRemove(mutationCtx, uuids, serverModified)
 	if err != nil {
-		cli.printQueueError("queue api rm failed", err)
+		cli.printQueueError("queue rm failed", err)
 		return 1
 	}
 	if !*force && cli.playbackTerminal() {
 		return cli.confirmQueueChange(ctx, client, fs.Name(), queueChange{ids: uuids, removedTitle: removedTitle})
 	}
-	return cli.renderQueueMutation("queue api rm", body)
+	return cli.renderQueueMutation("queue rm", body)
 }
 
 func (cli commandHost) renderQueueMutation(command string, body []byte) int {

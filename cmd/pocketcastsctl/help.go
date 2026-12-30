@@ -30,14 +30,12 @@ var usageText = map[string]string{
 	"web pause":           "pocketcastsctl web pause [--browser <name>] [--browser-app <app>] [--url-contains needle]",
 	"web toggle":          "pocketcastsctl web toggle [--browser <name>] [--browser-app <app>] [--url-contains needle]",
 	"web status":          "pocketcastsctl web status [--details] [--json|--plain] [--browser <name>] [--browser-app <app>] [--url-contains needle]",
-	"queue api shows":     "pocketcastsctl queue api shows" + queueFilterUsage + queueGroupUsage,
-	"queue api stats":     "pocketcastsctl queue api stats" + queueEpisodeUsage + " [--json]",
-	"queue api ls":        "pocketcastsctl queue api ls" + queueListingUsage,
-	"queue api add":       "pocketcastsctl queue api add [--dry-run] (<episode-uuid> | --episode-json json)",
-	"queue api rm":        "pocketcastsctl queue api rm [--dry-run] [--force] [episode-uuid...]\n    Omit IDs in a terminal to choose one episode. Forced removal requires IDs.\n    Non-interactive removal requires --force. Use --dry-run to preview without confirmation.",
-	"queue api play":      "pocketcastsctl queue api play <index|uuid|title> [--search q] [--dry-run] [--browser <name>] [--browser-app <app>] [--url-contains needle] [--web-base url]",
-	"queue api pick":      "pocketcastsctl queue api pick [--search q] [--limit N] [--recent] [--unplayed|--in-progress] [--no-play] [--browser <name>] [--browser-app <app>] [--url-contains needle] [--web-base url]",
-	"local pick":          "pocketcastsctl local pick [--search q] [--limit N] [--recent] [--unplayed|--in-progress] [--from-start]",
+	"queue shows":         "pocketcastsctl queue shows" + queueFilterUsage + queueGroupUsage,
+	"queue stats":         "pocketcastsctl queue stats" + queueEpisodeUsage + " [--json]",
+	"queue add":           "pocketcastsctl queue add [--dry-run] (<episode-uuid> | --episode-json json)",
+	"queue rm":            "pocketcastsctl queue rm [--dry-run] [--force] [episode-uuid...]\n    Omit IDs in a terminal to choose one episode. Forced removal requires IDs.\n    Non-interactive removal requires --force. Use --dry-run to preview without confirmation.",
+	"play":                "pocketcastsctl play <index|uuid|title> [--search q] [--dry-run] [--browser <name>] [--browser-app <app>] [--url-contains needle] [--web-base url]",
+	"pick":                "pocketcastsctl pick [--search q] [--limit N] [--recent] [--unplayed|--in-progress] [--local [--from-start]|--id-only] [--browser <name>] [--browser-app <app>] [--url-contains needle] [--web-base url]",
 	"local play":          "pocketcastsctl local play [--from-start] [--dry-run] <index|uuid|title>",
 	"local pause":         "pocketcastsctl local pause",
 	"local resume":        "pocketcastsctl local resume",
@@ -56,8 +54,7 @@ var usageText = map[string]string{
 	"config":              "pocketcastsctl config <init|path|show|sources|set>",
 	"web":                 "pocketcastsctl web <login|play|pause|toggle|status> [--browser <name>] [--browser-app <app>]",
 	"queue":               "pocketcastsctl queue" + queueListingUsage,
-	"queue api":           "pocketcastsctl queue api <ls|stats|shows|add|rm|play|pick>",
-	"local":               "pocketcastsctl local <pick|play|pause|resume|stop|status>",
+	"local":               "pocketcastsctl local <play|pause|resume|stop|status>",
 }
 
 func (cli commandHost) printUsage(topic string) {
@@ -93,7 +90,6 @@ var customHelp = map[string]func(commandHost){
 	"auth":       commandHost.printAuthHelp,
 	"web":        commandHost.printWebHelp,
 	"queue":      commandHost.printQueueHelp,
-	"queue api":  commandHost.printQueueAPIHelp,
 	"local":      commandHost.printLocalHelp,
 	"completion": commandHost.printCompletionHelp,
 	"doctor":     commandHost.printDoctorHelp,
@@ -113,6 +109,10 @@ func (cli commandHost) runHelp(args []string) int {
 	}
 	out := cli.checkedStdout()
 	cli.stdout = out
+	if len(args) == 1 && args[0] == "play" {
+		cli.printPlaybackShortcut("play", "play")
+		return cli.outputStatus("help", out.err)
+	}
 	if len(args) == 1 {
 		if target, ok := playbackShortcuts[args[0]]; ok {
 			cli.printPlaybackShortcut(args[0], target)
@@ -144,7 +144,6 @@ func (cli commandHost) unknownHelpTopic(args []string) int {
 // Only a leading --local selects a different parser. Later tokens may be
 // browser flag values or literal operands after --.
 var playbackShortcuts = map[string]string{
-	"play":   "queue api play",
 	"pause":  "web pause",
 	"status": "web status",
 	"toggle": "web toggle",
@@ -185,7 +184,6 @@ type compatibilityAlias struct {
 var compatibilityAliases = []compatibilityAlias{
 	{name: []string{"start"}, target: []string{"setup"}, deprecated: true},
 	{name: []string{"getting-started"}, target: []string{"setup"}, deprecated: true},
-	{name: []string{"queue", "api", "remove"}, target: []string{"queue", "api", "rm"}},
 }
 
 func resolveCompatibilityAlias(args []string) ([]string, string) {
@@ -207,18 +205,15 @@ func rewriteAliases(args []string) []string {
 	if len(args) == 0 {
 		return args
 	}
+	if hasLocalVariant(args[0]) && len(args) > 1 && args[1] == "--local" {
+		return slices.Concat([]string{"local", args[0]}, args[2:])
+	}
 	if target, ok := playbackShortcuts[args[0]]; ok {
-		if hasLocalVariant(args[0]) && len(args) > 1 && args[1] == "--local" {
-			return slices.Concat([]string{"local", args[0]}, args[2:])
-		}
 		expanded := make([]string, 0, len(args)+2)
 		for word := range strings.FieldsSeq(target) {
 			expanded = append(expanded, word)
 		}
 		return append(expanded, args[1:]...)
-	}
-	if args[0] == "queue" && (len(args) == 1 || isQueueListingFlag(args[1])) {
-		return slices.Concat([]string{"queue", "api", "ls"}, args[1:])
 	}
 	return args
 }
@@ -309,7 +304,7 @@ func (cli commandHost) printWebHelp() {
 }
 
 func (cli commandHost) printLocalHelp() {
-	cli.printUsageList("local pick", "local play", "local pause", "local resume", "local stop", "local status")
+	cli.printUsageList("local play", "local pause", "local resume", "local stop", "local status")
 }
 
 func (cli commandHost) printCompletionHelp() {
@@ -353,6 +348,7 @@ Get started
 Listen with pocketcastsctl <command>
                        Web Player          This Mac
   Play item 1          play 1              play --local 1
+  Choose an episode    pick                pick --local
   Unfinished episode   continue            continue --local (requires mpv)
   Pause                pause               pause --local
   Resume paused audio  web play            resume
@@ -371,16 +367,9 @@ func (cli commandHost) printQueueHelp() {
 	cli.printUsage("queue")
 	fmt.Fprintln(cli.stdout, `
 Use the numbers from Up Next with pocketcastsctl play 1.
-For listing flags and filters, see pocketcastsctl help queue api ls.
+Use pocketcastsctl pick to choose interactively.
+Use pocketcastsctl help --flags queue to explore filters and output formats.
 
 Up Next commands`)
-	cli.printQueueOperations()
-}
-
-func (cli commandHost) printQueueAPIHelp() {
-	cli.printQueueOperations("queue api ls")
-}
-
-func (cli commandHost) printQueueOperations(topics ...string) {
-	cli.printUsageList(append(topics, "queue api stats", "queue api shows", "queue api add", "queue api rm", "queue api play", "queue api pick")...)
+	cli.printUsageList("queue stats", "queue shows", "queue add", "queue rm")
 }

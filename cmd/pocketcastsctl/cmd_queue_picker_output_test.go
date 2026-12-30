@@ -14,7 +14,7 @@ func TestPickRequiresCompleteMenuAndPrompt(t *testing.T) {
 	reader, writer := io.Pipe()
 	reader.Close()
 	defer writer.Close()
-	for _, command := range []string{"queue api pick --no-play", "queue api pick", "local pick"} {
+	for _, command := range []string{"pick --id-only", "pick", "pick --local"} {
 		for _, tc := range []struct {
 			name     string
 			stderr   io.Writer
@@ -65,7 +65,7 @@ func TestQueuePickNoPlayPrintsOnlySelectedUUID(t *testing.T) {
 	}))
 	defer server.Close()
 	writeSmokeConfig(t, server.URL)
-	code, stdout, stderr := runForTest(t, []string{"queue", "api", "pick", "--no-play"}, "1\n")
+	code, stdout, stderr := runForTest(t, []string{"pick", "--id-only"}, "1\n")
 	if code != 0 || stdout != uuid+"\n" {
 		t.Fatalf("code=%d stdout=%q stderr=%q; stdout must contain only selected UUID", code, stdout, stderr)
 	}
@@ -88,7 +88,7 @@ func TestQueuePickKeepsMultilineTitleOnOneRow(t *testing.T) {
 	t.Setenv(config.EnvAccessToken, "test-token")
 	t.Setenv(config.EnvAPIBaseURL, server.URL)
 	writeSmokeConfig(t, server.URL)
-	args := []string{"queue", "api", "pick", "--no-play"}
+	args := []string{"pick", "--id-only"}
 
 	t.Run("fzf", func(t *testing.T) {
 		// Select the line containing the only occurrence of Sequel, like fzf --filter.

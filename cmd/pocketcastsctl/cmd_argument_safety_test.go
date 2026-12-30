@@ -23,30 +23,28 @@ func TestQueueRemoveTrailingSafetyFlags(t *testing.T) {
 		{"--help", 0, "Usage"},
 		{"--unknown", 2, "flag provided but not defined"},
 	} {
-		for _, name := range []string{"rm", "remove"} {
-			t.Run(name+"/"+tc.flag, func(t *testing.T) {
-				var requests atomic.Int32
-				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-					if r.URL.Path == "/up_next/list" {
-						fmt.Fprintf(w, `{"episodes":[{"title":"Test","uuid":"%s"}]}`, uuid)
-						return
-					}
-					requests.Add(1)
-					w.WriteHeader(http.StatusNoContent)
-				}))
-				defer server.Close()
-				t.Setenv(config.EnvConfigPath, filepath.Join(t.TempDir(), "config.json"))
-				t.Setenv(config.EnvAccessToken, "synthetic-token")
-				t.Setenv(config.EnvAPIBaseURL, server.URL)
-				code, stdout, stderr := runForTest(t, []string{"queue", "api", name, "--force", uuid, tc.flag}, "")
-				if requests.Load() != 0 {
-					t.Errorf("%s sent %d API requests; preview/help/invalid flags must not mutate Up Next", tc.flag, requests.Load())
+		t.Run("rm/"+tc.flag, func(t *testing.T) {
+			var requests atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/up_next/list" {
+					fmt.Fprintf(w, `{"episodes":[{"title":"Test","uuid":"%s"}]}`, uuid)
+					return
 				}
-				if code != tc.code || !strings.Contains(stdout+stderr, tc.want) {
-					t.Errorf("code=%d stdout=%q stderr=%q; want code=%d containing %q", code, stdout, stderr, tc.code, tc.want)
-				}
-			})
-		}
+				requests.Add(1)
+				w.WriteHeader(http.StatusNoContent)
+			}))
+			defer server.Close()
+			t.Setenv(config.EnvConfigPath, filepath.Join(t.TempDir(), "config.json"))
+			t.Setenv(config.EnvAccessToken, "synthetic-token")
+			t.Setenv(config.EnvAPIBaseURL, server.URL)
+			code, stdout, stderr := runForTest(t, []string{"queue", "rm", "--force", uuid, tc.flag}, "")
+			if requests.Load() != 0 {
+				t.Errorf("%s sent %d API requests; preview/help/invalid flags must not mutate Up Next", tc.flag, requests.Load())
+			}
+			if code != tc.code || !strings.Contains(stdout+stderr, tc.want) {
+				t.Errorf("code=%d stdout=%q stderr=%q; want code=%d containing %q", code, stdout, stderr, tc.code, tc.want)
+			}
+		})
 	}
 }
 
@@ -61,7 +59,7 @@ func TestQueuePlayAcceptsDocumentedTrailingFlags(t *testing.T) {
 	t.Setenv(config.EnvConfigPath, filepath.Join(t.TempDir(), "config.json"))
 	t.Setenv(config.EnvAccessToken, "synthetic-token")
 	t.Setenv(config.EnvAPIBaseURL, server.URL)
-	code, stdout, stderr := runForTest(t, []string{"queue", "api", "play", "1", "--search", "Fixture", "--dry-run"}, "")
+	code, stdout, stderr := runForTest(t, []string{"play", "1", "--search", "Fixture", "--dry-run"}, "")
 	if code != 0 || !strings.Contains(stdout, "dry-run: would play in web player: Fixture episode") {
 		t.Fatalf("code=%d stdout=%q stderr=%q", code, stdout, stderr)
 	}
@@ -74,9 +72,9 @@ func TestQueueFlagsRetainValuesAndExplicitOperandBoundary(t *testing.T) {
 		code int
 		want string
 	}{
-		{"literal help operand", []string{"queue", "api", "rm", "--dry-run", "--", "--help"}, 2, "expected a full episode UUID"},
-		{"help as search value", []string{"queue", "api", "play", "1", "--search", "--help", "--dry-run"}, 1, "no episodes matched"},
-		{"missing value after selector", []string{"queue", "api", "play", "1", "--search"}, 2, "flag needs an argument"},
+		{"literal help operand", []string{"queue", "rm", "--dry-run", "--", "--help"}, 2, "expected a full episode UUID"},
+		{"help as search value", []string{"play", "1", "--search", "--help", "--dry-run"}, 1, "no episodes matched"},
+		{"missing value after selector", []string{"play", "1", "--search"}, 2, "flag needs an argument"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

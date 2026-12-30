@@ -17,7 +17,7 @@ func TestQueueListSnapshotOutput(t *testing.T) {
 		mode string
 		want string
 	}{
-		{name: "empty human", raw: `{"episodes":[]}`, want: "Up Next is empty. Add an episode in Pocket Casts, then run pocketcastsctl queue api ls again.\n"},
+		{name: "empty human", raw: `{"episodes":[]}`, want: "Up Next is empty. Add an episode in Pocket Casts, then run pocketcastsctl queue again.\n"},
 		{name: "empty JSON", raw: `{"episodes":[]}`, mode: "--json", want: "[]\n"},
 		{name: "empty plain", raw: `{"up_next":{"episodes":[]}}`, mode: "--plain", want: ""},
 		{name: "human fallback", raw: `{"unexpected":[]}`, mode: "", want: "{\n  \"unexpected\": []\n}\n"},
@@ -35,7 +35,7 @@ func TestQueueListSnapshotOutput(t *testing.T) {
 			}))
 			defer srv.Close()
 			writeSmokeConfig(t, srv.URL)
-			args := []string{"queue", "api", "ls"}
+			args := []string{"queue"}
 			if tt.mode != "" {
 				args = append(args, tt.mode)
 			}
@@ -55,9 +55,9 @@ func TestQueueSearchNoMatches(t *testing.T) {
 		t.Error("unexpected podcast lookup")
 	})
 	for _, tt := range []struct{ args, want string }{
-		{"queue --search missing", "No episodes matched your search. Run pocketcastsctl queue api ls to see all of Up Next.\n"},
-		{"queue api ls --search missing --json", "[]\n"},
-		{"queue api ls --search missing --plain", ""},
+		{"queue --search missing", "No episodes matched your search. Run pocketcastsctl queue to see all of Up Next.\n"},
+		{"queue --search missing --json", "[]\n"},
+		{"queue --search missing --plain", ""},
 	} {
 		code, stdout, stderr := runForTest(t, strings.Fields(tt.args), "")
 		if code != 0 || stdout != tt.want || stderr != "" {
@@ -67,7 +67,7 @@ func TestQueueSearchNoMatches(t *testing.T) {
 }
 
 func TestQueueJSONRejectsUnreadableSnapshots(t *testing.T) {
-	for _, args := range [][]string{{"queue", "--json"}, {"queue", "api", "ls", "--json"}} {
+	for _, args := range [][]string{{"queue", "--json"}, {"queue", "--json"}} {
 		for _, tt := range []struct{ name, raw string }{
 			{"invalid JSON", `not JSON`},
 			{"large number", `{"revision":1e400}`},
@@ -94,10 +94,10 @@ func TestQueueCommandsDistinguishEmptyAndUnknownSnapshot(t *testing.T) {
 		emptyMessage string
 		emptyCode    int
 	}{
-		{args: []string{"queue", "api", "play", "--dry-run", "1"}, emptyMessage: "no episodes matched", emptyCode: 1},
-		{args: []string{"queue", "api", "pick", "--no-play"}, emptyMessage: "no episodes matched", emptyCode: 1},
+		{args: []string{"play", "--dry-run", "1"}, emptyMessage: "no episodes matched", emptyCode: 1},
+		{args: []string{"pick", "--id-only"}, emptyMessage: "no episodes matched", emptyCode: 1},
 		{args: []string{"local", "play", "--dry-run", "1"}, emptyMessage: "Up Next is empty. Add an episode", emptyCode: 2},
-		{args: []string{"local", "pick"}, emptyMessage: "no episodes matched", emptyCode: 1},
+		{args: []string{"pick", "--local"}, emptyMessage: "no episodes matched", emptyCode: 1},
 	} {
 		for _, empty := range []bool{true, false} {
 			raw := `{"unexpected":[]}`
@@ -174,7 +174,7 @@ func TestQueueListingRequiresCompleteResponse(t *testing.T) {
 			}))
 			defer srv.Close()
 			writeSmokeConfig(t, srv.URL)
-			for _, cmd := range []string{"queue", "queue api ls --plain", "queue --json", "queue --header", "queue --columns uuid", "queue api shows --header"} {
+			for _, cmd := range []string{"queue", "queue --plain", "queue --json", "queue --header", "queue --columns uuid", "queue shows --header"} {
 				code, out, stderr := runForTest(t, strings.Fields(cmd), "")
 				if code != 1 || out != "" || strings.Contains(stderr, "--raw") {
 					t.Errorf("%s: %d %q %q", cmd, code, out, stderr)
@@ -194,7 +194,7 @@ func TestQueueIgnoresAmbiguousProgress(t *testing.T) {
 	for _, tc := range []struct{ cmd, want string }{
 		{"play --local 1 --dry-run", "dry-run: would play local audio: One (" + continueA + ")\n"},
 		{"play --local 2 --dry-run", "dry-run: would play local audio: Two (" + continueB + ") [from 0:30] (requires mpv)\n"},
-		{"queue api pick --in-progress --no-play", continueB + "\n"},
+		{"pick --in-progress --id-only", continueB + "\n"},
 	} {
 		if code, out, stderr := cli.runForTest(t, strings.Fields(tc.cmd), "1\n"); code != 0 || out != tc.want {
 			t.Errorf("%s: %d %q %q, want %q", tc.cmd, code, out, stderr, tc.want)
@@ -217,8 +217,8 @@ func TestQueueProgressUUIDSpelling(t *testing.T) {
 			cli.continueFixture(t, `{"episodes":[{"uuid":"`+tc.row+`","url":"https://example.invalid/audio","title":"One"},{"uuid":"`+continueB+`","url":"https://example.invalid/audio","title":"Two"}],"episodeSync":[{`+tc.sync+`,"playedUpTo":75}]}`)
 			for _, check := range []struct{ cmd, want string }{
 				{"play --local 1 --dry-run", "dry-run: would play local audio: One (" + tc.row + ") [from 1:15] (requires mpv)\n"},
-				{"queue api pick --in-progress --no-play", tc.row + "\n"},
-				{"queue api pick --unplayed --no-play", continueB + "\n"},
+				{"pick --in-progress --id-only", tc.row + "\n"},
+				{"pick --unplayed --id-only", continueB + "\n"},
 			} {
 				if code, out, stderr := cli.runForTest(t, strings.Fields(check.cmd), "1\n"); code != 0 || out != check.want {
 					t.Errorf("%s: %d %q %q, want %q", check.cmd, code, out, stderr, check.want)
@@ -278,12 +278,12 @@ func TestQueueConflictingOffsets(t *testing.T) {
 				t.Errorf("local play: %d %q %q", code, out, stderr)
 			}
 			for flag, want := range map[string]string{"--in-progress": continueB, "--unplayed": unplayed} {
-				if code, out, stderr := cli.runForTest(t, []string{"queue", "api", "pick", flag, "--no-play"}, "1\n"); code != 0 || out != want+"\n" {
+				if code, out, stderr := cli.runForTest(t, []string{"pick", flag, "--id-only"}, "1\n"); code != 0 || out != want+"\n" {
 					t.Errorf("queue pick %s: %d %q %q", flag, code, out, stderr)
 				}
 				// Search only the disputed episode and cancel if prompted.
-				if code, _, stderr := cli.runForTest(t, []string{"local", "pick", flag, "--search", "One"}, "\n"); code != 1 || !strings.Contains(stderr, "no episodes matched") {
-					t.Errorf("local pick %s: %d %q", flag, code, stderr)
+				if code, _, stderr := cli.runForTest(t, []string{"pick", "--local", flag, "--search", "One"}, "\n"); code != 1 || !strings.Contains(stderr, "no episodes matched") {
+					t.Errorf("pick --local %s: %d %q", flag, code, stderr)
 				}
 			}
 			if code, out, stderr := cli.runForTest(t, strings.Fields("continue --dry-run"), ""); code != 1 || out != "" || !strings.Contains(stderr, "conflicting saved positions for Up Next episode #1.") {
@@ -312,7 +312,7 @@ func TestQueueListingPages(t *testing.T) {
 	queueFixture(t, `{"episodes":[{"uuid":"aaaaaaa0-abcd-4abc-8123-000000000001","title":"News A","podcast":"ABC"},{"uuid":"aaaaaaa1-abcd-4abc-8123-000000000001","title":"Other","podcast":"abc"},{"uuid":"aaaaaaa2-abcd-4abc-8123-000000000001","title":"News C","podcast":"abc"},{"uuid":"aaaaaaa3-abcd-4abc-8123-000000000001","title":"News D","podcast":"def"}],"episodeSync":[{"uuid":"aaaaaaa0-abcd-4abc-8123-000000000001","playedUpTo":8}]}`, func(http.ResponseWriter, *http.Request) { t.Error("unexpected podcast lookup") })
 	for _, tc := range []struct{ args, want string }{
 		{"queue --show-id ABC --search news --offset 1 --plain", "3\tNews C\taaaaaaa2\t\n"},
-		{"queue api ls --in-progress --count", "1\n"},
+		{"queue --in-progress --count", "1\n"},
 		{"queue --unplayed --count", "3\n"},
 		{"queue --search News --offset 1 --limit 1 --count", "1\n"},
 		{"queue --offset 999 --json", "[]\n"},

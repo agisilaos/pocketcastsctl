@@ -54,7 +54,7 @@ from contextlib import closing
 from record import capture
 
 with closing(capture("/usr/bin/true", ".")) as session:
-    assert next(session) == ("pocketcastsctl queue api ls", [])
+    assert next(session) == ("pocketcastsctl queue", [])
 `)
 }
 
@@ -96,7 +96,7 @@ import record
 
 # Fail both commands without launching children or waiting for a server poll.
 events = []
-queue_error = subprocess.CalledProcessError(1, ["fixture", "queue", "api", "ls"])
+queue_error = subprocess.CalledProcessError(1, ["fixture", "queue"])
 test = TestCase()
 
 def fail_queue(command, env):

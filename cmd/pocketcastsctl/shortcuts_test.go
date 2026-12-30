@@ -16,11 +16,11 @@ import (
 
 func TestShortcutTargets(t *testing.T) {
 	for _, tc := range []struct{ short, full string }{
-		{"queue", "queue api ls"}, {"queue --raw", "queue api ls --raw"}, {"queue ls", "queue ls"}, {"queue --help", "queue --help"},
-		{"", ""}, {"foo bar", "foo bar"}, {"play 3", "queue api play 3"},
-		{"play 3 --browser chrome", "queue api play 3 --browser chrome"},
-		{"play --search --local 3", "queue api play --search --local 3"},
-		{"play -- --local", "queue api play -- --local"},
+		{"queue", "queue"}, {"queue --raw", "queue --raw"}, {"queue ls", "queue ls"}, {"queue --help", "queue --help"},
+		{"", ""}, {"foo bar", "foo bar"}, {"play 3", "play 3"},
+		{"play 3 --browser chrome", "play 3 --browser chrome"},
+		{"play --search --local 3", "play --search --local 3"},
+		{"play -- --local", "play -- --local"},
 		{"pause", "web pause"}, {"status --details", "web status --details"}, {"toggle", "web toggle"},
 		{"play --local 3 --from-start", "local play 3 --from-start"},
 		{"pause --local", "local pause"}, {"status --local --json", "local status --json"},

@@ -36,7 +36,7 @@ var plainTables = map[string]tableLayout{
 		{"environment", "Variable name, even if inactive. Empty for saved-only settings."},
 		{"description", "What this setting controls."},
 	}},
-	"queue api shows": {9, []plainField{
+	"queue shows": {9, []plainField{
 		{"podcast", "Podcast ID using the first matching spelling, or an empty string for entries without an ID."},
 		{"total", "Matching entries for this podcast."},
 		{"unplayed", "Entries without positive saved progress."},
@@ -47,7 +47,7 @@ var plainTables = map[string]tableLayout{
 		{"first_position", "Original one-based position of the first matching entry in this group."},
 		{"last_position", "Original one-based position of the last matching entry in this group."},
 	}},
-	"queue api ls": {4, []plainField{{"position", "Original one-based Up Next position, retained after filtering and paging."},
+	"queue": {4, []plainField{{"position", "Original one-based Up Next position, retained after filtering and paging."},
 		{"title", "Display title with embedded tabs and line breaks collapsed."},
 		{"id", "Display ID, expanded for ambiguous prefixes. Select uuid for a full episode ID."},
 		{"date", "First ten characters of the trimmed publication value, or blank when missing."},

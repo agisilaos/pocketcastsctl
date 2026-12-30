@@ -46,7 +46,7 @@ func TestNowOffersResumeOnlyWithSavedProgress(t *testing.T) {
 		APIBaseURL: server.URL, Browser: "unsupported-test-browser",
 	}, NowOptions{})
 	if snapshot.Queue.Total != 1 || snapshot.Queue.InProgressCount != 0 ||
-		slices.Contains(snapshot.Actions, "pocketcastsctl local pick --in-progress --recent") {
+		slices.Contains(snapshot.Actions, "pocketcastsctl pick --local --in-progress --recent") {
 		t.Fatalf("unexpected recommendations for a new episode: %+v", snapshot)
 	}
 }

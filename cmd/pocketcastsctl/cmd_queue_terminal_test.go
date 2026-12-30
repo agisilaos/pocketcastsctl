@@ -19,7 +19,7 @@ import (
 
 func (cli *invocation) terminalList(t *testing.T, width uint16, flags ...string) string {
 	t.Helper()
-	code, out := cli.terminalCommand(t, width, "", append([]string{"queue", "api", "ls"}, flags...)...)
+	code, out := cli.terminalCommand(t, width, "", append([]string{"queue"}, flags...)...)
 	if code != 0 {
 		t.Fatalf("exit %d: %s", code, out)
 	}
@@ -177,7 +177,7 @@ func TestQueueTerminalScripts(t *testing.T) {
 			t.Errorf("%s: %q", flag, got)
 		}
 	}
-	if code, out, err := cli.runForTest(t, []string{"queue", "api", "ls"}, ""); code != 0 || out != " 1. LEGO  (11111111)\n" || err != "" {
+	if code, out, err := cli.runForTest(t, []string{"queue"}, ""); code != 0 || out != " 1. LEGO  (11111111)\n" || err != "" {
 		t.Errorf("%d %q %q", code, out, err)
 	}
 }
@@ -300,7 +300,7 @@ func TestQueueTerminalEquivalentUUIDs(t *testing.T) {
 			t.Errorf("wrong show, short ID or row count at %d columns: %q", width, got)
 		}
 	}
-	if code, out, err := cli.runForTest(t, []string{"queue", "api", "play", "--dry-run", "CCCCCCCC"}, ""); code != 0 || !strings.Contains(out, "Test (") {
+	if code, out, err := cli.runForTest(t, []string{"play", "--dry-run", "CCCCCCCC"}, ""); code != 0 || !strings.Contains(out, "Test (") {
 		t.Errorf("displayed prefix selected wrong row: %d %q %q", code, out, err)
 	}
 	if calls.Load() != 1 {
@@ -425,7 +425,7 @@ func TestNowSuggestsInProgressPickerOnlyWithSavedProgress(t *testing.T) {
 			cli := newInvocation("pocketcastsctl")
 			cli.continueFixture(t, `{"episodes":[{"uuid":"`+continueA+`","title":"One","playedUpTo":`+tc.offset+`}]}`)
 			code, out := cli.terminalCommand(t, 80, "\n", "now", "--interactive")
-			if code != 0 || strings.Contains(out, "local pick --in-progress") != tc.want || !strings.Contains(out, "queue api pick --recent") {
+			if code != 0 || strings.Contains(out, "pick --local --in-progress") != tc.want || !strings.Contains(out, "pick --recent") {
 				t.Fatalf("exit %d, dashboard %q", code, out)
 			}
 		})
@@ -468,7 +468,7 @@ func TestQueueRemoveRequiresCompleteConfirmation(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			calls.Store(0)
-			code, out := cli.terminalCommand(t, 80, tc.input, "queue", "api", "rm", firstID)
+			code, out := cli.terminalCommand(t, 80, tc.input, "queue", "rm", firstID)
 			if got := calls.Load(); code != tc.code || got != tc.posts || (tc.code != 0 && !strings.Contains(out, "Canceled. No episodes removed.")) {
 				t.Fatalf("exit %d, requests %d, want exit %d, requests %d: %q", code, got, tc.code, tc.posts, out)
 			}
@@ -499,7 +499,7 @@ func TestQueueRemoveRequiresCompleteConfirmation(t *testing.T) {
 			var out strings.Builder
 			cmd := cli
 			cmd.stdin, cmd.stdout, cmd.stderr = slave, &out, tc.stderr
-			code := cmd.run([]string{"queue", "api", "rm", firstID})
+			code := cmd.run([]string{"queue", "rm", firstID})
 			// A second line keeps this read from blocking if the command consumed "y".
 			if _, err := master.WriteString("n\n"); err != nil {
 				t.Fatal(err)
@@ -509,7 +509,7 @@ func TestQueueRemoveRequiresCompleteConfirmation(t *testing.T) {
 				t.Fatalf("exit %d, requests %d, stdout %q, unread %q, err %v", code, calls.Load(), out.String(), unread, err)
 			}
 			if short, ok := tc.stderr.(*shortWriter); ok {
-				want := "1. Example\nqueue api rm: failed to write confirmation prompt: short write. No removal request sent.\n"
+				want := "1. Example\nqueue rm: failed to write confirmation prompt: short write. No removal request sent.\n"
 				if got := short.buf.String(); got != want {
 					t.Errorf("stderr %q, want %q", got, want)
 				}
@@ -566,7 +566,7 @@ func TestQueueRemoveAllowsTimeForHumanConfirmation(t *testing.T) {
 	cli.stdin, cli.stdout, cli.stderr = slave, &output, prompt
 	timeout := time.AfterFunc(12*time.Second, func() { master.WriteString("\n") })
 	defer timeout.Stop()
-	code := cli.run([]string{"queue", "api", "rm", firstID})
+	code := cli.run([]string{"queue", "rm", firstID})
 	if code != 0 || !strings.Contains(output.String(), `"removed": true`) {
 		t.Fatalf("confirmation after API timeout failed: exit=%d output=%q prompt=%q", code, output.String(), prompt.output.String())
 	}
@@ -599,7 +599,7 @@ func TestInteractiveAddChecksResultOnce(t *testing.T) {
 		t.Setenv(config.EnvAccessToken, "fixture-token")
 		writeSmokeConfig(t, server.URL)
 		cli := newInvocation("pc")
-		code, out := cli.terminalCommand(t, 80, "", "queue", "api", "add", continueA)
+		code, out := cli.terminalCommand(t, 80, "", "queue", "add", continueA)
 		if (code == 0) != present || writes.Load() != 1 || reads.Load() != 1 || (present && !strings.Contains(out, "position 1")) || (!present && !strings.Contains(out, "before retrying")) {
 			t.Fatalf("exit %d: %s", code, out)
 		}
@@ -622,7 +622,7 @@ func TestTerminalPlayerTargets(t *testing.T) {
 		}
 	}
 	installFakeFZF(t, "#!/bin/sh\nexit 2\n")
-	for _, tc := range []struct{ args, detail string }{{"local pick", "Resume at 1:35"}, {"local pick --from-start", "From start"}, {"queue api pick", "Web Player"}} {
+	for _, tc := range []struct{ args, detail string }{{"pick --local", "Resume at 1:35"}, {"pick --local --from-start", "From start"}, {"pick", "Web Player"}} {
 		code, out := cli.terminalCommand(t, 90, "\n", strings.Fields(tc.args)...)
 		if code == 0 || !strings.Contains(out, tc.detail) || !strings.Contains(out, "Enter to cancel") {
 			t.Fatal(tc.args, code, out)
@@ -647,12 +647,12 @@ func TestShowNamesOnlyForHumanReports(t *testing.T) {
 	var calls atomic.Int32
 	queueFixture(t, `{"episodes":[`+legoRow+","+otherRow+","+legoRow+"]}", func(w http.ResponseWriter, r *http.Request) { calls.Add(1); io.WriteString(w, acquired) })
 	for _, flag := range []string{"--plain", "--json", "--jsonl", "--columns podcast"} {
-		code, out, diag := runForTest(t, strings.Fields("queue api shows "+flag), "")
+		code, out, diag := runForTest(t, strings.Fields("queue shows "+flag), "")
 		if code != 0 || !strings.Contains(out, showA) || calls.Load() != 0 {
 			t.Fatalf("%s: %d %q %q", flag, code, out, diag)
 		}
 	}
-	code, out, diag := runForTest(t, strings.Fields("queue api shows"), "")
+	code, out, diag := runForTest(t, strings.Fields("queue shows"), "")
 	if code != 0 || calls.Load() != 1 || !strings.Contains(out, "Acquired") || !strings.Contains(out, showB) || !strings.Contains(out, "2 missing audio") || strings.Contains(out, "LEGO") {
 		t.Fatalf("%d %q %q", code, out, diag)
 	}
@@ -704,7 +704,7 @@ func TestInteractiveRemovalReportsOnlyVerifiedEpisodes(t *testing.T) {
 			t.Setenv(config.EnvAPIBaseURL, server.URL)
 			t.Setenv(config.EnvAccessToken, "fixture-token")
 			cli := newInvocation("pc")
-			args := append([]string{"queue", "api", "rm"}, tc.ids...)
+			args := append([]string{"queue", "rm"}, tc.ids...)
 			t.Setenv("PATH", t.TempDir())
 			input, wantReads := "", int32(2)
 			if len(tc.ids) == 0 {
@@ -733,7 +733,7 @@ func TestRemovalPickerRechecksSelection(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			cli := newInvocation("pc")
 			reads := cli.continueFixture(t, continueOne, tc.second)
-			code, out := cli.terminalCommand(t, 90, tc.input, append([]string{"queue", "api", "rm"}, tc.args...)...)
+			code, out := cli.terminalCommand(t, 90, tc.input, append([]string{"queue", "rm"}, tc.args...)...)
 			if int32(code) != tc.code || reads.Load() != tc.reads || !strings.Contains(out, tc.want) {
 				t.Fatalf("exit %d, reads %d: %s", code, reads.Load(), out)
 			}

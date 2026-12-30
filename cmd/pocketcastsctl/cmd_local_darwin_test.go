@@ -42,7 +42,7 @@ func TestLocalSavedProgressRequiresMPV(t *testing.T) {
 	if err := os.WriteFile(state, []byte(existing), 0600); err != nil {
 		t.Fatal(err)
 	}
-	for _, args := range [][]string{{"local", "play", "1"}, {"local", "pick"}} {
+	for _, args := range [][]string{{"local", "play", "1"}, {"pick", "--local"}} {
 		code, out, errOut := runForTest(t, args, "1\n")
 		if code != 1 || strings.Contains(out, "playing (local)") || !strings.Contains(errOut, "1:10:50") || !strings.Contains(errOut, "mpv") || !strings.Contains(errOut, "--from-start") {
 			t.Errorf("%v: code %d, stdout %q, stderr %q", args, code, out, errOut)
@@ -57,7 +57,7 @@ func TestLocalSavedProgressRequiresMPV(t *testing.T) {
 
 	// A 404 proves that the explicit restart reached fallback preparation
 	// without actually launching audio.
-	for i, args := range [][]string{{"local", "play", "--from-start", "1"}, {"local", "pick", "--from-start"}} {
+	for i, args := range [][]string{{"local", "play", "--from-start", "1"}, {"pick", "--local", "--from-start"}} {
 		code, _, errOut := runForTest(t, args, "1\n")
 		if code != 1 || !strings.Contains(errOut, "404") || mediaRequests.Load() != int32(i+1) {
 			t.Errorf("%v: expected fallback media request, got code %d, stderr %q", args, code, errOut)

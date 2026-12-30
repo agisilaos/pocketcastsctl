@@ -48,7 +48,7 @@ func TestPlayTitleRoutes(t *testing.T) {
 		{[]string{"play", "Design ENG", "--dry-run"}, "in web player: Design Engineering (abcdefab-2222"},
 		{[]string{"play", "--local", "  engineering  ", "--dry-run"}, "local audio: Design Engineering (abcdefab-2222"},
 		{[]string{"local", "play", "Design Engineering", "--dry-run"}, "[from 1:35]"},
-		{[]string{"queue", "api", "play", "design", "--dry-run"}, "in web player: Design (12345678"},
+		{[]string{"play", "design", "--dry-run"}, "in web player: Design (12345678"},
 		{[]string{"play", "2", "--dry-run"}, "Design Engineering"},
 		{[]string{"play", "--local", "12345678", "--dry-run"}, "Design (12345678"},
 		{[]string{"play", "id:00000001", "--dry-run"}, "1984"},
@@ -105,7 +105,7 @@ func TestFilteredQueueNumbersAndHiddenCollision(t *testing.T) {
 	}{
 		{[]string{"queue", "--search", "1984"}, " 4. 1984  (00000001-4444-4444-4444-444444444444)"},
 		{[]string{"queue", "--search", "Engineering", "--limit", "1"}, " 2. Design Engineering  (abcdefab-2222-2222-2222-222222222222)"},
-		{[]string{"queue", "api", "ls", "--plain", "--search", "design"}, "2\tDesign Engineering\tabcdefab-2222-2222-2222-222222222222\t\n3\tDesign\t12345678\t\n"},
+		{[]string{"queue", "--plain", "--search", "design"}, "2\tDesign Engineering\tabcdefab-2222-2222-2222-222222222222\t\n3\tDesign\t12345678\t\n"},
 	} {
 		code, out, errOut := runForTest(t, tc.args, "")
 		if code != 0 || errOut != "" || !strings.HasPrefix(out, tc.want) {
@@ -250,14 +250,14 @@ func TestPartialTitleCaseFormsStayAmbiguous(t *testing.T) {
 
 func TestPlaybackFilteredNumber(t *testing.T) {
 	selectionFixture(t)
-	code, out, stderr := runForTest(t, []string{"queue", "api", "ls", "--search", "Design", "--plain"}, "")
+	code, out, stderr := runForTest(t, []string{"queue", "--search", "Design", "--plain"}, "")
 	if code != 0 || !strings.HasPrefix(out, "2\tDesign Engineering\t") {
 		t.Fatalf("listing: %d %q %q", code, out, stderr)
 	}
 	number, _, _ := strings.Cut(out, "\t")
 	// The first displayed position is also the rank of a different result.
 	play := func(sel string) (int, string, string) {
-		return runForTest(t, []string{"queue", "api", "play", "--search", "Design", "--dry-run", sel}, "")
+		return runForTest(t, []string{"play", "--search", "Design", "--dry-run", sel}, "")
 	}
 	code, out, stderr = play(number)
 	if code != 2 || out != "" || !strings.Contains(stderr, "index:2") || !strings.Contains(stderr, "index:3") {
@@ -305,7 +305,7 @@ func TestPlaybackRequiresCompleteQueue(t *testing.T) {
 				want = "unknown Up Next response shape"
 			}
 			// Avoid opening a picker even if a regression accepts the response.
-			for _, args := range [][]string{{"queue", "api", "pick", "--no-play", "--search", "absent"}, {"local", "pick", "--search", "absent"}} {
+			for _, args := range [][]string{{"pick", "--id-only", "--search", "absent"}, {"pick", "--local", "--search", "absent"}} {
 				code, out, stderr := runForTest(t, args, "")
 				if code != 1 || out != "" || !strings.Contains(stderr, want) {
 					t.Errorf("%v: %d %q %q", args, code, out, stderr)

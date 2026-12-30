@@ -23,13 +23,13 @@ func TestQueueStats(t *testing.T) {
 		{"--search Private --unplayed", queueStats{Total: 1, MissingShow: 1, Unplayed: 1, FirstPosition: 2, LastPosition: 2}},
 		{"--search Absent", queueStats{}},
 	} {
-		code, out, diag := runForTest(t, strings.Fields("queue api stats --json "+tc.args), "")
+		code, out, diag := runForTest(t, strings.Fields("queue stats --json "+tc.args), "")
 		var got queueStats
 		if code != 0 || diag != "" || json.Unmarshal([]byte(out), &got) != nil || got != tc.want || strings.Contains(out, "repeated_entries") || strings.Contains(out, "unique_episodes") {
 			t.Errorf("%s: %d %q %q", tc.args, code, out, diag)
 		}
 	}
-	code, out, diag := runForTest(t, strings.Fields("queue api stats"), "")
+	code, out, diag := runForTest(t, strings.Fields("queue stats"), "")
 	if code != 0 || diag != "" || !strings.Contains(out, "4 entries from 1 show") || strings.Contains(out, "repeat") || strings.Contains(out, "First position") || !strings.Contains(out, "Missing audio URL: 3") || strings.Contains(out, "Private") || strings.Contains(out, continueA) {
 		t.Errorf("%d %q %q", code, out, diag)
 	}
@@ -50,13 +50,13 @@ func TestQueueShows(t *testing.T) {
 		{"--search Private --unplayed --header --columns first_position", "first_position\n2\n"},
 		{"--in-progress --columns podcast,first_position", "ABC\t1\n"},
 	} {
-		code, out, diag := runForTest(t, strings.Fields("queue api shows "+tc.args), "")
+		code, out, diag := runForTest(t, strings.Fields("queue shows "+tc.args), "")
 		if code != 0 || out != tc.want || diag != "" {
 			t.Errorf("%s: %d %q %q", tc.args, code, out, diag)
 		}
 	}
 	for _, args := range []string{"--top=-1", "--min-count=-2", "--columns title", "--header --json", "--unplayed --in-progress", "unexpected"} {
-		code, out, diag := runForTest(t, strings.Fields("queue api shows "+args), "")
+		code, out, diag := runForTest(t, strings.Fields("queue shows "+args), "")
 		if code != 2 || out != "" || diag == "" {
 			t.Error(args, code, out, diag)
 		}
@@ -66,7 +66,7 @@ func TestQueueShows(t *testing.T) {
 func TestRemovedQueueFilters(t *testing.T) {
 	cli := newInvocation("pc")
 	reads := cli.continueFixture(t, continueOne)
-	for _, cmd := range []string{"queue api stats --plain", "queue api stats --offset 1", "queue api stats --limit 1", "queue api shows --limit 1", "queue api shows --offset 1", "queue api shows --show-id abc", "queue api shows --columns unique_episodes", "queue --columns is_repeat", "queue --repeats", "queue --occurrence repeat", "queue --audio present", "queue --publication dated"} {
+	for _, cmd := range []string{"queue stats --plain", "queue stats --offset 1", "queue stats --limit 1", "queue shows --limit 1", "queue shows --offset 1", "queue shows --show-id abc", "queue shows --columns unique_episodes", "queue --columns is_repeat", "queue --repeats", "queue --occurrence repeat", "queue --audio present", "queue --publication dated"} {
 		code, out, diag := cli.runForTest(t, strings.Fields(cmd), "")
 		if code != 2 || out != "" || diag == "" || reads.Load() != 0 {
 			t.Errorf("%s: %d %q %q", cmd, code, out, diag)
