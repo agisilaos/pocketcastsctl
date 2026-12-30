@@ -35,7 +35,6 @@ func TestInterruptedCredentialLookupOnlySuggestsRetry(t *testing.T) {
 			exit    int
 		}{
 			{"doctor --quick --json", 1},
-			{"setup check --json", 1},
 			{"setup --json", 1},
 		} {
 			code, out, stderr := cli.runForTest(t, strings.Fields(tc.command), "")
@@ -112,7 +111,7 @@ func TestAuthVerifyReportsPartialRefresh(t *testing.T) {
 			}
 		}
 		reset()
-		diag := checkWriteFailure(t, cli, []string{"setup", "verify", mode}, 1)
+		diag := checkWriteFailure(t, cli, []string{"setup", mode}, 1)
 		if !strings.Contains(diag, "Check auth status") || strings.Contains(diag, "-secret") {
 			t.Errorf("missing or unsafe setup verification hint: %q", diag)
 		}
@@ -133,13 +132,13 @@ func TestAuthVerifyReportsPartialRefresh(t *testing.T) {
 	}
 	for _, mode := range []string{"--json", "--plain", ""} {
 		reset()
-		code, out, stderr := cli.runForTest(t, strings.Fields("setup verify "+mode), "")
+		code, out, stderr := cli.runForTest(t, strings.Fields("setup "+mode), "")
 		report := out + stderr
 		if code != 1 || store.credentials["active"].AccessToken != "new-secret" || strings.Contains(report, "-secret") {
-			t.Fatalf("setup verify %s: unexpected exit, credential state or secret leak", mode)
+			t.Fatalf("setup %s: unexpected exit, credential state or secret leak", mode)
 		}
 		if !strings.Contains(report, authOutputRecoveryHint) || strings.Contains(report, "checking network") {
-			t.Errorf("setup verify %s: misleading recovery advice: %q", mode, report)
+			t.Errorf("setup %s: misleading recovery advice: %q", mode, report)
 		}
 	}
 }

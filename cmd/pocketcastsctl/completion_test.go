@@ -266,7 +266,7 @@ func TestCompletionValuesAndScope(t *testing.T) {
 		{"help shortcut", []string{"help"}, "pla", []string{"play"}},
 		{"help config leaf", []string{"help", "config", "set"}, "", nil},
 		{"help excludes version", []string{"help"}, "ver", nil},
-		{"help setup", []string{"help", "setup"}, "", []string{"run", "check", "verify"}},
+		{"help setup", []string{"help", "setup"}, "", nil},
 		{"local status formats", []string{"local", "status", "--json"}, "--p", []string{"--plain"}},
 		{"local shortcut formats", []string{"status", "--local", "--plain"}, "--j", []string{"--json"}},
 		{"web status formats", []string{"status", "--json"}, "--p", nil},

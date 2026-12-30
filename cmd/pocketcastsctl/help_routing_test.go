@@ -23,7 +23,6 @@ func TestHelpExactUsageTopics(t *testing.T) {
 		"queue stats", "queue shows", "queue add", "queue rm",
 		"pick",
 		"local play", "local pause", "local resume", "local stop", "local status",
-		"setup run", "setup check", "setup verify",
 	}
 	for _, topic := range topics {
 		t.Run(topic, func(t *testing.T) {
@@ -186,7 +185,7 @@ func TestQueueFlagHelpSkipsCredentialSetup(t *testing.T) {
 }
 
 func TestRetiredCommands(t *testing.T) {
-	for _, cmd := range []string{"queue ls", "queue bump", "queue move", "queue dedupe", "har", "har timeline", "har summarize", "har hosts", "har stats", "har graphql", "har redact", "har measures", "har statuses", "har compare", "web tabs", "web next", "web prev", "next", "prev", "setup auth", "queue compare", "queue inspect", "queue periods", "queue repeats", "doctor --apply", "doctor --full"} {
+	for _, cmd := range []string{"queue ls", "queue bump", "queue move", "queue dedupe", "har", "har timeline", "har summarize", "har hosts", "har stats", "har graphql", "har redact", "har measures", "har statuses", "har compare", "web tabs", "web next", "web prev", "next", "prev", "setup auth", "setup run", "setup verify", "setup check", "setup check --no-input", "queue compare", "queue inspect", "queue periods", "queue repeats", "doctor --apply", "doctor --full"} {
 		code, _, diag := runForTest(t, strings.Fields(cmd), "")
 		if code != 2 {
 			t.Errorf("%s still accepted: exit %d %q", cmd, code, diag)

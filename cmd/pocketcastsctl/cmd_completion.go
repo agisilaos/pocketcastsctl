@@ -124,10 +124,6 @@ func completionTreeFor(codes doctorCatalog) completionCommand {
 	}
 	output := flags("json", "plain")
 	onboarding := flags("json", "plain", "no-input")
-	setupCommands := []completionCommand{
-		leaf("run", onboarding...), leaf("check", onboarding...),
-		leaf("verify", onboarding...),
-	}
 	browser := []completionOption{value("browser", browsers...), value("browser-app"), value("url-contains")}
 	importOptions := append([]completionOption{value("browser", imports...), value("profile")}, flags("force", "no-input", "json", "plain")...)
 	picker := []completionOption{value("search"), value("limit"), {name: "recent"}, {name: "unplayed"}, {name: "in-progress"}}
@@ -151,7 +147,7 @@ func completionTreeFor(codes doctorCatalog) completionCommand {
 		{name: "doctor", options: flags("json", "plain", "quick", "fix"), children: []completionCommand{
 			{name: "explain", options: flags("json", "plain", "list"), flagsAfterArguments: true, values: doctorCodes},
 		}},
-		{name: "setup", options: onboarding, children: setupCommands},
+		leaf("setup", onboarding...),
 		{name: "config", children: []completionCommand{
 			leaf("sources", slices.Concat(output, table("config sources"), flags("overrides"), []completionOption{value("setting", sourceSettings...)})...),
 			leaf("init", flags("force")...), leaf("path"), leaf("show", flags("json", "reveal-secrets", "saved")...),

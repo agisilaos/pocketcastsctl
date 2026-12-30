@@ -48,7 +48,7 @@ Malformed or unreadable config stops commands that consume runtime settings
 before browser, credential-store, or API setup begins. Recovery and
 config-independent commands remain available: help and version output,
 completion generation, `config path`, `config init`,
-`doctor explain`, and `local pause|resume|stop|status`. If `setup run` cannot
+`doctor explain`, and `local pause|resume|stop|status`. If `setup` cannot
 reload config after its authentication step, it reports a failed `config` step
 in the selected output format and stops before API verification.
 

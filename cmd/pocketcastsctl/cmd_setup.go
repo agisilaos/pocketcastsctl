@@ -27,7 +27,7 @@ type setupReport struct {
 	Status      string      `json:"status"`
 	Mode        string      `json:"mode"`
 	Command     string      `json:"command"`
-	APIVerified *bool       `json:"api_verified,omitempty"`
+	APIVerified bool        `json:"api_verified"`
 	Steps       []setupStep `json:"steps"`
 	Next        []string    `json:"next,omitempty"`
 	Error       string      `json:"error,omitempty"`
@@ -48,20 +48,6 @@ type setupOptions struct {
 }
 
 func (cli invocation) runSetup(args []string, cfg config.Config, loadConfig configLoader) int {
-	subcmd := "run"
-	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
-		switch args[0] {
-		case "run", "check", "verify":
-			subcmd = args[0]
-			args = args[1:]
-		default:
-			fmt.Fprintf(cli.stderr, "unknown setup subcommand: %s\n", args[0])
-			cli.suggestTopic("setup", args[0])
-			fmt.Fprintln(cli.stderr, "usage: "+usageText["setup"])
-			return 2
-		}
-	}
-
 	fs := cli.commandFlags("setup")
 	fs.Usage = func() {
 		fmt.Fprintln(fs.Output(), setupHelpText+"\nFlags:")
@@ -92,7 +78,7 @@ func (cli invocation) runSetup(args []string, cfg config.Config, loadConfig conf
 	}
 	report := setupReport{
 		Mode:    mode,
-		Command: subcmd,
+		Command: "run",
 		Steps:   make([]setupStep, 0, 4),
 	}
 
@@ -107,10 +93,10 @@ func (cli invocation) runSetup(args []string, cfg config.Config, loadConfig conf
 		// Derive aggregate fields only from the emitted steps. A later success
 		// cannot erase an earlier warning, skip, or failure.
 		report.Status = "ok"
-		verified := false
+
 		for _, step := range report.Steps {
 			if step.ID == "verify" {
-				verified = step.Status == "ok"
+				report.APIVerified = step.Status == "ok"
 			}
 			switch step.Status {
 			case "fail":
@@ -122,74 +108,59 @@ func (cli invocation) runSetup(args []string, cfg config.Config, loadConfig conf
 				}
 			}
 		}
-		if subcmd == "run" || subcmd == "verify" {
-			report.APIVerified = &verified
-		}
 		return cli.renderSetupOutput(report, opts, code)
 	}
 
-	cfgNow := cfg
-	switch subcmd {
-	case "check":
-		return finish(addStep(cli.setupStepCheck(cfgNow, subcmd)))
-	case "verify":
-		return finish(addStep(cli.setupStepVerify(cfgNow)))
-	case "run":
-		if code := addStep(cli.setupStepCheck(cfgNow, subcmd)); code != 0 {
-			return finish(code)
-		}
-		auth := cli.setupStepAuth(cfgNow, opts)
-		if code := addStep(auth); code != 0 {
-			return finish(code)
-		}
-		reloaded, err := loadConfig()
-		if err != nil {
-			return finish(addStep(setupOutcome{
-				step: setupStep{
-					ID: "config", Status: "fail",
-					Message: fmt.Sprintf("failed to reload config: %v", err),
-					Hint:    fmt.Sprintf("run `%s` to locate the config file", cli.cliCommand("config path")),
-				},
-				exitCode: 1,
-			}))
-		}
-		cfgNow = reloaded
-		if err := cli.setupAuthStatus(cfgNow); err != nil {
-			if !errors.Is(err, authn.ErrNotConfigured) {
-				return finish(addStep(setupSessionUnavailable("config", err)))
-			}
-			// The usual no-input path already has an auth skip. If credentials
-			// disappeared during reload, make that warning visible as a step too.
-			if auth.step.Status != "skip" {
-				addStep(setupOutcome{step: setupStep{
-					ID: "config", Status: "warn", Message: "auth not configured after config reload",
-					Hint: "run `pocketcastsctl auth login` or import a browser session",
-				}})
-			}
-			return finish(0)
-		}
-		if code := addStep(cli.setupStepVerify(cfgNow)); code != 0 {
-			return finish(code)
-		}
-		fmt.Fprintln(cli.stderr, "setup step 4/4: ready")
+	if code := addStep(cli.setupStepCheck(cfg)); code != 0 {
+		return finish(code)
+	}
+	auth := cli.setupStepAuth(cfg, opts)
+	if code := addStep(auth); code != 0 {
+		return finish(code)
+	}
+	cfg, err := loadConfig()
+	if err != nil {
 		return finish(addStep(setupOutcome{
-			step: setupStep{ID: "ready", Status: "ok", Message: "setup complete"},
-			next: []string{"pocketcastsctl queue"},
-		}))
-	default:
-		return finish(addStep(setupOutcome{
-			step: setupStep{ID: "setup", Status: "fail", Message: "unknown setup command"}, exitCode: 2,
+			step: setupStep{
+				ID: "config", Status: "fail",
+				Message: fmt.Sprintf("failed to reload config: %v", err),
+				Hint:    fmt.Sprintf("run `%s` to locate the config file", cli.cliCommand("config path")),
+			},
+			exitCode: 1,
 		}))
 	}
+
+	if err := cli.setupAuthStatus(cfg); err != nil {
+		if !errors.Is(err, authn.ErrNotConfigured) {
+			return finish(addStep(setupSessionUnavailable("config", err)))
+		}
+		// The usual no-input path already has an auth skip. If credentials
+		// disappeared during reload, make that warning visible as a step too.
+		if auth.step.Status != "skip" {
+			addStep(setupOutcome{step: setupStep{
+				ID: "config", Status: "warn", Message: "auth not configured after config reload",
+				Hint: "run `pocketcastsctl auth login` or import a browser session",
+			}})
+		}
+		return finish(0)
+	}
+	if code := addStep(cli.setupStepVerify(cfg)); code != 0 {
+		return finish(code)
+	}
+	fmt.Fprintln(cli.stderr, "setup step 4/4: ready")
+	return finish(addStep(setupOutcome{
+		step: setupStep{ID: "ready", Status: "ok", Message: "setup complete"},
+		next: []string{"pocketcastsctl queue"},
+	}))
 }
 
-func (cli invocation) setupStepCheck(cfg config.Config, command string) setupOutcome {
+func (cli invocation) setupStepCheck(cfg config.Config) setupOutcome {
 	fmt.Fprintln(cli.stderr, "setup step 1/4: run quick environment checks")
 	checks, _ := cli.collectDoctorChecks(cfg, false)
-	// Only the guided flow can proceed without Web Player automation.
-	// Keep invalid settings and standalone diagnostics strict.
+	// Queue access can work without Web Player automation.
+	// Invalid settings still block setup.
 	var webIssues, notices []string
-	var webFailed, idOnlyer bool
+	var localPlayerMissing bool
 	for _, check := range checks {
 		if check.Status == "ok" {
 			continue
@@ -198,7 +169,6 @@ func (cli invocation) setupStepCheck(cfg config.Config, command string) setupOut
 		case "doctor.browser.app_missing", "doctor.macos.automation.missing",
 			"doctor.browser.dia_javascript_disabled", "doctor.browser.dia_not_running", "doctor.browser.dia_unknown":
 			webIssues = append(webIssues, check.Message)
-			webFailed = webFailed || check.Status == "fail"
 		case "doctor.config.missing":
 			notices = append(notices, "Using default settings.")
 		case "doctor.picker.fzf_missing":
@@ -208,7 +178,7 @@ func (cli invocation) setupStepCheck(cfg config.Config, command string) setupOut
 		case "doctor.auth.session_missing":
 			notices = append(notices, "Sign-in required.")
 		case "doctor.local_player.missing":
-			idOnlyer = true
+			localPlayerMissing = true
 			notices = append(notices, "Local playback requires mpv or afplay.")
 		default:
 			if check.Status == "fail" {
@@ -222,13 +192,7 @@ func (cli invocation) setupStepCheck(cfg config.Config, command string) setupOut
 	}
 	if len(webIssues) > 0 {
 		message := "Web Player: " + strings.Join(webIssues, ", ") + "."
-		if webFailed && command == "check" {
-			return setupOutcome{step: setupStep{
-				ID: "check", Status: "fail", Message: message,
-				Hint: "For Up Next, run `pocketcastsctl setup --json` and check api_verified. For the Web Player, run `pocketcastsctl doctor --quick`.",
-			}, exitCode: 1}
-		}
-		if idOnlyer {
+		if localPlayerMissing {
 			message += " You can still use Up Next."
 		} else {
 			message += " You can still use Up Next and local playback."
@@ -404,9 +368,9 @@ func (cli commandHost) renderSetupOutput(report setupReport, opts setupOptions, 
 
 func (cli commandHost) printSetupHuman(report setupReport, exitCode int) {
 	if exitCode == 0 {
-		if report.APIVerified != nil && *report.APIVerified {
+		if report.APIVerified {
 			fmt.Fprintln(cli.stdout, "API session verified.")
-		} else if report.Command == "run" {
+		} else {
 			fmt.Fprintln(cli.stdout, "Setup incomplete. Sign-in is required.")
 			fmt.Fprintln(cli.stdout, "Run pocketcastsctl setup in a terminal.")
 			fmt.Fprintln(cli.stdout, "For unattended sign-in, see pocketcastsctl help auth login.")
@@ -432,9 +396,7 @@ func (cli commandHost) printSetupPlain(report setupReport) error {
 	fmt.Fprintf(out, "status\t%s\n", report.Status)
 	fmt.Fprintf(out, "mode\t%s\n", report.Mode)
 	fmt.Fprintf(out, "command\t%s\n", report.Command)
-	if report.APIVerified != nil {
-		fmt.Fprintf(out, "api_verified\t%t\n", *report.APIVerified)
-	}
+	fmt.Fprintf(out, "api_verified\t%t\n", report.APIVerified)
 	for i, step := range report.Steps {
 		fmt.Fprintf(out, "step_%d_id\t%s\n", i+1, step.ID)
 		fmt.Fprintf(out, "step_%d_status\t%s\n", i+1, step.Status)

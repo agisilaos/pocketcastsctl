@@ -186,7 +186,7 @@ All three formats identify the player while playing or paused. Scripts that supp
 
 ## Check setup
 
-`setup`, `setup run` and `setup verify` include `api_verified` in JSON and plain reports. It is true only when this invocation verified the API session. Skipped sign-in, a blocked check or failed verification gives false. Inspect `steps` for the reason. The `check` subcommand omits this field.
+`setup` includes `api_verified` in JSON and plain reports. It is true only when this invocation verified the API session. Skipped sign-in, a blocked check or failed verification gives false. Inspect `steps` for the reason. The `command` field remains `run`.
 
 In Bash, use `pipefail` so command failures stop the check. A malformed config file exits 1 before setup can write a report. Both skipped sign-in and a verified session with warnings can return `warn` and exit 0.
 
@@ -207,7 +207,7 @@ printf '%s\n' "$rows" | jq -se '
   else error("Unexpected queue response") end'
 ```
 
-Full setup can succeed when only Web Player automation is unavailable. Use `setup check` or `doctor` for strict [browser diagnostics](troubleshooting.md#setup). After verification, the full report suggests only `pocketcastsctl queue`. Treat `next` as guidance and avoid executing its strings automatically.
+Full setup can succeed when only Web Player automation is unavailable. Use `doctor --quick` for strict [browser diagnostics](troubleshooting.md#setup). After verification, the full report suggests only `pocketcastsctl queue`. Treat `next` as guidance and avoid executing its strings automatically.
 
 If a configured Keychain session is unavailable, setup exits 1. A fresh setup with no saved session can still skip sign-in and exit 0. For `auth import-browser`, `auth.browser.verify_failed` means verification could not complete. Check connectivity before retrying the import.
 

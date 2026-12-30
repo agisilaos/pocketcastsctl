@@ -43,9 +43,6 @@ var usageText = map[string]string{
 	"local status":        "pocketcastsctl local status [--json] [--plain]",
 	"doctor explain":      "pocketcastsctl doctor explain (<code> | --list [terms ...]) [--json|--plain]",
 	"setup":               setupUsage,
-	"setup run":           "pocketcastsctl setup run [--json|--plain] [--no-input]",
-	"setup check":         "pocketcastsctl setup check [--json|--plain] [--no-input]",
-	"setup verify":        "pocketcastsctl setup verify [--json|--plain] [--no-input]",
 	"continue":            "pocketcastsctl continue [--dry-run] [--local | [--browser <name>] [--browser-app <app>] [--url-contains needle] [--web-base url]]",
 	"now":                 "pocketcastsctl now [--watch [--interval duration] [--max-updates N] | --interactive | --json | --plain] [--verify-auth]",
 	"completion":          "pocketcastsctl completion <bash|zsh|fish>",
@@ -194,7 +191,7 @@ func (cli commandHost) printSetupHelp() {
 	fmt.Fprint(cli.stdout, setupHelpText)
 }
 
-const setupUsage = "pocketcastsctl setup [check|verify] [--json|--plain] [--no-input]"
+const setupUsage = "pocketcastsctl setup [--json|--plain] [--no-input]"
 
 const setupHelpText = `Usage:
   ` + setupUsage + `
@@ -214,14 +211,13 @@ Recommended first-run flow:
   Importing a session leaves your Web Player browser setting unchanged.
   If setup can't find a valid browser session, enter y to switch to email.
 
-Modes:
-  Default  Sign in and verify the API session. Web Player optional.
-  check    Require Web Player readiness. For diagnostic details, use pocketcastsctl doctor --quick.
-  verify   Produce a setup report. For a session check, use pocketcastsctl auth verify.
+Related commands:
+  pocketcastsctl doctor --quick   Check local and Web Player requirements.
+  pocketcastsctl auth verify      Verify the current API session.
 
 Automation:
   --json, --plain and --no-input disable prompts. Skipped sign-in exits 0.
-  Check api_verified in setup or verify reports, then check Up Next separately.
+  Check api_verified in the setup report, then check Up Next separately.
   For unattended sign-in, see pocketcastsctl help auth login.
 `
 

@@ -1,5 +1,5 @@
 Usage:
-  pocketcastsctl setup [check|verify] [--json|--plain] [--no-input]
+  pocketcastsctl setup [--json|--plain] [--no-input]
 
 Recommended first-run flow:
   1. pocketcastsctl setup          Sign in or import a session in a terminal.
@@ -16,12 +16,11 @@ Recommended first-run flow:
   Importing a session leaves your Web Player browser setting unchanged.
   If setup can't find a valid browser session, enter y to switch to email.
 
-Modes:
-  Default  Sign in and verify the API session. Web Player optional.
-  check    Require Web Player readiness. For diagnostic details, use pocketcastsctl doctor --quick.
-  verify   Produce a setup report. For a session check, use pocketcastsctl auth verify.
+Related commands:
+  pocketcastsctl doctor --quick   Check local and Web Player requirements.
+  pocketcastsctl auth verify      Verify the current API session.
 
 Automation:
   --json, --plain and --no-input disable prompts. Skipped sign-in exits 0.
-  Check api_verified in setup or verify reports, then check Up Next separately.
+  Check api_verified in the setup report, then check Up Next separately.
   For unattended sign-in, see pocketcastsctl help auth login.

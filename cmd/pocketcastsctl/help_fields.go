@@ -208,11 +208,11 @@ var fieldGuide = []fieldSection{
 		{".[].title", "string", "Short label for a matching diagnostic."},
 		{".[].description", "string", "Catalog description searched along with the code and title."},
 	}},
-	{commands: []string{"setup", "setup run", "setup check", "setup verify"}, fields: []jsonField{
-		{".command", "string", "Selected setup subcommand. Bare setup uses run."},
+	{commands: []string{"setup"}, fields: []jsonField{
+		{".command", "string", "Always run for the guided setup flow."},
 		{".mode", "string", "Prompt policy. JSON output selects agentic mode without interactive prompts."},
 		{".status", "string", "Aggregate result. A warning or skipped step can yield warn even on exit 0."},
-		{".api_verified", "boolean?", "True for successful verification. Run and verify include this key even when verification fails or is skipped."},
+		{".api_verified", "boolean", "True only if this invocation verified the API session."},
 		{".steps", "array", "Completed or attempted steps in execution order."},
 		{".steps[].id", "string", "Step identifier, such as check, auth or verify."},
 		{".steps[].status", "string", "Individual outcome, including skip when a step did not run."},

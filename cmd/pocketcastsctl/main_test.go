@@ -521,32 +521,6 @@ func TestRunSetupJSONMissingAuth(t *testing.T) {
 	}
 }
 
-func TestRunSetupCheckJSON(t *testing.T) {
-	code, stdout, stderr := runForTest(t, []string{"setup", "check", "--json"}, "")
-	if code != 0 {
-		t.Fatalf("exit code = %d, want 0; stderr=%q", code, stderr)
-	}
-	if !strings.Contains(stdout, "\"command\": \"check\"") {
-		t.Fatalf("stdout missing command=check: %q", stdout)
-	}
-	if !strings.Contains(stdout, "\"id\": \"check\"") {
-		t.Fatalf("stdout missing check step: %q", stdout)
-	}
-}
-
-func TestRunSetupVerifyJSONMissingAuth(t *testing.T) {
-	code, stdout, stderr := runForTest(t, []string{"setup", "verify", "--json"}, "")
-	if code != 1 {
-		t.Fatalf("exit code = %d, want 1; stderr=%q", code, stderr)
-	}
-	if !strings.Contains(stdout, "\"command\": \"verify\"") {
-		t.Fatalf("stdout missing command verify: %q", stdout)
-	}
-	if !strings.Contains(stdout, "\"id\": \"verify\"") {
-		t.Fatalf("stdout missing verify step: %q", stdout)
-	}
-}
-
 func TestIsRetryableTransientError(t *testing.T) {
 	if !isRetryableTransientError(fmt.Errorf("connection reset by peer")) {
 		t.Fatalf("expected retryable transient error")
@@ -604,16 +578,6 @@ func TestSummarizeDoctorChecks(t *testing.T) {
 	})
 	if ok != 1 || warn != 2 || fail != 1 {
 		t.Fatalf("counts = (%d,%d,%d), want (1,2,1)", ok, warn, fail)
-	}
-}
-
-func TestRunHelpSetupCheck(t *testing.T) {
-	code, stdout, stderr := runForTest(t, []string{"help", "setup", "check"}, "")
-	if code != 0 {
-		t.Fatalf("exit code = %d, want 0; stderr=%q", code, stderr)
-	}
-	if !strings.Contains(stdout, "pocketcastsctl setup check") {
-		t.Fatalf("stdout missing setup check usage: %q", stdout)
 	}
 }
 

@@ -119,7 +119,7 @@ func TestJSONOutputFailure(t *testing.T) {
 		{command: "web status --json", browserOutput: richWebPlaybackSnapshotJSON},
 		{command: "auth status --json"},
 		{command: "auth verify --json"},
-		{command: "setup check --json"},
+		{command: "setup --json"},
 	} {
 		t.Run(tc.command, func(t *testing.T) {
 			t.Setenv("OSASCRIPT_OUT", tc.browserOutput)
@@ -237,7 +237,7 @@ func TestPlainOutputFailure(t *testing.T) {
 		{"web status --details --plain", richWebPlaybackSnapshotJSON, "episode_title\tEpisode 7\n"},
 		{"auth status --plain", "", "authorization_present\ttrue\n"},
 		{"auth verify --plain", "", "verified\ttrue\n"},
-		{"setup check --plain", "", "command\tcheck\n"},
+		{"setup --plain", "", "command\trun\n"},
 	} {
 		t.Run(tc.command, func(t *testing.T) {
 			t.Setenv("OSASCRIPT_OUT", tc.browserOutput)
@@ -313,7 +313,7 @@ func TestHumanReportOutputFailure(t *testing.T) {
 	cli := outputFixture(t)
 	t.Chdir(t.TempDir())
 	t.Setenv("OSASCRIPT_OUT", `[{"title":"Example","href":"example"}]`)
-	for _, cmd := range []string{"--help", "help play", "help doctor", "queue --help", "config path --help", "doctor explain doctor.config.missing", "doctor --quick", "config show", "config show --saved", "queue", "local status", "auth status", "auth verify", "setup verify"} {
+	for _, cmd := range []string{"--help", "help play", "help doctor", "queue --help", "config path --help", "doctor explain doctor.config.missing", "doctor --quick", "config show", "config show --saved", "queue", "local status", "auth status", "auth verify", "setup"} {
 		t.Run(cmd, func(t *testing.T) {
 			args := strings.Fields(cmd)
 			code, out, diag := cli.runForTest(t, args, "")

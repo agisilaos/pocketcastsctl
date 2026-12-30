@@ -4,7 +4,7 @@ Browse your Pocket Casts queue, continue listening where you left off, and contr
 
 Sign in to the CLI to read Up Next. To play episodes in the Web Player, sign in there separately.
 
-[Install](#install) · [Quick start](#quick-start) · [Continue listening](#continue-listening) · [Commands](#everyday-commands) · [Upgrading](#queue-command-changes) · [Docs](#docs)
+[Install](#install) · [Quick start](#quick-start) · [Continue listening](#continue-listening) · [Commands](#everyday-commands) · [Upgrading](#setup-command-changes) · [Docs](#docs)
 
 These examples use the development build. For the published release, see [v0.6.0](https://github.com/agisilaos/pocketcastsctl/tree/v0.6.0#readme). Earlier guides are available for [v0.5.0](https://github.com/agisilaos/pocketcastsctl/tree/v0.5.0#readme), [v0.4.0](https://github.com/agisilaos/pocketcastsctl/tree/v0.4.0#readme), [v0.3.0](https://github.com/agisilaos/pocketcastsctl/tree/v0.3.0#readme) and [v0.2.0](https://github.com/agisilaos/pocketcastsctl/tree/v0.2.0#readme).
 
@@ -297,6 +297,18 @@ for script output and flag matching.
 - Use `setup` for guided sign-in or `auth login` for direct sign-in. Standalone `setup auth` is removed.
 - Use `doctor` for full checks and `config init` to create a config. The `--full` and `--apply` flags are removed.
 - Queue add and removal previews now read Up Next. Regenerate [shell completions](docs/shell-completion.md#update-an-installed-completion-safely) after updating.
+
+## Setup command changes
+
+Use `pc setup` for guided sign-in. Update scripts before switching builds. These changes take effect immediately.
+
+| Previous command | Replacement | Script changes |
+| --- | --- | --- |
+| `pc setup run`, `pc start`, `pc getting-started` | `pc setup` | Keep existing setup flags and report fields. |
+| `pc setup check` | `pc doctor --quick` | Drop `--no-input`. Read `checks` instead of `steps` in JSON. |
+| `pc setup verify` | `pc auth verify` | Drop `--no-input`. Read `verified` instead of `api_verified` in JSON and plain output. |
+
+[Quick checks](docs/troubleshooting.md#doctor) now exit 1 for inaccessible or conflicting credentials. A signed-out installation alone still produces a warning.
 
 ## Queue command changes
 

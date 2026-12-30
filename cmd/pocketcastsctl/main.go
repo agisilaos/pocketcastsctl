@@ -205,7 +205,7 @@ func (cli invocation) probeDirectFlagHelp(args []string, topic string, argumentS
 		return "", false
 	}
 
-	if hasHelpSubtopics(topic) && topic != "doctor" && topic != "setup" && topic != "queue" {
+	if hasHelpSubtopics(topic) && topic != "doctor" && topic != "queue" {
 		return "", false
 	}
 	probe := &flagHelpProbeState{}

@@ -13,7 +13,7 @@ func TestSpellingHints(t *testing.T) {
 		{"queeu", "help queue"}, {"statUs", "help status"}, {"help queue statz", "help queue stats"},
 		{"help paly", "help play"}, {"config shw", "help config show"}, {"auth verfy", "help auth verify"},
 		{"web statuz", "help web status"}, {"local pausse", "help local pause"},
-		{"setup chek", "help setup check"}, {"queue shwos", "help queue shows"},
+		{"queue shwos", "help queue shows"},
 		{"queue add --episode-jsno=PRIVATE", "--episode-json"}, {"doctor explain doctor.auth.invlaid", "doctor.auth.invalid"},
 		{"play --dryrun", "--dry-run"}, {"completion bahs", "bash"},
 	} {

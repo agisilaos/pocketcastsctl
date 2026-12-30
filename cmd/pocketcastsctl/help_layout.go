@@ -42,18 +42,16 @@ func plainLayouts() []plainSection {
 		{[]string{"web status"}, "--details", "keys", []plainField{
 			{"state", "State of the selected Web Player tab."},
 		}},
-		{[]string{"setup", "setup run", "setup check", "setup verify"}, "", "keys", []plainField{
+		{[]string{"setup"}, "", "keys", []plainField{
 			{"status", "Overall result. A warning can include skipped steps."},
 			{"mode", "Plain output disables prompts and uses agentic mode."},
-			{"command", "Setup subcommand. Bare setup reports run."},
+			{"command", "Always run for the guided setup flow."},
 			{"step_N_id", "Step identifier, numbered from 1 in execution order."},
 			{"step_N_status", "Result of step N, including skipped and failed steps."},
 			{"step_N_message", "Result text for the same step number."},
 			{"step_N_hint", "Optional guidance for step N. Other steps can lack hints."},
 			{"error", "Failed step message when present."},
 			{"next_N", "Suggested follow-up number N, starting at 1. Inspect before running."},
-		}},
-		{[]string{"setup", "setup run", "setup verify"}, "", "keys", []plainField{
 			{"api_verified", "True only for a successful verification during this invocation."},
 		}},
 		{[]string{"auth status"}, "", "keys", []plainField{

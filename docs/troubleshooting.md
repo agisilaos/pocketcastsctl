@@ -62,19 +62,19 @@ For an empty or incomplete list, check the account with `pocketcastsctl auth sta
 
 **On v0.2.0**, if setup stops before sign-in, run `pocketcastsctl doctor --quick`. If Chrome is missing and Safari is installed, run `POCKETCASTS_BROWSER=safari pocketcastsctl setup` to select Safari for this command only.
 
-Since v0.3.0, full setup warns about a missing browser, unavailable AppleScript or disabled Dia JavaScript and continues to sign-in. If the session verifies, this changes the exit code from 1 to 0 for those failures. `setup check` and `doctor` still fail on those conditions. Invalid settings still block setup. Importing a session never selects a playback browser.
+Since v0.3.0, full setup warns about a missing browser, unavailable AppleScript or disabled Dia JavaScript and continues to sign-in. If the session verifies, this changes the exit code from 1 to 0 for those failures. `doctor --quick` and `doctor` still fail on those conditions. Invalid settings still block setup. Importing a session never selects a playback browser.
 
 If interactive `setup` can’t read a browser session or Pocket Casts rejects it, enter `y` to sign in with your Pocket Casts email and password in the same run. Press Return or enter `n` to stop and keep the browser retry instructions. If you mistype a profile number, setup asks again. The standalone `auth import-browser` command and unattended runs never offer the switch to email.
 
 Both sign-in methods need API and Keychain access. If setup can’t verify a browser session, check your connection and retry. If your saved Keychain session is unavailable, restore access before retrying. To discard the saved session and start over, run `pocketcastsctl auth logout` and then `pocketcastsctl setup`.
 
-Setup modes:
+Choose the command for your task.
 
 ```bash
-pocketcastsctl setup                 # full guided flow (interactive on TTY)
-pocketcastsctl setup --json      # non-interactive report; never prompts
-pocketcastsctl setup check --plain   # quick readiness checks only
-pocketcastsctl setup verify --json   # verify-only machine output
+pocketcastsctl setup                   # guided sign-in in a terminal
+pocketcastsctl setup --json            # non-interactive setup report
+pocketcastsctl doctor --quick --plain  # local readiness checks
+pocketcastsctl auth verify --json      # verify the API session
 ```
 
 Setup reports use `warn` if any step warns or authentication is skipped, and

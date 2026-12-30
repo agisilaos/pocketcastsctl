@@ -79,7 +79,7 @@ func TestConflictingHeadersDoNotRecommendLoginOrKeychainRepair(t *testing.T) {
 	cfg := config.Default()
 	cfg.APIHeaders = map[string]string{"Authorization": "Bearer one", " authorization ": "Bearer two"}
 	writeEffectiveConfigForTest(t, cfg)
-	for _, action := range []string{"doctor --quick --json", "setup check --json", "setup verify --json", "auth login --password-stdin --email test@example.invalid --json"} {
+	for _, action := range []string{"doctor --quick --json", "setup --json", "auth login --password-stdin --email test@example.invalid --json"} {
 		_, out, stderr := cli.runForTest(t, strings.Fields(action), "")
 		if !strings.Contains(out, "conflicting Authorization") || strings.Contains(out, "restore Keychain") || strings.Contains(out, "pocketcastsctl auth login") || strings.Contains(out, "auth import-browser") || strings.Contains(out, "Sign-in required") {
 			t.Errorf("%s suggested replacing or recovering a saved credential for a config error, stdout=%q stderr=%q", action, out, stderr)
