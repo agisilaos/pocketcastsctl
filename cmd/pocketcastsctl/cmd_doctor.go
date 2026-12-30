@@ -261,9 +261,14 @@ func (cli invocation) collectDoctorChecks(cfg config.Config, includeAPIValidatio
 		} else if _, conflict := errors.AsType[*authutil.ConflictingAuthorizationError](authErr); conflict {
 			code = "doctor.auth.conflicting_headers"
 		}
+		// Quick checks gate local readiness. A fresh install can still sign in.
+		status := "warn"
+		if !includeAPIValidation && code != "doctor.auth.session_missing" {
+			status = "fail"
+		}
 		checks = append(checks, doctorCheck{
 			ID:      "api_session",
-			Status:  "warn",
+			Status:  status,
 			Code:    code,
 			Message: authErr.Error(),
 		})

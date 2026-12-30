@@ -34,7 +34,7 @@ func TestInterruptedCredentialLookupOnlySuggestsRetry(t *testing.T) {
 			command string
 			exit    int
 		}{
-			{"doctor --quick --json", 0},
+			{"doctor --quick --json", 1},
 			{"setup check --json", 1},
 			{"setup --json", 1},
 		} {
@@ -141,5 +141,39 @@ func TestAuthVerifyReportsPartialRefresh(t *testing.T) {
 		if !strings.Contains(report, authOutputRecoveryHint) || strings.Contains(report, "checking network") {
 			t.Errorf("setup verify %s: misleading recovery advice: %q", mode, report)
 		}
+	}
+}
+
+func TestQuickDoctorCredentialReadiness(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		cfg      config.Config
+		wantCode string
+		exit     int
+	}{
+		{"signed out", config.Default(), "doctor.auth.session_missing", 0},
+		{"unavailable", config.Config{Auth: config.AuthConfig{SessionKey: "missing"}}, "doctor.auth.session_unavailable", 1},
+		{"conflict", config.Config{APIHeaders: map[string]string{"Authorization": "one", " authorization ": "two"}}, "doctor.auth.conflicting_headers", 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cli := newInvocation("pc")
+			cli.setupEnvironmentForTest(t, false, false)
+			t.Setenv(config.EnvAccessToken, "")
+			writeEffectiveConfigForTest(t, tc.cfg)
+			code, out, diag := cli.runForTest(t, []string{"doctor", "--quick", "--json"}, "")
+			var report struct {
+				Checks []doctorCheck
+				Status string
+			}
+			if err := json.Unmarshal([]byte(out), &report); err != nil {
+				t.Fatal(err)
+			}
+			for _, c := range report.Checks {
+				if c.Code == tc.wantCode && code == tc.exit && (c.Status == "fail") == (tc.exit == 1) && (report.Status == "fail") == (tc.exit == 1) {
+					return
+				}
+			}
+			t.Fatalf("exit %d, output %s %s", code, out, diag)
+		})
 	}
 }

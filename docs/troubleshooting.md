@@ -15,6 +15,8 @@ to list the choices. Flag suggestions use the current command's options.
 
 ## Doctor
 
+`pc doctor --quick` skips API verification. It exits 1 if saved credentials are inaccessible, lookup is interrupted or authorization headers conflict. A missing session alone produces a warning and exits 0. Full `pc doctor` still reports these local credential problems as warnings.
+
 ```bash
 pocketcastsctl doctor --quick
 pocketcastsctl doctor

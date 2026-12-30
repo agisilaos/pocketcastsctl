@@ -371,7 +371,7 @@ func TestEmptyStoredCredentialsReportUnavailableAcrossAuthCallers(t *testing.T) 
 		if check.ID == "api_session" {
 			foundSession = true
 		}
-		if check.ID == "api_session" && (check.Status != "warn" || check.Code != "doctor.auth.session_unavailable" || !strings.Contains(check.Message, "active Keychain session is unavailable")) {
+		if check.ID == "api_session" && (check.Status != "fail" || check.Code != "doctor.auth.session_unavailable" || !strings.Contains(check.Message, "active Keychain session is unavailable")) {
 			t.Fatalf("doctor check=%+v", check)
 		}
 	}
