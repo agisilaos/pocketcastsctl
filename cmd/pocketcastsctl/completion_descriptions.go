@@ -44,10 +44,39 @@ func browserNote(name string) string {
 	return "Default macOS app: " + browsercontrol.ResolveBrowser(name, "").AppName + "."
 }
 
+// A key search spans commands. Give shared labels a neutral description
+// instead of letting the last layout overwrite the first one.
+func layoutKeyNotes() map[string]string {
+	notes := map[string]string{
+		"browser":             "Browser used for import or configured for the Web Player.",
+		"code":                "Diagnostic identifier or authentication failure code.",
+		"command":             "Command name in help, authentication or setup output.",
+		"error":               "Failure details when a command reports an error.",
+		"id":                  "Doctor check ID or displayed queue episode ID.",
+		"method":              "Sign-in method for the session.",
+		"persistence_outcome": "Partial result when saving session changes fails.",
+		"podcast":             "Podcast ID for an episode or a group of queue entries.",
+		"scope":               "Access scope of the API session.",
+		"source":              "Credential origin or the layer supplying a setting.",
+		"state":               "Web Player state, keyed when --details is selected.",
+		"status":              "Operation result, diagnostic outcome or local player state.",
+		"title":               "Episode title or diagnostic label.",
+	}
+	for _, section := range plainLayouts() {
+		for _, field := range section.fields {
+			if _, exists := notes[field.name]; !exists {
+				notes[field.name] = field.note
+			}
+		}
+	}
+	return notes
+}
+
 // Embed static descriptions so pressing Tab never invokes pocketcastsctl.
 // Group identical text across commands and their help topics.
 func completionDescriptions(tree completionCommand, codes doctorCatalog) map[string][]string {
 	groups := map[string][]string{}
+	keyNotes := layoutKeyNotes()
 	walkCompletion(tree, "", func(node completionCommand, path string) {
 		add := func(word, note string) {
 			if note != "" {
@@ -71,6 +100,12 @@ func completionDescriptions(tree completionCommand, codes doctorCatalog) map[str
 			describe(child.name)
 		}
 		switch path {
+		case "help --layout", "help --json-layout":
+			for _, word := range node.values {
+				if name, ok := strings.CutPrefix(word, "key."); ok {
+					add(word, keyNotes[name])
+				}
+			}
 		case "config set browser":
 			for _, name := range node.values {
 				add(name, browserNote(name))
@@ -110,9 +145,22 @@ func completionDescriptions(tree completionCommand, codes doctorCatalog) map[str
 	return groups
 }
 
+// Reserve the text and pattern bytes plus shell syntax per case.
+func descriptionSize(groups map[string][]string, overhead int) int {
+	size := 0
+	for note, patterns := range groups {
+		size += len(note) + overhead
+		for _, key := range patterns {
+			size += len(key) + 3
+		}
+	}
+	return size
+}
+
 func zshDescriptions(tree completionCommand, codes doctorCatalog) string {
 	groups := completionDescriptions(tree, codes)
 	var b strings.Builder
+	b.Grow(descriptionSize(groups, 32))
 	b.WriteString(`    description=''
     case "$command_path|${pending:+$pending|}$candidate" in
 `)
@@ -134,6 +182,7 @@ func zshDescriptions(tree completionCommand, codes doctorCatalog) string {
 func fishDescriptions(tree completionCommand, codes doctorCatalog) string {
 	groups := completionDescriptions(tree, codes)
 	var b strings.Builder
+	b.Grow(descriptionSize(groups, 64))
 	for _, note := range slices.Sorted(maps.Keys(groups)) {
 		fmt.Fprintf(&b, "                case %s\n                    set description %s\n", completionWords(groups[note], completionFishQuote), completionFishQuote(note))
 	}

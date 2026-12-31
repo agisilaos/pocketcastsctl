@@ -44,6 +44,8 @@ func TestFishCompletionDescriptions(t *testing.T) {
 		{"queue rm --fo", "--force", "Remove without"},
 		{"doctor explain doctor.auth.session_m", "doctor.auth.session_missing", ""},
 		{"play --lo", "--local", "Start local playback"},
+		{"help --layout key.queue_in", "key.queue_in_progress", "Distinct episode IDs"},
+		{"help --json-layout key.id", "key.id", "Doctor check ID or displayed queue episode ID."},
 		{"help --fl", "--flags", "Compare flag"},
 	} {
 		cmd := exec.Command(fish, "--no-config", "-c", "complete -c pocketcastsctl -e; source $argv[1]; complete -C $argv[2]", script, "pocketcastsctl "+tc.line)

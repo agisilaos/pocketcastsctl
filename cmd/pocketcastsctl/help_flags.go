@@ -109,7 +109,7 @@ func (cli commandHost) printFlagGuide(words []string, export bool) int {
 				continue
 			}
 			note := flagNote(command, flag)
-			if matchesHelp(words, command+" "+flag+" "+note, flag) {
+			if len(words) == 0 || matchesHelp(words, command+" "+flag+" "+note, flag) {
 				topic := flagTopic{flag, note}
 				topics[topic] = append(topics[topic], command)
 			}
@@ -118,8 +118,8 @@ func (cli commandHost) printFlagGuide(words []string, export bool) int {
 	// Use the same option metadata as shell completion for argument requirements.
 	// The wording or availability of a value hint is independent.
 	valueOptions := map[string]bool{}
-	if export {
-		walkCompletion(completionTreeFor(nil), "", func(node completionCommand, path string) {
+	if export && len(topics) > 0 {
+		walkCompletion(canonicalCommands(nil, completionCommand{name: "help"}), "", func(node completionCommand, path string) {
 			for _, option := range node.options {
 				if option.takesValue {
 					valueOptions[path+" --"+option.name] = true

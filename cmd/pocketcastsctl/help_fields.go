@@ -242,10 +242,21 @@ func (section fieldSection) modes() string {
 
 func (section fieldSection) matching(words []string) iter.Seq[jsonField] {
 	return func(yield func(jsonField) bool) {
-		names := strings.Join(section.commands, ", ")
+		// Every field in the section accepts the same flags.
 		modes := section.modes()
+		var terms []string
+		for _, word := range words {
+			if strings.HasPrefix(word, "--") {
+				if !matchesHelp([]string{word}, "", modes) {
+					return
+				}
+			} else {
+				terms = append(terms, word)
+			}
+		}
+		names := strings.Join(section.commands, ", ")
 		for _, field := range section.fields {
-			if len(words) > 0 && !matchesHelp(words, names+" "+field.path+" "+field.kind+" "+field.note, modes) {
+			if len(terms) > 0 && !matchesHelp(terms, names+" "+field.path+" "+field.kind+" "+field.note, modes) {
 				continue
 			}
 			if !yield(field) {

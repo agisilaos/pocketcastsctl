@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -506,5 +507,21 @@ source "$1"`, "_", script)
 	got, err := cmd.CombinedOutput()
 	if err != nil || !strings.HasPrefix(string(got), "title,uuid  --  Full episode UUID") {
 		t.Fatalf("Zsh column description: %v %q", err, got)
+	}
+}
+
+func TestLayoutKeyDescriptions(t *testing.T) {
+	notes := layoutKeyNotes()
+	groups := completionDescriptions(completionTreeFor(nil), nil)
+	for _, term := range layoutTerms() {
+		key, ok := strings.CutPrefix(term, "key.")
+		if !ok {
+			continue
+		}
+		for _, mode := range []string{"--layout", "--json-layout"} {
+			if !slices.Contains(groups[notes[key]], "help "+mode+"|"+term) {
+				t.Errorf("missing %s %s description", mode, term)
+			}
+		}
 	}
 }

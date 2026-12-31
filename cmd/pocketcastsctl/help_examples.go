@@ -164,8 +164,7 @@ var helpExamples = []helpExample{
 
 // Keep exact selectors separate from prose. In particular, an example
 // searching help for --columns does not itself select any columns.
-func (ex helpExample) selectors() []string {
-	args := strings.Fields(ex.args)
+func exampleSelectors(args []string) []string {
 	command := args[0]
 	if len(args) > 1 {
 		if _, ok := commandSummaries[command+" "+args[1]]; ok {
@@ -185,14 +184,14 @@ func (ex helpExample) selectors() []string {
 
 func (ex helpExample) matches(words, selectors []string) bool {
 	if len(selectors) > 0 {
-		available := ex.selectors()
+		available := exampleSelectors(strings.Fields(ex.args))
 		for _, term := range selectors {
 			if !slices.Contains(available, term) {
 				return false
 			}
 		}
 	}
-	return matchesHelp(words, ex.task+" "+ex.args, ex.args)
+	return len(words) == 0 || matchesHelp(words, ex.task+" "+ex.args, ex.args)
 }
 
 type exampleDescription struct {
@@ -230,8 +229,9 @@ func (cli commandHost) printExamples(words []string, export bool) int {
 func exampleTerms() []string {
 	var terms []string
 	for _, example := range helpExamples {
-		terms = append(terms, example.selectors()...)
-		for i, word := range strings.Fields(example.args) {
+		args := strings.Fields(example.args)
+		terms = append(terms, exampleSelectors(args)...)
+		for i, word := range args {
 			if i == 0 || strings.HasPrefix(word, "--") {
 				flag, _, _ := strings.Cut(word, "=")
 				terms = append(terms, flag)

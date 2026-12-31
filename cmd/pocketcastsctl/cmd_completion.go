@@ -82,15 +82,17 @@ func helpCompletion() completionCommand {
 	}
 	slices.Sort(terms)
 	terms = slices.Compact(terms)
+	// Both output modes search the same catalog. Share the read-only terms.
+	layouts, examples, fields := layoutTerms(), exampleTerms(), fieldTerms()
 	for _, mode := range helpListModes {
 		values := terms
 		switch mode {
 		case "--layout", "--json-layout":
-			values = layoutTerms()
+			values = layouts
 		case "--examples", "--json-examples":
-			values = exampleTerms()
+			values = examples
 		case "--fields", "--json-fields":
-			values = fieldTerms()
+			values = fields
 		}
 		root.children = append(root.children, completionCommand{name: mode, values: values})
 	}
@@ -101,7 +103,7 @@ func (cli invocation) completionTree() completionCommand {
 	return completionTreeFor(cli.doctorCodeCatalog(""))
 }
 
-func completionTreeFor(codes doctorCatalog) completionCommand {
+func canonicalCommands(codes doctorCatalog, help completionCommand) completionCommand {
 	browsers := browsercontrol.BrowserNames()
 	imports := []string{"chrome", "dia", "safari"}
 	flags := func(names ...string) []completionOption {
@@ -138,7 +140,7 @@ func completionTreeFor(codes doctorCatalog) completionCommand {
 	listing := slices.Concat(flags("json", "plain", "count"), episodes, []completionOption{value("limit"), value("offset")}, table("queue"))
 	tree := completionCommand{children: []completionCommand{
 		{name: "alias", values: shells},
-		helpCompletion(), {name: "version"},
+		help, {name: "version"},
 		{name: "completion", values: shells},
 		leaf("continue", slices.Concat(flags("local", "dry-run"), browser, []completionOption{value("web-base")})...),
 		leaf("now", append(flags("json", "plain", "watch", "interactive", "verify-auth"), value("interval"), value("max-updates"))...),
@@ -170,6 +172,11 @@ func completionTreeFor(codes doctorCatalog) completionCommand {
 			withOperands("play", flags("from-start", "dry-run")...), leaf("pause"), leaf("resume"), leaf("stop"), leaf("status", output...),
 		}},
 	}}
+	return tree
+}
+
+func completionTreeFor(codes doctorCatalog) completionCommand {
+	tree := canonicalCommands(codes, helpCompletion())
 	// Reuse canonical flag scopes, including browser values and trailing flags.
 	paths := make(map[string]completionCommand, len(playbackShortcuts)+3)
 	for _, group := range tree.children {
@@ -295,7 +302,7 @@ func completionExclusions() []exclusion {
 // handle their different word indexing and candidate-registration APIs.
 func renderArrayCompletion(tree completionCommand, header, emit, adapter string) string {
 	var b, choices strings.Builder
-	b.Grow(18 << 10)
+	b.Grow(36<<10 + len(emit) + len(adapter))
 	b.WriteString(header)
 	b.WriteString(`_pocketcastsctl_unquote() {
   local part="$1" prefix='' quote
@@ -454,7 +461,7 @@ _pocketcastsctl_candidates() {
 func renderFishCompletion(tree completionCommand, codes doctorCatalog) string {
 	var b, choices strings.Builder
 	descriptions := fishDescriptions(tree, codes)
-	b.Grow(18<<10 + len(descriptions))
+	b.Grow(44<<10 + len(descriptions))
 	b.WriteString(`function __pocketcastsctl_candidates
     set -l tokens (commandline -opc)
     set -e tokens[1]
