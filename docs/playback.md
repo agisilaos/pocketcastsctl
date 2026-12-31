@@ -121,6 +121,8 @@ pc web status
 
 Use `pc web play --search Design` to choose interactively. If output fails after a click, check the player before retrying.
 
+In a terminal, `pc web pause` prints `pause requested (web)` and `pc web resume` prints `resume requested (web)`. Use `pc web status` to check the result. Piped output keeps the browser’s control label.
+
 ### Status and browser selection
 
 `pc web status` shows available title, podcast, position and duration. Use `--plain` for a single state line or `--json` for the full snapshot. Browser commands accept `--browser`. Only an explicit selection on `web login` saves a preference. Safari, Chrome and Dia have dedicated adapters.

@@ -622,12 +622,12 @@ func TestTerminalPlayerTargets(t *testing.T) {
 }
 
 func TestWebTerminalControlLabel(t *testing.T) {
-	for _, name := range []string{"pause"} {
-		t.Run(name, func(t *testing.T) {
+	for _, tc := range []struct{ action, label string }{{"pause", "Pause"}, {"resume", "Play"}} {
+		t.Run(tc.action, func(t *testing.T) {
 			cli := newInvocation("pc")
-			cli.setupWebActionFakeOsa(t, `{"clicked":true,"clickedLabel":"Pause"}`)
-			code, out := cli.terminalCommand(t, 90, "", "web", name)
-			if code != 0 || !strings.Contains(out, "Web Player: clicked “Pause”.") {
+			cli.setupWebActionFakeOsa(t, `{"clicked":true,"clickedLabel":"`+tc.label+`"}`)
+			code, out := cli.terminalCommand(t, 90, "", "web", tc.action)
+			if code != 0 || strings.TrimSpace(out) != tc.action+" requested (web)" {
 				t.Fatal(code, out)
 			}
 		})
