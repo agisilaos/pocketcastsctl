@@ -173,9 +173,9 @@ func (section fieldSection) reportName() string {
 }
 
 type fieldQuery struct {
-	terms, flags                      []string
-	command, key, value, recipe, kind string
-	invalid                           bool
+	terms, flags                              []string
+	command, key, value, recipe, kind, sample string
+	invalid                                   bool
 }
 
 func parseFieldQuery(words []string) fieldQuery {
@@ -196,6 +196,8 @@ func parseFieldQuery(words []string) fieldQuery {
 			dest = &q.command
 		case "key":
 			dest = &q.key
+		case "sample":
+			dest = &q.sample
 		case "jq":
 			dest = &q.recipe
 		case "type":
@@ -212,16 +214,19 @@ func parseFieldQuery(words []string) fieldQuery {
 		}
 		*dest = value
 	}
+	if q.sample != "" && q.recipe == "" {
+		q.recipe = "all"
+	}
 	q.command = strings.ReplaceAll(q.command, ".", " ")
 	return q
 }
 
-func (q fieldQuery) values(section fieldSection, field jsonField) map[string]string {
+func (q fieldQuery) values(report string, field jsonField) map[string]string {
 	if q.value == "" {
 		return nil
 	}
 	var result map[string]string
-	for _, v := range fieldValues(section.reportName(), field.path) {
+	for _, v := range fieldValues(report, field.path) {
 		if q.value == "all" || q.value == v.value {
 			if result == nil {
 				result = make(map[string]string)

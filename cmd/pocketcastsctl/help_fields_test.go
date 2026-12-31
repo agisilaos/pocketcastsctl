@@ -183,7 +183,7 @@ func TestFieldRecipes(t *testing.T) {
 	terms := fieldTerms()
 	for _, row := range rows {
 		r := row.Recipe
-		if r == nil || r.Task == "" || r.Filter == "" || seen[r.Filter] || strings.ContainsAny(r.Filter, "'\n") || !slices.Contains(terms, "jq."+r.Category) {
+		if row.Sample != nil || r == nil || r.Task == "" || r.Filter == "" || seen[r.Filter] || strings.ContainsAny(r.Filter, "'\n") || !slices.Contains(terms, "jq."+r.Category) {
 			t.Fatalf("%+v", r)
 		}
 		seen[r.Filter] = true
@@ -243,5 +243,46 @@ func TestFieldValueLookup(t *testing.T) {
 		if rows := query(term); len(rows) != 0 {
 			t.Errorf("%s: %+v", term, rows)
 		}
+	}
+}
+
+func TestFieldSamples(t *testing.T) {
+	rows := queryFields(t, "sample.all")
+	if len(rows) != len(fieldRecipes) || len(rows) != len(fieldSamples) {
+		t.Fatal(len(rows))
+	}
+	terms := fieldTerms()
+	for _, row := range rows {
+		s := row.Sample
+		if s == nil || row.Recipe == nil || s.Note == "" || !json.Valid([]byte(s.Input)) || strings.ContainsAny(s.Input, "'\n") || !slices.Contains(terms, "sample."+s.Kind) {
+			t.Fatalf("%s: %+v", row.Path, s)
+		}
+		if s.Kind == "none" {
+			if s.Output != "" {
+				t.Fatal(s)
+			}
+		} else if !json.Valid([]byte(s.Output)) {
+			t.Fatal(s)
+		}
+	}
+	for _, tc := range []struct{ terms, path, want string }{
+		{"sample.none cmd.now key.status", ".web.status", ""},
+		{"sample.null cmd.queue.stats denominator", ".shows", "null"},
+		{"sample.number cmd.now jq.select key.total", ".queue.total", "0"},
+		{"sample.boolean cmd.now key.status rejected session", ".queue.status", "false"},
+		{"sample.all sample.none", "", ""}, {"sample.unknown", "", ""}, {"sample.none jq.check", "", ""},
+	} {
+		rows := queryFields(t, strings.Fields(tc.terms)...)
+		if tc.path == "" {
+			if len(rows) != 0 {
+				t.Errorf("%s: %+v", tc.terms, rows)
+			}
+		} else if len(rows) != 1 || rows[0].Path != tc.path || rows[0].Sample == nil || rows[0].Sample.Output != tc.want {
+			t.Errorf("%s: %+v", tc.terms, rows)
+		}
+	}
+	code, out, diag := runForTest(t, []string{"help", "--fields", "sample.none", "key.status"}, "")
+	if code != 0 || diag != "" || !strings.Contains(out, "(no output)") || !strings.Contains(out, `printf '%s\n'`) {
+		t.Fatalf("%d %q %q", code, out, diag)
 	}
 }

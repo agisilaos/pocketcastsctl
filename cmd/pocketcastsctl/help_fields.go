@@ -76,6 +76,11 @@ var fieldGuide = []fieldSection{
 		{".[].recipe.category", "string", "Group of related jq tasks."},
 		{".[].recipe.task", "string", "What the filter computes."},
 		{".[].recipe.filter", "string", "Literal jq program without shell quoting."},
+		{".[].sample", "object?", "Worked example only for sample searches."},
+		{".[].sample.input", "string", "Minimal synthetic report as JSON text."},
+		{".[].sample.output", "string", "Compact JSON text or an empty string for no output."},
+		{".[].sample.kind", "string", "Result type or none when the filter emits no rows."},
+		{".[].sample.note", "string", "Reason for the illustrated result."},
 		{".[].nullable", "boolean", "True if an explicit JSON null is a documented value."},
 		{".[].description", "string", "Meaning of the value and any relevant units or interpretation limits."},
 	}},
@@ -251,26 +256,27 @@ type fieldMatch struct {
 	jsonField
 	values map[string]string
 	recipe *fieldRecipe
+	sample *fieldSample
 }
 
-// searchWords splits on whitespace. Only descriptions and tasks need case
-// folding, and a match on the command, path or type can skip that work.
-func (field jsonField) matches(terms []string, names string, recipe *fieldRecipe) bool {
-	note := field.note
-	if recipe != nil {
-		note += " " + recipe.Task
+// searchWords splits on whitespace. Fold descriptions only if a term
+// wasn't found in the lowercase command, path or type.
+func (field fieldMatch) matches(terms []string, names string) bool {
+	var description, task, example string
+	contains := func(lower *string, raw, term string) bool {
+		if *lower == "" {
+			*lower = strings.ToLower(raw)
+		}
+		return strings.Contains(*lower, term)
 	}
-	var lower string
 	for _, term := range terms {
-		if strings.Contains(names, term) || strings.Contains(field.path, term) || strings.Contains(field.kind, term) {
+		if strings.Contains(names, term) || strings.Contains(field.path, term) || strings.Contains(field.kind, term) ||
+			contains(&description, field.note, term) ||
+			field.recipe != nil && contains(&task, field.recipe.Task, term) ||
+			field.sample != nil && contains(&example, field.sample.Note, term) {
 			continue
 		}
-		if lower == "" {
-			lower = strings.ToLower(note)
-		}
-		if !strings.Contains(lower, term) {
-			return false
-		}
+		return false
 	}
 	return true
 }
@@ -286,6 +292,10 @@ func (section fieldSection) matching(q fieldQuery) iter.Seq[fieldMatch] {
 			return
 		}
 		names := strings.Join(section.commands, ", ")
+		var report string
+		if q.recipe != "" || q.value != "" {
+			report = section.reportName()
+		}
 		for _, field := range section.fields {
 			if q.key != "" && field.leaf() != q.key {
 				continue
@@ -293,21 +303,28 @@ func (section fieldSection) matching(q fieldQuery) iter.Seq[fieldMatch] {
 			if q.kind != "" && strings.TrimSuffix(strings.TrimSuffix(field.kind, "?"), "|null") != q.kind {
 				continue
 			}
-			var recipe *fieldRecipe
+			match := fieldMatch{jsonField: field}
 			if q.recipe != "" {
-				recipe = fieldRecipes[section.reportName()+" "+field.path]
-				if recipe == nil || q.recipe != "all" && q.recipe != recipe.Category {
+				key := report + " " + field.path
+				match.recipe = fieldRecipes[key]
+				if match.recipe == nil || q.recipe != "all" && q.recipe != match.recipe.Category {
 					continue
 				}
+				if q.sample != "" {
+					match.sample = fieldSamples[key]
+					if match.sample == nil || q.sample != "all" && q.sample != match.sample.Kind {
+						continue
+					}
+				}
 			}
-			if len(q.terms) > 0 && !field.matches(q.terms, names, recipe) {
+			if len(q.terms) > 0 && !match.matches(q.terms, names) {
 				continue
 			}
-			values := q.values(section, field)
-			if q.value != "" && len(values) == 0 {
+			match.values = q.values(report, field)
+			if q.value != "" && len(match.values) == 0 {
 				continue
 			}
-			if !yield(fieldMatch{field, values, recipe}) {
+			if !yield(match) {
 				return
 			}
 		}
@@ -324,12 +341,21 @@ type fieldDescription struct {
 	Description string            `json:"description"`
 	Values      map[string]string `json:"values,omitempty"`
 	Recipe      *fieldRecipe      `json:"recipe,omitempty"`
+	Sample      *fieldSample      `json:"sample,omitempty"`
 }
 
 func (cli commandHost) exportFieldGuide(words []string) int {
 	q := parseFieldQuery(words)
 	capacity := 0
-	if len(words) == 0 || len(words) == 1 && q.command != "" {
+	if len(words) == 1 && q.recipe == "all" && (q.sample == "" || q.sample == "all") {
+		capacity = len(fieldRecipes)
+	} else if len(words) == 1 && q.recipe != "" && q.sample == "" {
+		for _, recipe := range fieldRecipes {
+			if recipe.Category == q.recipe {
+				capacity++
+			}
+		}
+	} else if len(words) == 0 || len(words) == 1 && q.command != "" {
 		for _, section := range fieldGuide {
 			if q.command != "" && !slices.Contains(section.commands, q.command) {
 				continue
@@ -348,7 +374,8 @@ func (cli commandHost) exportFieldGuide(words []string) int {
 			kind, nullable := strings.CutSuffix(kind, "|null")
 			rows = append(rows, fieldDescription{
 				Commands: section.commands, Options: options, Path: field.path,
-				Type: kind, Optional: optional, Nullable: nullable, Description: field.note, Values: field.values, Recipe: field.recipe,
+				Type: kind, Optional: optional, Nullable: nullable, Description: field.note,
+				Values: field.values, Recipe: field.recipe, Sample: field.sample,
 			})
 		}
 	}
@@ -372,7 +399,15 @@ func (cli commandHost) printFieldGuide(words []string) int {
 			if _, err := fmt.Fprintf(out, "  %-27s %-11s %s\n", field.path, field.kind, field.note); err != nil {
 				return cli.outputStatus("help", out.err)
 			}
-			if r := field.recipe; r != nil {
+			if s := field.sample; s != nil {
+				result := s.Output
+				if s.Kind == "none" {
+					result = "(no output)"
+				}
+				if _, err := fmt.Fprintf(out, "    [%s] %s\n    printf '%%s\\n' '%s' | jq -c '%s'\n    → %s\n    %s\n", field.recipe.Category, field.recipe.Task, s.Input, field.recipe.Filter, result, s.Note); err != nil {
+					return cli.outputStatus("help", out.err)
+				}
+			} else if r := field.recipe; r != nil {
 				if _, err := fmt.Fprintf(out, "    [%s] %s\n    jq '%s'\n", r.Category, r.Task, r.Filter); err != nil {
 					return cli.outputStatus("help", out.err)
 				}
@@ -396,7 +431,7 @@ func (field jsonField) leaf() string {
 }
 
 func fieldTerms() []string {
-	terms := []string{"value.all", "jq.all", "jq.summary", "jq.check", "jq.count", "jq.select", "jq.convert", "type.object", "type.string", "type.boolean", "type.number", "type.array"}
+	terms := []string{"sample.all", "sample.none", "sample.null", "sample.object", "sample.string", "sample.array", "sample.boolean", "sample.number", "value.all", "jq.all", "jq.summary", "jq.check", "jq.count", "jq.select", "jq.convert", "type.object", "type.string", "type.boolean", "type.number", "type.array"}
 	for _, section := range fieldGuide {
 		terms = append(terms, strings.Fields(section.modes())...)
 		for _, name := range section.commands {

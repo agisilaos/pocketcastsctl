@@ -40,7 +40,9 @@ nothing, check for a duplicate, empty or unknown name before the comma.
 After `help --fields ` or `help --json-fields `, Tab suggests covered command words, field names and
 report modes. In Zsh and Fish, field suggestions show jq paths and JSON
 types. Complete `cmd.` for report scopes, `key.` for exact field names,
-`value.` for documented values, `type.` for JSON types or `jq.` for recipe categories. Use `value.all` for the full list,
+`value.` for documented values, `type.` for JSON field types, `jq.` for
+recipe categories or `sample.` for example result types.
+Use `value.all` for the full list of values,
 including values with shell metacharacters omitted from suggestions.
 A trailing `?` means the key may be absent. For example, completing
 `token_sec` shows `.token_seconds_remaining (number?)`. Shared names

@@ -168,12 +168,37 @@ for grouped or condensed results, `jq.check` for boolean tests or
 field. `type.number` matches numeric fields including optional ones.
 It describes the input field, not the result of the filter.
 
-Only a `jq.` search adds the `recipe` object with `category`, `task`
+A `jq.` or `sample.` search adds the `recipe` object with `category`, `task`
 and `filter` to matching JSON rows. Help works offline without jq.
 Review the filter before using it with jq on a complete JSON report.
 Check the original command’s exit status separately. A filter may
 produce no rows. Counts apply to the returned page or selection.
 Review titles, identifiers and messages locally before sharing output.
+
+### Try a filter without an account
+
+Use `sample.all` to see a runnable pipeline, its expected output and an
+explanation. The inputs are synthetic fragments with only the fields
+needed for the example. Help prints the pipeline without executing it.
+Copy the `printf` line into a POSIX shell with jq installed to try it.
+
+```bash
+pocketcastsctl help --fields cmd.now key.total sample.all
+pocketcastsctl help --fields sample.none
+pocketcastsctl help --json-fields cmd.queue sample.number |
+  jq -r '.[] | [.path, .sample.input, .sample.output] | @tsv'
+```
+
+`sample.number` selects examples that return a number. Other choices
+are `string`, `boolean`, `object`, `array`, `null` and `none`.
+`sample.none` means the filter emits no result. `sample.null` means
+it emits a JSON null. These describe the illustrated input only.
+Combine a sample selector with `jq.check` or another recipe category
+to narrow the results. Search words also match the explanation.
+
+Only sample searches add a `sample` object. `input` and `output` are
+strings containing JSON text. An empty output string means no result.
+`kind` gives the result type or `none` and `note` explains the result.
 
 ### Interpret a reported value
 

@@ -258,6 +258,7 @@ func TestCompletionValuesAndScope(t *testing.T) {
 		{"layout formats", []string{"help", "--layout"}, "--json", []string{"--json", "--jsonl"}},
 		{"layout key", []string{"help", "--layout"}, "queue_in", []string{"queue_in_progress"}},
 		{"layout selector", []string{"help", "--json-layout"}, "--col", []string{"--columns"}},
+		{"sample kind", []string{"help", "--fields"}, "sample.n", []string{"sample.none", "sample.null", "sample.number"}},
 		{"recipe category", []string{"help", "--fields"}, "jq.co", []string{"jq.convert", "jq.count"}},
 		{"field type", []string{"help", "--json-fields"}, "type.n", []string{"type.number"}},
 		{"field value", []string{"help", "--fields"}, "value.unv", []string{"value.unverified"}},
