@@ -93,9 +93,12 @@ func helpCompletion() completionCommand {
 	slices.Sort(flagTerms)
 	// Both output modes search the same catalog. Share the read-only terms.
 	layouts, examples, fields := layoutTerms(), exampleTerms(), fieldTerms()
+	contracts := contractTerms()
 	for _, mode := range helpListModes {
 		values := directory
 		switch mode {
+		case "--schema", "--jq-errors":
+			values = contracts
 		case "--flags", "--json-flags":
 			values = flagTerms
 		case "--layout", "--json-layout":

@@ -310,10 +310,8 @@ func (section fieldSection) matching(q fieldQuery) iter.Seq[fieldMatch] {
 			if q.kind != "" && strings.TrimSuffix(strings.TrimSuffix(field.kind, "?"), "|null") != q.kind {
 				continue
 			}
-			if q.guard == "optional" || q.guard == "required" {
-				if strings.HasSuffix(field.kind, "?") != (q.guard == "optional") {
-					continue
-				}
+			if !q.guardMatches(field) {
+				continue
 			}
 			match := fieldMatch{jsonField: field}
 			if q.recipe != "" {
@@ -343,6 +341,10 @@ func (section fieldSection) matching(q fieldQuery) iter.Seq[fieldMatch] {
 	}
 }
 
+func (q fieldQuery) guardMatches(field jsonField) bool {
+	return q.guard != "optional" && q.guard != "required" || strings.HasSuffix(field.kind, "?") == (q.guard == "optional")
+}
+
 type fieldDescription struct {
 	Commands    []string          `json:"commands"`
 	Options     []string          `json:"options"`
@@ -368,12 +370,20 @@ func (cli commandHost) exportFieldGuide(words []string) int {
 				capacity++
 			}
 		}
-	} else if len(words) == 0 || len(words) == 1 && (q.command != "" || q.guard == "all") {
+	} else if len(words) == 0 || len(words) == 1 && !q.invalid && (q.command != "" || q.guard != "") {
 		for _, section := range fieldGuide {
 			if q.command != "" && !slices.Contains(section.commands, q.command) {
 				continue
 			}
-			capacity += len(section.fields)
+			if q.guard == "optional" || q.guard == "required" {
+				for _, f := range section.fields {
+					if q.guardMatches(f) {
+						capacity++
+					}
+				}
+			} else {
+				capacity += len(section.fields)
+			}
 		}
 	}
 	rows := make([]fieldDescription, 0, capacity)

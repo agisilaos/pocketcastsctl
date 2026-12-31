@@ -176,6 +176,46 @@ pocketcastsctl help --json-fields now |
 pocketcastsctl help --json-fields now position
 ```
 
+### Validate a whole report
+
+Use `help --schema` to export a JSON Schema for a validator, or save
+`help --jq-errors` as a jq program. Both run offline. Try a broken
+queue entry without connecting to an account.
+
+```sh
+pocketcastsctl help --schema cmd.queue
+pocketcastsctl help --jq-errors cmd.queue > queue-check.jq
+printf '%s\n' '[{"title":42}]' | jq -f queue-check.jq
+```
+
+Look for `"path": [0, "title"]`. The first entry has a number where
+a string belongs. Each diagnostic lists a path, expected types and
+the actual type or `missing`. Paths start at `[]` and use zero-based
+array indexes. Values stay out of the diagnostics. A matching document
+produces `[]`. jq can exit successfully even if the array contains errors.
+
+Use one exact command. The default format is `--json`. Include `--saved`
+for `cmd.config.show`, `--list` for the Doctor explanation catalog or
+the specific help mode for another directory.
+
+```sh
+pocketcastsctl help --schema cmd.config.show --saved
+pocketcastsctl help --schema cmd.doctor.explain --list
+pocketcastsctl help --schema cmd.help --json-fields
+pocketcastsctl help --jq-errors cmd.queue --jsonl key.uuid key.saved_seconds > row-check.jq
+printf '%s\n' '{"uuid":"example","saved_seconds":null}' | jq -f row-check.jq
+```
+
+For JSON Lines, match `--columns` with one `key.` per column. Omit
+keys for the default columns. jq emits one result per input row.
+To fail on any reported issue, enable `pipefail` in Bash or Zsh and
+pipe the results to `jq -ne 'all(inputs; length == 0)'`. An empty
+stream passes. Check the producer separately if rows are required.
+
+Both formats check documented types and required keys, allow extra
+properties and skip absent optional branches. They do not validate
+undocumented array contents, status meanings or command success.
+
 ### Check report shapes with jq
 
 Get a check for one field before processing a saved report.

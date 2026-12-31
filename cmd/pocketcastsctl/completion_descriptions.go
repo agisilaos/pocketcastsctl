@@ -10,6 +10,8 @@ import (
 )
 
 var completionTopics = map[string]string{
+	"help --schema":        "Export a JSON Schema for one report or JSON Lines row.",
+	"help --jq-errors":     "Generate a jq filter listing missing and mistyped fields.",
 	"help --json-flags":    "Export flag meanings and value hints as JSON.",
 	"help --layout":        "Find plain output columns and keys.",
 	"help --json-layout":   "Export plain output layouts as JSON.",

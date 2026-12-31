@@ -33,6 +33,11 @@ field. Type `guard.` for [jq checks](automation.md#check-report-shapes-with-jq)
 in field or layout searches. Only field searches offer `guard.required`
 and `guard.optional`.
 
+After `help --schema ` or `help --jq-errors `, complete `cmd.` to
+[validate a whole report](automation.md#validate-a-whole-report).
+Suggestions cover all reports. Only queue listings and show groups
+accept `--jsonl` and `key.` column selections.
+
 After `help --layout ` or `help --json-layout `, Tab suggests command words,
 formats, field names and layout options. Complete `cmd.` for exact commands,
 `key.` for exact labels or `--json` to find jq filters. In Zsh and Fish, each
