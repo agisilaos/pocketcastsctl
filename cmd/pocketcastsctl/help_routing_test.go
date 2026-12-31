@@ -22,7 +22,7 @@ func TestHelpExactUsageTopics(t *testing.T) {
 		"web login", "web play", "web pause", "web resume", "web pick", "web continue", "web status",
 		"queue stats", "queue shows", "queue add", "queue rm",
 		"pick",
-		"play", "pause", "resume", "stop", "status",
+		"play", "pause", "resume", "stop",
 	}
 	for _, topic := range topics {
 		t.Run(topic, func(t *testing.T) {

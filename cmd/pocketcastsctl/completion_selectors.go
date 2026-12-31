@@ -23,6 +23,7 @@ var fieldSelectorNotes = map[string]string{
 	"--json-flags":                     "Option definitions, value hints and command-specific conflicts.",
 	"--json-layout":                    "Output layouts, column positions and jq mappings.",
 	"--list":                           "Fields in the Doctor diagnostic code listing.",
+	"--offline":                        "Local playback without Up Next.",
 	"--saved":                          "Stored configuration fields before overrides and defaults.",
 	"jq.all":                           "Find a jq filter by task or primary field.",
 	"jq.check":                         "Test a condition. An inconclusive comparison can return null.",

@@ -20,12 +20,12 @@ func TestRequiresConfigFailsClosed(t *testing.T) {
 		{name: "pause", args: []string{"pause"}, want: false},
 		{name: "resume", args: []string{"resume"}, want: false},
 		{name: "stop", args: []string{"stop"}, want: false},
-		{name: "status", args: []string{"status", "--json"}, want: false},
+		{name: "status", args: []string{"now", "--offline", "--json"}, want: false},
 		{name: "auth group help", args: []string{"auth"}, want: false},
 		{name: "web group help", args: []string{"web"}, want: false},
 		{name: "queue group help", args: []string{"queue", "--help"}, want: false},
 		{name: "setup", args: []string{"setup", "--json"}, want: true},
-		{name: "now", args: []string{"now", "--json"}, want: true},
+		{name: "now", args: []string{"now", "--json"}, want: false},
 		{name: "doctor", args: []string{"doctor", "--quick"}, want: true},
 		{name: "auth runtime", args: []string{"auth", "status"}, want: true},
 		{name: "web runtime", args: []string{"web", "status"}, want: true},
@@ -59,7 +59,7 @@ func TestConfigIndependentDispatchSkipsLoader(t *testing.T) {
 		{name: "auth group help", args: []string{"auth"}, code: 0},
 		{name: "completion parser", args: []string{"completion", "powershell"}, code: 2},
 		{name: "doctor explain", args: []string{"doctor", "explain", "doctor.unknown"}, code: 2},
-		{name: "status parser", args: []string{"status", "extra"}, code: 2},
+		{name: "status parser", args: []string{"now", "--offline", "extra"}, code: 2},
 		{name: "config path", args: []string{"config", "path"}, code: 0},
 	}
 
@@ -145,7 +145,7 @@ func BenchmarkRequiresConfig(b *testing.B) {
 	commands := [][]string{
 		{"completion", "bash"},
 		{"doctor", "explain", "doctor.auth.invalid"},
-		{"status", "--json"},
+		{"now", "--offline", "--json"},
 		{"queue"},
 	}
 	b.ReportAllocs()

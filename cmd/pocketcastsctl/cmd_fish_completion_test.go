@@ -22,7 +22,7 @@ func TestFishCompletionUsesExactCommandFlags(t *testing.T) {
 		{"auth refresh", "--json --plain"},
 		{"auth verify", "--json --plain"},
 		{"auth logout", "--json --plain"},
-		{"status", "--json --plain"},
+		{"now", "--json --plain --watch --offline"},
 		{"config show", "--json --saved"},
 		{"queue add", "--episode-json --dry-run"},
 	} {

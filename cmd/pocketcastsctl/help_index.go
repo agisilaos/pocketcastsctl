@@ -28,7 +28,6 @@ var commandSummaries = map[string]string{
 	"pause":               "Pause local playback started by pocketcastsctl.",
 	"play":                "Start local playback by queue position, UUID or title.",
 	"resume":              "Continue paused local audio without selecting another episode.",
-	"status":              "Check the current local player and episode.",
 	"stop":                "End local playback and wait for the player to stop.",
 	"now":                 "Monitor playback, session health and Up Next in one dashboard.",
 	"queue add":           "Add an episode to Up Next by UUID or episode JSON.",

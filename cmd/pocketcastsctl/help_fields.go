@@ -147,7 +147,7 @@ var fieldGuide = []fieldSection{
 		{".duration_seconds", "number?", "Episode length in seconds when reported by the player."},
 		{".progress_percent", "number?", "Playback progress in percentage points when available."},
 	}},
-	{commands: []string{"status"}, fields: []jsonField{
+	{commands: []string{"now"}, modifier: "--offline", fields: []jsonField{
 		{".status", "string", "State of CLI-managed local playback. A stopped player has no title or player fields."},
 		{".player", "string?", "Local playback backend when active or paused."},
 		{".title", "string?", "Local episode title when active or paused."},

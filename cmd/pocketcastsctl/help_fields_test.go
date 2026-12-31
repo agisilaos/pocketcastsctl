@@ -37,7 +37,7 @@ func TestHelpFieldTypes(t *testing.T) {
 		"queue shows":           []showStats{},
 		"queue stats":           queueStats{},
 		"queue":                 []pocketcasts.UpNextEpisode{},
-		"status":                localStatusReport{},
+		"now --offline":         localStatusReport{},
 		"web status":            browsercontrol.PlaybackSnapshot{},
 		"auth status":           authStatusReport{},
 	}
@@ -243,7 +243,7 @@ func TestFieldValueLookup(t *testing.T) {
 	}{
 		{"CMD.now key.status .queue.status value.ALL", ".queue.status", 4},
 		{"cmd.web.status value.loading", ".state", 1},
-		{"cmd.status value.all", ".status", 3},
+		{"cmd.now --offline value.all", ".status", 3},
 		{"cmd.auth.verify value.unverified", ".status", 1},
 		{"--json-layout value.number|null", ".[].value_type", 1},
 		{"cmd.config.sources key.setting value.all", ".[].setting", 9},
@@ -254,7 +254,7 @@ func TestFieldValueLookup(t *testing.T) {
 			t.Errorf("%s: %+v", tc.terms, rows)
 		}
 	}
-	for _, term := range []string{"value.", "value.unknown_state", "cmd.now cmd.queue", "key.title key.id", "value.playing value.paused", "cmd.status value.error"} {
+	for _, term := range []string{"value.", "value.unknown_state", "cmd.now cmd.queue", "key.title key.id", "value.playing value.paused", "cmd.now --offline value.error"} {
 		if rows := query(term); len(rows) != 0 {
 			t.Errorf("%s: %+v", term, rows)
 		}

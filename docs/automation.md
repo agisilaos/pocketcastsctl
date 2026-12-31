@@ -73,8 +73,7 @@ pocketcastsctl help --json-flags cmd.queue.shows |
 
 An exact lookup includes `conflicts` when another active flag is incompatible
 and `condition` for selected prerequisites, value rules and precedence.
-For example, `status`
-accepts both `--json` and `--plain` and uses JSON. The list describes
+For example, `now --offline` cannot be combined with `--watch`. The list describes
 pairwise exclusions from shell completion. Missing conflicts do not guarantee
 a valid invocation. Check values and required arguments separately. Search
 one flag at a time. These lookups never run the target command.
@@ -568,7 +567,7 @@ and local status titles may have surrounding whitespace trimmed.
 - For scripting:
   - Prefer `--json` where available for structured output.
   - Prefer `--plain` for stable tab/line-oriented output. In `auth`, `setup` and `doctor`, embedded tabs and line breaks in a field collapse to a space. Use `--json` to preserve them.
-- Choose one output mode. API authentication commands reject `--json` and `--plain` together. For `status`, `--json` takes precedence.
+- Choose one output mode. API authentication commands reject `--json` and `--plain` together. The same applies to `now --offline`.
 - Destructive safety checks (for example `queue rm` without `--force` in non-interactive mode) fail with a non-zero exit code and error text on `stderr`.
 
 When redirecting `alias` or `completion` output to a file, check the exit code
@@ -593,7 +592,7 @@ short write. In v0.4.0, they can exit 0 with a partial script.
 | `auth verify` | API verification result | key/value lines | verification object |
 | `auth logout` | logout result/warning | status fields | structured result/warning |
 | `web status` | episode details | single state line | playback snapshot object |
-| `status` | human status line | key/value lines | `status`, plus `title` and `player` while playing or paused |
+| `now --offline` | human status line | key/value lines | `status`, plus `title` and `player` while playing or paused |
 
 All three formats identify the player while playing or paused. Scripts that support v0.3.0 should treat `player` as optional.
 
@@ -625,6 +624,8 @@ Full setup can succeed when only Web Player automation is unavailable. Use `doct
 If a configured Keychain session is unavailable, setup exits 1. A fresh setup with no saved session can still skip sign-in and exit 0. For `auth import-browser`, `auth.browser.verify_failed` means verification could not complete. Check connectivity before retrying the import.
 
 ## Session and dashboard results
+
+For local playback only, use `pc now --offline --json`. This skips credentials and the queue. Request the local schema with `pc help --schema cmd.now --offline`.
 
 For `now --json`, read `queue.status` before using the counts. Only `ready` and
 `empty` establish a queue size. The numeric fields stay zero for `unauthorized`

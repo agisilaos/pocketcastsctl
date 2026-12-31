@@ -115,7 +115,7 @@ func TestJSONOutputFailure(t *testing.T) {
 		{command: "config show --saved --json"},
 		{command: "queue --json", want: "[]\n"},
 		{command: "now --json", browserOutput: richWebPlaybackSnapshotJSON},
-		{command: "status --json"},
+		{command: "now --offline --json"},
 		{command: "web status --json", browserOutput: richWebPlaybackSnapshotJSON},
 		{command: "auth status --json"},
 		{command: "auth verify --json"},
@@ -232,7 +232,7 @@ func TestPlainOutputFailure(t *testing.T) {
 	}{
 		{"doctor --quick --plain", "", "macos_automation\t"},
 		{"now --plain", richWebPlaybackSnapshotJSON, "local_status\t"},
-		{"status --plain", "", "status\tstopped\n"},
+		{"now --offline --plain", "", "status\tstopped\n"},
 		{"web status --plain", richWebPlaybackSnapshotJSON, "playing\n"},
 		{"web status --plain", richWebPlaybackSnapshotJSON, "playing\n"},
 		{"auth status --plain", "", "authorization_present\ttrue\n"},
@@ -293,7 +293,7 @@ func TestHumanReportOutputFailure(t *testing.T) {
 	cli := outputFixture(t)
 	t.Chdir(t.TempDir())
 	t.Setenv("OSASCRIPT_OUT", `[{"title":"Example","href":"example"}]`)
-	for _, cmd := range []string{"--help", "help play", "help doctor", "queue --help", "config path --help", "doctor explain doctor.config.unreadable", "doctor --quick", "config show", "config show --saved", "queue", "status", "auth status", "auth verify", "setup"} {
+	for _, cmd := range []string{"--help", "help play", "help doctor", "queue --help", "config path --help", "doctor explain doctor.config.unreadable", "doctor --quick", "config show", "config show --saved", "queue", "now --offline", "auth status", "auth verify", "setup"} {
 		t.Run(cmd, func(t *testing.T) {
 			args := strings.Fields(cmd)
 			code, out, diag := cli.runForTest(t, args, "")

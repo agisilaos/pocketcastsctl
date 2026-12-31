@@ -35,9 +35,9 @@ func TestLocalStatusShowsNativePlayer(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct{ command, want string }{
-		{"status", "audioqueue"},
-		{"status --plain", "player\taudioqueue\n"},
-		{"status --json", `"player": "audioqueue"`},
+		{"now --offline", "audioqueue"},
+		{"now --offline --plain", "player\taudioqueue\n"},
+		{"now --offline --json", `"player": "audioqueue"`},
 	} {
 		code, out, err := cli.runForTest(t, strings.Fields(tc.command), "")
 		if code != 0 || !strings.Contains(out, tc.want) || !strings.Contains(out, "One") {

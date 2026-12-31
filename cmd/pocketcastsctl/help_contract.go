@@ -90,7 +90,7 @@ func schemaFor(words []string) (*reportSchema, error) {
 	if len(keys) > 0 {
 		return nil, fmt.Errorf("use key. selectors only with --jsonl")
 	}
-	if len(modes) == 0 || len(modes) == 1 && (modes[0] == "--saved" || modes[0] == "--list") {
+	if len(modes) == 0 || len(modes) == 1 && (modes[0] == "--offline" || modes[0] == "--saved" || modes[0] == "--list") {
 		modes = append(modes, "--json")
 	}
 	slices.Sort(modes)

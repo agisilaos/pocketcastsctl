@@ -31,7 +31,7 @@ pocketcastsctl play --from-start 3
 pocketcastsctl pause
 pocketcastsctl resume
 pocketcastsctl stop
-pocketcastsctl status --json
+pocketcastsctl now --offline --json
 ```
 
 ### Mac bookmarks
@@ -65,7 +65,7 @@ The CLI loads a Lua script in mpv. It samples the observed position about once a
 
 ### Players and streaming
 
-Without `mpv`, the CLI can play from the beginning using the native player or `afplay`. When the system `afplay` is available, the native player can stream MP3, compatible M4A with AAC audio, and AAC-LC in ADTS frames through macOS Audio Queue Services. Fast-start files put playback metadata near the beginning. [`status`](automation.md#output-modes) identifies the native player as `audioqueue` while playing or paused.
+Without `mpv`, the CLI can play from the beginning using the native player or `afplay`. When the system `afplay` is available, the native player can stream MP3, compatible M4A with AAC audio, and AAC-LC in ADTS frames through macOS Audio Queue Services. Fast-start files put playback metadata near the beginning. [`now --offline`](automation.md#output-modes) identifies the native player as `audioqueue` while playing or paused.
 
 The player checks the opening bytes for generic or missing media types and primes the native decoder before replacing playback. Streaming uses a bounded buffer and needs a working connection during playback. A broken connection can end playback early.
 
@@ -100,7 +100,7 @@ The player runs independently of the command that starts it. Local lifecycle com
 
 `play` allows up to two minutes for audio preparation. Within that time, the `afplay` fallback has up to one minute to download media. Once preparation finishes, `play` limits pre-launch lock acquisition and replacement work to five seconds.
 
-Ctrl-C can cancel playback before the player launches. If the player has already launched, the CLI finishes saving its state or stops it before returning. Use `status` to check and `stop` to end playback.
+Ctrl-C can cancel playback before the player launches. If the player has already launched, the CLI finishes saving its state or stops it before returning. Use `now --offline` to check and `stop` to end playback.
 
 Existing version 1 records for `mpv` and `afplay` still work in the default profile. Native streams use version 2 so older CLIs will refuse to manage them. Stop a native stream before downgrading.
 
@@ -160,7 +160,7 @@ Watch mode starts immediately and fetches fresh data on every update. The interv
 
 ## Everyday shortcuts
 
-See the [command comparison](../README.md#everyday-commands). Use `pc status` for offline local state, `pc now` for local state plus Up Next and `pc web status` for a browser.
+See the [command comparison](../README.md#everyday-commands). Use `pc now --offline` for offline local state, `pc now` for local state plus Up Next and `pc web status` for a browser.
 
 ## Continue listening
 

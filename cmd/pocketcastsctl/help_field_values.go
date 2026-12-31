@@ -162,7 +162,7 @@ func fieldValues(report, path string) []fieldValue {
 			{"array", "An ordered list. Check the nullable flag before iterating."},
 			{"object", "A nested record or dictionary. Inspect child paths for documented keys."},
 		}
-	case "status .status":
+	case "now --offline .status":
 		return slices.DeleteFunc(fieldValues("now", ".local.status"), func(v fieldValue) bool { return v.value == "error" })
 	}
 	return nil

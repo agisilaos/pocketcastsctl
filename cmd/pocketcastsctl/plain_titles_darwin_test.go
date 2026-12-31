@@ -15,7 +15,7 @@ func TestPlainStatusKeepsTitlesInOneField(t *testing.T) {
 		command string
 		keys    []string
 	}{
-		{"status --plain", []string{"title"}},
+		{"now --offline --plain", []string{"title"}},
 		{"now --plain", []string{"local_title", "queue_next_title"}},
 	} {
 		code, out, err := cli.runForTest(t, strings.Fields(tc.command), "")
@@ -31,7 +31,7 @@ func TestLocalStatusPlainShortWrite(t *testing.T) {
 	cli := newInvocation("pc")
 	cli.continueFixture(t, continueOne)
 	cli.startSilentPlayer(t)
-	checkShortWrite(t, cli, []string{"status", "--plain"}, "status\tplaying\ntitle\t")
+	checkShortWrite(t, cli, []string{"now", "--offline", "--plain"}, "status\tplaying\ntitle\t")
 }
 
 func (cli invocation) startSilentPlayer(t *testing.T) {

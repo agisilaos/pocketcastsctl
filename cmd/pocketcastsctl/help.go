@@ -42,11 +42,10 @@ var usageText = map[string]string{
 	"pause":               "pocketcastsctl pause",
 	"resume":              "pocketcastsctl resume",
 	"stop":                "pocketcastsctl stop",
-	"status":              "pocketcastsctl status [--json] [--plain]",
 	"doctor explain":      "pocketcastsctl doctor explain (<code> | --list [terms ...]) [--json|--plain]",
 	"setup":               setupUsage,
 
-	"now":        "pocketcastsctl now [--watch | --json | --plain]",
+	"now":        "pocketcastsctl now [--watch | [--offline] [--json | --plain]]",
 	"completion": "pocketcastsctl completion <bash|zsh|fish>",
 	"doctor":     "pocketcastsctl doctor [--json|--plain] [--quick]",
 	"auth":       "pocketcastsctl auth <login|import-browser|refresh|status|verify|logout>",
@@ -189,9 +188,11 @@ Usage:
 
 Examples:
   pocketcastsctl now
+  pocketcastsctl now --offline
   pocketcastsctl now --watch
   pocketcastsctl now --json
 
+Use --offline for local playback without credentials or Up Next.
 Watch refreshes every five seconds. Press Ctrl+C to stop. Use --json or --plain for one snapshot.
 `)+"\n")
 }
@@ -239,7 +240,7 @@ Listen with pocketcastsctl <command>
   Unfinished episode   continue          web continue
   Pause                pause             web pause
   Resume paused audio  resume            web resume
-  Check status         status            web status
+  Check status         now --offline     web status
   Stop                 stop              —
 
 Explore

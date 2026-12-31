@@ -113,7 +113,7 @@ pocketcastsctl web continue
 | Find unfinished episodes | `pc continue` | `pc web continue` |
 | Pause | `pc pause` | `pc web pause` |
 | Resume | `pc resume` | `pc web resume` |
-| Check status | `pc status` | `pc web status` |
+| Check status | `pc now --offline` | `pc web status` |
 | Stop | `pc stop` | Use the browser |
 
 [Set up the optional pc alias](#optional-pc-alias) or replace `pc` with `pocketcastsctl`.
@@ -197,7 +197,7 @@ pocketcastsctl web status
 
 ### Local playback
 
-Choose an episode with `pc pick` or play the third item with `pc play 3`. Use `pc status` to see which player is active and `pc stop` to stop it.
+Choose an episode with `pc pick` or play the third item with `pc play 3`. Use `pc now --offline` to see which player is active and `pc stop` to stop it.
 
 You can listen with built-in macOS audio tools. To start episodes at their saved Pocket Casts position, install `mpv` with `brew install mpv`. [More about local playback](docs/playback.md#local-playback)
 
@@ -267,6 +267,8 @@ for script output and flag matching.
 
 ## Upcoming command changes
 
+Use `pc now` for the dashboard. Replace `pc status` with `pc now --offline` to check only this Mac without reading credentials or Up Next. The local JSON and plain formats stay the same. Use `pc web status` for browser playback.
+
 Playback commands now target this Mac. Update browser scripts to use `pc web play 1`, `pc web pause`, `pc web resume` and `pc web status`. Remove the old local prefix and target flags. Use `pc queue --json` for IDs, `pc pick --search` for interactive selection and `pc auth verify` for verification. The dashboard no longer reads browser state. Regenerate shell completions.
 
 - The CLI no longer includes `har`, `queue inspect`, `queue compare`, `queue periods`, `queue repeats` or `web tabs`. Keep captures private.
@@ -316,7 +318,7 @@ Browser listing, reorder previews, duplicate reports and filters, `--audio`, `--
 
 ## Upgrading from v0.5.0
 
-A command can exit 1 if it cannot print the full confirmation after changing your session, saving settings or starting local playback. Check stderr before retrying. For example, run `pc status` before starting an episode again.
+A command can exit 1 if it cannot print the full confirmation after changing your session, saving settings or starting local playback. Check stderr before retrying. For example, run `pc now --offline` before starting an episode again.
 
 Pass each episode ID to `queue rm` as a separate argument. An ID containing a line break now exits 2 before removal. Preview the selection with `--dry-run`.
 

@@ -130,7 +130,7 @@ func (cli commandHost) localConfirmation(command string, err error) int {
 	if err == nil {
 		return 0
 	}
-	cli.errf("%s succeeded, but writing the confirmation failed: %v. Check status before retrying.\n", command, err)
+	cli.errf("%s succeeded, but writing the confirmation failed: %v. Check local status with pocketcastsctl now --offline before retrying.\n", command, err)
 	return 1
 }
 
@@ -231,54 +231,44 @@ type localStatusReport struct {
 	Title  *string              `json:"title,omitempty"`
 }
 
-func (cli invocation) runLocalStatus(args []string) int {
-	fs := cli.commandFlags("status")
-	jsonOut := fs.Bool("json", false, "output JSON")
-	plain := fs.Bool("plain", false, "plain line-oriented output")
-	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
-		return code
-	}
-	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 0); !ok {
-		return code
-	}
-
+func (cli invocation) runLocalStatus(jsonOut, plain bool) int {
 	controller, err := cli.newLocalPlaybackController()
 	if err != nil {
-		fmt.Fprintf(cli.stderr, "status: %v\n", err)
+		fmt.Fprintf(cli.stderr, "now: %v\n", err)
 		return 1
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), localPlaybackOperationTimeout)
 	defer cancel()
 	snapshot, err := controller.Snapshot(ctx)
-	cli.printWarnings("status", snapshot.Warnings)
+	cli.printWarnings("now", snapshot.Warnings)
 	if err != nil {
-		fmt.Fprintf(cli.stderr, "status: %v\n", err)
+		fmt.Fprintf(cli.stderr, "now: %v\n", err)
 		return 1
 	}
 	title := strings.TrimSpace(snapshot.Title)
-	if *jsonOut {
+	if jsonOut {
 		status := localStatusReport{Status: snapshot.Status}
 		if snapshot.Status != localplayback.StatusStopped {
 			status.Player = &snapshot.Player
 			status.Title = &title
 		}
-		return cli.renderJSON("status", status)
+		return cli.renderJSON("now", status)
 	}
-	if *plain {
+	if plain {
 		out := cli.checkedStdout()
 		fmt.Fprintf(out, "status\t%s\n", snapshot.Status)
 		if snapshot.Status != localplayback.StatusStopped {
 			fmt.Fprintf(out, "title\t%s\n", plainQueueField(title))
 			fmt.Fprintf(out, "player\t%s\n", snapshot.Player)
 		}
-		return cli.plainStatus("status", out.err)
+		return cli.plainStatus("now", out.err)
 	}
 	if snapshot.Status == localplayback.StatusStopped {
-		return cli.outputStatus(fs.Name(), cli.writeLine("stopped"))
+		return cli.outputStatus("now", cli.writeLine("stopped"))
 	}
 	out := cli.checkedStdout()
 	fmt.Fprintf(out, "%s: %s (%s)\n", snapshot.Status, displayField(title), snapshot.Player)
-	return cli.outputStatus(fs.Name(), out.err)
+	return cli.outputStatus("now", out.err)
 }
 
 func (cli invocation) newLocalPlaybackController() (*localplayback.Controller, error) {

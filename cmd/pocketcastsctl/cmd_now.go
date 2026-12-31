@@ -22,14 +22,14 @@ const nowSnapshotTimeout = 12 * time.Second
 
 var errWatchConfig = errors.New("cannot reload watch configuration")
 
-func (cli invocation) runNow(args []string, cfg config.Config, loadConfig configLoader) int {
-	return cli.nowWithSchedule(args, cfg, loadConfig, 5*time.Second, 0)
+func (cli invocation) runNow(args []string, loadConfig configLoader) int {
+	return cli.nowWithSchedule(args, loadConfig, 5*time.Second, 0)
 }
-func (cli invocation) nowWithSchedule(args []string, cfg config.Config, loadConfig configLoader, interval time.Duration, limit int) int {
-	cli.warnLegacyCredential(cfg)
+func (cli invocation) nowWithSchedule(args []string, loadConfig configLoader, interval time.Duration, limit int) int {
 	fs := cli.commandFlags("now")
 	jsonOut := fs.Bool("json", false, "output JSON")
 	plain := fs.Bool("plain", false, "plain tab-separated output")
+	offline := fs.Bool("offline", false, "show only local playback without accessing credentials or Up Next")
 	watch := fs.Bool("watch", false, "refresh continuously")
 	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
 		return code
@@ -45,6 +45,18 @@ func (cli invocation) nowWithSchedule(args []string, cfg config.Config, loadConf
 		fmt.Fprintln(cli.stderr, "now: --watch supports human output only (omit --json/--plain)")
 		return 2
 	}
+	if *offline {
+		if *watch {
+			cli.errln("now: --offline cannot be combined with --watch")
+			return 2
+		}
+		return cli.runLocalStatus(*jsonOut, *plain)
+	}
+	cfg, err := loadConfig()
+	if err != nil {
+		return cli.configLoadFailure(err)
+	}
+	cli.warnLegacyCredential(cfg)
 	clearScreen := *watch && cli.stdoutIsTTY()
 	renderHuman := func(s app.NowSnapshot) error {
 		out := cli.checkedStdout()

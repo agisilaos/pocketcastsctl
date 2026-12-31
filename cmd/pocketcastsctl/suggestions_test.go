@@ -10,7 +10,7 @@ func TestSpellingHints(t *testing.T) {
 	cli := newInvocation("pc")
 	cli.isolateBrowserSettings(t)
 	for _, tc := range []struct{ command, hint string }{
-		{"queeu", "help queue"}, {"statUs", "help status"}, {"help queue statz", "help queue stats"},
+		{"queeu", "help queue"}, {"noW", "help now"}, {"help queue statz", "help queue stats"},
 		{"help paly", "help play"}, {"config shw", "help config show"}, {"auth verfy", "help auth verify"},
 		{"web statuz", "help web status"}, {"pausse", "help pause"},
 		{"queue shwos", "help queue shows"},

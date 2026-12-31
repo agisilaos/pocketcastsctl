@@ -22,7 +22,7 @@ func TestLocalStatusMigratesLegacyStateAndKeepsJSONContract(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	code, stdout, stderr := runForTest(t, []string{"status", "--json"}, "")
+	code, stdout, stderr := runForTest(t, []string{"now", "--offline", "--json"}, "")
 	if code != 0 {
 		t.Fatalf("code = %d, stderr = %q", code, stderr)
 	}
@@ -58,7 +58,7 @@ func TestLocalStatusRetainsIncompatibleState(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			code, stdout, stderr := runForTest(t, []string{"status", "--json"}, "")
+			code, stdout, stderr := runForTest(t, []string{"now", "--offline", "--json"}, "")
 			if code != 1 || stdout != "" || !strings.Contains(stderr, "incompatible local playback state") {
 				t.Fatalf("code=%d stdout=%q stderr=%q", code, stdout, stderr)
 			}
@@ -97,7 +97,7 @@ func TestLocalStatusPreservesCustomProfileFiles(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			code, stdout, stderr := runForTest(t, []string{"status", "--json"}, "")
+			code, stdout, stderr := runForTest(t, []string{"now", "--offline", "--json"}, "")
 			after, err := os.ReadFile(path)
 			if err != nil || string(after) != string(before) {
 				t.Errorf("status changed %s: got %q, err %v", path, after, err)
@@ -125,7 +125,7 @@ func TestLocalStatusPreservesProfileInDefaultStateSlot(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv(config.EnvConfigPath, defaultProfile)
-	code, _, stderr := runForTest(t, []string{"status"}, "")
+	code, _, stderr := runForTest(t, []string{"now", "--offline"}, "")
 	if after, err := os.ReadFile(path); err != nil || string(after) != string(before) {
 		t.Fatalf("default status changed another profile: %v", err)
 	}

@@ -52,7 +52,7 @@ var helpExamples = []helpExample{
 	{"Preview unfinished episodes for the browser.", "web continue --dry-run"},
 	{"Choose an episode for the browser.", "web pick --search science"},
 	{"Preview local playback from the beginning despite saved progress.", "play 1 --from-start --dry-run"},
-	{"Check which local player the CLI is managing.", "status --json"},
+	{"Check which local player the CLI is managing.", "now --offline --json"},
 	{"Read the current Web Player episode details in Safari.", "web status --browser safari --json"},
 
 	// Diagnostics
@@ -84,7 +84,7 @@ var helpExamples = []helpExample{
 	{"Read the next title and unfinished count alongside player state for a script.", "now --plain"},
 	{"Check Web Player state without episode details.", "web status --plain"},
 	{"Read the Web Player position and duration in seconds.", "web status --json"},
-	{"Read local playback state and title as shell key/value pairs.", "status --plain"},
+	{"Read local playback state and title as shell key/value pairs.", "now --offline --plain"},
 	{"Inspect unfinished choices for local playback before selecting one.", "continue --dry-run"},
 	{"Treat a hexadecimal title as text instead of an ID prefix.", "play title:cafe --dry-run"},
 	{"Check the resume point and player requirement for the second entry.", "play index:2 --dry-run"},
@@ -193,7 +193,7 @@ var helpExamples = []helpExample{
 
 	// Offline field counts
 	{"Count queue errors and absent next titles separately across dashboards.", "help --jq-profile cmd.now"},
-	{"Count local titles and player names separately without listing either.", "help --jq-profile cmd.status"},
+	{"Count local titles and player names separately without listing either.", "help --jq-profile cmd.now --offline"},
 	{"Count missing Web Player positions and durations separately.", "help --jq-profile cmd.web.status"},
 	{"Count verification errors and partial persistence outcomes separately.", "help --jq-profile cmd.auth.verify"},
 	{"Count diagnostic checks with a recovery hint across saved runs.", "help --jq-profile cmd.doctor"},

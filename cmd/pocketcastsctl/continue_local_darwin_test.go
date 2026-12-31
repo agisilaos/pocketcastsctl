@@ -104,7 +104,7 @@ exec "$PLAYER" --no-config --load-scripts=no --ao=null --demuxer=rawaudio --demu
 		time.Sleep(50 * time.Millisecond)
 	}
 	run("pause")
-	if got := run("status --json"); !strings.Contains(got, "paused") {
+	if got := run("now --offline --json"); !strings.Contains(got, "paused") {
 		t.Fatal(got)
 	}
 	run("resume")

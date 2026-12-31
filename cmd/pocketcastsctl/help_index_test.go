@@ -288,7 +288,7 @@ func TestScopedFlagGuide(t *testing.T) {
 	if rows := query("CMD.QUEUE", "--jsonl"); len(rows) != 1 || !slices.Equal(rows[0].Conflicts, []string{"--count", "--header", "--json", "--plain"}) {
 		t.Error(rows)
 	}
-	if rows := query("cmd.status", "--plain"); len(rows) != 1 || len(rows[0].Conflicts) > 0 || !strings.Contains(rows[0].Condition, "precedence") {
+	if rows := query("cmd.now", "--offline"); len(rows) != 1 || !slices.Equal(rows[0].Conflicts, []string{"--watch"}) {
 		t.Error(rows)
 	}
 	if rows := query("cmd.queue", "cmd.queue.shows"); len(rows) != 0 {

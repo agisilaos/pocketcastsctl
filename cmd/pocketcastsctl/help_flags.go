@@ -38,6 +38,7 @@ var flagNotes = map[string]string{
 	"--search":         "Filter episodes by a title substring.",
 	"--top":            "Show the N podcasts with the most entries, breaking ties by first position.",
 	"--unplayed":       "Show episodes without saved progress, excluding conflicting positions.",
+	"--offline":        "Report local playback without credentials or Up Next.",
 	"--watch":          "Refresh the dashboard repeatedly until interrupted.",
 }
 
@@ -82,15 +83,11 @@ var flagConditions = map[string]string{
 	"queue --offset":                 "Use a nonnegative number of matches to skip.",
 	"queue shows --min-count":        "Use a nonnegative threshold. Filtering happens before --top.",
 	"queue shows --top":              "Use a nonnegative count. Zero leaves the number of groups unlimited.",
-	"status --plain":                 "If --json is also set, JSON takes precedence.",
 	"doctor explain --list":          "Following words filter the catalog instead of selecting a single diagnostic.",
 	"queue --since":                  "If --before is set, the start date must be strictly earlier.",
 }
 
 func flagConflicts(command, flag string, options []string) []string {
-	if command == "status" {
-		return nil
-	}
 	for _, rule := range completionExclusions() {
 		if rule.option != flag {
 			continue

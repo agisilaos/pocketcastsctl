@@ -45,7 +45,9 @@ func TestNowOutputUsesOneRequest(t *testing.T) {
 			if mode != "human" {
 				args = append(args, "--"+mode)
 			}
-			code, stdout, stderr := cli.runForTestWithRunner(t, args, "", func(cli invocation, args []string) int { return cli.runNow(args, cfg, config.Load) })
+			code, stdout, stderr := cli.runForTestWithRunner(t, args, "", func(cli invocation, args []string) int {
+				return cli.runNow(args, func() (config.Config, error) { return cfg, nil })
+			})
 			if code != 0 || calls.Load() != 1 || stderr != "" {
 				t.Fatalf("code=%d calls=%d stderr=%q", code, calls.Load(), stderr)
 			}

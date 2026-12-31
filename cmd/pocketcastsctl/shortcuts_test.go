@@ -48,7 +48,7 @@ func TestShortcutPlaybackAndQueue(t *testing.T) {
 func TestShortcutsSkipConfigForHelpAndLocalControls(t *testing.T) {
 	cli := newInvocation("pocketcastsctl")
 
-	for _, args := range []string{"help play", "help pause", "help status", "help alias", "queue --help", "queue --json --help", "play 3 --help", "play 3 --help", "status --json", "alias zsh", "stop extra", "resume extra", "pause extra"} {
+	for _, args := range []string{"help play", "help pause", "help now", "help alias", "queue --help", "queue --json --help", "play 3 --help", "play 3 --help", "now --offline --json", "alias zsh", "stop extra", "resume extra", "pause extra"} {
 		t.Run(args, func(t *testing.T) {
 			t.Setenv(config.EnvConfigPath, filepath.Join(t.TempDir(), "config.json"))
 			code, out, errOut := cli.runForTestWithRunner(t, strings.Fields(args), "", func(cli invocation, argv []string) int {

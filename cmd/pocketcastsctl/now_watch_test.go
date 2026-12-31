@@ -267,10 +267,6 @@ func TestNowWatchRejectsNegativeLimitBeforeFetching(t *testing.T) {
 func boundedWatch(t *testing.T, limit int) (int, string, string) {
 	cli := newInvocation("pc")
 	return cli.runForTestWithRunner(t, []string{"--watch"}, "", func(cli invocation, args []string) int {
-		cfg, err := config.Load()
-		if err != nil {
-			t.Fatal(err)
-		}
-		return cli.nowWithSchedule(args, cfg, config.Load, time.Millisecond, limit)
+		return cli.nowWithSchedule(args, config.Load, time.Millisecond, limit)
 	})
 }

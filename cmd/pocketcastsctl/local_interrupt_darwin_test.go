@@ -58,7 +58,7 @@ exec /bin/sleep 5
 	}
 	cmd := localPlayCommand(t)
 	output, playErr := cmd.CombinedOutput()
-	code, status, stderr := cli.runForTest(t, []string{"status", "--plain"}, "")
+	code, status, stderr := cli.runForTest(t, []string{"now", "--offline", "--plain"}, "")
 	stopCode, _, stopErr := cli.runForTest(t, []string{"stop"}, "")
 	raw, err := os.ReadFile(marker)
 	if err != nil {

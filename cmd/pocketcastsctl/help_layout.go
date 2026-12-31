@@ -35,7 +35,7 @@ func plainLayouts() []plainSection {
 			{"auth_source", "Credential source, omitted when empty."},
 			{"action_N", "Suggested command number N, starting at 1. Review before running."},
 		}},
-		{[]string{"status"}, "", "keys", []plainField{
+		{[]string{"now"}, "--offline", "keys", []plainField{
 			{"status", "Managed playback state. Stopped reports omit title and player."},
 			{"title", "Trimmed episode title, possibly empty during playback."},
 			{"player", "Player identifier while playing or paused."},

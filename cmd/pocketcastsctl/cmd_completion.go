@@ -159,7 +159,7 @@ func canonicalCommands(codes doctorCatalog, help completionCommand) completionCo
 		{name: "completion", values: shells},
 
 		leaf("continue", flags("dry-run")...),
-		leaf("now", flags("json", "plain", "watch")...),
+		leaf("now", flags("json", "plain", "watch", "offline")...),
 		{name: "doctor", options: flags("json", "plain", "quick"), children: []completionCommand{
 			{name: "explain", options: flags("json", "plain", "list"), flagsAfterArguments: true, values: doctorCodes},
 		}},
@@ -183,7 +183,7 @@ func canonicalCommands(codes doctorCatalog, help completionCommand) completionCo
 			withOperands("add", add...), withOperands("rm", remove...),
 		}},
 		leaf("pick", value("search"), completionOption{name: "from-start"}),
-		withOperands("play", flags("from-start", "dry-run")...), leaf("pause"), leaf("resume"), leaf("stop"), leaf("status", output...),
+		withOperands("play", flags("from-start", "dry-run")...), leaf("pause"), leaf("resume"), leaf("stop"),
 	}}
 	return tree
 }
@@ -275,7 +275,8 @@ func completionExclusions() []exclusion {
 	return []exclusion{
 		{"--unplayed", []string{"--in-progress"}},
 		{"--in-progress", []string{"--unplayed"}},
-		{"--watch", []string{"--json", "--plain"}},
+		{"--watch", []string{"--json", "--plain", "--offline"}},
+		{"--offline", []string{"--watch"}},
 		{"--header", []string{"--jsonl", "--json", "--count"}},
 		{"--jsonl", []string{"--header", "--json", "--plain", "--count"}},
 		{"--columns", []string{"--json", "--count"}},

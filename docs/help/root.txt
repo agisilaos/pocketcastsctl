@@ -13,7 +13,7 @@ Listen with pocketcastsctl <command>
   Unfinished episode   continue          web continue
   Pause                pause             web pause
   Resume paused audio  resume            web resume
-  Check status         status            web status
+  Check status         now --offline     web status
   Stop                 stop              —
 
 Explore

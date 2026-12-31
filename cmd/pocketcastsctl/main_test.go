@@ -316,7 +316,7 @@ func TestAuthPlainContracts(t *testing.T) {
 }
 
 func TestLocalStatusJSONContract(t *testing.T) {
-	code, stdout, stderr := runForTest(t, []string{"status", "--json"}, "")
+	code, stdout, stderr := runForTest(t, []string{"now", "--offline", "--json"}, "")
 	if code != 0 {
 		t.Fatalf("exit code = %d, want 0; stderr=%q", code, stderr)
 	}
@@ -618,13 +618,17 @@ func TestNestedHelpBypassesMalformedConfig(t *testing.T) {
 			}
 		})
 	}
+	// now parses flags before loading a profile so offline checks work with a damaged file.
+	for _, args := range [][]string{{"now", "help"}, {"now", "--interval=bogus", "--help"}, {"now", "--offline", "--watch"}, {"now", "--offline", "--json", "--plain"}, {"status"}} {
+		if code, _, _ := runForTest(t, args, ""); code != 2 {
+			t.Fatalf("%v: expected usage error, got %d", args, code)
+		}
+	}
 	for _, args := range [][]string{
 		{"doctor", "help"},
-		{"now", "help"},
 		{"setup", "help"},
 		{"web", "login", "--url", "--help"},
 		{"auth", "login", "--bogus=value", "--help"},
-		{"now", "--interval=bogus", "--help"},
 		{"auth", "login", "--no-input=bogus", "--help"},
 		{"web", "login", "--", "--help"},
 	} {

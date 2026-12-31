@@ -78,15 +78,13 @@ func (cli invocation) dispatch(args []string, cfg config.Config, loadConfig conf
 	case "continue":
 		return cli.runContinue(args[1:], cfg, true)
 	case "now":
-		return cli.runNow(args[1:], cfg, loadConfig)
+		return cli.runNow(args[1:], loadConfig)
 	case "doctor":
 		return cli.runDoctor(args[1:], cfg)
 	case "auth":
 		return cli.runAuth(args[1:], cfg)
 	case "pause", "resume", "stop":
 		return cli.runLocalLifecycle(args[0], args[1:])
-	case "status":
-		return cli.runLocalStatus(args[1:])
 	case "web":
 		return cli.runWeb(args[1:], cfg)
 	case "play":
@@ -117,7 +115,7 @@ func requiresConfig(args []string) bool {
 		return false
 	case "doctor":
 		return len(args) < 2 || args[1] != "explain"
-	case "pause", "resume", "stop", "status":
+	case "pause", "resume", "stop", "now":
 		return false
 	case "auth", "web":
 		return len(args) > 1
