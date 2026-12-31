@@ -239,7 +239,8 @@ def titles(queue: Report) -> list[str]:
 ```
 
 In TypeScript, use strict null checks. The selected `saved_seconds`
-column is required but can be null. Preserve a measured zero.
+column is required. Its value is null when there is no undisputed
+positive saved position.
 
 ```ts
 import type { Report } from "./progress"
