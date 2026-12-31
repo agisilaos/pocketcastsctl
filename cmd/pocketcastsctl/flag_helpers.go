@@ -16,6 +16,9 @@ func (cli commandHost) commandFlags(name string) *flag.FlagSet {
 		if usage, ok := usageText[name]; ok {
 			fmt.Fprintf(fs.Output(), "  %s\n", usage)
 		}
+		if guidance := playbackGuidance[name]; guidance != "" {
+			fmt.Fprintln(fs.Output(), "\n"+guidance)
+		}
 		fs.PrintDefaults()
 	}
 	return fs

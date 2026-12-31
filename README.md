@@ -4,7 +4,7 @@ Browse your Pocket Casts queue, continue listening where you left off, and contr
 
 Sign in to the CLI to read Up Next. To play episodes in the Web Player, sign in there separately.
 
-[Install](#install) · [Quick start](#quick-start) · [Continue listening](#continue-listening) · [Commands](#everyday-commands) · [Upgrading](#configuration-changes) · [Docs](#docs)
+[Install](#install) · [Quick start](#quick-start) · [Continue listening](#continue-listening) · [Commands](#everyday-commands) · [Upgrading](#upcoming-command-changes) · [Docs](#docs)
 
 These examples use the development build. For the published release, see [v0.6.0](https://github.com/agisilaos/pocketcastsctl/tree/v0.6.0#readme). Earlier guides are available for [v0.5.0](https://github.com/agisilaos/pocketcastsctl/tree/v0.5.0#readme), [v0.4.0](https://github.com/agisilaos/pocketcastsctl/tree/v0.4.0#readme), [v0.3.0](https://github.com/agisilaos/pocketcastsctl/tree/v0.3.0#readme) and [v0.2.0](https://github.com/agisilaos/pocketcastsctl/tree/v0.2.0#readme).
 
@@ -19,6 +19,8 @@ These examples use the development build. For the published release, see [v0.6.0
 ## Install
 
 ### Homebrew
+
+Homebrew installs the published release. Follow the [v0.6.0 quick start](https://github.com/agisilaos/pocketcastsctl/tree/v0.6.0#quick-start) for that version. The examples below use the development build.
 
 ```sh
 brew install \
@@ -54,7 +56,7 @@ eval "$(pocketcastsctl alias zsh)"
 type pc
 ```
 
-Once you confirm that `pc` points to pocketcastsctl, try `pc queue` or `pc now`. See [Bash, Fish and persistent setup](docs/shell-completion.md#optional-pc-alias).
+Once you confirm that `pc` points to pocketcastsctl, run `pc setup` to sign in. Already signed in? Run `pc queue`. See [Bash, Fish and persistent setup](docs/shell-completion.md#optional-pc-alias).
 
 ## Usage
 
@@ -91,6 +93,7 @@ For browser playback, sign into the Web Player separately.
 
 ```sh
 pocketcastsctl web login
+pocketcastsctl web play 1 --dry-run
 pocketcastsctl web play 1
 ```
 
@@ -266,6 +269,8 @@ for script output and flag matching.
 <a name="har-diagnostics"></a>
 
 ## Upcoming command changes
+
+**Upgrading from v0.6.0 to v0.7.0** · Before upgrading, check any scripts that start playback. In v0.6.0, `pc play 3` uses the Web Player. In the upcoming version it plays on this Mac. To keep browser playback, use `pc web play 3` after upgrading. Preview the destination with `--dry-run` before starting audio.
 
 Use `pc now` for the dashboard. Replace `pc status` with `pc now --offline` to check only this Mac without reading credentials or Up Next. The local JSON and plain formats stay the same. Choose just one output mode per invocation. Use `pc web status` for browser playback.
 

@@ -31,6 +31,9 @@ func TestHelpExactUsageTopics(t *testing.T) {
 			}
 			code, stdout, stderr := runForTest(t, append([]string{"help"}, strings.Fields(topic)...), "")
 			want := fmt.Sprintf("Usage:\n  %s\n", usage)
+			if guidance := playbackGuidance[topic]; guidance != "" {
+				want += "\n" + guidance + "\n"
+			}
 			if code != 0 || stdout != want || stderr != "" {
 				t.Fatalf("code=%d stdout=%q stderr=%q; want stdout=%q", code, stdout, stderr, want)
 			}
@@ -73,7 +76,7 @@ func TestFirstRunHelp(t *testing.T) {
 		topic string
 		want  []string
 	}{
-		{"setup", []string{"Recommended first-run flow:", "pocketcastsctl queue", "pocketcastsctl play 1", "pocketcastsctl play 1", "Web Player", "api_verified", "pocketcastsctl help auth login", "switch to email"}},
+		{"setup", []string{"Recommended first-run flow:", "pocketcastsctl queue", "pocketcastsctl play 1 --dry-run", "pocketcastsctl web play 1 --dry-run", "without --dry-run", "Web Player", "api_verified", "pocketcastsctl help auth login", "switch to email"}},
 		{"auth login", []string{"--password-stdin", "op read", "pocketcastsctl auth import-browser --browser safari", "pocketcastsctl auth verify --json"}},
 	} {
 		for _, command := range []string{"help " + tt.topic, tt.topic + " --help"} {
@@ -187,6 +190,24 @@ func TestRetiredCommands(t *testing.T) {
 		code, _, diag := runForTest(t, strings.Fields(cmd), "")
 		if code != 2 {
 			t.Errorf("%s still accepted: exit %d %q", cmd, code, diag)
+		}
+	}
+}
+
+func TestPlaybackGuidanceOnBothHelpRoutes(t *testing.T) {
+	for topic, phrases := range map[string][]string{
+		"play":     {"this Mac", "web play 1", "terminal", "--dry-run"},
+		"web play": {"Web Player", "terminal", "--dry-run"},
+		"resume":   {"Unpause", "continue"},
+		"continue": {"unfinished", "mpv", "resume"},
+	} {
+		for _, command := range []string{"help " + topic, topic + " --help"} {
+			code, out, diag := runForTest(t, strings.Fields(command), "")
+			for _, phrase := range phrases {
+				if code != 0 || !strings.Contains(out+diag, phrase) {
+					t.Errorf("%s: exit %d, missing %q in %q", command, code, phrase, out+diag)
+				}
+			}
 		}
 	}
 }

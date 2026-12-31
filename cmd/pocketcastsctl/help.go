@@ -51,9 +51,20 @@ var usageText = map[string]string{
 	"queue":      "pocketcastsctl queue" + queueListingUsage,
 }
 
+// Both help routes use the same guidance, without changing machine-readable usage.
+var playbackGuidance = map[string]string{
+	"play":     "Play on this Mac. For the Web Player, use pocketcastsctl web play 1.\nOmit the episode in a terminal to choose one. Scripts and --dry-run need an episode.",
+	"web play": "Play in the Web Player. For this Mac, use pocketcastsctl play 1.\nOmit the episode in a terminal to choose one. Scripts and --dry-run need an episode.",
+	"resume":   "Unpause the current player on this Mac.\nIf you stopped playback, use pocketcastsctl continue to find unfinished episodes.",
+	"continue": "Find unfinished episodes in Up Next. Playback requires mpv.\nIf you only paused, use pocketcastsctl resume.",
+}
+
 func (cli commandHost) printUsage(topic string) {
 	if usage, ok := usageText[topic]; ok {
 		fmt.Fprintf(cli.stdout, "Usage:\n  %s\n", usage)
+		if guidance := playbackGuidance[topic]; guidance != "" {
+			fmt.Fprintln(cli.stdout, "\n"+guidance)
+		}
 	}
 }
 
@@ -138,11 +149,11 @@ const setupHelpText = `Usage:
 Recommended first-run flow:
   1. pocketcastsctl setup          Sign in or import a session in a terminal.
   2. pocketcastsctl queue          Choose a number from Up Next.
-  3. If item 1 is listed, choose a player:
-     pocketcastsctl play 1             On this Mac
-     pocketcastsctl web play 1         In a signed-in Web Player tab
+  3. If item 1 is listed, preview it on your chosen player.
+     This Mac    pocketcastsctl play 1 --dry-run
+     Web Player  pocketcastsctl web play 1 --dry-run
 
-  Preview your selection with pocketcastsctl play 1 --dry-run.
+  To start playback, repeat your command without --dry-run.
   For Web Player controls, sign in separately in the browser and check
   pocketcastsctl web status. API verification alone cannot confirm playback.
 
