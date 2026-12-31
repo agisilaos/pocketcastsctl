@@ -74,7 +74,7 @@ func TestSuggestNowActions(t *testing.T) {
 	want := [][]string{
 		{"setup"},
 		{"continue"},
-		{"pick"},
+		{"play"},
 	}
 	if !reflect.DeepEqual(actions, want) {
 		t.Fatalf("actions = %#v, want %#v", actions, want)

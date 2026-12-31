@@ -53,18 +53,31 @@ const fromStartHelp = "start from the beginning even with saved progress (contin
 
 func (cli invocation) runLocalPlay(args []string, cfg config.Config) int {
 	fs := cli.commandFlags("play")
+	search := fs.String("search", "", "filter the interactive picker by title")
 	fromStart := fs.Bool("from-start", false, fromStartHelp)
 	dryRun := fs.Bool("dry-run", false, "resolve target episode and print planned action without starting playback")
 	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
 		return code
 	}
-	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 1); !ok {
-		return code
+	if !cli.validatePlay(fs, *dryRun) {
+		return 2
 	}
 
 	snapshot, scope, ok := cli.loadLocalPlaybackQueue(cfg, fs.Name())
 	if !ok {
 		return 1
+	}
+	if fs.NArg() == 0 {
+		plans, err := localPlans(snapshot, planOptions{scope: scope, fromStart: *fromStart})
+		if err != nil {
+			cli.errf("play: %v\n", err)
+			return 1
+		}
+		chosen, err := cli.pickQueueEpisode(snapshot, *search, pickerMenu{local: true, fromStart: *fromStart, plans: plans})
+		if err != nil {
+			return cli.pickerError(fs.Name(), err)
+		}
+		return cli.playLocalEpisode(chosen.Episode, plans[chosen.Episode.EpisodeKey()])
 	}
 	if len(snapshot.Episodes) == 0 {
 		fmt.Fprintln(cli.stderr, "play:", emptyUpNextMessage)
@@ -165,7 +178,7 @@ func (cli invocation) launchLocalEpisode(ep pocketcasts.UpNextEpisode, plan resu
 	cli.printWarnings("play", snapshot.Warnings)
 	if errors.Is(err, localplayback.ErrResumeRequiresMPV) {
 		fmt.Fprintf(cli.stderr, "local playback unchanged: continuing from %s requires mpv.\n", formatHMS(int64(startAt)))
-		fmt.Fprintln(cli.stderr, "Install mpv with `brew install mpv`, or use --from-start with play or pick to play from the beginning.")
+		fmt.Fprintln(cli.stderr, "Install mpv with `brew install mpv`, or use --from-start with play to play from the beginning.")
 		return localplayback.Snapshot{}, 1
 	}
 	if errors.Is(err, context.Canceled) && interrupt.Err() != nil {

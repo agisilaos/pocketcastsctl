@@ -19,8 +19,8 @@ func TestRunQueueAPIAddPlayPickErrors(t *testing.T) {
 	}{
 		{"queue add", "missing episode uuid"},
 		{"queue add --episode-json {", "invalid --episode-json"},
-		{"web play", "usage: pocketcastsctl web play <index|uuid|title>"},
-		{"pick --unplayed --in-progress", "flag provided but not defined"},
+		{"web play", "no terminal available"},
+		{"play --unplayed --in-progress", "flag provided but not defined"},
 	} {
 		t.Run(tc.args, func(t *testing.T) {
 			code, stdout, stderr := runForTest(t, strings.Fields(tc.args), "")

@@ -41,7 +41,7 @@ func TestFlagValueGuidance(t *testing.T) {
 		"auth import-browser --profile",
 		"auth login --email",
 		"queue add --episode-json",
-		"pick --search",
+		"play --search",
 		"queue --limit",
 
 		"queue --limit=three",

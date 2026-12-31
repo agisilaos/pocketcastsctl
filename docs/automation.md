@@ -66,7 +66,7 @@ one command. For example, `cmd.queue` excludes subcommands.
 
 ```bash
 pocketcastsctl help --flags cmd.queue --jsonl
-pocketcastsctl help --flags cmd.pick --from-start
+pocketcastsctl help --flags cmd.play --from-start
 pocketcastsctl help --json-flags cmd.queue.shows |
   jq -r '.[] | [.flag, ((.conflicts // []) | join(" "))] | @tsv'
 ```
@@ -946,7 +946,9 @@ value. In v0.4.0, these commands can exit 0 with missing or partial output.
 
 `queue rm --dry-run` stops at the first failed or short UUID write, reports it on stderr and exits 1. Discard partial output. The preview sends no removal request, even with `--force`.
 
-When [saved positions differ](playback.md#mac-bookmarks), noninteractive local playback prints both times on stderr and exits 2 without launching a player. Preview with `pc play 1 --dry-run` or `pc continue --dry-run`. Use `--from-start` with `play` or `pick` only when a restart is intended.
+Pass an episode number, UUID or title to `pc play` and `pc web play` in scripts. Both commands exit 2 before reading Up Next if no episode is given outside a terminal. The interactive `--search` filter cannot be combined with an episode or a preview.
+
+When [saved positions differ](playback.md#mac-bookmarks), noninteractive local playback prints both times on stderr and exits 2 without launching a player. Preview with `pc play 1 --dry-run` or `pc continue --dry-run`. Use `--from-start` with `play` only when a restart is intended.
 
 On v0.3.0, some commands can exit 0 even when output is missing or incomplete.
 Check the exit status and validate the JSON before using it. A change can

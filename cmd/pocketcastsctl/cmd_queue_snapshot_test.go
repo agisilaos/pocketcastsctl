@@ -95,9 +95,9 @@ func TestQueueCommandsDistinguishEmptyAndUnknownSnapshot(t *testing.T) {
 		emptyCode    int
 	}{
 		{args: []string{"web", "play", "--dry-run", "1"}, emptyMessage: "no episodes matched", emptyCode: 1},
-		{args: []string{"web", "pick"}, emptyMessage: "no episodes matched", emptyCode: 1},
+		{args: []string{"web", "play"}, emptyMessage: "no episodes matched", emptyCode: 1},
 		{args: []string{"play", "--dry-run", "1"}, emptyMessage: "Up Next is empty. Add an episode", emptyCode: 2},
-		{args: []string{"pick"}, emptyMessage: "no episodes matched", emptyCode: 1},
+		{args: []string{"play"}, emptyMessage: "no episodes matched", emptyCode: 1},
 	} {
 		for _, empty := range []bool{true, false} {
 			raw := `{"unexpected":[]}`
@@ -115,7 +115,7 @@ func TestQueueCommandsDistinguishEmptyAndUnknownSnapshot(t *testing.T) {
 				}))
 				defer srv.Close()
 				writeSmokeConfig(t, srv.URL)
-				code, stdout, stderr := runForTest(t, command.args, "")
+				code, stdout, stderr := newInvocation("pc").withPickerTerminal().runForTest(t, command.args, "")
 				if code != wantCode || stdout != "" || !strings.Contains(stderr, wantMessage) {
 					t.Fatalf("code=%d stdout=%q stderr=%q, want code=%d and %q", code, stdout, stderr, wantCode, wantMessage)
 				}

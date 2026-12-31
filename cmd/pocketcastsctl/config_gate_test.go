@@ -30,7 +30,7 @@ func TestRequiresConfigFailsClosed(t *testing.T) {
 		{name: "auth runtime", args: []string{"auth", "status"}, want: true},
 		{name: "web runtime", args: []string{"web", "status"}, want: true},
 		{name: "queue runtime", args: []string{"queue"}, want: true},
-		{name: "pick", args: []string{"pick"}, want: true},
+		{name: "picker", args: []string{"play"}, want: true},
 		{name: "play", args: []string{"play", "1"}, want: true},
 		{name: "unknown defaults closed", args: []string{"future-command"}, want: true},
 	}
@@ -104,7 +104,7 @@ func TestConfigDependentDispatchLoadsOnceBeforeRuntime(t *testing.T) {
 		{"auth", "status"},
 		{"web", "status"},
 		{"queue"},
-		{"pick"},
+		{"play"},
 		{"play", "1"},
 		{"queue"},
 	}

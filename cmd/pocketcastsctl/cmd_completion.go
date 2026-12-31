@@ -175,15 +175,14 @@ func canonicalCommands(codes doctorCatalog, help completionCommand) completionCo
 		}},
 		{name: "web", children: []completionCommand{
 			leaf("login", browser...),
-			withOperands("play", append(browser, completionOption{name: "dry-run"})...), leaf("pick", append(browser, value("search"))...), leaf("continue", append(browser, completionOption{name: "dry-run"})...), leaf("pause", browser...), leaf("resume", browser...),
+			withOperands("play", append(browser, value("search"), completionOption{name: "dry-run"})...), leaf("continue", append(browser, completionOption{name: "dry-run"})...), leaf("pause", browser...), leaf("resume", browser...),
 			leaf("status", slices.Concat(browser, flags("json", "plain"))...),
 		}},
 		{name: "queue", options: listing, children: []completionCommand{
 			leaf("shows", shows...), leaf("stats", slices.Concat(flags("json"), episodes)...),
 			withOperands("add", add...), withOperands("rm", remove...),
 		}},
-		leaf("pick", value("search"), completionOption{name: "from-start"}),
-		withOperands("play", flags("from-start", "dry-run")...), leaf("pause"), leaf("resume"), leaf("stop"),
+		withOperands("play", append(flags("from-start", "dry-run"), value("search"))...), leaf("pause"), leaf("resume"), leaf("stop"),
 	}}
 	return tree
 }
@@ -277,6 +276,8 @@ func completionExclusions() []exclusion {
 		{"--in-progress", []string{"--unplayed"}},
 		{"--watch", []string{"--json", "--plain", "--offline"}},
 		{"--offline", []string{"--watch"}},
+		{"--dry-run", []string{"--search"}},
+		{"--search", []string{"--dry-run"}},
 		{"--header", []string{"--jsonl", "--json", "--count"}},
 		{"--jsonl", []string{"--header", "--json", "--plain", "--count"}},
 		{"--columns", []string{"--json", "--count"}},

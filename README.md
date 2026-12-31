@@ -109,7 +109,7 @@ pocketcastsctl web continue
 | Task | This Mac | Web Player |
 | --- | --- | --- |
 | Play a queue entry | `pc play 3` | `pc web play 3` |
-| Choose by title | `pc pick --search Design` | `pc web pick --search Design` |
+| Choose by title | `pc play --search Design` | `pc web play --search Design` |
 | Find unfinished episodes | `pc continue` | `pc web continue` |
 | Pause | `pc pause` | `pc web pause` |
 | Resume | `pc resume` | `pc web resume` |
@@ -150,7 +150,7 @@ To play that episode on your Mac, run the following command.
 pocketcastsctl play "Design Engineering"
 ```
 
-Filtered results keep their original queue numbers. Use `index:7` for position 7 or [select by title or ID](docs/queue.md#select-an-episode-by-title-or-id). To [choose interactively](docs/queue.md#choose-an-episode-interactively), use `pc pick` or `pc web pick`.
+Filtered results keep their original queue numbers. Use `index:7` for position 7 or [select by title or ID](docs/queue.md#select-an-episode-by-title-or-id). To [choose interactively](docs/queue.md#choose-an-episode-interactively), use `pc play` or `pc web play`.
 
 <a name="up-next-read-retries"></a>
 <a name="optional-cache-for-repeated-reads"></a>
@@ -197,7 +197,7 @@ pocketcastsctl web status
 
 ### Local playback
 
-Choose an episode with `pc pick` or play the third item with `pc play 3`. Use `pc now --offline` to see which player is active and `pc stop` to stop it.
+Choose an episode with `pc play` or play the third item with `pc play 3`. Use `pc now --offline` to see which player is active and `pc stop` to stop it.
 
 You can listen with built-in macOS audio tools. To start episodes at their saved Pocket Casts position, install `mpv` with `brew install mpv`. [More about local playback](docs/playback.md#local-playback)
 
@@ -267,9 +267,11 @@ for script output and flag matching.
 
 ## Upcoming command changes
 
-Use `pc now` for the dashboard. Replace `pc status` with `pc now --offline` to check only this Mac without reading credentials or Up Next. The local JSON and plain formats stay the same. Use `pc web status` for browser playback.
+Use `pc now` for the dashboard. Replace `pc status` with `pc now --offline` to check only this Mac without reading credentials or Up Next. The local JSON and plain formats stay the same. Choose just one output mode per invocation. Use `pc web status` for browser playback.
 
-Playback commands now target this Mac. Update browser scripts to use `pc web play 1`, `pc web pause`, `pc web resume` and `pc web status`. Remove the old local prefix and target flags. Use `pc queue --json` for IDs, `pc pick --search` for interactive selection and `pc auth verify` for verification. The dashboard no longer reads browser state. Regenerate shell completions.
+Replace `pc pick` with `pc play` and `pc web pick` with `pc web play`. In a terminal, omit the episode to choose interactively. Scripts and previews require an episode. Use `pc web resume` to unpause the browser.
+
+Playback commands now target this Mac. Update browser scripts to use `pc web play 1`, `pc web pause`, `pc web resume` and `pc web status`. Remove the old local prefix and target flags. Use `pc queue --json` for IDs, `pc play --search` for interactive selection and `pc auth verify` for verification. The dashboard no longer reads browser state. Regenerate shell completions.
 
 - The CLI no longer includes `har`, `queue inspect`, `queue compare`, `queue periods`, `queue repeats` or `web tabs`. Keep captures private.
 - Use the Web Player directly to skip forward or back. The `next` and `prev` commands and their `web` forms are removed.
@@ -309,7 +311,7 @@ Update scripts before switching builds. The old routes have no compatibility ali
 | `pc queue api ls` | `pc queue` |
 | `pc queue api play 3` | `pc play 3` |
 | `pc queue api pick --no-play` | `pc queue --json` |
-| `pc local pick` | `pc pick` |
+| `pc local pick` | `pc play` |
 | `pc queue api add --uuid ID` | `pc queue add ID` or supply metadata with `--episode-json` |
 | `pc queue api remove ID` | `pc queue rm ID` or choose interactively with `pc queue rm` |
 | `pc queue api stats` and `pc queue api shows` | `pc queue stats` and `pc queue shows` |
@@ -344,7 +346,7 @@ Since v0.4.0, [each custom profile has its own playback state](docs/playback.md#
 
 | Change | What to do |
 |---|---|
-| Local playback respects saved positions | [Install `mpv`](docs/playback.md#local-playback) to resume or add `--from-start` to `play` or `pick` to start over. |
+| Local playback respects saved positions | [Install `mpv`](docs/playback.md#local-playback) to resume or add `--from-start` to `play` to start over. |
 | [JSON and raw queue writes](docs/automation.md#arguments-and-exit-codes) can fail after an action succeeds | Check the exit status and verify the result before retrying a change. |
 | [Session reports](docs/automation.md#session-and-dashboard-results) distinguish missing credentials from failed lookups | Handle `unavailable` separately from `missing`. Check [`persistence_outcome`](docs/automation.md#partial-changes-to-a-saved-session) after a partial session update. |
 

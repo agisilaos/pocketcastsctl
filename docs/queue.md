@@ -18,7 +18,7 @@ If Up Next is empty, add an episode in Pocket Casts and run `pocketcastsctl queu
 pocketcastsctl auth verify
 pocketcastsctl queue
 pocketcastsctl play 1 --dry-run
-pc pick --search Design
+pc play --search Design
 ```
 
 In v0.5.0, if a playback or `continue` preview fails to write
@@ -34,7 +34,9 @@ pocketcastsctl play index:7 --dry-run
 
 ## Choose an episode interactively
 
-Use `pc pick` for this Mac or `pc web pick` for the browser. Both support `--search`. In the numbered picker press Enter to cancel. A failed menu write stops selection. Use `pc pick --from-start` to ignore progress. For filters and episode IDs, use `pc queue --json`.
+Use `pc play` for this Mac or `pc web play` for the browser. Both open a picker when you omit the episode in a terminal. Use `--search` to narrow titles. The picker keeps original queue numbers even after filtering. Selecting an episode starts playback. In the numbered picker, enter another number after a typo or press Enter to cancel silently. Cancellation exits 0.
+
+For previews, supply an episode instead of a filter. For example, run `pc queue --search Design`, then `pc play 7 --dry-run` if the episode is at position 7. A failed menu write stops selection. Use `pc play --from-start` to ignore progress. For filters and episode IDs, use `pc queue --json`.
 
 ## Play by position
 
@@ -135,7 +137,7 @@ A token refresh and its replay count as part of one list attempt.
 | Up Next read | Time limit | Maximum list attempts | Initial backoff |
 | --- | ---: | ---: | ---: |
 | Queue listing, selection and `continue` | 15 s | 3 | 200 ms |
-| `play` and `pick` | 20 s | 1 | — |
+| `play` and `web play` | 20 s | 1 | — |
 | `now` | 6 s | 1 | — |
 | `auth verify`, setup verification and doctor verification | 8 s | 3 | 200 ms |
 

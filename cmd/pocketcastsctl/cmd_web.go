@@ -22,8 +22,6 @@ func (cli invocation) runWeb(args []string, cfg config.Config) int {
 		return cli.runWebLogin(args[1:], cfg)
 	case "play":
 		return cli.runPlay(args[1:], cfg, context.Background())
-	case "pick":
-		return cli.runPick(args[1:], cfg, context.Background(), false)
 	case "continue":
 		return cli.runContinue(args[1:], cfg, false)
 	case "resume":

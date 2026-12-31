@@ -221,7 +221,7 @@ func (s NowSnapshot) SuggestedCommands() [][]string {
 		}
 	}
 	if s.Queue.Status == QueueReady {
-		add("pick")
+		add("play")
 	}
 	if s.Queue.Status == QueueEmpty || len(actions) == 0 {
 		add("queue")

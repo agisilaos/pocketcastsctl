@@ -17,12 +17,14 @@ type commandHost struct {
 	lookPath       func(string) (string, error)
 	getenv         func(string) string
 	versionText    string
+	isTerminal     func(int) bool
 }
 
 func systemHost() commandHost {
 	return commandHost{
 		stdin: os.Stdin, stdout: os.Stdout, stderr: os.Stderr,
 		lookPath: exec.LookPath, getenv: os.Getenv,
+		isTerminal:  term.IsTerminal,
 		versionText: formatVersion(version, commit, date),
 	}
 }
@@ -38,5 +40,5 @@ func terminalFD(stream any) int {
 func (cli commandHost) stdinIsTTY() bool  { return term.IsTerminal(terminalFD(cli.stdin)) }
 func (cli commandHost) stdoutIsTTY() bool { return term.IsTerminal(terminalFD(cli.stdout)) }
 func (cli commandHost) playbackTerminal() bool {
-	return cli.stdinIsTTY() && cli.stdoutIsTTY() && term.IsTerminal(terminalFD(cli.stderr))
+	return cli.isTerminal != nil && cli.isTerminal(terminalFD(cli.stdin)) && cli.isTerminal(terminalFD(cli.stdout)) && cli.isTerminal(terminalFD(cli.stderr))
 }

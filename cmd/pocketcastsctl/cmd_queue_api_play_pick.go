@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"errors"
+	"flag"
 	"fmt"
 
 	"pocketcastsctl/internal/config"
@@ -12,12 +14,13 @@ func (cli invocation) runPlay(args []string, cfg config.Config, ctx context.Cont
 	fs := cli.commandFlags("web play")
 	web := newWebControlFlags(cfg)
 	web.register(fs)
+	search := fs.String("search", "", "filter the interactive picker by title")
 	dryRun := fs.Bool("dry-run", false, "read Up Next and print the matched title and UUID without opening the player")
 	if ok, code := cli.parseWebFlagsOrExit(fs, args, &web.browserApp); !ok {
 		return code
 	}
-	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 1); !ok {
-		return code
+	if !cli.validatePlay(fs, *dryRun) {
+		return 2
 	}
 
 	opCtx, cancel := cli.queueOperationContext(ctx)
@@ -25,6 +28,15 @@ func (cli invocation) runPlay(args []string, cfg config.Config, ctx context.Cont
 	snapshot, ok := cli.loadWebPlaybackQueue(opCtx, cfg, fs.Name())
 	if !ok {
 		return 1
+	}
+	if fs.NArg() == 0 {
+		chosen, err := cli.pickQueueEpisode(snapshot, *search, pickerMenu{})
+		if err != nil {
+			return cli.pickerError(fs.Name(), err)
+		}
+		playCtx, stop := cli.queueOperationContext(ctx)
+		defer stop()
+		return cli.playEpisodeInWebPlayer(playCtx, web, episodeWebBase, chosen.Episode)
 	}
 	queue := playbackOccurrences(snapshot.Episodes)
 	candidates := queue
@@ -56,58 +68,34 @@ func (cli invocation) runPlay(args []string, cfg config.Config, ctx context.Cont
 	return cli.playEpisodeInWebPlayer(opCtx, web, episodeWebBase, target.Episode)
 }
 
-func (cli invocation) runPick(args []string, cfg config.Config, ctx context.Context, local bool) int {
-	name := "pick"
-	if !local {
-		name = "web pick"
-	}
-	fs := cli.commandFlags(name)
-	web := newWebControlFlags(cfg)
-	var search string
-	fs.StringVar(&search, "search", "", "filter by title")
-	var fromStart bool
-	if local {
-		fs.BoolVar(&fromStart, "from-start", false, fromStartHelp)
-	} else {
-		web.register(fs)
-	}
-	if ok, code := cli.parseWebFlagsOrExit(fs, args, &web.browserApp); !ok {
-		return code
-	}
-	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 0); !ok {
-		return code
-	}
-	var snapshot pocketcasts.UpNextSnapshot
-	var scope string
-	var ok bool
-	if local {
-		snapshot, scope, ok = cli.loadLocalPlaybackQueue(cfg, fs.Name())
-	} else {
-		snapshot, ok = cli.loadWebPlaybackQueue(ctx, cfg, fs.Name())
-	}
-	if !ok {
-		return 1
-	}
-	var plans map[string]resumePlan
-	if local {
-		var err error
-		plans, err = localPlans(snapshot, planOptions{scope: scope, fromStart: fromStart})
-		if err != nil {
-			cli.errf("pick: %v\n", err)
-			return 1
+func (cli invocation) validatePlay(fs *flag.FlagSet, dryRun bool) bool {
+	search := false
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "search" {
+			search = true
 		}
+	})
+	switch {
+	case fs.NArg() > 1:
+		cli.errln("usage: " + usageText[fs.Name()])
+	case search && fs.NArg() != 0:
+		cli.errf("%s: use either --search or an episode, not both.\n", fs.Name())
+	case dryRun && fs.NArg() == 0:
+		cli.errf("%s: --dry-run requires an episode, e.g. %s 3 --dry-run.\n", fs.Name(), cli.cliCommand(fs.Name()))
+	case fs.NArg() == 0 && !cli.playbackTerminal():
+		cli.errf("%s: no terminal available. Specify an episode, e.g. %s 3.\n", fs.Name(), cli.cliCommand(fs.Name()))
+	default:
+		return true
 	}
-	chosen, err := cli.pickQueueEpisode(snapshot, search, pickerMenu{local: local, fromStart: fromStart, plans: plans})
-	if err != nil {
-		cli.errf("pick: %v\n", err)
-		return 1
+	return false
+}
+
+func (cli invocation) pickerError(command string, err error) int {
+	if errors.Is(err, errPickerCanceled) {
+		return 0
 	}
-	if local {
-		return cli.playLocalEpisode(chosen.Episode, plans[chosen.Episode.EpisodeKey()])
-	}
-	playCtx, playCancel := cli.queueOperationContext(ctx)
-	defer playCancel()
-	return cli.playEpisodeInWebPlayer(playCtx, web, episodeWebBase, chosen.Episode)
+	cli.errf("%s: %v\n", command, err)
+	return 1
 }
 
 func (cli invocation) loadWebPlaybackQueue(ctx context.Context, cfg config.Config, command string) (pocketcasts.UpNextSnapshot, bool) {

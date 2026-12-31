@@ -14,7 +14,7 @@ func TestPickRequiresCompleteMenuAndPrompt(t *testing.T) {
 	reader, writer := io.Pipe()
 	reader.Close()
 	defer writer.Close()
-	for _, command := range []string{"web pick", "pick"} {
+	for _, command := range []string{"web play", "play"} {
 		for _, tc := range []struct {
 			name     string
 			stderr   io.Writer
@@ -41,7 +41,7 @@ func TestPickRequiresCompleteMenuAndPrompt(t *testing.T) {
 				input := strings.NewReader("1\n")
 				var out strings.Builder
 				cli.stdin, cli.stdout, cli.stderr = input, &out, tc.stderr
-				code := cli.run(strings.Fields(command))
+				code := cli.withPickerTerminal().run(strings.Fields(command))
 				if short, ok := tc.stderr.(*shortWriter); ok {
 					if got := short.buf.String(); strings.Contains(got, "Enter to cancel") || !strings.Contains(got, io.ErrShortWrite.Error()) {
 						t.Errorf("expected a short write diagnostic and no complete prompt, got %q", got)
@@ -65,7 +65,7 @@ func TestPickerSearchNoMatch(t *testing.T) {
 	}))
 	defer server.Close()
 	writeSmokeConfig(t, server.URL)
-	code, stdout, stderr := runForTest(t, []string{"web", "pick", "--search", "unmatched"}, "1\n")
+	code, stdout, stderr := newInvocation("pc").withPickerTerminal().runForTest(t, []string{"web", "play", "--search", "unmatched"}, "1\n")
 	if code != 1 || stdout != "" || !strings.Contains(stderr, "no episodes matched") {
 		t.Fatalf("code=%d stdout=%q stderr=%q", code, stdout, stderr)
 	}
@@ -93,7 +93,7 @@ func TestQueuePickKeepsMultilineTitleOnOneRow(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			snap, _, ok := cli.loadLocalPlaybackQueue(cfg, "pick")
+			snap, _, ok := cli.loadLocalPlaybackQueue(cfg, "play")
 			if !ok {
 				return 1
 			}

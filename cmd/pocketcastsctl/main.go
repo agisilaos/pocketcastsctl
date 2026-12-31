@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"fmt"
 	"os"
 	"slices"
@@ -89,8 +88,6 @@ func (cli invocation) dispatch(args []string, cfg config.Config, loadConfig conf
 		return cli.runWeb(args[1:], cfg)
 	case "play":
 		return cli.runLocalPlay(args[1:], cfg)
-	case "pick":
-		return cli.runPick(args[1:], cfg, context.Background(), true)
 	case "queue":
 		return cli.runQueue(args[1:], cfg)
 	case "alias":

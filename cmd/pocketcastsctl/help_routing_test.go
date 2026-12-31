@@ -19,9 +19,8 @@ func TestHelpExactUsageTopics(t *testing.T) {
 		"config path", "config show", "config sources", "config set",
 		"auth import-browser", "auth refresh",
 		"auth status", "auth verify", "auth logout",
-		"web login", "web play", "web pause", "web resume", "web pick", "web continue", "web status",
+		"web login", "web play", "web pause", "web resume", "web continue", "web status",
 		"queue stats", "queue shows", "queue add", "queue rm",
-		"pick",
 		"play", "pause", "resume", "stop",
 	}
 	for _, topic := range topics {
@@ -47,7 +46,7 @@ func TestHelpParentOrdering(t *testing.T) {
 	}{
 		{"config", []string{"config path", "config show", "config sources", "config set"}, ""},
 		{"auth", []string{"auth login", "auth import-browser", "auth refresh", "auth status", "auth verify", "auth logout"}, ""},
-		{"web", []string{"web login", "web play", "web pause", "web resume", "web pick", "web continue", "web status"}, ""},
+		{"web", []string{"web login", "web play", "web pause", "web resume", "web continue", "web status"}, ""},
 		{"doctor", []string{"doctor", "doctor explain"}, ""},
 	}
 	for _, tt := range tests {

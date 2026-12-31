@@ -36,7 +36,7 @@ func TestShortcutPlaybackAndQueue(t *testing.T) {
 		{"play 1 --dry-run", 0, "would play local audio: Fixture episode"},
 		{"play 1 --browser chrome --dry-run", 2, "flag provided but not defined"},
 		{"play 1 --local --dry-run", 2, "flag provided but not defined"},
-		{"play 1 --search --local --dry-run", 2, "flag provided but not defined"},
+		{"play 1 --search --local --dry-run", 2, "either --search"},
 	} {
 		code, out, errOut := runForTest(t, strings.Fields(tc.args), "")
 		if code != tc.code || !strings.Contains(out+errOut, tc.want) || (code == 0 && errOut != "") {
@@ -205,7 +205,7 @@ func TestShortcutBrowserIsolation(t *testing.T) {
 }
 
 func TestRemovedPlaybackRoutes(t *testing.T) {
-	for _, args := range []string{"toggle", "web toggle", "local play 1", "local status", "play --local 1", "pause --local", "status --local", "pick --local", "continue --local", "web play", "play 1 --search x", "web play 1 --search x", "pick --limit 1", "pick --recent", "pick --unplayed", "pick --in-progress", "pick --id-only", "web pick --from-start", "web status --details", "web login --url x", "web pause --browser-app x", "web play 1 --web-base x", "web status --url-contains x"} {
+	for _, args := range []string{"toggle", "web toggle", "local play 1", "local status", "play --local 1", "pause --local", "status --local", "pick", "web pick", "pick --local", "continue --local", "web play", "play 1 --search x", "web play 1 --search x", "pick --limit 1", "pick --recent", "pick --unplayed", "pick --in-progress", "pick --id-only", "web pick --from-start", "web status --details", "web login --url x", "web pause --browser-app x", "web play 1 --web-base x", "web status --url-contains x"} {
 		t.Run(args, func(t *testing.T) {
 			t.Setenv(config.EnvConfigPath, filepath.Join(t.TempDir(), "profile"))
 			code, _, diag := runForTest(t, strings.Fields(args), "")

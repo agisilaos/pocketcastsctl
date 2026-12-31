@@ -293,10 +293,10 @@ func TestRejectedEnvironmentTokenRecovery(t *testing.T) {
 	configureAPIBaseURLForTest(t, server.URL)
 	for _, command := range []string{
 		"setup", "setup --json", "setup --plain", "auth verify", "doctor",
-		"queue", "play --dry-run 1", "pick --search xyz",
+		"queue", "play --dry-run 1", "play --search xyz",
 	} {
 		t.Run(command, func(t *testing.T) {
-			code, stdout, stderr := cli.runForTest(t, strings.Fields(command), "")
+			code, stdout, stderr := cli.withPickerTerminal().runForTest(t, strings.Fields(command), "")
 			output := stdout + stderr
 			if code != 1 || !strings.Contains(output, "Replace or unset POCKETCASTS_ACCESS_TOKEN") ||
 				strings.Contains(output, "auth login") || strings.Contains(output, "import-browser") ||

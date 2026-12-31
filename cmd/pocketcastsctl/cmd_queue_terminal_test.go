@@ -606,9 +606,9 @@ func TestTerminalPlayerTargets(t *testing.T) {
 		}
 	}
 	installFakeFZF(t, "#!/bin/sh\nexit 2\n")
-	for _, tc := range []struct{ args, detail string }{{"pick", "Resume at 1:35"}, {"pick --from-start", "From start"}, {"web pick", "Web Player"}} {
+	for _, tc := range []struct{ args, detail string }{{"play", "Resume at 1:35"}, {"play --from-start", "From start"}, {"web play", "Web Player"}} {
 		code, out := cli.terminalCommand(t, 90, "\n", strings.Fields(tc.args)...)
-		if code == 0 || !strings.Contains(out, tc.detail) || !strings.Contains(out, "Enter to cancel") {
+		if code != 0 || strings.Contains(out, "canceled") || !strings.Contains(out, tc.detail) || !strings.Contains(out, "Enter to cancel") {
 			t.Fatal(tc.args, code, out)
 		}
 	}
@@ -722,5 +722,17 @@ func TestRemovalPickerRechecksSelection(t *testing.T) {
 				t.Fatalf("exit %d, reads %d: %s", code, reads.Load(), out)
 			}
 		})
+	}
+}
+
+func TestFilteredPlayRetryAndCancelInTerminal(t *testing.T) {
+	for _, cmd := range []string{"play", "web play"} {
+		cli := newInvocation("pc")
+		calls := cli.continueFixture(t, `{"episodes":[{"uuid":"`+continueA+`","title":"Other"},{"uuid":"`+continueB+`","title":"Match"}]}`)
+		installFakeFZF(t, "#!/bin/sh\nexit 2\n")
+		code, out := cli.terminalCommand(t, 90, "1\n\n", strings.Fields(cmd+" --search Match")...)
+		if code != 0 || calls.Load() != 1 || !strings.Contains(out, "2. Match") || strings.Contains(out, "canceled") || strings.Count(out, "Enter to cancel") != 2 {
+			t.Fatalf("%s: exit %d, calls %d, %q", cmd, code, calls.Load(), out)
+		}
 	}
 }

@@ -30,7 +30,7 @@ func TestPromptedSelectionPreservesOriginalQueueIndex(t *testing.T) {
 		{UUID: testEpisodeA, Title: "Keep A"},
 	}), "keep", 0)
 
-	host := commandHost{stdin: strings.NewReader("2\n"), stderr: io.Discard}
+	host := commandHost{stdin: strings.NewReader("3\n"), stderr: io.Discard}
 	target, err := host.pickWithPrompt(candidates, pickerMenu{})
 	if err != nil {
 		t.Fatal(err)

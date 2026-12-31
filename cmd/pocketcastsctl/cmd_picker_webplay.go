@@ -174,10 +174,11 @@ func (cli commandHost) pickWithFZF(fzfPath string, candidates []queueOccurrence,
 	}
 	for field := range bytes.FieldsSeq(out.Bytes()) {
 		n, err := strconv.Atoi(string(field))
-		if err != nil || n <= 0 || n > len(candidates) {
+		chosen, ok := queuePosition(candidates, n)
+		if err != nil || !ok {
 			return queueOccurrence{}, errors.New("could not parse fzf selection")
 		}
-		return candidates[n-1], nil
+		return chosen, nil
 	}
 	return queueOccurrence{}, errors.New("fzf returned an empty selection")
 }
@@ -198,7 +199,7 @@ func (m pickerMenu) writePickerRows(w io.Writer, candidates []queueOccurrence, s
 				title += " · " + startDescription(plan.start)
 			}
 		}
-		if _, err := fmt.Fprintf(w, "%2d%s%s  (%s)\n", i+1, separator, title, shortUUID(ep.UUID)); err != nil {
+		if _, err := fmt.Fprintf(w, "%2d%s%s  (%s)\n", candidates[i].queueNumber(), separator, title, shortUUID(ep.UUID)); err != nil {
 			return
 		}
 	}
@@ -207,21 +208,16 @@ func (m pickerMenu) writePickerRows(w io.Writer, candidates []queueOccurrence, s
 func (cli commandHost) pickWithPrompt(candidates []queueOccurrence, menu pickerMenu) (queueOccurrence, error) {
 	out := cli.checkedStderr()
 	menu.writePickerRows(out, candidates, ". ")
-	fmt.Fprint(out, menu.action(), " number (Enter to cancel): ")
-	if out.err != nil {
-		return queueOccurrence{}, fmt.Errorf("write picker: %w", out.err)
+	reader := bufio.NewReader(cli.stdin)
+	for {
+		fmt.Fprint(out, menu.action(), " number (Enter to cancel): ")
+		if out.err != nil {
+			return queueOccurrence{}, fmt.Errorf("write picker: %w", out.err)
+		}
+		chosen, err := readQueuePosition(candidates, reader)
+		if menu.removal || !errors.Is(err, errInvalidPosition) {
+			return chosen, err
+		}
+		fmt.Fprintln(out, "Choose one of the displayed queue numbers.")
 	}
-	line, err := bufio.NewReader(cli.stdin).ReadString('\n')
-	if err != nil && !errors.Is(err, io.EOF) {
-		return queueOccurrence{}, fmt.Errorf("read selection: %w", err)
-	}
-	line = strings.TrimSpace(line)
-	if line == "" {
-		return queueOccurrence{}, errPickerCanceled
-	}
-	n, err := strconv.Atoi(line)
-	if err != nil || n <= 0 || n > len(candidates) {
-		return queueOccurrence{}, fmt.Errorf("invalid selection: %q", line)
-	}
-	return candidates[n-1], nil
 }

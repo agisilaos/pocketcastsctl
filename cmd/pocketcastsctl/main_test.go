@@ -603,7 +603,7 @@ func TestNestedHelpBypassesMalformedConfig(t *testing.T) {
 		{"auth", "import-browser", "--help"},
 		{"doctor", "--quick", "--help"},
 		{"doctor", "explain", "CODE", "--help"},
-		{"pick", "--from-start", "--help"},
+		{"play", "--search", "abc", "--help"},
 		{"queue", "help"},
 		{"queue", "--help"},
 		{"queue", "rm", "--help"},

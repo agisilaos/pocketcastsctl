@@ -58,15 +58,12 @@ func TestPickEpisodeInteractiveMalformedFZFOutputFallsBackToPrompt(t *testing.T)
 	assertPromptSelection(t, chosen, err, stdout, stderr)
 }
 
-func TestPickEpisodeInteractiveAcceptsNoninteractiveInputWithoutNewline(t *testing.T) {
+func TestPickEpisodeInteractiveEOFDoesNotSelectPartialInput(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 
-	chosen, err, _, _ := runPickerForTest(t, pickerTestOccurrences(), "2")
-	if err != nil {
-		t.Fatalf("pickEpisodeInteractive() error = %v", err)
-	}
-	if chosen.QueueIndex != 1 || chosen.Episode.UUID != "second-uuid" {
-		t.Fatalf("pickEpisodeInteractive() occurrence = %+v, want second queue occurrence", chosen)
+	_, err, _, _ := runPickerForTest(t, pickerTestOccurrences(), "oops\n2")
+	if !errors.Is(err, errPickerCanceled) {
+		t.Fatalf("partial input at EOF: %v", err)
 	}
 }
 
@@ -127,4 +124,44 @@ func pickerTestOccurrences() []queueOccurrence {
 		{UUID: "first-uuid", Title: "First episode"},
 		{UUID: "second-uuid", Title: "Second episode"},
 	})
+}
+
+// Keep buffer-backed stream tests independent of the host terminal.
+func (cli invocation) withPickerTerminal() invocation {
+	cli.isTerminal = func(int) bool { return true }
+	return cli
+}
+
+func TestPlayPickerRejectsScriptAndAmbiguousInputBeforeQueue(t *testing.T) {
+	cli := newInvocation("pc")
+	calls := cli.continueFixture(t, continueOne)
+	for _, command := range []string{"play", "web play"} {
+		for _, tc := range []struct{ args, want string }{
+			{"", "no terminal"}, {"--search One", "no terminal"},
+			{"--dry-run", "requires an episode"}, {"--search One --dry-run", "requires an episode"},
+			{"--search One 1", "either --search"}, {"One --search One", "either --search"},
+			{"--search= " + continueA, "either --search"},
+		} {
+			args := strings.Fields(command + " " + tc.args)
+			code, out, diag := cli.runForTest(t, args, "1\n")
+			if code != 2 || out != "" || !strings.Contains(diag, tc.want) || calls.Load() != 0 {
+				t.Fatalf("%v: exit %d, out %q, err %q, requests %d", args, code, out, diag, calls.Load())
+			}
+		}
+	}
+}
+
+func TestFilteredPickerUsesOriginalQueueNumbers(t *testing.T) {
+	rows := pickerTestOccurrences()
+	rows[0].QueueIndex, rows[1].QueueIndex = 1, 3
+	t.Setenv("PATH", t.TempDir())
+	chosen, err, _, diag := runPickerForTest(t, rows, "1\noops\n4\n")
+	if err != nil || chosen.QueueIndex != 3 || !strings.Contains(diag, " 4. ") || strings.Count(diag, "displayed queue numbers") != 2 {
+		t.Fatalf("%v %v %q", chosen, err, diag)
+	}
+	installFakeFZF(t, "#!/bin/sh\nwhile read -r n rest; do if [ \"$n\" = 4 ]; then echo \"$n $rest\"; fi; done\n")
+	chosen, err, _, diag = runPickerForTest(t, rows, "")
+	if err != nil || chosen.QueueIndex != 3 || diag != "" {
+		t.Fatalf("%v %v %q", chosen, err, diag)
+	}
 }

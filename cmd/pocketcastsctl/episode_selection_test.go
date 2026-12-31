@@ -254,8 +254,8 @@ func TestPlaybackRequiresCompleteQueue(t *testing.T) {
 				want = "unknown Up Next response shape"
 			}
 			// Avoid opening a picker even if a regression accepts the response.
-			for _, args := range [][]string{{"web", "pick", "--search", "absent"}, {"pick", "--search", "absent"}} {
-				code, out, stderr := runForTest(t, args, "")
+			for _, args := range [][]string{{"web", "play", "--search", "absent"}, {"play", "--search", "absent"}} {
+				code, out, stderr := newInvocation("pc").withPickerTerminal().runForTest(t, args, "")
 				if code != 1 || out != "" || !strings.Contains(stderr, want) {
 					t.Errorf("%v: %d %q %q", args, code, out, stderr)
 				}

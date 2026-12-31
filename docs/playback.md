@@ -14,7 +14,7 @@ Install `mpv` to start at a saved Pocket Casts position (`playedUpTo`).
 brew install mpv
 ```
 
-If `play` or `pick` finds [one consistent saved position](queue.md#saved-playback-positions)
+If `play` finds [one consistent saved position](queue.md#saved-playback-positions)
 and `mpv` is missing, the command exits 1 and leaves playback unchanged.
 Add `--from-start` to start over deliberately. In v0.3.0 a fallback player
 could start from the beginning even when `--dry-run` showed a saved position.
@@ -24,8 +24,8 @@ confirm where audio actually started. Use `resume` to unpause an
 existing player. [`continue`](#continue-listening) requires `mpv`.
 
 ```bash
-pocketcastsctl pick
-pocketcastsctl pick --from-start
+pocketcastsctl play
+pocketcastsctl play --from-start
 pocketcastsctl play 3
 pocketcastsctl play --from-start 3
 pocketcastsctl pause
@@ -36,13 +36,13 @@ pocketcastsctl now --offline --json
 
 ### Mac bookmarks
 
-With `mpv`, `pc play`, `pc pick` and `pc continue` can use a position saved on this Mac. The CLI still reads Up Next to select an episode. **Local listening never updates Pocket Casts progress or changes Up Next.** The Web Player handles its own sync.
+With `mpv`, `pc play` and `pc continue` can use a position saved on this Mac. The CLI still reads Up Next to select an episode. **Local listening never updates Pocket Casts progress or changes Up Next.** The Web Player handles its own sync.
 
 The CLI checks the account ID in the credential accepted for the queue request against the saved Keychain session and API endpoint. Without a match, or without full podcast and episode IDs, it skips Mac bookmarks. This includes environment tokens, opaque tokens and legacy headers. Local playback can still use a valid Pocket Casts position.
 
 | Saved positions | Local playback |
 | --- | --- |
-| Neither source | Start at zero with `play` or `pick`. Omit from `continue`. |
+| Neither source | Start at zero with `play`. Omit from `continue`. |
 | One valid source | Use its position. |
 | Same whole second | Resume without prompting. |
 | Different whole seconds | Choose in a terminal. Enter cancels. Scripts exit 2 with both positions on stderr. |
@@ -119,7 +119,7 @@ pc web resume
 pc web status
 ```
 
-Use `pc web pick --search Design` to choose interactively. If output fails after a click, check the player before retrying.
+Use `pc web play --search Design` to choose interactively. If output fails after a click, check the player before retrying.
 
 ### Status and browser selection
 
@@ -131,7 +131,7 @@ On macOS, the CLI sends Apple Events directly to Google Chrome. Other browsers u
 
 When a Chrome read finds no matching tab, the CLI checks again briefly. Two identical, fully loaded tab lists confirm the miss. Loading tabs, `about:blank` documents, and changing tab lists keep the longer retry window. The CLI can miss a tab that opens or starts navigating after the second check.
 
-After navigating to an episode, `web play` and `web pick` wait up to ten seconds for Play on the requested page. The CLI checks the destination URL before clicking Play. Native Chrome control also checks the tab ID. A redirect to a different URL can prevent playback. If a click may already have happened, the CLI stops and reports the error. Check the player before retrying.
+After navigating to an episode, `web play` waits up to ten seconds for Play on the requested page. The CLI checks the destination URL before clicking Play. Native Chrome control also checks the tab ID. A redirect to a different URL can prevent playback. If a click may already have happened, the CLI stops and reports the error. Check the player before retrying.
 
 Rich Web Player playback details also require the browser to allow JavaScript from Apple Events. Safari exposes this in Settings > Developer. Dia must be launched with `--enable-applescript-javascript`; `web login --browser dia` adds the flag automatically when Dia is not already running. If Dia is already running without it, quit Dia and rerun the login command. Dia supports rich status inspection, but some versions refuse scripted playback actions; the CLI verifies those actions and recommends Safari or Chrome instead of reporting false success. Dia must expose the current navigation entry ID for playback verification. The CLI reads Dia’s player state before clicking and checks the same document again after the click handler returns. If the change is unclear, the CLI rechecks status for half a second without repeating the click. Other browser applications are best effort and may not expose a compatible AppleScript interface.
 

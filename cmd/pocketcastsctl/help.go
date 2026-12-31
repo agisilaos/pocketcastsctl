@@ -12,15 +12,13 @@ const queueGroupUsage = " [--min-count N] [--top N] [--json|--plain|--jsonl] [--
 const queueListingUsage = " [--limit N] [--offset N]" + queueEpisodeUsage + " [--json|--plain|--jsonl|--count] [--columns names] [--header]"
 
 var usageText = map[string]string{
-	"web":          "pocketcastsctl web <login|play|pick|continue|pause|resume|status>",
+	"web":          "pocketcastsctl web <login|play|continue|pause|resume|status>",
 	"web login":    "pocketcastsctl web login [--browser <name>]",
-	"web play":     "pocketcastsctl web play <index|uuid|title> [--dry-run] [--browser <name>]",
-	"web pick":     "pocketcastsctl web pick [--search q] [--browser <name>]",
+	"web play":     "pocketcastsctl web play [--browser <name>] [<index|uuid|title> [--dry-run] | --search q]",
 	"web continue": "pocketcastsctl web continue [--dry-run] [--browser <name>]",
 	"web pause":    "pocketcastsctl web pause [--browser <name>]",
 	"web resume":   "pocketcastsctl web resume [--browser <name>]",
 	"web status":   "pocketcastsctl web status [--json|--plain] [--browser <name>]",
-	"pick":         "pocketcastsctl pick [--search q] [--from-start]",
 	"continue":     "pocketcastsctl continue [--dry-run]",
 	"alias":        "pocketcastsctl alias <bash|zsh|fish>",
 
@@ -38,7 +36,7 @@ var usageText = map[string]string{
 	"queue stats":         "pocketcastsctl queue stats" + queueEpisodeUsage + " [--json]",
 	"queue add":           "pocketcastsctl queue add [--dry-run] (<episode-uuid> | --episode-json json)",
 	"queue rm":            "pocketcastsctl queue rm [--dry-run] [--force] [episode-uuid...]\n    Omit IDs in a terminal to choose one episode. Forced removal requires IDs.\n    Non-interactive removal requires --force. Use --dry-run to preview without confirmation.",
-	"play":                "pocketcastsctl play [--from-start] [--dry-run] <index|uuid|title>",
+	"play":                "pocketcastsctl play [--from-start] [<index|uuid|title> [--dry-run] | --search q]",
 	"pause":               "pocketcastsctl pause",
 	"resume":              "pocketcastsctl resume",
 	"stop":                "pocketcastsctl stop",
@@ -206,7 +204,7 @@ func (cli commandHost) printAuthHelp() {
 }
 
 func (cli commandHost) printWebHelp() {
-	cli.printUsageList("web login", "web play", "web pause", "web resume", "web pick", "web continue", "web status")
+	cli.printUsageList("web login", "web play", "web pause", "web resume", "web continue", "web status")
 }
 
 func (cli commandHost) printCompletionHelp() {
@@ -236,7 +234,7 @@ Get started
 Listen with pocketcastsctl <command>
                        This Mac          Web Player
   Play item 1          play 1            web play 1
-  Choose an episode    pick              web pick
+  Choose an episode    play              web play
   Unfinished episode   continue          web continue
   Pause                pause             web pause
   Resume paused audio  resume            web resume
@@ -255,7 +253,7 @@ func (cli commandHost) printQueueHelp() {
 	cli.printUsage("queue")
 	fmt.Fprintln(cli.stdout, `
 Use the numbers from Up Next with pocketcastsctl play 1.
-Use pocketcastsctl pick to choose interactively.
+Use pocketcastsctl play without an episode to choose interactively.
 Use pocketcastsctl help --flags queue to explore filters and output formats.
 
 Up Next commands`)

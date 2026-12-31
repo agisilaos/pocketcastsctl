@@ -47,8 +47,8 @@ func flagNote(command, flag string) string {
 		return "Choose columns for plain or JSON Lines output from " + strings.Join(plainTables[command].names(), ", ") + "."
 	}
 	switch command + " " + flag {
-	case "pick --from-start":
-		return "Ignore any saved position."
+	case "play --search", "web play --search":
+		return "Filter the interactive picker by title. Omit the episode selector."
 	case "queue shows --min-count":
 		return "Include podcasts with at least this many matching entries."
 	case "auth import-browser --browser":
@@ -83,6 +83,10 @@ var flagConditions = map[string]string{
 	"queue --offset":                 "Use a nonnegative number of matches to skip.",
 	"queue shows --min-count":        "Use a nonnegative threshold. Filtering happens before --top.",
 	"queue shows --top":              "Use a nonnegative count. Zero leaves the number of groups unlimited.",
+	"play --dry-run":                 "Requires an explicit episode.",
+	"web play --dry-run":             "Requires an explicit episode.",
+	"play --search":                  "Requires a terminal and no episode selector.",
+	"web play --search":              "Requires a terminal and no episode selector.",
 	"doctor explain --list":          "Following words filter the catalog instead of selecting a single diagnostic.",
 	"queue --since":                  "If --before is set, the start date must be strictly earlier.",
 }

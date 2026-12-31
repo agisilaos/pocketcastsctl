@@ -73,7 +73,7 @@ func TestQueueFlagsRetainValuesAndExplicitOperandBoundary(t *testing.T) {
 		want string
 	}{
 		{"literal help operand", []string{"queue", "rm", "--dry-run", "--", "--help"}, 2, "expected a full episode UUID"},
-		{"help as search value", []string{"web", "pick", "--search", "--help"}, 1, "no episodes matched"},
+		{"help as search value", []string{"web", "play", "--search", "--help"}, 1, "no episodes matched"},
 		{"missing value after selector", []string{"web", "play", "1", "--browser"}, 2, "flag needs an argument"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -87,7 +87,7 @@ func TestQueueFlagsRetainValuesAndExplicitOperandBoundary(t *testing.T) {
 			t.Setenv(config.EnvConfigPath, filepath.Join(t.TempDir(), "config.json"))
 			t.Setenv(config.EnvAccessToken, "synthetic-token")
 			t.Setenv(config.EnvAPIBaseURL, server.URL)
-			code, stdout, stderr := runForTest(t, tc.args, "")
+			code, stdout, stderr := newInvocation("pc").withPickerTerminal().runForTest(t, tc.args, "")
 			if code != tc.code || !strings.Contains(stdout+stderr, tc.want) {
 				t.Fatalf("code=%d stdout=%q stderr=%q; want code=%d containing %q", code, stdout, stderr, tc.code, tc.want)
 			}

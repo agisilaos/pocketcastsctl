@@ -85,12 +85,13 @@ func TestWebActionOutputFailure(t *testing.T) {
 }
 
 func TestWebEpisodeConfirmationOutput(t *testing.T) {
-	for _, command := range []string{"web play 1", "web pick", "web continue"} {
+	for _, command := range []string{"web play 1", "web play", "web continue"} {
 		for _, mode := range []string{"success", "closed", "short"} {
 			t.Run(command+"/"+mode, func(t *testing.T) {
 				cli := newInvocation("pc")
 				requests := cli.continueFixture(t, continueOne)
-				if command == "web pick" {
+				if command == "web play" {
+					cli = cli.withPickerTerminal()
 					installFakeFZF(t, "#!/bin/sh\nprintf ' 1 One\\n'\n")
 				}
 				browser := cli.setupWebActionFakeOsa(t, `{"clicked":true,"clickedLabel":"Play"}`)

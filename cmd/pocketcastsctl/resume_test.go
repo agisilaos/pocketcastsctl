@@ -82,7 +82,11 @@ func TestPlaybackPositionResolution(t *testing.T) {
 
 func TestPlaybackConflictPreservesPlayer(t *testing.T) {
 	cli, path := savedPositionFixture(t, `,"playedUpTo":325`)
-	for _, args := range []string{"play 1", "pick", "continue"} {
+	code, output := cli.terminalCommand(t, 90, "1\n\n", "play")
+	if code != 0 || !strings.Contains(output, "[1] This Mac") || !strings.Contains(output, "[2] Pocket Casts") {
+		t.Fatalf("canceling after picking a conflicting episode: %d %q", code, output)
+	}
+	for _, args := range []string{"play 1", "continue"} {
 		code, out, diag := cli.runForTest(t, strings.Fields(args), "1\n")
 		if code != 2 || out != "" || !strings.Contains(diag, "16:15") || !strings.Contains(diag, "5:25") || !strings.Contains(diag, "Playback unchanged") {
 			t.Fatal(args, code, out, diag)
@@ -132,7 +136,7 @@ func TestDamagedProgressStaysWithOneEpisode(t *testing.T) {
 			if code != 1 || out != "" {
 				t.Error(code, out, diag)
 			}
-			code, out, diag = cli.runForTest(t, strings.Fields("pick --search Other"), "1\n")
+			code, out, diag = cli.withPickerTerminal().runForTest(t, strings.Fields("play --search Other"), "2\n")
 			if code != 1 || !strings.Contains(diag, "continuing from 1:02") {
 				t.Error(code, out, diag)
 			}
