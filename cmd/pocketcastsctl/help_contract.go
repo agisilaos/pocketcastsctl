@@ -179,7 +179,7 @@ func (cli commandHost) printContract(words []string, mode string) int {
 	var program string
 	switch {
 	case mode == "--fixture":
-		input := schema.fixture("", nil, nil)
+		input := schema.fixture("")
 		if slices.Contains(words, "--jsonl") {
 			return cli.outputStatus("help", json.NewEncoder(cli.checkedStdout()).Encode(input))
 		}

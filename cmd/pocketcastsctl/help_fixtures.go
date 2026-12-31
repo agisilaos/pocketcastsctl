@@ -5,22 +5,17 @@ import (
 	"slices"
 )
 
-// Each schema node belongs to one path. Rebuilding with one replacement
-// keeps cases independent, even when the target is itself a container.
-func (s *reportSchema) fixture(key string, target *reportSchema, replacement any) any {
-	if s == target {
-		return replacement
-	}
+func (s *reportSchema) fixture(key string) any {
 	switch s.Type[0] {
 	case "object":
 		record := make(map[string]any, len(s.Properties))
 		for name, child := range s.Properties {
-			record[name] = child.fixture(name, target, replacement)
+			record[name] = child.fixture(name)
 		}
 		return record
 	case "array":
 		if s.Items != nil {
-			return []any{s.Items.fixture(key, target, replacement)}
+			return []any{s.Items.fixture(key)}
 		}
 		return []string{"example"}
 	case "number":
@@ -43,7 +38,25 @@ type invalidFixture struct {
 	Issue fixtureIssue `json:"issue"`
 }
 
+// Cases are read-only until encoded. Copy just the containers along the
+// changed path and share all other branches of the synthetic report.
+func replaceFixture(input any, path []any, value any) any {
+	if len(path) == 0 {
+		return value
+	}
+	if index, ok := path[0].(int); ok {
+		items := slices.Clone(input.([]any))
+		items[index] = replaceFixture(items[index], path[1:], value)
+		return items
+	}
+	key := path[0].(string)
+	record := maps.Clone(input.(map[string]any))
+	record[key] = replaceFixture(record[key], path[1:], value)
+	return record
+}
+
 func (s *reportSchema) invalidFixtures() []invalidFixture {
+	input := s.fixture("")
 	var cases []invalidFixture
 	var visit func(*reportSchema, []any)
 	visit = func(node *reportSchema, path []any) {
@@ -63,7 +76,7 @@ func (s *reportSchema) invalidFixtures() []invalidFixture {
 				}
 			}
 			cases = append(cases, invalidFixture{
-				Input: s.fixture("", field, value),
+				Input: replaceFixture(input, next, value),
 				Issue: fixtureIssue{Path: next, Expected: field.Type, Actual: actual},
 			})
 			visit(field, next)
