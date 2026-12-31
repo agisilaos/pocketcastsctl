@@ -120,12 +120,12 @@ func searchWords(args []string) ([]string, bool) {
 
 func (cli commandHost) listHelp(mode string, args []string) int {
 	words, valid := searchWords(args)
+	if mode == "--schema" || mode == "--jq-errors" {
+		return cli.printContract(words, mode == "--jq-errors")
+	}
 	if !valid {
 		cli.errln("help: enter a search term or omit it to list all commands")
 		return 2
-	}
-	if mode == "--schema" || mode == "--jq-errors" {
-		return cli.printContract(words, mode == "--jq-errors")
 	}
 	if mode == "--layout" || mode == "--json-layout" {
 		return cli.printLayouts(words, mode == "--json-layout")

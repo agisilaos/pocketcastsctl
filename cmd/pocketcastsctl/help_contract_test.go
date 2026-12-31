@@ -55,6 +55,10 @@ func TestReportSchema(t *testing.T) {
 
 func TestReportContractOptions(t *testing.T) {
 	for _, mode := range []string{"--schema", "--jq-errors"} {
+		code, out, diag := runForTest(t, []string{"help", mode, " "}, "")
+		if code != 2 || out != "" || !strings.Contains(diag, "cmd.") {
+			t.Errorf("%s blank selector: %d %q %q", mode, code, out, diag)
+		}
 		for _, q := range []string{"", "cmd.now cmd.queue", "cmd.queue --jsonl --json", "cmd.queue key.title", "cmd.queue --jsonl key.title key.title", "cmd.queue.shows --jsonl key.title", "cmd.now --jsonl", "cmd.config.show", "cmd.help --bad"} {
 			code, out, diag := runForTest(t, append([]string{"help", mode}, strings.Fields(q)...), "")
 			if code != 2 || out != "" || diag == "" {
