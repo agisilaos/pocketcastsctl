@@ -2,12 +2,14 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
 
 	"golang.org/x/term"
 
+	"pocketcastsctl/internal/authn"
 	"pocketcastsctl/internal/config"
 	"pocketcastsctl/internal/pocketcasts"
 	"pocketcastsctl/internal/upnextcache"
@@ -51,6 +53,11 @@ func (cli invocation) runQueueList(args []string, cfg config.Config, ctx context
 	ctx = upnextcache.ReadOnly(ctx, cfg, cli.listing)
 	client := cli.newAuthenticatedClient(cfg)
 	snapshot, err := fetchUpNextWithRetry(ctx, client, serverModified)
+	if errors.Is(err, authn.ErrNotConfigured) {
+		cli.errln("You're not signed in.")
+		cli.errln("Run pocketcastsctl setup to get started.")
+		return 1
+	}
 	if err != nil {
 		cli.printQueueError("queue failed", err)
 		return 1

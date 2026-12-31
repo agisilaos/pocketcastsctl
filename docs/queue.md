@@ -8,6 +8,8 @@ Browse, search and manage your Pocket Casts queue.
 
 ## Browse the queue
 
+If you haven't signed in, `pocketcastsctl queue` suggests running `pocketcastsctl setup` on stderr and exits with status 1. It leaves stdout empty and makes no Up Next request.
+
 Run `pocketcastsctl queue shows --top 5` to see which podcasts have the most entries. See [filters and paging](automation.md#filter-and-page-a-queue) and [queue statistics](automation.md#summarize-up-next).
 
 This path calls Pocket Casts’ private API (`up_next/list`, `up_next/play_next`, and `up_next/remove`) with the active API session.

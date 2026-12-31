@@ -77,6 +77,7 @@ func TestQueueAuthRecoveryAcrossCommands(t *testing.T) {
 		writeSmokeConfig(t, srv.URL)
 		t.Setenv(config.EnvAPIBaseURL, srv.URL)
 		for _, args := range [][]string{
+			{"queue"},
 			{"play", "--dry-run", "1"},
 			{"queue", "add", continueA},
 			{"queue", "rm", "--force", "test"},
@@ -86,5 +87,21 @@ func TestQueueAuthRecoveryAcrossCommands(t *testing.T) {
 				t.Errorf("%d %v code=%d stdout=%q stderr=%q", status, args, code, out, diag)
 			}
 		}
+	}
+}
+
+func TestQueueMissingCredentialsSuggestsSetup(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+	calls := cli.continueFixture(t, `{"episodes":[]}`)
+	t.Setenv(config.EnvAccessToken, "")
+	const want = "You're not signed in.\nRun pocketcastsctl setup to get started.\n"
+	for _, args := range [][]string{{"queue"}, {"queue", "--json"}, {"queue", "--plain"}, {"queue", "--search", "South"}} {
+		code, out, diag := cli.runForTest(t, args, "")
+		if code != 1 || out != "" || diag != want {
+			t.Errorf("%v: exit %d, stdout %q, stderr %q", args, code, out, diag)
+		}
+	}
+	if calls.Load() != 0 {
+		t.Errorf("signed-out listings made %d queue requests", calls.Load())
 	}
 }
