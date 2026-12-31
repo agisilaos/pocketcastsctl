@@ -41,9 +41,10 @@ type PlayTarget struct {
 }
 
 type playDestination struct {
-	url         string
-	episodeID   string
-	chromeTabID *int // AppleScript provides only a URL guard.
+	url          string
+	episodeID    string
+	episodeTitle string
+	chromeTabID  *int // AppleScript provides only a URL guard.
 }
 
 func New(opts Options) (*Controller, error) {
@@ -142,7 +143,7 @@ func (c *Controller) do(ctx context.Context, action Action, destination *playDes
 	episode := destination != nil && destination.episodeID != ""
 	if episode {
 		labels = []string{"Play episode"}
-		r.payload = c.episodeJS(destination.episodeID, false)
+		r.payload = c.episodeJS(destination, false)
 	} else {
 		if verify {
 			r.payload = jsVerifiedClick(r.payload)

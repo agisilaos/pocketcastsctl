@@ -65,12 +65,15 @@ func (c *Controller) NavigateForEpisode(ctx context.Context, ep pocketcasts.UpNe
 		return PlayTarget{}, err
 	}
 	target.destination.episodeID = strings.ToLower(ep.UUID)
+	target.destination.episodeTitle = ep.Title
 	return target, nil
 }
 
-func (c *Controller) episodeJS(id string, verify bool) string {
-	encoded, _ := json.Marshal(id)
-	return fmt.Sprintf("%s(%s,%t,%t,function(){ return %s; })", episodeScript, encoded, verify, c.browser.kind == kindDia, jsStatus())
+func (c *Controller) episodeJS(d *playDestination, verify bool) string {
+	id, _ := json.Marshal(d.episodeID)
+	title, _ := json.Marshal(d.episodeTitle)
+	page, _ := json.Marshal(d.url)
+	return fmt.Sprintf("%s(%s,%s,%s,%t,%t,function(){ return %s; })", episodeScript, id, title, page, verify, c.browser.kind == kindDia, jsStatus())
 }
 
 // After dispatch only read from the same document. Never turn an ambiguous
@@ -79,7 +82,7 @@ func (c *Controller) verifyEpisode(ctx context.Context, d *playDestination, docu
 	if documentID == "" {
 		return ErrEpisodeUnconfirmed
 	}
-	r := browserRequest{op: evaluate, destination: d, payload: c.episodeJS(d.episodeID, true)}
+	r := browserRequest{op: evaluate, destination: d, payload: c.episodeJS(d, true)}
 	for {
 		result, _, err := readResult[struct {
 			DocumentID string `json:"documentID"`

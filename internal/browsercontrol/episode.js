@@ -1,12 +1,17 @@
 // The episode page and the persistent player can show different episodes.
 // Inspect the destination and select its button in the same browser task.
-(function (id, verify, requireNavigation, status) {
-  function episode(href) {
+(function (id, title, destination, verify, requireNavigation, status) {
+  // Navigation has already validated the canonical /podcast/slug/showID/slug/episodeID URL.
+  const show = destination.split("/")[5].toLowerCase();
+  function episode(href, allowTranscript = false) {
+    if (allowTranscript && /^https:\/\/pocketcasts\.com\/podcasts\/[^/]+\/[^/]+\/transcript\/?$/.test(href)) {
+      href = href.replace(/\/transcript\/?$/, "");
+    }
     const short = /^https:\/\/play\.pocketcasts\.com\/episode\/([^/?#]+)\/?$/.exec(href);
     if (short) return short[1].toLowerCase();
     const page = /^https:\/\/pocketcasts\.com\/(?:podcast\/[^/?#]+\/([\da-f-]+)\/[^/?#]+|podcasts\/([\da-f-]+))\/([^/?#]+)\/?$/i.exec(href);
     if (!page || !/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(page[1] || page[2])) return "";
-    return page[3].toLowerCase();
+    return (page[1] || page[2]).toLowerCase() === show ? page[3].toLowerCase() : "other podcast";
   }
 
   const entry = typeof navigation !== "undefined" && navigation.currentEntry;
@@ -24,17 +29,31 @@
   const miss = '{"clicked":false,"clickedLabel":""}';
   if (!onTarget) return miss;
   if (!documentID) throw Error("Cannot identify the playback document");
-  // Require a link identifying the episode in the same section as its heading.
-  // Never pick a card from another episode or the global resume button.
-  const headings = document.querySelectorAll('h1, [role="heading"][aria-level="1"]');
+  const regions = document.querySelectorAll('main, [role="main"]');
+  if (regions.length > 1) return miss;
+  const main = regions[0];
+  const visible = node => node.getClientRects().length &&
+    (!node.checkVisibility || node.checkVisibility({visibilityProperty:true, opacityProperty:true}));
+  const text = value => value.trim().replace(/\s+/g, " ");
+  const headings = Array.from((main || document).querySelectorAll('h1, [role="heading"][aria-level="1"]')).filter(visible);
   if (headings.length !== 1) return miss;
-  for (let panel = headings[0].parentElement; panel && panel !== document.body; panel = panel.parentElement) {
+  const heading = headings[0];
+  if (main && (!text(title) || text(heading.innerText) !== text(title))) return miss;
+
+  // A transcript belongs to the episode section, outside the title's action row.
+  // Never follow it or use a link from the persistent player as page evidence.
+  const row = heading.parentElement;
+  for (let panel = row; panel && panel !== document.body && panel !== main; panel = panel.parentElement) {
     const links = Array.from(panel.querySelectorAll("a[href]"))
-      .filter(a => !a.closest(".player-controls")).map(a => episode(a.href)).filter(Boolean);
+      .filter(a => !a.closest(".player-controls")).map(a => episode(a.href, !!main)).filter(Boolean);
     if (links.some(value => value !== id)) return miss;
     if (!links.length) continue;
-    const buttons = Array.from(panel.querySelectorAll('button[aria-label="Play episode"]'))
-      .filter(b => !b.closest(".player-controls") && b.getClientRects().length);
+    const buttons = Array.from((main ? row : panel).querySelectorAll("button")).filter(b => {
+      if (b.closest(".player-controls") || !visible(b)) return false;
+      const label = b.getAttribute("aria-label");
+      if (label) return label === "Play episode";
+      return main && b.getAttribute("data-kind") === "primary" && text(b.innerText) === "Play episode";
+    });
     if (!buttons.length) continue;
     const button = buttons[0];
     if (buttons.length !== 1 || button.disabled || button.matches?.(":disabled") ||

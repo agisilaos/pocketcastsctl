@@ -53,10 +53,10 @@ const breadcrumb = {href:location.href, closest: () => null};
 const buttons = [play];
 const panel = {querySelectorAll(q) {
   if (q === "a[href]") return [breadcrumb];
-  if (q === 'button[aria-label="Play episode"]') return buttons;
+  if (q === "button") return buttons;
   return [];
 }};
-const heading = {parentElement:panel};
+const heading = {parentElement:panel, innerText:"Sample", getClientRects:()=>[1]};
 const document = {
   querySelector(q) {
     if (q === "audio.audio") return media;
@@ -68,10 +68,37 @@ const document = {
 };
 `
 	}
+	const current = `
+const transcript={href:"` + player + id + `/transcript",closest:()=>null};
+const section={querySelectorAll:q=>q==="a[href]"?[transcript]:panel.querySelectorAll(q)};
+const main={querySelectorAll:q=>q.startsWith("h1")?[heading]:[]};
+panel.parentElement=section;
+section.parentElement=main;
+breadcrumb.href="https://pocketcasts.com/podcast/show/` + show + `";
+document.querySelectorAll=q=>q.startsWith("h1")?[heading,{},{},{}]:q.includes("main")?[main]:[];
+play.innerText="Play episode";
+play.getAttribute=name=>name==="data-kind"?"primary":null;
+`
 	for _, tc := range []struct {
 		name, url, setup, after string
 		wantCalls               string
 	}{
+		{"current layout", canonical, current, "", "CV"},
+		{"wrong page podcast", strings.Replace(canonical, show, other, 1), current, "", "C"},
+		{"multiple main regions", canonical, current + `document.querySelectorAll=()=>[main,main];`, "", "C"},
+		{"hidden heading", canonical, current + `heading.getClientRects=()=>[];`, "", "C"},
+		{"hidden primary", canonical, current + `play.checkVisibility=()=>false;`, "", "C"},
+		{"disabled primary", canonical, current + `play.disabled=true;`, "", "C"},
+		{"wrong heading", canonical, current + `heading.innerText="Other";`, "", "C"},
+		{"wrong transcript episode", canonical, current + `transcript.href="` + player + other + `/transcript";`, "", "C"},
+		{"wrong transcript podcast", canonical, current + `transcript.href=transcript.href.replace("` + show + `","` + other + `");`, "", "C"},
+		{"foreign transcript", canonical, current + `transcript.href=transcript.href.replace("pocketcasts.com","example.org");`, "", "C"},
+		{"no transcript", canonical, current + `transcript.href=breadcrumb.href;`, "", "C"},
+		{"unrelated button", canonical, current + `play.innerText="Play";`, "", "C"},
+		{"conflicting label", canonical, current + `play.getAttribute=name=>name==="aria-label"?"Pause":"primary";`, "", "C"},
+		{"duplicate primary", canonical, current + `buttons.push(play);`, "", "C"},
+		{"duplicate heading", canonical, current + `main.querySelectorAll=()=>[heading,heading];`, "", "C"},
+		{"outside title panel", canonical, current + `heading.parentElement={parentElement:section,querySelectorAll:()=>[]};`, "", "C"},
 		{"redirect", canonical, "", "", "CV"},
 		{"short", short, "", "", "CV"},
 		{"wrong episode", strings.Replace(canonical, id, other, 1), "", "", "C"},
@@ -92,7 +119,7 @@ const document = {
 			t.Setenv("LOG", log)
 			t.Setenv("PAGE", page(tc.url, other, "first")+tc.setup)
 			t.Setenv("AFTER", page(tc.url, id, "first")+tc.after)
-			target, err := c.NavigateForEpisode(t.Context(), pocketcasts.UpNextEpisode{UUID: id}, shareReply(func(*http.Request) (*http.Response, error) { return redirect(canonical), nil }))
+			target, err := c.NavigateForEpisode(t.Context(), pocketcasts.UpNextEpisode{UUID: id, Title: "Sample"}, shareReply(func(*http.Request) (*http.Response, error) { return redirect(canonical), nil }))
 			if err != nil {
 				t.Fatal(err)
 			}
