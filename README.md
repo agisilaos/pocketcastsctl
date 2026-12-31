@@ -314,7 +314,7 @@ Update scripts before switching builds. The old routes have no compatibility ali
 | Before | Now |
 | --- | --- |
 | `pc queue api ls` | `pc queue` |
-| `pc queue api play 3` | `pc play 3` |
+| `pc queue api play 3` | `pc web play 3` |
 | `pc queue api pick --no-play` | `pc queue --json` |
 | `pc local pick` | `pc play` |
 | `pc queue api add --uuid ID` | `pc queue add ID` or supply metadata with `--episode-json` |
