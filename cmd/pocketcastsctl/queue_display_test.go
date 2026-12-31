@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -9,27 +8,6 @@ import (
 
 	"pocketcastsctl/internal/pocketcasts"
 )
-
-func TestRecentQueueOrder(t *testing.T) {
-	rows := queueOccurrences([]pocketcasts.UpNextEpisode{
-		{Published: "invalid"},
-		{Published: "2026-03-01T10:00:00+02:00"},
-		{Published: " 2026-03-01T08:00:00Z "},
-		{},
-		{Published: "2026-03-01T08:00:00.001Z"},
-		{Published: "0001-01-01T00:00:00Z"},
-	})
-	before := slices.Clone(rows)
-	got := sortQueueOccurrencesByPublishedRecent(rows, 0)
-	for i, index := range []int{4, 1, 2, 5, 0, 3} {
-		if got[i] != before[index] {
-			t.Errorf("row %d: got %+v, want original index %d", i, got[i], index)
-		}
-	}
-	if !slices.Equal(rows, before) {
-		t.Error("sorting reordered the source queue")
-	}
-}
 
 func TestPickerFiltersKeepOriginalPositions(t *testing.T) {
 	eps := []pocketcasts.UpNextEpisode{
@@ -39,12 +17,8 @@ func TestPickerFiltersKeepOriginalPositions(t *testing.T) {
 		{UUID: " D ", Title: "News", Published: "2026-03-02T00:00:00Z"},
 		{UUID: "d", Title: "News", Published: "2026-03-02T00:00:00Z"},
 	}
-	progress := map[string]pocketcasts.EpisodeProgress{
-		"a": {State: pocketcasts.ProgressSaved}, "b": {State: pocketcasts.ProgressConflict},
-		"c": {State: pocketcasts.ProgressSaved}, "d": {State: pocketcasts.ProgressSaved},
-	}
-	got := pickerCandidates(pocketcasts.UpNextSnapshot{Episodes: eps, Progress: progress}, pickerFilters{search: " news ", recent: true, inProgress: true, limit: 2})
-	if !slices.Equal(got, playbackOccurrences(eps)[3:]) {
+	got := pickerCandidates(pocketcasts.UpNextSnapshot{Episodes: eps}, " news ")
+	if !slices.Equal(got, playbackOccurrences(eps)[1:]) {
 		t.Fatalf("filtered duplicate positions: %+v", got)
 	}
 }
@@ -61,20 +35,6 @@ func TestQueueColumnCells(t *testing.T) {
 		if got := queueColumn(tc.title, tc.width); got != tc.want {
 			t.Errorf("%q at %d cells: got %q want %q", tc.title, tc.width, got, tc.want)
 		}
-	}
-}
-
-func BenchmarkRecentQueue(b *testing.B) {
-	rows := make([]queueOccurrence, 500)
-	for i := range rows {
-		rows[i].Episode.Published = fmt.Sprintf("2026-03-%02dT12:00:00Z", 1+(i*17)%28)
-		if i%10 == 0 {
-			rows[i].Episode.Published = ""
-		}
-	}
-	b.ReportAllocs()
-	for b.Loop() {
-		sortQueueOccurrencesByPublishedRecent(rows, 0)
 	}
 }
 
@@ -100,21 +60,6 @@ func FuzzDisplayFields(f *testing.F) {
 			}
 		}
 	})
-}
-
-func TestRecentQueueLimitsMatchFullSort(t *testing.T) {
-	rows := queueOccurrences([]pocketcasts.UpNextEpisode{
-		{Published: "?"}, {Published: "2026-03-01T10:00:00Z"},
-		{Published: "2026-03-01T10:00:00Z"}, {Published: "2026-03-01T12:00:00Z"}, {},
-	})
-	for _, in := range [][]queueOccurrence{rows, sortQueueOccurrencesByPublishedRecent(rows, 0), rows[:0], rows[:1]} {
-		full := sortQueueOccurrencesByPublishedRecent(in, 0)
-		for limit := 1; limit <= len(in)+1; limit++ {
-			if got := sortQueueOccurrencesByPublishedRecent(in, limit); !slices.Equal(got, full[:min(len(full), limit)]) {
-				t.Fatalf("limit %d: %v", limit, got)
-			}
-		}
-	}
 }
 
 func TestHiddenQueuePrefixCollision(t *testing.T) {
@@ -154,7 +99,7 @@ func BenchmarkFilteredPick(b *testing.B) {
 		snapshot.Episodes[i].Title = "Other"
 	}
 	snapshot.Episodes[4].Title = "News"
-	filters := pickerFilters{search: "News", limit: 1}
+	filters := "News"
 	b.ReportAllocs()
 	for b.Loop() {
 		got := pickerCandidates(snapshot, filters)

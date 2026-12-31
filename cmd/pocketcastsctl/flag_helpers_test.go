@@ -47,7 +47,7 @@ func TestRequireExactPositionalArgsOrExit(t *testing.T) {
 }
 
 func TestFlagHelpShortWrites(t *testing.T) {
-	for _, command := range []string{"auth status", "play", "config show", "local pause", "setup", "doctor explain"} {
+	for _, command := range []string{"auth status", "play", "config show", "pause", "setup", "doctor explain"} {
 		t.Run(command, func(t *testing.T) {
 			cli := newInvocation("pc")
 			cli.stderr = &shortWriter{limit: 2}
@@ -60,7 +60,7 @@ func TestFlagHelpShortWrites(t *testing.T) {
 }
 
 func TestFlagHelpIncludesOperands(t *testing.T) {
-	for _, topic := range []string{"play", "local play", "queue rm", "doctor explain"} {
+	for _, topic := range []string{"play", "web play", "queue rm", "doctor explain"} {
 		code, out, diag := runForTest(t, append(strings.Fields(topic), "--help"), "")
 		if code != 0 || out != "" || !strings.Contains(diag, usageText[topic]) {
 			t.Errorf("missing synopsis for %s", topic)

@@ -275,8 +275,6 @@ func TestRunWebLoginPersistsOnlyExplicitBrowserFlags(t *testing.T) {
 	}{
 		{name: "no flags", args: nil, wantBrowser: "chrome", wantBrowserApp: "Saved App"},
 		{name: "browser clears app", args: []string{"--browser", "safari"}, wantBrowser: "safari", wantBrowserApp: ""},
-		{name: "browser and app", args: []string{"--browser", "custom", "--browser-app", "Custom App"}, wantBrowser: "custom", wantBrowserApp: "Custom App"},
-		{name: "app only", args: []string{"--browser-app", "Other App"}, wantBrowser: "chrome", wantBrowserApp: "Other App"},
 	}
 
 	for _, tt := range tests {

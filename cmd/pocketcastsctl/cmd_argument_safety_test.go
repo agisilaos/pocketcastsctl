@@ -59,7 +59,7 @@ func TestQueuePlayAcceptsDocumentedTrailingFlags(t *testing.T) {
 	t.Setenv(config.EnvConfigPath, filepath.Join(t.TempDir(), "config.json"))
 	t.Setenv(config.EnvAccessToken, "synthetic-token")
 	t.Setenv(config.EnvAPIBaseURL, server.URL)
-	code, stdout, stderr := runForTest(t, []string{"play", "1", "--search", "Fixture", "--dry-run"}, "")
+	code, stdout, stderr := runForTest(t, []string{"web", "play", "1", "--dry-run"}, "")
 	if code != 0 || !strings.Contains(stdout, "dry-run: would play in web player: Fixture episode") {
 		t.Fatalf("code=%d stdout=%q stderr=%q", code, stdout, stderr)
 	}
@@ -73,8 +73,8 @@ func TestQueueFlagsRetainValuesAndExplicitOperandBoundary(t *testing.T) {
 		want string
 	}{
 		{"literal help operand", []string{"queue", "rm", "--dry-run", "--", "--help"}, 2, "expected a full episode UUID"},
-		{"help as search value", []string{"play", "1", "--search", "--help", "--dry-run"}, 1, "no episodes matched"},
-		{"missing value after selector", []string{"play", "1", "--search"}, 2, "flag needs an argument"},
+		{"help as search value", []string{"web", "pick", "--search", "--help"}, 1, "no episodes matched"},
+		{"missing value after selector", []string{"web", "play", "1", "--browser"}, 2, "flag needs an argument"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

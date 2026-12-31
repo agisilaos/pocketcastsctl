@@ -35,16 +35,13 @@ func plainLayouts() []plainSection {
 			{"auth_source", "Credential source, omitted when empty."},
 			{"action_N", "Suggested command number N, starting at 1. Review before running."},
 		}},
-		{[]string{"local status"}, "", "keys", []plainField{
+		{[]string{"status"}, "", "keys", []plainField{
 			{"status", "Managed playback state. Stopped reports omit title and player."},
 			{"title", "Trimmed episode title, possibly empty during playback."},
 			{"player", "Player identifier while playing or paused."},
 		}},
 		{[]string{"web status"}, "", "line", []plainField{
-			{"state", "A single state value without a key. Add --details for keyed rows."},
-		}},
-		{[]string{"web status"}, "--details", "keys", []plainField{
-			{"state", "State of the selected Web Player tab."},
+			{"state", "A single state value without a key."},
 		}},
 		{[]string{"setup"}, "", "keys", []plainField{
 			{"status", "Overall result. A warning can include skipped steps."},
@@ -118,14 +115,6 @@ func plainLayouts() []plainSection {
 			{"command", "One matching canonical command path per line, without aliases."},
 		}},
 	}
-	details := []plainField{
-		{"episode_title", "Episode title or unknown when unavailable."},
-		{"podcast_title", "Podcast title or unknown when unavailable."},
-		{"position_seconds", "Playback position in whole seconds or unknown."},
-		{"duration_seconds", "Duration in whole seconds or unknown."},
-		{"progress_percent", "Percentage with one decimal place and no percent sign, or unknown."},
-	}
-	sections = append(sections, plainSection{[]string{"web status"}, "--details", "keys", details})
 	for _, name := range slices.Sorted(maps.Keys(plainTables)) {
 		sections = append(sections, plainSection{[]string{name}, "", "table", plainTables[name].fields})
 	}

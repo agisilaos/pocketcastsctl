@@ -95,9 +95,6 @@ func helpChildren() map[string][]string {
 	for topic := range usageText {
 		add(topic)
 	}
-	for shortcut := range playbackShortcuts {
-		add(shortcut)
-	}
 	return children
 }
 
@@ -135,26 +132,15 @@ func flagValueHint(command, name string) string {
 	if command == "auth import-browser" && name == "browser" {
 		return "Choose an import source with --browser chrome, --browser dia or --browser safari."
 	}
-	if command == "web login" && name == "url" {
-		return "Omit --url to open " + defaultWebPlayerURL + " or supply the page to open."
-	}
 	switch name {
 	case "browser":
 		return "Choose the Web Player browser, for example --browser chrome."
-	case "browser-app":
-		return "Quote application names with spaces, for example --browser-app 'Google Chrome'."
-	case "url-contains":
-		return "Use part of the target tab address, for example --url-contains pocketcasts.com."
-	case "web-base":
-		return "Supply the Web Player origin, for example --web-base https://play.pocketcasts.com."
 	case "profile":
 		return "Use the Chrome or Dia directory name, for example --profile 'Profile 1'. Omit this flag for Safari."
 	case "email":
 		return "Supply the sign-in address with --email person@example.com. Keep passwords out of command arguments."
 	case "episode-json":
 		return "Pass one quoted object like --episode-json '{\"uuid\":\"YOUR_EPISODE_UUID\"}' without a positional ID."
-	case "url":
-		return "Use the Web Player URL, for example --url https://play.pocketcasts.com."
 	case "search":
 		return "Quote a multiword title fragment, for example --search 'weekly news'."
 	case "offset":

@@ -29,9 +29,8 @@ func TestWebActionsPreserveControlLabelOutput(t *testing.T) {
 		action string
 		label  string
 	}{
-		{"play", "Resume"},
+		{"resume", "Resume"},
 		{"pause", "Pause episode"},
-		{"toggle", "Play episode"},
 	} {
 		t.Run(tt.action, func(t *testing.T) {
 			cli.setupWebActionFakeOsa(t, `{"clicked":true,"clickedLabel":"`+tt.label+`"}`)
@@ -54,7 +53,7 @@ func TestWebActionFailuresDoNotPrintSuccess(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			cli.setupWebActionFakeOsa(t, tt.output)
-			code, stdout, stderr := cli.runForTest(t, []string{"web", "play"}, "")
+			code, stdout, stderr := cli.runForTest(t, []string{"web", "resume"}, "")
 			if code != 1 || stdout != "" || !strings.Contains(stderr, tt.want) {
 				t.Fatalf("code=%d stdout=%q stderr=%q", code, stdout, stderr)
 			}
@@ -65,8 +64,7 @@ func TestWebActionFailuresDoNotPrintSuccess(t *testing.T) {
 func TestWebActionOutputFailure(t *testing.T) {
 	for _, tc := range []struct{ command, label string }{
 		{"web pause", "Pause episode"},
-		{"pause", "Pause episode"},
-		{"web toggle", "Pause episode"},
+		{"web resume", "Resume"},
 	} {
 		t.Run(tc.command, func(t *testing.T) {
 			cli := newInvocation("pc")
@@ -87,12 +85,12 @@ func TestWebActionOutputFailure(t *testing.T) {
 }
 
 func TestWebEpisodeConfirmationOutput(t *testing.T) {
-	for _, command := range []string{"play 1", "play 1", "pick", "continue"} {
+	for _, command := range []string{"web play 1", "web pick", "web continue"} {
 		for _, mode := range []string{"success", "closed", "short"} {
 			t.Run(command+"/"+mode, func(t *testing.T) {
 				cli := newInvocation("pc")
 				requests := cli.continueFixture(t, continueOne)
-				if command == "pick" {
+				if command == "web pick" {
 					installFakeFZF(t, "#!/bin/sh\nprintf ' 1 One\\n'\n")
 				}
 				browser := cli.setupWebActionFakeOsa(t, `{"clicked":true,"clickedLabel":"Play"}`)

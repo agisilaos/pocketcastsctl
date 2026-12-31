@@ -19,10 +19,10 @@ func TestHelpExactUsageTopics(t *testing.T) {
 		"config path", "config show", "config sources", "config set",
 		"auth import-browser", "auth refresh",
 		"auth status", "auth verify", "auth logout",
-		"web login", "web play", "web pause", "web toggle", "web status",
+		"web login", "web play", "web pause", "web resume", "web pick", "web continue", "web status",
 		"queue stats", "queue shows", "queue add", "queue rm",
 		"pick",
-		"local play", "local pause", "local resume", "local stop", "local status",
+		"play", "pause", "resume", "stop", "status",
 	}
 	for _, topic := range topics {
 		t.Run(topic, func(t *testing.T) {
@@ -47,8 +47,7 @@ func TestHelpParentOrdering(t *testing.T) {
 	}{
 		{"config", []string{"config path", "config show", "config sources", "config set"}, ""},
 		{"auth", []string{"auth login", "auth import-browser", "auth refresh", "auth status", "auth verify", "auth logout"}, ""},
-		{"web", []string{"web login", "web play", "web pause", "web toggle", "web status"}, ""},
-		{"local", []string{"local play", "local pause", "local resume", "local stop", "local status"}, ""},
+		{"web", []string{"web login", "web play", "web pause", "web resume", "web pick", "web continue", "web status"}, ""},
 		{"doctor", []string{"doctor", "doctor explain"}, ""},
 	}
 	for _, tt := range tests {
@@ -75,7 +74,7 @@ func TestFirstRunHelp(t *testing.T) {
 		topic string
 		want  []string
 	}{
-		{"setup", []string{"Recommended first-run flow:", "pocketcastsctl queue", "pocketcastsctl play --local 1", "pocketcastsctl play 1", "Web Player", "api_verified", "pocketcastsctl help auth login", "switch to email"}},
+		{"setup", []string{"Recommended first-run flow:", "pocketcastsctl queue", "pocketcastsctl play 1", "pocketcastsctl play 1", "Web Player", "api_verified", "pocketcastsctl help auth login", "switch to email"}},
 		{"auth login", []string{"--password-stdin", "op read", "pocketcastsctl auth import-browser --browser safari", "pocketcastsctl auth verify --json"}},
 	} {
 		for _, command := range []string{"help " + tt.topic, tt.topic + " --help"} {

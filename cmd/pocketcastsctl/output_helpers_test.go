@@ -115,7 +115,7 @@ func TestJSONOutputFailure(t *testing.T) {
 		{command: "config show --saved --json"},
 		{command: "queue --json", want: "[]\n"},
 		{command: "now --json", browserOutput: richWebPlaybackSnapshotJSON},
-		{command: "local status --json"},
+		{command: "status --json"},
 		{command: "web status --json", browserOutput: richWebPlaybackSnapshotJSON},
 		{command: "auth status --json"},
 		{command: "auth verify --json"},
@@ -232,9 +232,9 @@ func TestPlainOutputFailure(t *testing.T) {
 	}{
 		{"doctor --quick --plain", "", "macos_automation\t"},
 		{"now --plain", richWebPlaybackSnapshotJSON, "local_status\t"},
-		{"local status --plain", "", "status\tstopped\n"},
+		{"status --plain", "", "status\tstopped\n"},
 		{"web status --plain", richWebPlaybackSnapshotJSON, "playing\n"},
-		{"web status --details --plain", richWebPlaybackSnapshotJSON, "episode_title\tEpisode 7\n"},
+		{"web status --plain", richWebPlaybackSnapshotJSON, "playing\n"},
 		{"auth status --plain", "", "authorization_present\ttrue\n"},
 		{"auth verify --plain", "", "verified\ttrue\n"},
 		{"setup --plain", "", "command\trun\n"},
@@ -249,26 +249,6 @@ func TestPlainOutputFailure(t *testing.T) {
 			checkWriteFailure(t, cli, args, 1)
 			checkShortWrite(t, cli, args, out[:1])
 		})
-	}
-}
-
-func TestQueuePickUUIDOutputFailure(t *testing.T) {
-	cli := newInvocation("pc")
-	calls := cli.continueFixture(t, continueOne)
-	web := cli.installWebRuntimeProbe(t)
-	installFakeFZF(t, "#!/bin/sh\nexec /bin/cat\n")
-	args := []string{"pick", "--id-only"}
-	code, out, stderr := cli.runForTest(t, args, "")
-	if code != 0 || out != continueA+"\n" || stderr != "" {
-		t.Fatalf("writable stdout: exit %d, output %q, stderr %q", code, out, stderr)
-	}
-	checkWriteFailure(t, cli, args, 1)
-	checkShortWrite(t, cli, args, continueA[:8])
-	if len(web.controllerOptions) != 0 || len(web.applicationNames) != 0 {
-		t.Error("--id-only unexpectedly accessed the Web Player")
-	}
-	if calls.Load() != 3 {
-		t.Errorf("expected one listing per pick, got %d", calls.Load())
 	}
 }
 
@@ -313,7 +293,7 @@ func TestHumanReportOutputFailure(t *testing.T) {
 	cli := outputFixture(t)
 	t.Chdir(t.TempDir())
 	t.Setenv("OSASCRIPT_OUT", `[{"title":"Example","href":"example"}]`)
-	for _, cmd := range []string{"--help", "help play", "help doctor", "queue --help", "config path --help", "doctor explain doctor.config.unreadable", "doctor --quick", "config show", "config show --saved", "queue", "local status", "auth status", "auth verify", "setup"} {
+	for _, cmd := range []string{"--help", "help play", "help doctor", "queue --help", "config path --help", "doctor explain doctor.config.unreadable", "doctor --quick", "config show", "config show --saved", "queue", "status", "auth status", "auth verify", "setup"} {
 		t.Run(cmd, func(t *testing.T) {
 			args := strings.Fields(cmd)
 			code, out, diag := cli.runForTest(t, args, "")

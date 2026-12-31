@@ -74,7 +74,7 @@ func TestHelpDirectory(t *testing.T) {
 			t.Errorf("%s: %v", cmd, names)
 		}
 	}
-	if got := query("--layout", "--details", "progress_percent"); !strings.Contains(got, "web status --plain --details") || strings.Contains(got, "web_progress_percent") {
+	if got := query("--layout", "web", "state"); !strings.Contains(got, "web status --plain") {
 		t.Error(got)
 	}
 	if got := query("--fields", "--dry"); !strings.Contains(got, "No documented fields matched") {
@@ -114,7 +114,7 @@ func TestHelpDirectory(t *testing.T) {
 			}
 		}
 	})
-	if err := json.Unmarshal([]byte(query("--json-flags", "web", "--url")), &flags); err != nil || len(flags) != 1 || !slices.Equal(flags[0].Commands, []string{"web login"}) || !strings.Contains(flags[0].ValueHint, "page") {
+	if err := json.Unmarshal([]byte(query("--json-flags", "cmd.web.login", "--browser")), &flags); err != nil || len(flags) != 1 || !slices.Equal(flags[0].Commands, []string{"web login"}) {
 		t.Errorf("%v %+v", err, flags)
 	}
 	var examples []exampleDescription
@@ -132,7 +132,7 @@ func TestHelpDirectory(t *testing.T) {
 		}
 	}
 	guide := query("--flags")
-	for _, flag := range []string{"--browser", "--browser-app"} {
+	for _, flag := range []string{"--browser"} {
 		if got := query("--flags", "web", "login", flag); !strings.Contains(got, "save") {
 			t.Error(got)
 		}
@@ -197,8 +197,8 @@ func TestHelpDirectory(t *testing.T) {
 		t.Fatal("inconsistent order")
 	}
 	for term, want := range map[string]string{
-		"SAVED progress": "continue\n", "--local": "continue\nlocal pause\nlocal play\nlocal status\npick\n",
-		"--browser-app --details": "web status\n", "--browser-a": "", "--no-input --email": "auth login\n",
+		"SAVED progress": "continue\n", "--local": "",
+		"--browser --plain": "auth import-browser\nweb status\n", "--browser-a": "", "--no-input --email": "auth login\n",
 		"--dry-run --force": "queue rm\n", "--password-stdin": "auth login\n",
 	} {
 		if got := query("--plain", term); got != want {
@@ -245,7 +245,7 @@ func TestCommandPlans(t *testing.T) {
 	}
 	for terms, want := range map[string]string{
 		"CMD.queue": "queue\n", "cmd.queue.rm plan.queue --force": "queue rm\n",
-		"plan.all cmd.local.play --local": "local play\n", "PLAN.SESSION inconclusive": "auth verify\n",
+		"plan.all cmd.play --from-start": "play\n", "PLAN.SESSION inconclusive": "auth verify\n",
 		"plan.playback cmd.queue": "", "plan.unknown": "", "cmd.": "", "plan.": "", "cmd.queue cmd.pick": "", "plan.shell plan.session": "", "plan.all --for": "",
 	} {
 		if got := query("--plain", strings.Fields(terms)...); got != want {
@@ -288,7 +288,7 @@ func TestScopedFlagGuide(t *testing.T) {
 	if rows := query("CMD.QUEUE", "--jsonl"); len(rows) != 1 || !slices.Equal(rows[0].Conflicts, []string{"--count", "--header", "--json", "--plain"}) {
 		t.Error(rows)
 	}
-	if rows := query("cmd.local.status", "--plain"); len(rows) != 1 || len(rows[0].Conflicts) > 0 || !strings.Contains(rows[0].Condition, "precedence") {
+	if rows := query("cmd.status", "--plain"); len(rows) != 1 || len(rows[0].Conflicts) > 0 || !strings.Contains(rows[0].Condition, "precedence") {
 		t.Error(rows)
 	}
 	if rows := query("cmd.queue", "cmd.queue.shows"); len(rows) != 0 {

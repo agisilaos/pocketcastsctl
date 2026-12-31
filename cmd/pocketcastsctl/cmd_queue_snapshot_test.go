@@ -94,10 +94,10 @@ func TestQueueCommandsDistinguishEmptyAndUnknownSnapshot(t *testing.T) {
 		emptyMessage string
 		emptyCode    int
 	}{
-		{args: []string{"play", "--dry-run", "1"}, emptyMessage: "no episodes matched", emptyCode: 1},
-		{args: []string{"pick", "--id-only"}, emptyMessage: "no episodes matched", emptyCode: 1},
-		{args: []string{"local", "play", "--dry-run", "1"}, emptyMessage: "Up Next is empty. Add an episode", emptyCode: 2},
-		{args: []string{"pick", "--local"}, emptyMessage: "no episodes matched", emptyCode: 1},
+		{args: []string{"web", "play", "--dry-run", "1"}, emptyMessage: "no episodes matched", emptyCode: 1},
+		{args: []string{"web", "pick"}, emptyMessage: "no episodes matched", emptyCode: 1},
+		{args: []string{"play", "--dry-run", "1"}, emptyMessage: "Up Next is empty. Add an episode", emptyCode: 2},
+		{args: []string{"pick"}, emptyMessage: "no episodes matched", emptyCode: 1},
 	} {
 		for _, empty := range []bool{true, false} {
 			raw := `{"unexpected":[]}`
@@ -141,7 +141,7 @@ func TestQueueRejectsConflictingSources(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			cli.continueFixture(t, raw)
-			for _, cmd := range []string{"play One --dry-run", "play --local One --dry-run", "queue", "queue --plain", "queue --json"} {
+			for _, cmd := range []string{"play One --dry-run", "play One --dry-run", "queue", "queue --plain", "queue --json"} {
 				code, out, stderr := cli.runForTest(t, strings.Fields(cmd), "")
 				if code != 1 || out != "" || stderr == "" {
 					t.Errorf("%s: %d %q %q", cmd, code, out, stderr)
@@ -192,15 +192,14 @@ func TestQueueIgnoresAmbiguousProgress(t *testing.T) {
 		{"episode_uuid":"` + continueB + `","playedUpTo":30}]}`
 	cli.continueFixture(t, raw)
 	for _, tc := range []struct{ cmd, want string }{
-		{"play --local 1 --dry-run", "dry-run: would play local audio: One (" + continueA + ")\n"},
-		{"play --local 2 --dry-run", "dry-run: would play local audio: Two (" + continueB + ") [from 0:30] (requires mpv)\n"},
-		{"pick --in-progress --id-only", continueB + "\n"},
+		{"play 1 --dry-run", "dry-run: would play local audio: One (" + continueA + ")\n"},
+		{"play 2 --dry-run", "dry-run: would play local audio: Two (" + continueB + ") [from 0:30] (requires mpv)\n"},
 	} {
 		if code, out, stderr := cli.runForTest(t, strings.Fields(tc.cmd), "1\n"); code != 0 || out != tc.want {
 			t.Errorf("%s: %d %q %q, want %q", tc.cmd, code, out, stderr, tc.want)
 		}
 	}
-	if code, out, stderr := cli.runForTest(t, []string{"continue", "--dry-run"}, ""); code != 1 || out != "" || !strings.Contains(stderr, "unknown Up Next response shape") {
+	if code, out, stderr := cli.runForTest(t, []string{"web", "continue", "--dry-run"}, ""); code != 1 || out != "" || !strings.Contains(stderr, "unknown Up Next response shape") {
 		t.Errorf("continue: %d %q %q", code, out, stderr)
 	}
 }
@@ -216,9 +215,7 @@ func TestQueueProgressUUIDSpelling(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			cli.continueFixture(t, `{"episodes":[{"uuid":"`+tc.row+`","url":"https://example.invalid/audio","title":"One"},{"uuid":"`+continueB+`","url":"https://example.invalid/audio","title":"Two"}],"episodeSync":[{`+tc.sync+`,"playedUpTo":75}]}`)
 			for _, check := range []struct{ cmd, want string }{
-				{"play --local 1 --dry-run", "dry-run: would play local audio: One (" + tc.row + ") [from 1:15] (requires mpv)\n"},
-				{"pick --in-progress --id-only", tc.row + "\n"},
-				{"pick --unplayed --id-only", continueB + "\n"},
+				{"play 1 --dry-run", "dry-run: would play local audio: One (" + tc.row + ") [from 1:15] (requires mpv)\n"},
 			} {
 				if code, out, stderr := cli.runForTest(t, strings.Fields(check.cmd), "1\n"); code != 0 || out != check.want {
 					t.Errorf("%s: %d %q %q, want %q", check.cmd, code, out, stderr, check.want)
@@ -245,7 +242,7 @@ func TestQueuePublishedUTF8(t *testing.T) {
 func TestQueueExplicitOffsetBeforePosition(t *testing.T) {
 	cli := newInvocation("pocketcastsctl")
 	cli.continueFixture(t, `{"episodes":[{"uuid":"`+continueA+`","url":"https://example.invalid/audio","title":"One","position":2,"playedTo":75}]}`)
-	code, out, stderr := cli.runForTest(t, strings.Fields("play --local 1 --dry-run"), "")
+	code, out, stderr := cli.runForTest(t, strings.Fields("play 1 --dry-run"), "")
 	if code != 0 || !strings.Contains(out, "[from 1:15]") {
 		t.Fatalf("exit=%d out=%q err=%q", code, out, stderr)
 	}
@@ -274,16 +271,12 @@ func TestQueueConflictingOffsets(t *testing.T) {
 				{"uuid":"` + unplayed + `","url":"https://example.invalid/audio","title":"Three","playedUpTo":0}],
 				"episodeSync":[` + tc.syncRows + `]}`
 			cli.continueFixture(t, raw)
-			if code, out, stderr := cli.runForTest(t, strings.Fields("play --local 1 --dry-run"), ""); code != 0 || out != "dry-run: would play local audio: One ("+continueA+")\n" {
-				t.Errorf("local play: %d %q %q", code, out, stderr)
+			if code, out, stderr := cli.runForTest(t, strings.Fields("play 1 --dry-run"), ""); code != 0 || out != "dry-run: would play local audio: One ("+continueA+")\n" {
+				t.Errorf("play: %d %q %q", code, out, stderr)
 			}
 			for flag, want := range map[string]string{"--in-progress": continueB, "--unplayed": unplayed} {
-				if code, out, stderr := cli.runForTest(t, []string{"pick", flag, "--id-only"}, "1\n"); code != 0 || out != want+"\n" {
-					t.Errorf("queue pick %s: %d %q %q", flag, code, out, stderr)
-				}
-				// Search only the disputed episode and cancel if prompted.
-				if code, _, stderr := cli.runForTest(t, []string{"pick", "--local", flag, "--search", "One"}, "\n"); code != 1 || !strings.Contains(stderr, "no episodes matched") {
-					t.Errorf("pick --local %s: %d %q", flag, code, stderr)
+				if code, out, diag := cli.runForTest(t, []string{"queue", flag, "--plain"}, ""); code != 0 || !strings.Contains(out, want[:8]) || strings.Contains(out, continueA[:8]) {
+					t.Errorf("%s %d %q %q", flag, code, out, diag)
 				}
 			}
 			if code, out, stderr := cli.runForTest(t, strings.Fields("continue --dry-run"), ""); code != 1 || out != "" || !strings.Contains(stderr, "conflicting saved positions for Up Next episode #1.") {

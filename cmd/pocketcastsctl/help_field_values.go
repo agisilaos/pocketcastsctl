@@ -8,7 +8,7 @@ import (
 )
 
 // These are documented wire values, not an exhaustive validation schema.
-// Reuse shared state descriptions without giving local status a dashboard error.
+// Reuse shared state descriptions without giving status a dashboard error.
 type fieldValue struct{ value, note string }
 
 func fieldValues(report, path string) []fieldValue {
@@ -162,7 +162,7 @@ func fieldValues(report, path string) []fieldValue {
 			{"array", "An ordered list. Check the nullable flag before iterating."},
 			{"object", "A nested record or dictionary. Inspect child paths for documented keys."},
 		}
-	case "local status .status":
+	case "status .status":
 		return slices.DeleteFunc(fieldValues("now", ".local.status"), func(v fieldValue) bool { return v.value == "error" })
 	}
 	return nil

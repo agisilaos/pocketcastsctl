@@ -208,8 +208,8 @@ func TestMissingTabHintKeepsBrowserTarget(t *testing.T) {
 	for _, tc := range []struct{ browser, override, want string }{
 		{"Google-Chrome", "", "web login --browser chrome"},
 		{"Vivaldi Beta", "", `web login --browser "Vivaldi Beta"`},
-		{"google_chrome", "Chrome Beta", `web login --browser chrome --browser-app "Chrome Beta"`},
-		{"chromium", "Test Browser", `web login --browser chromium --browser-app "Test Browser"`},
+		{"google_chrome", "Chrome Beta", `web login`},
+		{"chromium", "Test Browser", `web login`},
 		{"My $Browser", "", "same browser and application"},
 		{"chrome", "Beta $(test)", "same browser and application"},
 	} {
@@ -236,8 +236,9 @@ func TestDiaRecoveryKeepsSelectedApp(t *testing.T) {
 	}
 	cli.openWebLoginBrowser = func(string, string, ...string) error { t.Fatal("unexpected browser launch"); return nil }
 
-	const login = `pocketcastsctl web login --browser dia --browser-app "Dia Beta"`
-	code, _, stderr := cli.runForTest(t, []string{"web", "login", "--browser", "dia", "--browser-app", "Dia Beta"}, "")
+	writeSavedConfigForTest(t, map[string]any{"browser": "dia", "browser_app": "Dia Beta"})
+	const login = `pocketcastsctl web login`
+	code, _, stderr := cli.runForTest(t, []string{"web", "login"}, "")
 	if code != 1 || !strings.Contains(stderr, login) || !strings.Contains(stderr, "quit") {
 		t.Errorf("web login: %d %q", code, stderr)
 	}
@@ -253,7 +254,8 @@ func TestDiaRecoveryKeepsSelectedApp(t *testing.T) {
 
 	running = true
 	const unsafe = "Dia $(test)"
-	code, _, stderr = cli.runForTest(t, []string{"web", "login", "--browser", "dia", "--browser-app", unsafe}, "")
+	writeSavedConfigForTest(t, map[string]any{"browser": "dia", "browser_app": unsafe})
+	code, _, stderr = cli.runForTest(t, []string{"web", "login"}, "")
 	if code != 1 || strings.Contains(stderr, "$") || !strings.Contains(stderr, "web login with the same browser and application") {
 		t.Errorf("unsafe login suggestion: %d %q", code, stderr)
 	}

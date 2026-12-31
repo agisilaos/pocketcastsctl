@@ -47,7 +47,7 @@ Malformed or unreadable config stops commands that consume runtime settings
 before browser, credential-store, or API setup begins. Recovery and
 config-independent commands remain available: help and version output,
 completion generation, `config path`,
-`doctor explain`, and `local pause|resume|stop|status`. If `setup` cannot
+`doctor explain`, and `pause|resume|stop|status`. If `setup` cannot
 reload config after its authentication step, it reports a failed `config` step
 in the selected output format and stops before API verification.
 
@@ -76,7 +76,7 @@ case.
 `web login` saves only browser flags supplied explicitly. With no browser flags,
 it launches using the effective runtime settings without changing the file.
 An explicit `--browser` clears an inherited browser-application override for
-both this launch and saved settings, unless `--browser-app` is also supplied.
+both this launch and saved settings.
 
 ### Web Player browser names
 
@@ -85,7 +85,6 @@ form. For example, `Google Chrome`, `google-chrome` and `google_chrome` all
 save as `chrome`. Existing aliases work without rewriting your file. Custom
 app names keep their capitalization.
 
-For a Chromium-based app, supply its macOS name directly or pair `chromium`
-with an explicit app, as in `pocketcastsctl web login --browser chromium --browser-app "Chromium"`.
+For a Chromium-based app, supply its macOS name directly.
 
 [All guides](../README.md#docs) · [Quick start](../README.md#quick-start)

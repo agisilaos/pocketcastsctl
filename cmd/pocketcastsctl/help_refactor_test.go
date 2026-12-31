@@ -14,8 +14,8 @@ func TestWebStatusHelpIncludesDetails(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit code = %d, want 0; stderr=%q", code, stderr)
 	}
-	if !strings.Contains(stdout, "--details") {
-		t.Fatalf("stdout missing --details: %q", stdout)
+	if !strings.Contains(stdout, "--browser") {
+		t.Fatalf("stdout missing --browser: %q", stdout)
 	}
 	if !strings.Contains(stdout, "--json|--plain") {
 		t.Fatalf("stdout does not mark output modes as exclusive: %q", stdout)

@@ -197,7 +197,7 @@ func probeNowAPI(ctx context.Context, cfg config.Config, opts NowOptions, manage
 	return newAuthCheck(cfg, managerOpts).probe(ctx, policy)
 }
 
-// SuggestedCommands returns arguments for the interactive picker. The strings
+// SuggestedCommands describes actions for dashboard consumers. The strings
 // in the JSON report are for display only and never parsed for execution.
 func (s NowSnapshot) SuggestedCommands() [][]string {
 	// At most two authentication, one local and one queue action.

@@ -113,7 +113,7 @@ func (cli invocation) runConfigSet(args []string) int {
 	target := cli.newBrowserTarget(args[1], "", cfg.URLContains)
 	if err := target.Validate(); err != nil {
 		fmt.Fprintln(cli.stderr, "config set:", err)
-		fmt.Fprintln(cli.stderr, "next:", cli.cliCommand("web login --browser chromium --browser-app <name>"))
+		fmt.Fprintln(cli.stderr, "next:", cli.cliCommand("web login --browser chrome"))
 		return 2
 	}
 	if err := target.applicationError(); err != nil {

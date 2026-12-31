@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"flag"
 	"fmt"
 
 	"pocketcastsctl/internal/config"
@@ -10,11 +9,9 @@ import (
 )
 
 func (cli invocation) runPlay(args []string, cfg config.Config, ctx context.Context) int {
-	fs := cli.commandFlags("play")
+	fs := cli.commandFlags("web play")
 	web := newWebControlFlags(cfg)
 	web.register(fs)
-	webBase := fs.String("web-base", "https://play.pocketcasts.com", "web player base URL")
-	search := fs.String("search", "", "filter by title (use index:N for a displayed position, bare result numbers must be unambiguous)")
 	dryRun := fs.Bool("dry-run", false, "read Up Next and print the matched title and UUID without opening the player")
 	if ok, code := cli.parseWebFlagsOrExit(fs, args, &web.browserApp); !ok {
 		return code
@@ -30,7 +27,7 @@ func (cli invocation) runPlay(args []string, cfg config.Config, ctx context.Cont
 		return 1
 	}
 	queue := playbackOccurrences(snapshot.Episodes)
-	candidates := titleMatches(queue, *search, 0)
+	candidates := queue
 	if len(candidates) == 0 {
 		fmt.Fprintln(cli.stderr, "play: no episodes matched")
 		return 1
@@ -56,48 +53,33 @@ func (cli invocation) runPlay(args []string, cfg config.Config, ctx context.Cont
 		opCtx, stop = cli.queueOperationContext(ctx)
 		defer stop()
 	}
-	return cli.playEpisodeInWebPlayer(opCtx, web, *webBase, target.Episode)
+	return cli.playEpisodeInWebPlayer(opCtx, web, episodeWebBase, target.Episode)
 }
 
-func (cli invocation) runPick(args []string, cfg config.Config, ctx context.Context) int {
-	fs := cli.commandFlags("pick")
+func (cli invocation) runPick(args []string, cfg config.Config, ctx context.Context, local bool) int {
+	name := "pick"
+	if !local {
+		name = "web pick"
+	}
+	fs := cli.commandFlags(name)
 	web := newWebControlFlags(cfg)
-	web.register(fs)
-	webBase := fs.String("web-base", "https://play.pocketcasts.com", "web player base URL")
-	var filters pickerFilters
-	filters.register(fs)
-	local := fs.Bool("local", false, "play on this Mac instead of in the Web Player")
-	fromStart := fs.Bool("from-start", false, "start at the beginning (requires --local)")
-	idOnly := fs.Bool("id-only", false, "write only the selected UUID to stdout and skip Web Player playback")
+	var search string
+	fs.StringVar(&search, "search", "", "filter by title")
+	var fromStart bool
+	if local {
+		fs.BoolVar(&fromStart, "from-start", false, fromStartHelp)
+	} else {
+		web.register(fs)
+	}
 	if ok, code := cli.parseWebFlagsOrExit(fs, args, &web.browserApp); !ok {
 		return code
 	}
 	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 0); !ok {
 		return code
 	}
-	if filters.conflict() {
-		fmt.Fprintln(cli.stderr, "pick: use only one of --unplayed or --in-progress")
-		return 2
-	}
-
-	browserOption := false
-	fs.Visit(func(f *flag.Flag) {
-		switch f.Name {
-		case "browser", "browser-app", "url-contains", "web-base":
-			browserOption = true
-		}
-	})
-	if *local && *idOnly || (*local || *idOnly) && browserOption {
-		cli.errln("pick: choose one of --local, --id-only or Web Player options")
-		return 2
-	}
-	if *fromStart && !*local {
-		cli.errln("pick: --from-start requires --local")
-		return 2
-	}
 	var snapshot pocketcasts.UpNextSnapshot
 	var ok bool
-	if *local {
+	if local {
 		snapshot, ok = cli.loadLocalPlaybackQueue(cfg, fs.Name())
 	} else {
 		snapshot, ok = cli.loadWebPlaybackQueue(ctx, cfg, fs.Name())
@@ -105,20 +87,17 @@ func (cli invocation) runPick(args []string, cfg config.Config, ctx context.Cont
 	if !ok {
 		return 1
 	}
-	chosen, err := cli.pickQueueEpisode(snapshot, filters, pickerMenu{local: *local, fromStart: *fromStart, idOnly: *idOnly, snapshot: snapshot})
+	chosen, err := cli.pickQueueEpisode(snapshot, search, pickerMenu{local: local, fromStart: fromStart, snapshot: snapshot})
 	if err != nil {
 		cli.errf("pick: %v\n", err)
 		return 1
 	}
-	if *idOnly {
-		return cli.renderEpisodeUUIDs("pick", chosen.Episode.UUID)
-	}
-	if *local {
-		return cli.playLocalEpisode(chosen.Episode, localStartOffset(snapshot, chosen.Episode, *fromStart))
+	if local {
+		return cli.playLocalEpisode(chosen.Episode, localStartOffset(snapshot, chosen.Episode, fromStart))
 	}
 	playCtx, playCancel := cli.queueOperationContext(ctx)
 	defer playCancel()
-	return cli.playEpisodeInWebPlayer(playCtx, web, *webBase, chosen.Episode)
+	return cli.playEpisodeInWebPlayer(playCtx, web, episodeWebBase, chosen.Episode)
 }
 
 func (cli invocation) loadWebPlaybackQueue(ctx context.Context, cfg config.Config, command string) (pocketcasts.UpNextSnapshot, bool) {

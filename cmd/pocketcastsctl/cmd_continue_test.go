@@ -62,9 +62,9 @@ func TestContinueMultipleNeedsChoice(t *testing.T) {
 	cli := newInvocation("pocketcastsctl")
 
 	calls := cli.continueFixture(t, continueMany)
-	for _, args := range [][]string{{"continue"}, {"continue", "--local"}} {
+	for _, args := range [][]string{{"web", "continue"}, {"continue"}} {
 		code, out, stderr := cli.runForTest(t, args, "2\n")
-		hint := "pocketcastsctl " + strings.Join(args, " ") + " in a terminal"
+		hint := "pc " + strings.Join(args, " ") + " in a terminal"
 		if code != 2 || out != "" || !strings.Contains(stderr, "multiple unfinished") || !strings.Contains(stderr, hint) {
 			t.Fatalf("%v: %d %q %q", args, code, out, stderr)
 		}
@@ -83,11 +83,11 @@ func TestContinueRoutesAndCompatibility(t *testing.T) {
 
 	calls := cli.continueFixture(t, continueOne)
 	for _, tc := range []struct{ args, want string }{
-		{"continue --dry-run", "Web Player"},
-		{"continue --browser safari --dry-run", "Web Player"},
-		{"continue --local --dry-run", "local audio (requires mpv)"},
-		{"play 1 --dry-run", "in web player: One"},
-		{"play --local 1 --dry-run", "[from 1:35]"},
+		{"web continue --dry-run", "Web Player"},
+		{"web continue --browser safari --dry-run", "Web Player"},
+		{"continue --dry-run", "local audio (requires mpv)"},
+		{"web play 1 --dry-run", "in web player: One"},
+		{"play 1 --dry-run", "[from 1:35]"},
 	} {
 		code, out, stderr := cli.runForTest(t, strings.Fields(tc.args), "")
 		if code != 0 || stderr != "" || !strings.Contains(out, tc.want) || !strings.Contains(out, "One") {
@@ -99,12 +99,12 @@ func TestContinueRoutesAndCompatibility(t *testing.T) {
 	}
 	var seen string
 	cli.applicationAvailable = func(app string) bool { seen = app; return false }
-	code, _, stderr := cli.runForTest(t, []string{"continue", "--browser", "safari"}, "")
+	code, _, stderr := cli.runForTest(t, []string{"web", "continue", "--browser", "safari"}, "")
 	if code != 1 || !strings.Contains(stderr, "Safari") {
 		t.Fatalf("browser %q: %d %q", seen, code, stderr)
 	}
 	seen = ""
-	code, _, stderr = cli.runForTest(t, []string{"continue", "--local"}, "")
+	code, _, stderr = cli.runForTest(t, []string{"continue"}, "")
 	if code != 1 || seen != "" || !strings.Contains(stderr, "mpv") {
 		t.Fatalf("local %q: %d %q", seen, code, stderr)
 	}
@@ -117,16 +117,16 @@ func TestContinueValidatesBeforeFetching(t *testing.T) {
 	cli := newInvocation("pocketcastsctl")
 
 	calls := cli.continueFixture(t, continueOne)
-	for _, args := range []string{"continue 1", "continue --local --browser chrome", "continue --web-base=x --local"} {
+	for _, args := range []string{"web continue 1", "continue --browser chrome", "web continue --web-base=x --local"} {
 		if code, _, _ := cli.runForTest(t, strings.Fields(args), ""); code != 2 {
 			t.Fatalf("%s: %d", args, code)
 		}
 	}
-	code, out, stderr := cli.runForTest(t, []string{"continue", "--from-start"}, "")
-	if code != 2 || out != "" || !strings.HasPrefix(stderr, "flag provided but not defined: -from-start\nUsage of continue:\n") {
+	code, out, stderr := cli.runForTest(t, []string{"web", "continue", "--from-start"}, "")
+	if code != 2 || out != "" || !strings.HasPrefix(stderr, "flag provided but not defined: -from-start\nUsage of web continue:\n") {
 		t.Errorf("unknown flag: exit %d, stdout %q, stderr %q", code, out, stderr)
 	}
-	for _, args := range []string{"help continue", "continue --help", "continue --local --help"} {
+	for _, args := range []string{"help continue", "web continue --help", "continue --help"} {
 		code, out, stderr := cli.runForTestWithRunner(t, strings.Fields(args), "", func(cli invocation, a []string) int {
 			return cli.runWithConfigLoader(a, func() (config.Config, error) { t.Fatal("loaded config"); return config.Config{}, nil })
 		})
@@ -148,7 +148,7 @@ func TestContinueNoProgress(t *testing.T) {
 		t.Run(tc.offset, func(t *testing.T) {
 			cli := newInvocation("pocketcastsctl")
 			cli.continueFixture(t, strings.Replace(continueOne, "95", tc.offset, 1))
-			for _, args := range [][]string{{"continue"}, {"continue", "--local"}} {
+			for _, args := range [][]string{{"web", "continue"}, {"continue"}} {
 				code, out, stderr := cli.runForTest(t, args, "")
 				if code != 1 || out != "" || !strings.Contains(stderr, tc.want) {
 					t.Fatalf("%v: %d %q %q", args, code, out, stderr)
@@ -175,7 +175,7 @@ func TestContinueRejectsPartialResponses(t *testing.T) {
 				w.WriteHeader(tc.status)
 				fmt.Fprint(w, continueOne)
 			})
-			for _, args := range [][]string{{"continue", "--dry-run"}, {"continue", "--local", "--dry-run"}} {
+			for _, args := range [][]string{{"web", "continue", "--dry-run"}, {"continue", "--dry-run"}} {
 				before := calls.Load()
 				code, out, stderr := cli.runForTest(t, args, "")
 				if code != 1 || out != "" || !strings.Contains(stderr, "complete response") {
@@ -235,14 +235,14 @@ func TestContinueMissingURLKeepsLocalState(t *testing.T) {
 	if err := os.WriteFile(config.StatePath(), []byte("existing"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	code, out, stderr := cli.runForTest(t, []string{"continue", "--local"}, "")
+	code, out, stderr := cli.runForTest(t, []string{"continue"}, "")
 	if code != 1 || out != "" || !strings.Contains(stderr, "missing audio URL") || strings.Contains(stderr, "--raw") {
 		t.Fatal(code, out, stderr)
 	}
 	if b, err := os.ReadFile(config.StatePath()); err != nil || string(b) != "existing" {
 		t.Fatal("state changed", err)
 	}
-	code, _, stderr = cli.runForTest(t, []string{"continue", "--browser", "safari"}, "")
+	code, _, stderr = cli.runForTest(t, []string{"web", "continue", "--browser", "safari"}, "")
 	if code != 1 || !strings.Contains(stderr, "Safari") {
 		t.Fatal("web player unexpectedly required an audio URL", stderr)
 	}
@@ -250,11 +250,11 @@ func TestContinueMissingURLKeepsLocalState(t *testing.T) {
 
 func TestPlaybackDryRunOutputFailure(t *testing.T) {
 	for _, tc := range []struct{ command, queue, prefix string }{
-		{"local play 1 --dry-run", continueOne, "dry-run: would play local audio: One (" + continueA + ") [from 1:"},
-		{"play --local 1 --from-start --dry-run", continueOne, "dry-run: would play local audio: One (" + continueA[:8]},
-		{"play 1 --dry-run", continueOne, "dry-run: would play in web player: One (" + continueA[:8]},
-		{"continue --dry-run", continueMany, "dry-run: continue with Web Player\n 2. \"First\"  [saved 1:"},
-		{"continue --local --dry-run", continueMany, "dry-run: continue with local audio (requires mpv)\n 2. \"First"},
+		{"play 1 --dry-run", continueOne, "dry-run: would play local audio: One (" + continueA + ") [from 1:"},
+		{"play 1 --from-start --dry-run", continueOne, "dry-run: would play local audio: One (" + continueA[:8]},
+		{"web play 1 --dry-run", continueOne, "dry-run: would play in web player: One (" + continueA[:8]},
+		{"web continue --dry-run", continueMany, "dry-run: continue with Web Player\n 2. \"First\"  [saved 1:"},
+		{"continue --dry-run", continueMany, "dry-run: continue with local audio (requires mpv)\n 2. \"First"},
 	} {
 		t.Run(tc.command, func(t *testing.T) {
 			cli := newInvocation("pc")

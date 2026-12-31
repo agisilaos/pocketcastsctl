@@ -10,8 +10,8 @@ func TestPickerTrimsEpisodeUUID(t *testing.T) {
 		t.Run(key, func(t *testing.T) {
 			cli := newInvocation("pocketcastsctl")
 			cli.continueFixture(t, `{"episodes":[{"`+key+`":"  `+continueA+`\n","title":"First"}]}`)
-			code, out, stderr := cli.runForTest(t, []string{"pick", "--id-only"}, "1\n")
-			if code != 0 || out != continueA+"\n" {
+			code, out, stderr := cli.runForTest(t, []string{"web", "play", "1", "--dry-run"}, "1\n")
+			if code != 0 || !strings.Contains(out, "("+continueA+")") {
 				t.Fatalf("want one clean episode ID, got exit %d out=%q stderr=%q", code, out, stderr)
 			}
 		})

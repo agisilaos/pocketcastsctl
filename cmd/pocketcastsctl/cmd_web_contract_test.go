@@ -42,48 +42,10 @@ func TestWebLeavesAcceptOnlyTheirDocumentedFlags(t *testing.T) {
 		wantControllerOptions *browsercontrol.Options
 		wantApplicationName   string
 	}
-	tests := []webCase{
-		{
-			name:                "login",
-			args:                []string{"web", "login", "--browser", "custom", "--browser-app", "Test Browser", "--url", "https://example.com"},
-			wantApplicationName: "Test Browser",
-		},
-		{
-			name: "play",
-			args: []string{"web", "play", "--browser", "safari", "--browser-app", "Safari Test", "--url-contains", "player.example"},
-			wantControllerOptions: &browsercontrol.Options{
-				Browser:     "safari",
-				BrowserApp:  "Safari Test",
-				URLContains: "player.example",
-			},
-		},
-		{
-			name: "status details plain",
-			args: []string{"web", "status", "--details", "--plain", "--url-contains", "status.example"},
-			wantControllerOptions: &browsercontrol.Options{
-				Browser:     "chrome",
-				URLContains: "status.example",
-			},
-		},
-		{
-			name: "status details json",
-			args: []string{"web", "status", "--details", "--json"},
-			wantControllerOptions: &browsercontrol.Options{
-				Browser:     "chrome",
-				URLContains: "pocketcasts.com",
-			},
-		},
+	tests := []webCase{{name: "login", args: []string{"web", "login", "--browser", "safari"}, wantApplicationName: "Safari"}}
+	for _, action := range []string{"resume", "pause", "status --plain", "status --json"} {
+		tests = append(tests, webCase{name: action, args: strings.Fields("web " + action + " --browser safari"), wantControllerOptions: &browsercontrol.Options{Browser: "safari", URLContains: "pocketcasts.com"}})
 	}
-
-	for _, action := range []string{"pause", "toggle"} {
-		needle := action + ".example"
-		tests = append(tests, webCase{
-			name:                  action,
-			args:                  []string{"web", action, "--url-contains", needle},
-			wantControllerOptions: &browsercontrol.Options{Browser: "chrome", URLContains: needle},
-		})
-	}
-
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			probe := cli.installWebRuntimeProbe(t)
@@ -128,14 +90,14 @@ func TestWebLeavesRejectUsageBeforeRuntimeSetup(t *testing.T) {
 	}{
 		{name: "login extra argument", args: []string{"web", "login", "extra"}, wantStderr: "usage: pocketcastsctl web login"},
 		{name: "login wrong flag", args: []string{"web", "login", "--url-contains", "player"}, wantStderr: "flag provided but not defined"},
-		{name: "play extra argument", args: []string{"web", "play", "extra"}, wantStderr: "usage: pocketcastsctl web play"},
+		{name: "play extra argument", args: []string{"web", "play", "1", "extra"}, wantStderr: "usage: pocketcastsctl web play"},
 		{name: "play with details", args: []string{"web", "play", "--details"}, wantStderr: "flag provided but not defined"},
 		{name: "play wrong flag", args: []string{"web", "play", "--json"}, wantStderr: "flag provided but not defined"},
 		{name: "pause extra argument", args: []string{"web", "pause", "extra"}, wantStderr: "usage: pocketcastsctl web pause"},
 		{name: "pause wrong flag", args: []string{"web", "pause", "--plain"}, wantStderr: "flag provided but not defined"},
-		{name: "toggle extra argument", args: []string{"web", "toggle", "extra"}, wantStderr: "usage: pocketcastsctl web toggle"},
-		{name: "toggle wrong flag", args: []string{"web", "toggle", "--details"}, wantStderr: "flag provided but not defined"},
-		{name: "action trailing unknown flag", args: []string{"web", "play", "extra", "--bogus"}, wantStderr: "flag provided but not defined"},
+		{name: "resume extra argument", args: []string{"web", "resume", "extra"}, wantStderr: "usage: pocketcastsctl web resume"},
+		{name: "resume wrong flag", args: []string{"web", "resume", "--details"}, wantStderr: "flag provided but not defined"},
+		{name: "action trailing unknown flag", args: []string{"web", "play", "1", "extra", "--bogus"}, wantStderr: "flag provided but not defined"},
 		{name: "status extra argument", args: []string{"web", "status", "extra"}, wantStderr: "usage: pocketcastsctl web status"},
 		{name: "status conflicting output", args: []string{"web", "status", "--json", "--plain"}, wantStderr: "web status: use only one of --json or --plain"},
 		{name: "status wrong flag", args: []string{"web", "status", "--url", "https://example.com"}, wantStderr: "flag provided but not defined"},
@@ -176,11 +138,11 @@ func TestWebLeafHelpAvoidsRuntimeSetup(t *testing.T) {
 		wantFlag  string
 		avoidFlag string
 	}{
-		{leaf: "login", wantFlag: "-url", avoidFlag: "-url-contains"},
-		{leaf: "play", wantFlag: "-url-contains", avoidFlag: "-json"},
-		{leaf: "pause", wantFlag: "-url-contains", avoidFlag: "-json"},
-		{leaf: "toggle", wantFlag: "-url-contains", avoidFlag: "-json"},
-		{leaf: "status", wantFlag: "-details"},
+		{leaf: "login", wantFlag: "-browser", avoidFlag: "-url-contains"},
+		{leaf: "play", wantFlag: "-browser", avoidFlag: "-json"},
+		{leaf: "pause", wantFlag: "-browser", avoidFlag: "-json"},
+		{leaf: "resume", wantFlag: "-browser", avoidFlag: "-json"},
+		{leaf: "status", wantFlag: "-browser"},
 	}
 
 	for _, tt := range tests {

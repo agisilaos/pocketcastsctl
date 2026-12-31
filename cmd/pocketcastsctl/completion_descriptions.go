@@ -19,7 +19,6 @@ var completionTopics = map[string]string{
 	"auth":                 "Manage the API session.",
 	"config":               "Inspect and change saved settings.",
 	"help":                 "Look up commands, flags and examples offline.",
-	"local":                "Control local audio playback.",
 	"queue":                "List Up Next or choose a queue command.",
 	"web":                  "Control the Web Player in a browser.",
 	"version":              "Show build information.",
@@ -31,12 +30,6 @@ var completionTopics = map[string]string{
 }
 
 func completionTopic(path string) string {
-	if target := playbackShortcuts[path]; target != "" {
-		return target
-	}
-	if name, ok := strings.CutSuffix(path, " --local"); ok && hasLocalVariant(name) {
-		return "local " + name
-	}
 	return path
 }
 
@@ -58,7 +51,7 @@ func layoutKeyNotes() map[string]string {
 		"podcast":             "Podcast ID for an episode or a group of queue entries.",
 		"scope":               "Access scope of the API session.",
 		"source":              "Credential origin or the layer supplying a setting.",
-		"state":               "Web Player state, keyed when --details is selected.",
+		"state":               "Web Player state as a single line.",
 		"status":              "Operation result, diagnostic outcome or local player state.",
 		"title":               "Episode title or diagnostic label.",
 	}

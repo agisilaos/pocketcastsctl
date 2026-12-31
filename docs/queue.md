@@ -12,13 +12,13 @@ Run `pocketcastsctl queue shows --top 5` to see which podcasts have the most ent
 
 This path calls Pocket Casts’ private API (`up_next/list`, `up_next/play_next`, and `up_next/remove`) with the active API session.
 
-If Up Next is empty, add an episode in Pocket Casts and run `pocketcastsctl queue` again. Human listings distinguish an empty queue from a search with no matches. Both produce `[]` in JSON and zero rows in plain output. Once an episode is listed, use its number with `play --local` for this Mac or `play` for a signed-in Web Player tab.
+If Up Next is empty, add an episode in Pocket Casts and run `pocketcastsctl queue` again. Human listings distinguish an empty queue from a search with no matches. Both produce `[]` in JSON and zero rows in plain output. Once an episode is listed, use its number with `play` for this Mac or `web play` for a signed-in Web Player tab.
 
 ```bash
 pocketcastsctl auth verify
 pocketcastsctl queue
 pocketcastsctl play 1 --dry-run
-pocketcastsctl pick --in-progress --recent --id-only
+pc pick --search Design
 ```
 
 In v0.5.0, if a playback or `continue` preview fails to write
@@ -29,41 +29,17 @@ Search results keep the original queue positions. If you see a match at position
 
 ```bash
 pocketcastsctl queue --search "Design"
-pocketcastsctl play index:7 --search "Design" --dry-run
+pocketcastsctl play index:7 --dry-run
 ```
 
 ## Choose an episode interactively
 
-In the numbered picker, press Enter without a number to cancel. The prompt
-identifies the player or asks for the episode ID selection. Local choices
-show whether they start from the beginning or resume at a saved position.
-Use `pick --local --from-start` to ignore progress.
-
-Use the arrow keys to select an episode in `fzf`. If `fzf` is unavailable or fails, the CLI falls back to a numbered prompt. Pressing Escape or Ctrl-C in `fzf` cancels the command without opening the fallback prompt.
-
-With `pick --id-only`, stdout contains only the selected UUID.
-The fallback menu and prompt go to stderr. Both pickers keep
-each episode on one line even when its title contains line breaks.
-
-In v0.5.0, if the numbered menu or prompt cannot be written in full,
-`pick` and `pick --local` stop before reading your choice.
-They print no UUID and start no playback.
-
-Time spent choosing an episode or confirming
-removal does not count against the [next operation’s time limit](#up-next-read-retries).
-
-Picker filters:
-
-- `--recent`: sort episodes by publish time (newest first)
-- `--unplayed`: only episodes without saved progress
-- `--in-progress`: only episodes with saved progress
-
-These are available on both `pick` and `pick --local`.
+Use `pc pick` for this Mac or `pc web pick` for the browser. Both support `--search`. In the numbered picker press Enter to cancel. A failed menu write stops selection. Use `pc pick --from-start` to ignore progress. For filters and episode IDs, use `pc queue --json`.
 
 ## Play by position
 
-In a terminal, `play 1 --dry-run` shows the Web Player target and position.
-`play --local 1 --dry-run` shows the start time and any mpv requirement.
+In a terminal, `web play 1 --dry-run` shows the Web Player target and position.
+`play 1 --dry-run` shows the start time and any mpv requirement.
 A missing audio URL exits 1 for local previews. Neither preview starts audio.
 
 ```bash
@@ -94,7 +70,7 @@ The CLI exits 1 in these cases before printing positions or starting playback.
 
 ### Saved playback positions
 
-Local playback and picker filters match episode IDs regardless of case and
+Local playback and queue filters match episode IDs regardless of case and
 ignore records with conflicting IDs. They distinguish three cases.
 
 - With no positive saved position, the episode matches `--unplayed`.
@@ -159,7 +135,7 @@ A token refresh and its replay count as part of one list attempt.
 | Up Next read | Time limit | Maximum list attempts | Initial backoff |
 | --- | ---: | ---: | ---: |
 | Queue listing, selection and `continue` | 15 s | 3 | 200 ms |
-| `local play` and `pick --local` | 20 s | 1 | — |
+| `play` and `pick` | 20 s | 1 | — |
 | `now` | 6 s | 1 | — |
 | `auth verify`, setup verification and doctor verification | 8 s | 3 | 200 ms |
 
@@ -179,7 +155,7 @@ POCKETCASTS_UP_NEXT_CACHE=1 pocketcastsctl queue --search news
 POCKETCASTS_UP_NEXT_CACHE=1 pocketcastsctl now
 ```
 
-Listings and dashboards use separate snapshots. Edits on another device or a server-side session revocation can take up to five seconds to appear. Unset the variable for a live read. Watch and interactive modes, auth checks, pickers, playback and mutations always use live data. A displayed index may change before you play it.
+Listings and dashboards use separate snapshots. Edits on another device or a server-side session revocation can take up to five seconds to appear. Unset the variable for a live read. Watch mode, auth checks, pickers, playback and mutations always use live data. A displayed index may change before you play it.
 
 Each read resolves credentials normally. Snapshots are encrypted and bound to the active credential, API endpoint, request headers and config profile. Two private files under `pocketcastsctl-upnext-v1` in the user cache directory can remain on disk after expiry. Hits never extend the deadline. The CLI invalidates snapshots on queue writes, session changes and rejected credentials. Missing, unsafe, corrupt or expired entries fall back to the API. Only complete, recognized lists up to 2 MiB with compatible HTTP caching directives are eligible.
 
@@ -188,7 +164,7 @@ Each read resolves credentials normally. Snapshots are encrypted and bound to th
 ```bash
 pocketcastsctl queue --search "Design"
 pocketcastsctl play "Design Engineering" --dry-run
-pocketcastsctl play --local "Design Engineering"
+pocketcastsctl play "Design Engineering"
 pocketcastsctl play "title:1984"
 ```
 
@@ -197,20 +173,7 @@ then a substring. For multiple matches, choose a displayed queue position
 in the terminal or press Enter to cancel. Dry runs and redirected commands
 report ambiguous matches without prompting or starting playback.
 
-Filtered listings keep original queue positions. Use `play index:7 --search Design`
-to require that queue position 7 matches, or `play --local index:7` for local
-playback. Both players and their pickers require a complete Up Next response
-with an explicit queue. Metadata alone cannot establish which episodes belong
-to the queue.
-
-**Migrating scripts from v0.2.0** — Filtered text and `--plain` listings now
-print the original position in column one. With `play --search`, a bare number
-still selects a search result unless it also labels a different matching queue
-position. This applies even when the same episode appears twice.
-
-For example, if the matches are at positions 2 and 3, `play 1 --search Design`
-selects position 2. `play 2 --search Design` exits with status 2 because it could
-mean either position. Use `index:2` or `index:3` to choose explicitly.
+Filtered listings keep original queue positions. Use `pc play index:7` or `pc web play index:7` for the seventh queue item. Both require a complete Up Next response.
 
 Queue positions can change between commands. For automation, pass
 `id:<uuid>` using the full UUID from `queue --json` when possible. A UUID or

@@ -35,7 +35,7 @@ func TestWebStatusDetailsRendersHumanSnapshot(t *testing.T) {
 	cli := newInvocation("pocketcastsctl")
 	cli.setupWebActionFakeOsa(t, richWebPlaybackSnapshotJSON)
 
-	code, stdout, stderr := cli.runForTest(t, []string{"web", "status", "--details"}, "")
+	code, stdout, stderr := cli.runForTest(t, []string{"web", "status"}, "")
 	if code != 0 {
 		t.Fatalf("exit code = %d, want 0; stderr=%q", code, stderr)
 	}
@@ -50,12 +50,11 @@ func TestWebStatusDetailsRendersHumanSnapshot(t *testing.T) {
 	}
 }
 
-func TestWebStatusDefaultOutputRemainsStateOnly(t *testing.T) {
+func TestWebStatusPlainOutputRemainsStateOnly(t *testing.T) {
 	cli := newInvocation("pocketcastsctl")
 	cli.setupWebActionFakeOsa(t, richWebPlaybackSnapshotJSON)
 
 	for _, args := range [][]string{
-		{"web", "status"},
 		{"web", "status", "--plain"},
 	} {
 		code, stdout, stderr := cli.runForTest(t, args, "")
@@ -65,28 +64,6 @@ func TestWebStatusDefaultOutputRemainsStateOnly(t *testing.T) {
 		if stdout != "playing\n" {
 			t.Fatalf("%v output = %q, want state token only", args, stdout)
 		}
-	}
-}
-
-func TestWebStatusDetailsRendersPlainSnapshot(t *testing.T) {
-	cli := newInvocation("pocketcastsctl")
-	cli.setupWebActionFakeOsa(t, richWebPlaybackSnapshotJSON)
-
-	code, stdout, stderr := cli.runForTest(t, []string{"web", "status", "--details", "--plain"}, "")
-	if code != 0 {
-		t.Fatalf("exit code = %d, want 0; stderr=%q", code, stderr)
-	}
-	want := strings.Join([]string{
-		"state\tplaying",
-		"episode_title\tEpisode 7",
-		"podcast_title\tThe Podcast",
-		"position_seconds\t754",
-		"duration_seconds\t2700",
-		"progress_percent\t27.9",
-		"",
-	}, "\n")
-	if stdout != want {
-		t.Fatalf("unexpected plain details output\n--- want ---\n%s--- got ---\n%s", want, stdout)
 	}
 }
 
@@ -133,7 +110,7 @@ func TestWebStatusPartialSnapshotPreservesState(t *testing.T) {
 		t.Fatalf("partial JSON must omit unavailable details: %#v", payload)
 	}
 
-	code, stdout, stderr = cli.runForTest(t, []string{"web", "status", "--details"}, "")
+	code, stdout, stderr = cli.runForTest(t, []string{"web", "status"}, "")
 	if code != 0 {
 		t.Fatalf("details exit code = %d, want 0; stderr=%q", code, stderr)
 	}
@@ -145,28 +122,12 @@ func TestWebStatusPartialSnapshotPreservesState(t *testing.T) {
 		}
 	}
 
-	code, stdout, stderr = cli.runForTest(t, []string{"web", "status", "--details", "--plain"}, "")
-	if code != 0 {
-		t.Fatalf("plain details exit code = %d, want 0; stderr=%q", code, stderr)
-	}
-	for _, want := range []string{
-		"state\tpaused\n",
-		"episode_title\tunknown\n",
-		"podcast_title\tunknown\n",
-		"position_seconds\tunknown\n",
-		"duration_seconds\tunknown\n",
-		"progress_percent\tunknown\n",
-	} {
-		if !strings.Contains(stdout, want) {
-			t.Fatalf("partial plain details missing %q:\n%s", want, stdout)
-		}
-	}
 }
 
 func TestWebTextOutputFailure(t *testing.T) {
 	for _, tc := range []struct{ command, reply, prefix string }{
-		{"web status", richWebPlaybackSnapshotJSON, "play"},
-		{"web status --details", richWebPlaybackSnapshotJSON, "Playing · Episode 7\nThe Podcas"},
+		{"web status --plain", richWebPlaybackSnapshotJSON, "play"},
+		{"web status", richWebPlaybackSnapshotJSON, "Playing · Episode 7\nThe Podcas"},
 	} {
 		t.Run(tc.command, func(t *testing.T) {
 			cli := newInvocation("pc")

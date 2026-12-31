@@ -80,70 +80,43 @@ You'll see a numbered list of episodes. In a terminal, [podcast names](docs/queu
 
 ### Start listening
 
-Choose one player. Both examples start the first episode in your current queue. Check the list again if you’ve changed it on another device.
-
-**Play on your Mac**
-
-[Install `mpv`](docs/playback.md#local-playback) to resume an episode at its saved position. Without it, the CLI leaves playback unchanged when it finds a consistent saved position. To start over, use `pocketcastsctl play --local 1 --from-start`.
+Playback defaults to this Mac. Preview a queue position first, then start audio.
 
 ```sh
-pocketcastsctl play --local 1
-```
-
-**Play in your browser**
-
-Open your signed-in [Pocket Casts tab](https://play.pocketcasts.com/) first. If the result is unclear, check the player before retrying.
-
-```sh
+pocketcastsctl play 1 --dry-run
 pocketcastsctl play 1
 ```
 
-<details>
-<summary>Watch a local playback example</summary>
+For browser playback, sign into the Web Player separately.
 
-![List Up Next, play episode 2 locally, pause it and resume playback](docs/assets/terminal.gif)
-
-</details>
+```sh
+pocketcastsctl web login
+pocketcastsctl web play 1
+```
 
 ### Continue listening
 
-Preview unfinished episodes and their saved positions without starting playback.
+Use `resume` to unpause the current player. Use [continue](docs/playback.md#continue-listening) to find unfinished episodes in Up Next. Local seeking requires `mpv`.
 
 ```sh
 pocketcastsctl continue --dry-run
-```
-
-Without `--dry-run`, one match starts immediately. With several matches, choose a queue number or press Enter to cancel. To resume in your signed-in Web Player, run the following command.
-
-```sh
 pocketcastsctl continue
+pocketcastsctl web continue
 ```
-
-To resume on your Mac, [install `mpv`](docs/playback.md#local-playback) first.
-
-```sh
-pocketcastsctl continue --local
-```
-
-See [how saved progress is checked](docs/playback.md#continue-listening) if your queue changes while you choose.
-
-<a name="everyday-shortcuts"></a>
 
 ### Everyday commands
 
-Add `pocketcastsctl` before each command. For example, `pocketcastsctl pause --local` pauses playback on your Mac.
+| Task | This Mac | Web Player |
+| --- | --- | --- |
+| Play a queue entry | `pc play 3` | `pc web play 3` |
+| Choose by title | `pc pick --search Design` | `pc web pick --search Design` |
+| Find unfinished episodes | `pc continue` | `pc web continue` |
+| Pause | `pc pause` | `pc web pause` |
+| Resume | `pc resume` | `pc web resume` |
+| Check status | `pc status` | `pc web status` |
+| Stop | `pc stop` | Use the browser |
 
-| Action | Web Player | Local playback |
-|---|---|---|
-| Play episode 3 | `play 3` | `play --local 3` |
-| Continue listening | `continue` | `continue --local` |
-| Choose an episode | `pick` | `pick --local` |
-| Pause | `pause` | `pause --local` |
-| Resume | `web play` | `resume` |
-| Check status | `status` | `status --local` |
-| Stop | — | `stop` |
-
-The [shortcuts](docs/playback.md#everyday-shortcuts) `play`, `pause` and `status` default to the Web Player. Put `--local` immediately after the command to target your Mac. The longer `web` and `local` commands still work.
+[Set up the optional pc alias](#optional-pc-alias) or replace `pc` with `pocketcastsctl`.
 
 <a name="now-playing-cockpit"></a>
 
@@ -174,10 +147,10 @@ pocketcastsctl play "Design Engineering" --dry-run
 To play that episode on your Mac, run the following command.
 
 ```sh
-pocketcastsctl play --local "Design Engineering"
+pocketcastsctl play "Design Engineering"
 ```
 
-Filtered results keep their original queue numbers. Use `index:7` for position 7 or [select by title or ID](docs/queue.md#select-an-episode-by-title-or-id). To [choose interactively](docs/queue.md#choose-an-episode-interactively), use `pocketcastsctl pick --unplayed` or `pocketcastsctl pick --in-progress` for Web Player playback.
+Filtered results keep their original queue numbers. Use `index:7` for position 7 or [select by title or ID](docs/queue.md#select-an-episode-by-title-or-id). To [choose interactively](docs/queue.md#choose-an-episode-interactively), use `pc pick` or `pc web pick`.
 
 <a name="up-next-read-retries"></a>
 <a name="optional-cache-for-repeated-reads"></a>
@@ -217,14 +190,14 @@ Safari, Google Chrome and Dia have dedicated adapters. Arc, Brave and Edge have 
 To save Safari as the default browser, run `pocketcastsctl config set browser safari`. Check the open Web Player tab with this command.
 
 ```sh
-pocketcastsctl web status --details
+pocketcastsctl web status
 ```
 
 <a name="playback-local-no-browser"></a>
 
 ### Local playback
 
-Choose an episode with `pocketcastsctl pick --local` or play the third item with `pocketcastsctl local play 3`. Use `pocketcastsctl local status` to see which player is active and `pocketcastsctl local stop` to stop it.
+Choose an episode with `pc pick` or play the third item with `pc play 3`. Use `pc status` to see which player is active and `pc stop` to stop it.
 
 You can listen with built-in macOS audio tools. To start episodes at their saved Pocket Casts position, install `mpv` with `brew install mpv`. [More about local playback](docs/playback.md#local-playback)
 
@@ -277,7 +250,7 @@ pocketcastsctl doctor
 pocketcastsctl doctor explain doctor.auth.invalid
 pocketcastsctl help
 pocketcastsctl help queue
-pocketcastsctl help local
+pc help play
 ```
 
 To find commands offline, try `pocketcastsctl help --list`
@@ -291,6 +264,8 @@ for script output and flag matching.
 <a name="har-diagnostics"></a>
 
 ## Upcoming command changes
+
+Playback commands now target this Mac. Update browser scripts to use `pc web play 1`, `pc web pause`, `pc web resume` and `pc web status`. Remove the old local prefix and target flags. Use `pc queue --json` for IDs, `pc pick --search` for interactive selection and `pc auth verify` for verification. The dashboard no longer reads browser state. Regenerate shell completions.
 
 - The CLI no longer includes `har`, `queue inspect`, `queue compare`, `queue periods`, `queue repeats` or `web tabs`. Keep captures private.
 - Use the Web Player directly to skip forward or back. The `next` and `prev` commands and their `web` forms are removed.
@@ -329,8 +304,8 @@ Update scripts before switching builds. The old routes have no compatibility ali
 | --- | --- |
 | `pc queue api ls` | `pc queue` |
 | `pc queue api play 3` | `pc play 3` |
-| `pc queue api pick --no-play` | `pc pick --id-only` |
-| `pc local pick` | `pc pick --local` |
+| `pc queue api pick --no-play` | `pc queue --json` |
+| `pc local pick` | `pc pick` |
 | `pc queue api add --uuid ID` | `pc queue add ID` or supply metadata with `--episode-json` |
 | `pc queue api remove ID` | `pc queue rm ID` or choose interactively with `pc queue rm` |
 | `pc queue api stats` and `pc queue api shows` | `pc queue stats` and `pc queue shows` |
@@ -339,7 +314,7 @@ Browser listing, reorder previews, duplicate reports and filters, `--audio`, `--
 
 ## Upgrading from v0.5.0
 
-A command can exit 1 if it cannot print the full confirmation after changing your session, saving settings or starting local playback. Check stderr before retrying. For example, run `pocketcastsctl local status` before starting an episode again.
+A command can exit 1 if it cannot print the full confirmation after changing your session, saving settings or starting local playback. Check stderr before retrying. For example, run `pc status` before starting an episode again.
 
 Pass each episode ID to `queue rm` as a separate argument. An ID containing a line break now exits 2 before removal. Preview the selection with `--dry-run`.
 
@@ -347,7 +322,7 @@ Pass each episode ID to `queue rm` as a separate argument. An ID containing a li
 
 ## Upgrading from v0.4.0
 
-Check the [exit code](docs/automation.md#arguments-and-exit-codes) before using plain output, queue previews or generated shell scripts. In v0.5.0, incomplete output can cause exit 1 even after a command takes effect. Check the Web Player before repeating a command like `web toggle`.
+Check the [exit code](docs/automation.md#arguments-and-exit-codes) before using plain output, queue previews or generated shell scripts. In v0.5.0, incomplete output can cause exit 1 even after a command takes effect. Check the Web Player before repeating a command like `web pause`.
 
 Use `--json` if you need tabs or line breaks inside fields from `auth`, `setup` or `doctor`. If your scripts set `POCKETCASTS_API_BASE_URL` to spaces or slashes, unset it to use the saved or default endpoint.
 
@@ -365,7 +340,7 @@ Since v0.4.0, [each custom profile has its own playback state](docs/playback.md#
 
 | Change | What to do |
 |---|---|
-| Local playback respects saved positions | [Install `mpv`](docs/playback.md#local-playback) to resume or add `--from-start` to `local play` or `pick --local` to start over. |
+| Local playback respects saved positions | [Install `mpv`](docs/playback.md#local-playback) to resume or add `--from-start` to `play` or `pick` to start over. |
 | [JSON and raw queue writes](docs/automation.md#arguments-and-exit-codes) can fail after an action succeeds | Check the exit status and verify the result before retrying a change. |
 | [Session reports](docs/automation.md#session-and-dashboard-results) distinguish missing credentials from failed lookups | Handle `unavailable` separately from `missing`. Check [`persistence_outcome`](docs/automation.md#partial-changes-to-a-saved-session) after a partial session update. |
 

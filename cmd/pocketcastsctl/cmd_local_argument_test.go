@@ -21,7 +21,7 @@ func TestLocalLifecycleArgumentsNeverActOnHelpOrInvalidInput(t *testing.T) {
 				if err := os.WriteFile(config.StatePath(), original, 0o600); err != nil {
 					t.Fatal(err)
 				}
-				code, stdout, stderr := runForTest(t, []string{"local", action, argument}, "")
+				code, stdout, stderr := runForTest(t, []string{action, argument}, "")
 				wantCode := 2
 				if argument == "--help" || argument == "-h" {
 					wantCode = 0
@@ -40,9 +40,9 @@ func TestLocalLifecycleArgumentsNeverActOnHelpOrInvalidInput(t *testing.T) {
 
 func TestLocalPickRejectsExtraArgumentsBeforeFetchingOrPlaying(t *testing.T) {
 	for _, args := range [][]string{
-		{"pick", "--local", "unexpected"},
-		{"pick", "--local", "--search", "One", "extra", "--from-start"},
-		{"pick", "--local", "--", "unexpected"},
+		{"pick", "unexpected"},
+		{"pick", "--search", "One", "extra", "--from-start"},
+		{"pick", "--", "unexpected"},
 	} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
 			cli := newInvocation("pocketcastsctl")
@@ -73,7 +73,7 @@ func TestLocalPickRejectsExtraArgumentsBeforeFetchingOrPlaying(t *testing.T) {
 func TestLocalPreviewRejectsMissingAudio(t *testing.T) {
 	cli := newInvocation("pc")
 	cli.continueFixture(t, `{"episodes":[{"uuid":"`+continueA+`","title":"No audio"}]}`)
-	for _, args := range []string{"local play --dry-run 1", "play --local 1 --dry-run"} {
+	for _, args := range []string{"play --dry-run 1", "play 1 --dry-run"} {
 		code, out, diag := cli.runForTest(t, strings.Fields(args), "")
 		if code != 1 || out != "" || !strings.Contains(diag, "No audio") || !strings.Contains(diag, "Web Player") {
 			t.Errorf("%s: %d %q %q", args, code, out, diag)

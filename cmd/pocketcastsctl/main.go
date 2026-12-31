@@ -41,9 +41,6 @@ func (cli invocation) runWithConfigLoader(args []string, loadConfig configLoader
 		return cli.plainStatus("version", cli.writeLine(cli.versionText))
 	}
 
-	shortcut := args[0]
-	args = rewriteAliases(args)
-
 	if _, known := usageText[args[0]]; !known || strings.Contains(args[0], " ") {
 		return cli.unknownCommand(args[0])
 	}
@@ -58,9 +55,6 @@ func (cli invocation) runWithConfigLoader(args []string, loadConfig configLoader
 		if help, ok := cli.probeDirectFlagHelp(args, topic, argumentStart); ok {
 			out := cli.checkedStderr()
 			out.WriteString(help)
-			if hasLocalVariant(shortcut) && args[0] != "local" {
-				fmt.Fprintf(out, "\nFor local playback use pocketcastsctl %s --local. See pocketcastsctl help %s.\n", shortcut, shortcut)
-			}
 			if out.err != nil {
 				return 1
 			}
@@ -82,21 +76,23 @@ func (cli invocation) dispatch(args []string, cfg config.Config, loadConfig conf
 	case "setup":
 		return cli.runSetup(args[1:], cfg, loadConfig)
 	case "continue":
-		return cli.runContinue(args[1:], cfg)
+		return cli.runContinue(args[1:], cfg, true)
 	case "now":
 		return cli.runNow(args[1:], cfg, loadConfig)
 	case "doctor":
 		return cli.runDoctor(args[1:], cfg)
 	case "auth":
 		return cli.runAuth(args[1:], cfg)
-	case "local":
-		return cli.runLocal(args[1:], cfg)
+	case "pause", "resume", "stop":
+		return cli.runLocalLifecycle(args[0], args[1:])
+	case "status":
+		return cli.runLocalStatus(args[1:])
 	case "web":
 		return cli.runWeb(args[1:], cfg)
 	case "play":
-		return cli.runPlay(args[1:], cfg, context.Background())
+		return cli.runLocalPlay(args[1:], cfg)
 	case "pick":
-		return cli.runPick(args[1:], cfg, context.Background())
+		return cli.runPick(args[1:], cfg, context.Background(), true)
 	case "queue":
 		return cli.runQueue(args[1:], cfg)
 	case "alias":
@@ -121,16 +117,8 @@ func requiresConfig(args []string) bool {
 		return false
 	case "doctor":
 		return len(args) < 2 || args[1] != "explain"
-	case "local":
-		if len(args) == 1 {
-			return false
-		}
-		switch args[1] {
-		case "pause", "resume", "stop", "status":
-			return false
-		default:
-			return true
-		}
+	case "pause", "resume", "stop", "status":
+		return false
 	case "auth", "web":
 		return len(args) > 1
 	case "queue":
@@ -145,7 +133,7 @@ func hasDirectGroupHelp(topic string, args []string) bool {
 		return false
 	}
 	switch topic {
-	case "auth", "local", "queue", "web":
+	case "auth", "queue", "web":
 		return isHelpArg(args[0])
 	case "doctor", "setup":
 		return args[0] == "-h" || args[0] == "--help"

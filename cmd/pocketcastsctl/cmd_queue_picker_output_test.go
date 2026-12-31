@@ -14,7 +14,7 @@ func TestPickRequiresCompleteMenuAndPrompt(t *testing.T) {
 	reader, writer := io.Pipe()
 	reader.Close()
 	defer writer.Close()
-	for _, command := range []string{"pick --id-only", "pick", "pick --local"} {
+	for _, command := range []string{"web pick", "pick"} {
 		for _, tc := range []struct {
 			name     string
 			stderr   io.Writer
@@ -56,7 +56,7 @@ func TestPickRequiresCompleteMenuAndPrompt(t *testing.T) {
 	}
 }
 
-func TestQueuePickNoPlayPrintsOnlySelectedUUID(t *testing.T) {
+func TestPickerSearchNoMatch(t *testing.T) {
 	t.Setenv(config.EnvAccessToken, "test-token")
 	installFakeFZF(t, "#!/bin/sh\nexit 2\n")
 	const uuid = "a1111111-1111-1111-1111-111111111111"
@@ -65,13 +65,11 @@ func TestQueuePickNoPlayPrintsOnlySelectedUUID(t *testing.T) {
 	}))
 	defer server.Close()
 	writeSmokeConfig(t, server.URL)
-	code, stdout, stderr := runForTest(t, []string{"pick", "--id-only"}, "1\n")
-	if code != 0 || stdout != uuid+"\n" {
-		t.Fatalf("code=%d stdout=%q stderr=%q; stdout must contain only selected UUID", code, stdout, stderr)
+	code, stdout, stderr := runForTest(t, []string{"web", "pick", "--search", "unmatched"}, "1\n")
+	if code != 1 || stdout != "" || !strings.Contains(stderr, "no episodes matched") {
+		t.Fatalf("code=%d stdout=%q stderr=%q", code, stdout, stderr)
 	}
-	if !strings.Contains(stderr, "1. Choose this episode") || !strings.Contains(stderr, "Print episode ID for number (Enter to cancel)") {
-		t.Fatalf("picker menu and prompt missing from stderr: %q", stderr)
-	}
+
 }
 
 func TestQueuePickKeepsMultilineTitleOnOneRow(t *testing.T) {
@@ -88,12 +86,28 @@ func TestQueuePickKeepsMultilineTitleOnOneRow(t *testing.T) {
 	t.Setenv(config.EnvAccessToken, "test-token")
 	t.Setenv(config.EnvAPIBaseURL, server.URL)
 	writeSmokeConfig(t, server.URL)
-	args := []string{"pick", "--id-only"}
-
+	pick := func(t *testing.T, input string) (int, string, string) {
+		cli := newInvocation("pc")
+		return cli.runForTestWithRunner(t, nil, input, func(cli invocation, _ []string) int {
+			cfg, err := config.Load()
+			if err != nil {
+				t.Fatal(err)
+			}
+			snap, ok := cli.loadLocalPlaybackQueue(cfg, "pick")
+			if !ok {
+				return 1
+			}
+			row, err := cli.pickQueueEpisode(snap, "", pickerMenu{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return cli.renderEpisodeUUIDs("test", row.Episode.UUID)
+		})
+	}
 	t.Run("fzf", func(t *testing.T) {
 		// Select the line containing the only occurrence of Sequel, like fzf --filter.
 		installFakeFZF(t, "#!/bin/sh\nexec /usr/bin/grep -F Sequel\n")
-		code, stdout, stderr := runForTest(t, args, "")
+		code, stdout, stderr := pick(t, "")
 		if code != 0 || stdout != first+"\n" || stderr != "" {
 			t.Fatalf("Sequel belongs to episode 1, got code=%d stdout=%q stderr=%q", code, stdout, stderr)
 		}
@@ -101,7 +115,7 @@ func TestQueuePickKeepsMultilineTitleOnOneRow(t *testing.T) {
 
 	t.Run("numbered prompt", func(t *testing.T) {
 		t.Setenv("PATH", t.TempDir())
-		code, stdout, stderr := runForTest(t, args, "2\n")
+		code, stdout, stderr := pick(t, "2\n")
 		if code != 0 || stdout != second+"\n" || !strings.Contains(stderr, "1. Part One 2 Sequel  (a1111111)\n 2. Second  (b2222222)") {
 			t.Fatalf("want two single-line choices and episode 2, got code=%d stdout=%q stderr=%q", code, stdout, stderr)
 		}

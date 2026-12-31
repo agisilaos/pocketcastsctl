@@ -22,28 +22,29 @@ var commandSummaries = map[string]string{
 	"config set":          "Save the preferred browser for Web Player commands.",
 	"config sources":      "Trace settings to defaults, environment or saved configuration without printing values.",
 	"config show":         "Inspect saved or effective settings with sensitive values hidden.",
-	"continue":            "Resume an unfinished episode from saved progress in the Web Player or locally.",
+	"continue":            "Resume an unfinished episode from saved progress on this Mac.",
 	"doctor":              "Diagnose setup problems and preview available repairs with --fix.",
 	"doctor explain":      "Look up a diagnostic code, suggested fix and follow-up check.",
-	"local pause":         "Pause local playback started by pocketcastsctl.",
-	"local play":          "Start local playback by queue position, UUID or title.",
-	"local resume":        "Continue paused local audio without selecting another episode.",
-	"local status":        "Check the current local player and episode.",
-	"local stop":          "End local playback and wait for the player to stop.",
+	"pause":               "Pause local playback started by pocketcastsctl.",
+	"play":                "Start local playback by queue position, UUID or title.",
+	"resume":              "Continue paused local audio without selecting another episode.",
+	"status":              "Check the current local player and episode.",
+	"stop":                "End local playback and wait for the player to stop.",
 	"now":                 "Monitor playback, session health and Up Next in one dashboard.",
 	"queue add":           "Add an episode to Up Next by UUID or episode JSON.",
 	"queue shows":         "Group Up Next by podcast ID and compare episode counts and progress.",
 	"queue stats":         "Count Up Next episodes, shows and progress without printing episode details.",
 	"queue":               "List account Up Next episodes with their original queue positions.",
-	"pick":                "Choose an episode for web or local playback, or print its UUID.",
-	"play":                "Play an Up Next episode in the Web Player by position, UUID or title.",
+	"pick":                "Choose an episode for local playback.",
+	"web play":            "Play an Up Next episode in the Web Player by position, UUID or title.",
 	"queue rm":            "Choose an episode to remove or supply full episode UUIDs.",
 	"setup":               "Start first-run sign-in and verify API access.",
+	"web pick":            "Choose an episode for the Web Player.",
+	"web continue":        "Choose an unfinished episode for the Web Player.",
 	"web login":           "Open the Web Player in a browser to sign in.",
 	"web pause":           "Pause playback in the Web Player.",
-	"web play":            "Start or resume playback in the current Web Player tab.",
-	"web status":          "Read Web Player playback state and optional episode details.",
-	"web toggle":          "Switch between play and pause in the Web Player.",
+	"web resume":          "Start or resume playback in the current Web Player tab.",
+	"web status":          "Read Web Player playback state and episode details.",
 }
 
 type helpEntry struct {
@@ -55,15 +56,7 @@ type helpEntry struct {
 }
 
 func helpAliases() map[string][]string {
-	aliases := map[string][]string{"local play": {"play --local"}}
-	for name, target := range playbackShortcuts {
-		aliases[target] = append(aliases[target], name)
-		if hasLocalVariant(name) {
-			local := "local " + name
-			aliases[local] = append(aliases[local], name+" --local")
-		}
-	}
-	return aliases
+	return nil
 }
 
 var helpListModes = []string{"--list", "--plain", "--json", "--examples", "--flags", "--fields", "--json-fields", "--json-flags", "--json-examples", "--layout", "--json-layout"}

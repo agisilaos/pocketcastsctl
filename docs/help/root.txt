@@ -7,18 +7,18 @@ Get started
   pocketcastsctl doctor          Diagnose setup problems
 
 Listen with pocketcastsctl <command>
-                       Web Player          This Mac
-  Play item 1          play 1              play --local 1
-  Choose an episode    pick                pick --local
-  Unfinished episode   continue            continue --local (requires mpv)
-  Pause                pause               pause --local
-  Resume paused audio  web play            resume
-  Check status         status              status --local
-  Stop                 —                   stop
+                       This Mac          Web Player
+  Play item 1          play 1            web play 1
+  Choose an episode    pick              web pick
+  Unfinished episode   continue          web continue
+  Pause                pause             web pause
+  Resume paused audio  resume            web resume
+  Check status         status            web status
+  Stop                 stop              —
 
 Explore
   pocketcastsctl help --list     Browse the command catalog
   pocketcastsctl help play       See playback options
   pocketcastsctl help queue      See queue commands and filters
-  pocketcastsctl help <topic>    auth, config, doctor, local, web
+  pocketcastsctl help <topic>    auth, config, doctor, web
   pocketcastsctl help alias      Set up the optional pc shortcut

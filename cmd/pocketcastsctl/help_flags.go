@@ -20,8 +20,6 @@ var flagNotes = map[string]string{
 	"--offset":         "Skip N matches before applying the limit. Numbered rows retain original positions.",
 	"--show-id":        "Match an exact podcast UUID, ignoring case. Read the podcast field from queue --json.",
 	"--browser":        "Choose the browser for Web Player automation.",
-	"--browser-app":    "Specify the macOS application name, quoting any spaces.",
-	"--details":        "Include episode and position details in text output.",
 	"--dry-run":        "Resolve the episode without starting playback.",
 	"--email":          "Set the sign-in address without prompting for it.",
 	"--episode-json":   "Pass one quoted episode object instead of a positional ID.",
@@ -32,21 +30,16 @@ var flagNotes = map[string]string{
 	"--json":           "Write structured JSON for scripts.",
 	"--limit":          "Cap results after filtering. Zero removes the cap.",
 	"--list":           "Browse diagnostic codes or filter by code, title and description.",
-	"--local":          "Resume with mpv instead of the Web Player. Omit browser flags.",
 	"--no-input":       "Disable interactive prompts.",
-	"--id-only":        "Print the chosen episode UUID without opening the Web Player.",
 	"--password-stdin": "Read the password from standard input so it stays out of command arguments.",
 	"--plain":          "Write line-oriented output for shell pipelines.",
 	"--profile":        "Choose a Chrome or Dia profile directory. Omit for Safari.",
 	"--quick":          "Skip API validation during Doctor checks.",
-	"--recent":         "Sort newest first, keeping queue order for ties and undated episodes last.",
 	"--saved":          "Read stored settings without defaults or environment overrides.",
 	"--search":         "Filter episodes by a title substring.",
 	"--top":            "Show the N podcasts with the most entries, breaking ties by first position.",
 	"--unplayed":       "Show episodes without saved progress, excluding conflicting positions.",
-	"--url-contains":   "Target a browser tab by a substring of its URL.",
-	"--watch":          "Refresh the dashboard repeatedly until interrupted or the snapshot limit is reached.",
-	"--web-base":       "Set the Web Player base URL used to build episode links.",
+	"--watch":          "Refresh the dashboard repeatedly until interrupted.",
 }
 
 func flagNote(command, flag string) string {
@@ -54,10 +47,8 @@ func flagNote(command, flag string) string {
 		return "Choose columns for plain or JSON Lines output from " + strings.Join(plainTables[command].names(), ", ") + "."
 	}
 	switch command + " " + flag {
-	case "pick --local":
-		return "Play the selected episode on this Mac."
 	case "pick --from-start":
-		return "With --local, ignore any saved position."
+		return "Ignore any saved position."
 	case "queue shows --min-count":
 		return "Include podcasts with at least this many matching entries."
 	case "auth import-browser --browser":
@@ -72,12 +63,6 @@ func flagNote(command, flag string) string {
 		return "List unfinished episodes and positions without choosing a target."
 	case "web login --browser":
 		return "Open the Web Player and save the selected browser preference."
-	case "web login --browser-app":
-		return "Open the named macOS application and save the app preference."
-	case "web login --url":
-		return "Open this page instead of the default Web Player sign-in page."
-	case "play --search":
-		return "Filter titles before resolving a selector. Use index:N for an original position."
 	case "doctor explain --plain":
 		return "Print codes only with --list or one tab-separated explanation."
 	case "queue --plain":
@@ -93,19 +78,18 @@ var flagConditions = map[string]string{
 	"auth import-browser --profile":  "Safari rejects a nonblank profile.",
 	"auth import-browser --no-input": "Select a profile with --profile if more than one signed-in profile matches.",
 	"auth login --no-input":          "Supply both --email and --password-stdin when prompts are disabled.",
-	"pick --from-start":              "Requires --local.",
 	"queue rm --force":               "Pass full episode UUIDs. Forced removal cannot open the picker.",
 	"queue add --episode-json":       "Omit the positional episode UUID when supplying an episode object.",
 	"queue --offset":                 "Use a nonnegative number of matches to skip.",
 	"queue shows --min-count":        "Use a nonnegative threshold. Filtering happens before --top.",
 	"queue shows --top":              "Use a nonnegative count. Zero leaves the number of groups unlimited.",
-	"local status --plain":           "If --json is also set, JSON takes precedence.",
+	"status --plain":                 "If --json is also set, JSON takes precedence.",
 	"doctor explain --list":          "Following words filter the catalog instead of selecting a single diagnostic.",
 	"queue --since":                  "If --before is set, the start date must be strictly earlier.",
 }
 
 func flagConflicts(command, flag string, options []string) []string {
-	if command == "local status" {
+	if command == "status" {
 		return nil
 	}
 	for _, rule := range completionExclusions() {

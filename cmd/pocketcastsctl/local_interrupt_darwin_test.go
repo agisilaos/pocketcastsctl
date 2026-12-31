@@ -21,7 +21,7 @@ func TestLocalPlayInterruptWorker(t *testing.T) {
 		t.Skip("subprocess helper")
 	}
 	t.Setenv("PLAY_CLI_PID", strconv.Itoa(os.Getpid()))
-	os.Exit(newInvocation(os.Args[0]).run([]string{"local", "play", "1"}))
+	os.Exit(newInvocation(os.Args[0]).run([]string{"play", "1"}))
 }
 
 func localPlayCommand(t *testing.T) *exec.Cmd {
@@ -58,8 +58,8 @@ exec /bin/sleep 5
 	}
 	cmd := localPlayCommand(t)
 	output, playErr := cmd.CombinedOutput()
-	code, status, stderr := cli.runForTest(t, []string{"local", "status", "--plain"}, "")
-	stopCode, _, stopErr := cli.runForTest(t, []string{"local", "stop"}, "")
+	code, status, stderr := cli.runForTest(t, []string{"status", "--plain"}, "")
+	stopCode, _, stopErr := cli.runForTest(t, []string{"stop"}, "")
 	raw, err := os.ReadFile(marker)
 	if err != nil {
 		t.Fatalf("player did not interrupt CLI: %v (play: %v %s)", err, playErr, output)
@@ -76,7 +76,7 @@ exec /bin/sleep 5
 		time.Sleep(10 * time.Millisecond)
 	}
 	if err := syscall.Kill(pid, 0); !errors.Is(err, syscall.ESRCH) {
-		t.Fatalf("player %d survived local stop (exit %d, %s) after interrupted play (%v), status: %s", pid, stopCode, stopErr, playErr, status)
+		t.Fatalf("player %d survived stop (exit %d, %s) after interrupted play (%v), status: %s", pid, stopCode, stopErr, playErr, status)
 	}
 	if playErr != nil || code != 0 || !strings.Contains(status, "status\tplaying\n") || stopCode != 0 {
 		t.Fatalf("play: %v %s, status: %d %q %s, stop: %d %s", playErr, output, code, status, stderr, stopCode, stopErr)

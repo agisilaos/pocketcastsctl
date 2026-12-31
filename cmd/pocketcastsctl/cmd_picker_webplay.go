@@ -5,7 +5,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"os/exec"
@@ -94,37 +93,15 @@ func retryPlaybackStart(ctx context.Context, play func(context.Context) error) e
 	}
 }
 
-type pickerFilters struct {
-	search     string
-	limit      int
-	recent     bool
-	unplayed   bool
-	inProgress bool
-}
-
-func (f *pickerFilters) register(fs *flag.FlagSet) {
-	fs.StringVar(&f.search, "search", "", "filter by substring in title before showing picker")
-	fs.IntVar(&f.limit, "limit", 0, "limit results after filtering and sorting (0 = no limit)")
-	fs.BoolVar(&f.recent, "recent", false, "newest first, keeping queue order for ties and putting undated episodes last")
-	fs.BoolVar(&f.unplayed, "unplayed", false, "show episodes with no saved progress (conflicting positions are excluded)")
-	fs.BoolVar(&f.inProgress, "in-progress", false, "show episodes with a saved position (conflicting positions are excluded)")
-}
-
-func (f pickerFilters) conflict() bool {
-	return f.unplayed && f.inProgress
-}
-
 type pickerMenu struct {
-	local, fromStart, idOnly, removal bool
-	snapshot                          pocketcasts.UpNextSnapshot
+	local, fromStart, removal bool
+	snapshot                  pocketcasts.UpNextSnapshot
 }
 
 func (m pickerMenu) action() string {
 	switch {
 	case m.removal:
 		return "Select for removal,"
-	case m.idOnly:
-		return "Print episode ID for"
 	case m.local && m.fromStart:
 		return "Play from start on this Mac,"
 	case m.local:
@@ -141,8 +118,8 @@ func startDescription(offset int) string {
 	return "From start"
 }
 
-func (cli commandHost) pickQueueEpisode(snapshot pocketcasts.UpNextSnapshot, filters pickerFilters, menu pickerMenu) (queueOccurrence, error) {
-	candidates := pickerCandidates(snapshot, filters)
+func (cli commandHost) pickQueueEpisode(snapshot pocketcasts.UpNextSnapshot, search string, menu pickerMenu) (queueOccurrence, error) {
+	candidates := pickerCandidates(snapshot, search)
 	if len(candidates) == 0 {
 		return queueOccurrence{}, errors.New("no episodes matched")
 	}
@@ -170,8 +147,6 @@ func (cli commandHost) pickWithFZF(fzfPath string, candidates []queueOccurrence,
 	prompt := "Play> "
 	if menu.removal {
 		prompt = "Select for removal> "
-	} else if menu.idOnly {
-		prompt = "Episode ID> "
 	}
 	cmd := exec.Command(fzfPath, "--prompt="+prompt, "--no-multi", "--ansi")
 	in, err := cmd.StdinPipe()

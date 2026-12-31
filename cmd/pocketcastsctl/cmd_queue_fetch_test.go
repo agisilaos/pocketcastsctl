@@ -77,7 +77,7 @@ func TestQueueAuthRecoveryAcrossCommands(t *testing.T) {
 		writeSmokeConfig(t, srv.URL)
 		t.Setenv(config.EnvAPIBaseURL, srv.URL)
 		for _, args := range [][]string{
-			{"local", "play", "--dry-run", "1"},
+			{"play", "--dry-run", "1"},
 			{"queue", "add", continueA},
 			{"queue", "rm", "--force", "test"},
 		} {

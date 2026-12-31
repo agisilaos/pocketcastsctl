@@ -12,7 +12,17 @@ const queueGroupUsage = " [--min-count N] [--top N] [--json|--plain|--jsonl] [--
 const queueListingUsage = " [--limit N] [--offset N]" + queueEpisodeUsage + " [--json|--plain|--jsonl|--count] [--columns names] [--header]"
 
 var usageText = map[string]string{
-	"alias": "pocketcastsctl alias <bash|zsh|fish>",
+	"web":          "pocketcastsctl web <login|play|pick|continue|pause|resume|status>",
+	"web login":    "pocketcastsctl web login [--browser <name>]",
+	"web play":     "pocketcastsctl web play <index|uuid|title> [--dry-run] [--browser <name>]",
+	"web pick":     "pocketcastsctl web pick [--search q] [--browser <name>]",
+	"web continue": "pocketcastsctl web continue [--dry-run] [--browser <name>]",
+	"web pause":    "pocketcastsctl web pause [--browser <name>]",
+	"web resume":   "pocketcastsctl web resume [--browser <name>]",
+	"web status":   "pocketcastsctl web status [--json|--plain] [--browser <name>]",
+	"pick":         "pocketcastsctl pick [--search q] [--from-start]",
+	"continue":     "pocketcastsctl continue [--dry-run]",
+	"alias":        "pocketcastsctl alias <bash|zsh|fish>",
 
 	"config path":         "pocketcastsctl config path\n    Print the path without reading or creating the file. POCKETCASTS_CONFIG overrides the default.",
 	"config sources":      "pocketcastsctl config sources [--json|--plain]",
@@ -24,34 +34,24 @@ var usageText = map[string]string{
 	"auth status":         "pocketcastsctl auth status [--json|--plain]",
 	"auth verify":         "pocketcastsctl auth verify [--json|--plain]",
 	"auth logout":         "pocketcastsctl auth logout [--json|--plain]",
-	"web login":           "pocketcastsctl web login [--browser <name>] [--browser-app <app>] [--url url]",
-	"web play":            "pocketcastsctl web play [--browser <name>] [--browser-app <app>] [--url-contains needle]",
-	"web pause":           "pocketcastsctl web pause [--browser <name>] [--browser-app <app>] [--url-contains needle]",
-	"web toggle":          "pocketcastsctl web toggle [--browser <name>] [--browser-app <app>] [--url-contains needle]",
-	"web status":          "pocketcastsctl web status [--details] [--json|--plain] [--browser <name>] [--browser-app <app>] [--url-contains needle]",
 	"queue shows":         "pocketcastsctl queue shows" + queueFilterUsage + queueGroupUsage,
 	"queue stats":         "pocketcastsctl queue stats" + queueEpisodeUsage + " [--json]",
 	"queue add":           "pocketcastsctl queue add [--dry-run] (<episode-uuid> | --episode-json json)",
 	"queue rm":            "pocketcastsctl queue rm [--dry-run] [--force] [episode-uuid...]\n    Omit IDs in a terminal to choose one episode. Forced removal requires IDs.\n    Non-interactive removal requires --force. Use --dry-run to preview without confirmation.",
-	"play":                "pocketcastsctl play <index|uuid|title> [--search q] [--dry-run] [--browser <name>] [--browser-app <app>] [--url-contains needle] [--web-base url]",
-	"pick":                "pocketcastsctl pick [--search q] [--limit N] [--recent] [--unplayed|--in-progress] [--local [--from-start]|--id-only] [--browser <name>] [--browser-app <app>] [--url-contains needle] [--web-base url]",
-	"local play":          "pocketcastsctl local play [--from-start] [--dry-run] <index|uuid|title>",
-	"local pause":         "pocketcastsctl local pause",
-	"local resume":        "pocketcastsctl local resume",
-	"local stop":          "pocketcastsctl local stop",
-	"local status":        "pocketcastsctl local status [--json] [--plain]",
+	"play":                "pocketcastsctl play [--from-start] [--dry-run] <index|uuid|title>",
+	"pause":               "pocketcastsctl pause",
+	"resume":              "pocketcastsctl resume",
+	"stop":                "pocketcastsctl stop",
+	"status":              "pocketcastsctl status [--json] [--plain]",
 	"doctor explain":      "pocketcastsctl doctor explain (<code> | --list [terms ...]) [--json|--plain]",
 	"setup":               setupUsage,
-	"continue":            "pocketcastsctl continue [--dry-run] [--local | [--browser <name>] [--browser-app <app>] [--url-contains needle] [--web-base url]]",
 
 	"now":        "pocketcastsctl now [--watch | --json | --plain]",
 	"completion": "pocketcastsctl completion <bash|zsh|fish>",
 	"doctor":     "pocketcastsctl doctor [--json|--plain] [--quick] [--fix]",
 	"auth":       "pocketcastsctl auth <login|import-browser|refresh|status|verify|logout>",
 	"config":     "pocketcastsctl config <path|show|sources|set>",
-	"web":        "pocketcastsctl web <login|play|pause|toggle|status> [--browser <name>] [--browser-app <app>]",
 	"queue":      "pocketcastsctl queue" + queueListingUsage,
-	"local":      "pocketcastsctl local <play|pause|resume|stop|status>",
 }
 
 func (cli commandHost) printUsage(topic string) {
@@ -87,7 +87,6 @@ var customHelp = map[string]func(commandHost){
 	"auth":       commandHost.printAuthHelp,
 	"web":        commandHost.printWebHelp,
 	"queue":      commandHost.printQueueHelp,
-	"local":      commandHost.printLocalHelp,
 	"completion": commandHost.printCompletionHelp,
 	"doctor":     commandHost.printDoctorHelp,
 	"setup":      commandHost.printSetupHelp,
@@ -107,16 +106,6 @@ func (cli commandHost) runHelp(args []string) int {
 	}
 	out := cli.checkedStdout()
 	cli.stdout = out
-	if len(args) == 1 && args[0] == "play" {
-		cli.printPlaybackShortcut("play", "play")
-		return cli.outputStatus("help", out.err)
-	}
-	if len(args) == 1 {
-		if target, ok := playbackShortcuts[args[0]]; ok {
-			cli.printPlaybackShortcut(args[0], target)
-			return cli.outputStatus("help", out.err)
-		}
-	}
 	topic := strings.Join(args, " ")
 	if render, ok := customHelp[topic]; ok {
 		render(cli)
@@ -137,55 +126,8 @@ func (cli commandHost) unknownHelpTopic(args []string) int {
 	return 2
 }
 
-// Keep browser shortcuts deterministic even when a local player is active.
-// Only a leading --local selects a different parser. Later tokens may be
-// browser flag values or literal operands after --.
-var playbackShortcuts = map[string]string{
-	"pause":  "web pause",
-	"status": "web status",
-	"toggle": "web toggle",
-	"resume": "local resume",
-	"stop":   "local stop",
-}
-
-func hasLocalVariant(name string) bool {
-	return name == "play" || name == "pause" || name == "status"
-}
-
-func (cli commandHost) printPlaybackShortcut(name, target string) {
-	fmt.Fprintln(cli.stdout, "Usage:")
-	fmt.Fprintln(cli.stdout, "  "+strings.Replace(usageText[target], "pocketcastsctl "+target, "pocketcastsctl "+name, 1))
-	if hasLocalVariant(name) {
-		fmt.Fprintln(cli.stdout, "  "+strings.Replace(usageText["local "+name], "pocketcastsctl local "+name, "pocketcastsctl "+name+" --local", 1))
-		fmt.Fprintln(cli.stdout, "Uses the Web Player by default. Put --local immediately after the command for local playback.")
-		if name == "play" {
-			fmt.Fprintln(cli.stdout, "Use index:N for a displayed queue position, id:PREFIX for an ID, or title:TEXT for a numeric or hexadecimal title.")
-			fmt.Fprintln(cli.stdout, "With --search, a bare result number that also labels a different queue position is ambiguous, even for repeated episodes.")
-		}
-	} else {
-		fmt.Fprintln(cli.stdout, "Runs pocketcastsctl "+target+".")
-	}
-}
-
 func isQueueListingFlag(arg string) bool {
 	return strings.HasPrefix(arg, "-") && arg != "-" && arg != "--" && !isHelpArg(arg)
-}
-
-func rewriteAliases(args []string) []string {
-	if len(args) == 0 {
-		return args
-	}
-	if hasLocalVariant(args[0]) && len(args) > 1 && args[1] == "--local" {
-		return slices.Concat([]string{"local", args[0]}, args[2:])
-	}
-	if target, ok := playbackShortcuts[args[0]]; ok {
-		expanded := make([]string, 0, len(args)+2)
-		for word := range strings.FieldsSeq(target) {
-			expanded = append(expanded, word)
-		}
-		return append(expanded, args[1:]...)
-	}
-	return args
 }
 
 func (cli commandHost) printSetupHelp() {
@@ -201,8 +143,8 @@ Recommended first-run flow:
   1. pocketcastsctl setup          Sign in or import a session in a terminal.
   2. pocketcastsctl queue          Choose a number from Up Next.
   3. If item 1 is listed, choose a player:
-     pocketcastsctl play --local 1     On this Mac
-     pocketcastsctl play 1             In a signed-in Web Player tab
+     pocketcastsctl play 1             On this Mac
+     pocketcastsctl web play 1         In a signed-in Web Player tab
 
   Preview your selection with pocketcastsctl play 1 --dry-run.
   For Web Player controls, sign in separately in the browser and check
@@ -264,11 +206,7 @@ func (cli commandHost) printAuthHelp() {
 }
 
 func (cli commandHost) printWebHelp() {
-	cli.printUsageList("web login", "web play", "web pause", "web toggle", "web status")
-}
-
-func (cli commandHost) printLocalHelp() {
-	cli.printUsageList("local play", "local pause", "local resume", "local stop", "local status")
+	cli.printUsageList("web login", "web play", "web pause", "web resume", "web pick", "web continue", "web status")
 }
 
 func (cli commandHost) printCompletionHelp() {
@@ -310,20 +248,20 @@ Get started
   pocketcastsctl doctor          Diagnose setup problems
 
 Listen with pocketcastsctl <command>
-                       Web Player          This Mac
-  Play item 1          play 1              play --local 1
-  Choose an episode    pick                pick --local
-  Unfinished episode   continue            continue --local (requires mpv)
-  Pause                pause               pause --local
-  Resume paused audio  web play            resume
-  Check status         status              status --local
-  Stop                 —                   stop
+                       This Mac          Web Player
+  Play item 1          play 1            web play 1
+  Choose an episode    pick              web pick
+  Unfinished episode   continue          web continue
+  Pause                pause             web pause
+  Resume paused audio  resume            web resume
+  Check status         status            web status
+  Stop                 stop              —
 
 Explore
   pocketcastsctl help --list     Browse the command catalog
   pocketcastsctl help play       See playback options
   pocketcastsctl help queue      See queue commands and filters
-  pocketcastsctl help <topic>    auth, config, doctor, local, web
+  pocketcastsctl help <topic>    auth, config, doctor, web
   pocketcastsctl help alias      Set up the optional pc shortcut`)
 }
 

@@ -67,7 +67,7 @@ func TestReleaseDocsCustomProfileUpgrade(t *testing.T) {
 		section, _, _ = strings.Cut(section, "\n##")
 		for _, term := range []string{
 			"POCKETCASTS_CONFIG", "state.json", "delete", "`now`", "`now --watch`",
-			"`local status`", "`local stop`", "`stop`", "`resume`", "`--local`",
+			"`local status`", "`stop`", "`resume`",
 		} {
 			if !strings.Contains(section, term) {
 				t.Errorf("%s: missing %q in the v0.3.0 playback state warning", path, term)
@@ -81,9 +81,9 @@ func TestReleaseDocsExamples(t *testing.T) {
 	_, usage, _ := strings.Cut(readme, "## Usage\n")
 	usage, _, _ = strings.Cut(usage, "\n## ")
 	for _, example := range []string{
-		"queue", "queue --search \"Design\"", "play 1", "play --local 1",
-		"play \"Design Engineering\" --dry-run", "play --local \"Design Engineering\"",
-		"continue --dry-run", "continue", "continue --local",
+		"queue", "queue --search \"Design\"", "play 1", "web play 1",
+		"play \"Design Engineering\" --dry-run", "play \"Design Engineering\"",
+		"continue --dry-run", "continue", "web continue",
 	} {
 		if !strings.Contains(usage, "\npocketcastsctl "+example+"\n") {
 			t.Errorf("missing usage example: %s", example)

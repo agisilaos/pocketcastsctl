@@ -19,8 +19,8 @@ func TestRunQueueAPIAddPlayPickErrors(t *testing.T) {
 	}{
 		{"queue add", "missing episode uuid"},
 		{"queue add --episode-json {", "invalid --episode-json"},
-		{"play", "usage: pocketcastsctl play <index|uuid|title>"},
-		{"pick --unplayed --in-progress", "use only one of --unplayed or --in-progress"},
+		{"web play", "usage: pocketcastsctl web play <index|uuid|title>"},
+		{"pick --unplayed --in-progress", "flag provided but not defined"},
 	} {
 		t.Run(tc.args, func(t *testing.T) {
 			code, stdout, stderr := runForTest(t, strings.Fields(tc.args), "")
@@ -249,7 +249,7 @@ func TestRetiredQueueOptionsFailBeforeRequest(t *testing.T) {
 func TestRetiredQueueRoutesAndIncompatiblePickModes(t *testing.T) {
 	cli := newInvocation("pc")
 	reads := cli.continueFixture(t, continueOne)
-	for _, cmd := range []string{"queue api ls", "queue api rm --force " + continueA, "queue ls", "queue remove --force " + continueA, "queue pick", "queue play 1", "local pick", "pick --no-play", "pick --local --id-only", "pick --local --browser safari", "pick --id-only --web-base https://example.org", "pick --from-start"} {
+	for _, cmd := range []string{"queue api ls", "queue api rm --force " + continueA, "queue ls", "queue remove --force " + continueA, "queue pick", "queue play 1", "local pick", "pick --no-play", "pick --id-only", "pick --browser safari", "pick --id-only --web-base https://example.org", "web pick --from-start"} {
 		code, out, diag := cli.runForTest(t, strings.Fields(cmd), "")
 		if code != 2 || diag == "" || reads.Load() != 0 {
 			t.Errorf("%s: exit %d, stdout %q, stderr %q, reads %d", cmd, code, out, diag, reads.Load())

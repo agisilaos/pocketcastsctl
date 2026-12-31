@@ -91,7 +91,7 @@ func ResolveBrowser(name, override string) Target {
 
 func (t Target) Validate() error {
 	if t.AppName == "" {
-		return fmt.Errorf("browser=chromium requires --browser-app")
+		return fmt.Errorf("browser=chromium requires an application name; use --browser chrome or pass the app name directly")
 	}
 	return nil
 }

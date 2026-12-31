@@ -10,6 +10,8 @@ import (
 	"pocketcastsctl/internal/config"
 )
 
+const episodeWebBase = "https://play.pocketcasts.com"
+
 func (cli invocation) runWeb(args []string, cfg config.Config) int {
 	if len(args) == 0 || isHelpArg(args[0]) {
 		return cli.runHelp([]string{"web"})
@@ -18,7 +20,15 @@ func (cli invocation) runWeb(args []string, cfg config.Config) int {
 	switch args[0] {
 	case "login":
 		return cli.runWebLogin(args[1:], cfg)
-	case "play", "pause", "toggle":
+	case "play":
+		return cli.runPlay(args[1:], cfg, context.Background())
+	case "pick":
+		return cli.runPick(args[1:], cfg, context.Background(), false)
+	case "continue":
+		return cli.runContinue(args[1:], cfg, false)
+	case "resume":
+		return cli.runWebPlaybackAction(browsercontrol.ActionPlay, args[1:], cfg)
+	case "pause":
 		return cli.runWebPlaybackAction(browsercontrol.Action(args[0]), args[1:], cfg)
 	case "status":
 		return cli.runWebStatus(args[1:], cfg)
@@ -42,13 +52,11 @@ func newWebControlFlags(cfg config.Config) webControlFlags {
 }
 
 func (f *webControlFlags) registerBrowser(fs *flag.FlagSet) {
-	fs.StringVar(&f.browser, "browser", f.browser, `browser name (overrides the configured application unless --browser-app is set)`)
-	fs.StringVar(&f.browserApp, "browser-app", f.browserApp, `macOS application name (optional)`)
+	fs.StringVar(&f.browser, "browser", f.browser, `browser name`)
 }
 
 func (f *webControlFlags) register(fs *flag.FlagSet) {
 	f.registerBrowser(fs)
-	fs.StringVar(&f.urlContains, "url-contains", f.urlContains, `substring to match the Pocket Casts tab URL`)
 }
 
 func (f webControlFlags) controllerOptions() browsercontrol.Options {
@@ -98,6 +106,9 @@ func (cli invocation) prepareWebController(flags webControlFlags, operation stri
 
 func (cli invocation) runWebPlaybackAction(action browsercontrol.Action, args []string, cfg config.Config) int {
 	command := "web " + string(action)
+	if action == browsercontrol.ActionPlay {
+		command = "web resume"
+	}
 	fs := cli.commandFlags(command)
 	controlFlags := newWebControlFlags(cfg)
 	controlFlags.register(fs)
@@ -126,7 +137,6 @@ func (cli invocation) runWebStatus(args []string, cfg config.Config) int {
 	controlFlags.register(fs)
 	jsonOut := fs.Bool("json", false, "output JSON")
 	plain := fs.Bool("plain", false, "plain output")
-	details := fs.Bool("details", false, "show rich playback details")
 	if ok, code := cli.parseWebFlagsOrExit(fs, args, &controlFlags.browserApp); !ok {
 		return code
 	}
@@ -151,16 +161,12 @@ func (cli invocation) runWebStatus(args []string, cfg config.Config) int {
 	if *jsonOut {
 		return cli.renderJSON("web status", st)
 	}
-	if !*details {
+	if *plain {
 		return cli.plainStatus(command, cli.writeLine(string(st.State)))
 	}
 	out := cli.checkedStdout()
 	cli.stdout = out
-	if *plain {
-		cli.printWebStatusDetailsPlain(st)
-	} else {
-		cli.printWebStatusDetails(st)
-	}
+	cli.printWebStatusDetails(st)
 	return cli.plainStatus(command, out.err)
 }
 
@@ -171,7 +177,7 @@ func (cli commandHost) runWebAction(ctx context.Context, controller *browsercont
 		return 1
 	}
 	label := res.Label
-	if cli.stdoutIsTTY() && (action == "pause" || action == "toggle") {
+	if cli.stdoutIsTTY() && action == "pause" {
 		label = "Web Player: clicked “" + displayField(label) + "”."
 	}
 	if err := cli.writeLine(label); err != nil {

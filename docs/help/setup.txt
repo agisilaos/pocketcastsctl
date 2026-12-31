@@ -5,8 +5,8 @@ Recommended first-run flow:
   1. pocketcastsctl setup          Sign in or import a session in a terminal.
   2. pocketcastsctl queue          Choose a number from Up Next.
   3. If item 1 is listed, choose a player:
-     pocketcastsctl play --local 1     On this Mac
-     pocketcastsctl play 1             In a signed-in Web Player tab
+     pocketcastsctl play 1             On this Mac
+     pocketcastsctl web play 1         In a signed-in Web Player tab
 
   Preview your selection with pocketcastsctl play 1 --dry-run.
   For Web Player controls, sign in separately in the browser and check

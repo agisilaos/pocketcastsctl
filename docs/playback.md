@@ -2,7 +2,7 @@
 
 > [v0.6.0 guide](https://github.com/agisilaos/pocketcastsctl/blob/v0.6.0/docs/playback.md) · Upgrading from [v0.5.0](../README.md#upgrading-from-v050), [v0.4.0](../README.md#upgrading-from-v040), [v0.3.0](../README.md#upgrading-from-v030) or [v0.2.0](../README.md#upgrading-from-v020)
 
-Use `local` to play audio on your Mac and `web` to control a browser tab. Both can play at once. [See the combined dashboard](#now-playing) to check each source.
+Use `pc play` on this Mac and `pc web play` in a browser. Each player operates independently. Examples use the [optional pc alias](../README.md#optional-pc-alias).
 
 [Local playback](#local-playback) · [Web Player](#web-player) · [Now playing](#now-playing) · [Shortcuts](#everyday-shortcuts) · [Continue listening](#continue-listening)
 
@@ -14,29 +14,29 @@ Install `mpv` to start at a saved Pocket Casts position (`playedUpTo`).
 brew install mpv
 ```
 
-If `local play` or `pick --local` finds [one consistent saved position](queue.md#saved-playback-positions)
+If `play` or `pick` finds [one consistent saved position](queue.md#saved-playback-positions)
 and `mpv` is missing, the command exits 1 and leaves playback unchanged.
 Add `--from-start` to start over deliberately. In v0.3.0 a fallback player
 could start from the beginning even when `--dry-run` showed a saved position.
 
 With `mpv`, the displayed time is the requested position. The CLI cannot
-confirm where audio actually started. Use `local resume` to unpause an
-existing player. [`continue --local`](#continue-listening) requires `mpv`.
+confirm where audio actually started. Use `resume` to unpause an
+existing player. [`continue`](#continue-listening) requires `mpv`.
 
 ```bash
-pocketcastsctl pick --local
-pocketcastsctl pick --local --from-start
-pocketcastsctl local play 3
-pocketcastsctl local play --from-start 3
-pocketcastsctl local pause
-pocketcastsctl local resume
-pocketcastsctl local stop
-pocketcastsctl local status --json
+pocketcastsctl pick
+pocketcastsctl pick --from-start
+pocketcastsctl play 3
+pocketcastsctl play --from-start 3
+pocketcastsctl pause
+pocketcastsctl resume
+pocketcastsctl stop
+pocketcastsctl status --json
 ```
 
 ### Players and streaming
 
-Without `mpv`, the CLI can play from the beginning using the native player or `afplay`. When the system `afplay` is available, the native player can stream MP3, compatible M4A with AAC audio, and AAC-LC in ADTS frames through macOS Audio Queue Services. Fast-start files put playback metadata near the beginning. [`local status`](automation.md#output-modes) identifies the native player as `audioqueue` while playing or paused.
+Without `mpv`, the CLI can play from the beginning using the native player or `afplay`. When the system `afplay` is available, the native player can stream MP3, compatible M4A with AAC audio, and AAC-LC in ADTS frames through macOS Audio Queue Services. Fast-start files put playback metadata near the beginning. [`status`](automation.md#output-modes) identifies the native player as `audioqueue` while playing or paused.
 
 The player checks the opening bytes for generic or missing media types and primes the native decoder before replacing playback. Streaming uses a bounded buffer and needs a working connection during playback. A broken connection can end playback early.
 
@@ -67,11 +67,11 @@ from that file. The default profile keeps its original `state.json`.
 If a custom profile occupies the default playback file, move that profile
 and update `POCKETCASTS_CONFIG` before using default playback.
 
-The player runs independently of the command that starts it. Local lifecycle commands are serialized across concurrent CLI processes, verify that a PID still refers to the player originally launched by pocketcastsctl, and observe the live process rather than trusting a saved paused flag. `local stop` is idempotent and confirms termination before returning.
+The player runs independently of the command that starts it. Local lifecycle commands are serialized across concurrent CLI processes, verify that a PID still refers to the player originally launched by pocketcastsctl, and observe the live process rather than trusting a saved paused flag. `stop` is idempotent and confirms termination before returning.
 
-`local play` allows up to two minutes for audio preparation. Within that time, the `afplay` fallback has up to one minute to download media. Once preparation finishes, `local play` limits pre-launch lock acquisition and replacement work to five seconds.
+`play` allows up to two minutes for audio preparation. Within that time, the `afplay` fallback has up to one minute to download media. Once preparation finishes, `play` limits pre-launch lock acquisition and replacement work to five seconds.
 
-Ctrl-C can cancel playback before the player launches. If the player has already launched, the CLI finishes saving its state or stops it before returning. Use `local status` to check and `local stop` to end playback.
+Ctrl-C can cancel playback before the player launches. If the player has already launched, the CLI finishes saving its state or stops it before returning. Use `status` to check and `stop` to end playback.
 
 Existing version 1 records for `mpv` and `afplay` still work in the default profile. Native streams use version 2 so older CLIs will refuse to manage them. Stop a native stream before downgrading.
 
@@ -79,37 +79,22 @@ If the CLI finds a legacy PID-only record at the active state path, it discards 
 
 ## Web Player
 
-Open and sign into the Web Player, then control it independently from API authentication:
+Sign in to the Web Player separately from the CLI.
 
-```bash
-pocketcastsctl web login --browser dia
-pocketcastsctl web status
-pocketcastsctl web status --details
-pocketcastsctl web status --json
-pocketcastsctl web toggle
+```sh
+pc web login --browser dia
+pc web play 1 --dry-run
+pc web play 1
+pc web pause
+pc web resume
+pc web status
 ```
 
-`web status` exits 1 if it cannot write the full
-result. A playback control can also exit 1 after the browser clicks it.
-If stderr says the confirmation failed, check the Web Player before retrying.
-Repeating `web toggle` can undo the first click.
-
-`play`, `pick` and non-interactive
-`continue` can also fail after clicking Play in the Web Player. If the
-`playing:` line is missing or incomplete, check the player before retrying.
-The CLI never clicks Play again to recover from an output failure.
+Use `pc web pick --search Design` to choose interactively. If output fails after a click, check the player before retrying.
 
 ### Status and browser selection
 
-`web status --json` adds available `episode_title`, `podcast_title`, `position_seconds`, `duration_seconds`, and `progress_percent` fields alongside the existing `state`. The CLI reads the primary Web Player audio element. The state can be `playing`, `paused`, `loading`, `transition`, `no_episode`, or `unknown`. Missing metadata is omitted from JSON and shown as `unknown` in detailed human/plain output; a snapshot with state only remains successful.
-
-Web Player flags:
-
-- `--browser safari|chrome|dia|arc|brave|edge` (default: `chrome`)
-- `--browser-app <app>` selects an explicit browser application.
-- `--url-contains <substring>` (default: `pocketcasts.com`) selects the tab for playback actions and status; `web login` uses `--url` instead.
-
-Safari, Chrome and Dia have dedicated adapters. Arc, Brave, Edge and [custom app names](configuration.md#web-player-browser-names) are best effort. [Browser session import](authentication.md#sign-in) supports only Chrome, Dia and Safari.
+`pc web status` shows available title, podcast, position and duration. Use `--plain` for a single state line or `--json` for the full snapshot. Browser commands accept `--browser`. Only an explicit selection on `web login` saves a preference. Safari, Chrome and Dia have dedicated adapters.
 
 ### Permissions and browser behavior
 
@@ -117,7 +102,7 @@ On macOS, the CLI sends Apple Events directly to Google Chrome. Other browsers u
 
 When a Chrome read finds no matching tab, the CLI checks again briefly. Two identical, fully loaded tab lists confirm the miss. Loading tabs, `about:blank` documents, and changing tab lists keep the longer retry window. The CLI can miss a tab that opens or starts navigating after the second check.
 
-After navigating to an episode, `play` and `pick` wait up to ten seconds for Play on the requested page. The CLI checks the destination URL before clicking Play. Native Chrome control also checks the tab ID. A redirect to a different URL can prevent playback. If a click may already have happened, the CLI stops and reports the error. Check the player before retrying.
+After navigating to an episode, `web play` and `web pick` wait up to ten seconds for Play on the requested page. The CLI checks the destination URL before clicking Play. Native Chrome control also checks the tab ID. A redirect to a different URL can prevent playback. If a click may already have happened, the CLI stops and reports the error. Check the player before retrying.
 
 Rich Web Player playback details also require the browser to allow JavaScript from Apple Events. Safari exposes this in Settings > Developer. Dia must be launched with `--enable-applescript-javascript`; `web login --browser dia` adds the flag automatically when Dia is not already running. If Dia is already running without it, quit Dia and rerun the login command. Dia supports rich status inspection, but some versions refuse scripted playback actions; the CLI verifies those actions and recommends Safari or Chrome instead of reporting false success. Dia must expose the current navigation entry ID for playback verification. The CLI reads Dia’s player state before clicking and checks the same document again after the click handler returns. If the change is unclear, the CLI rechecks status for half a second without repeating the click. Other browser applications are best effort and may not expose a compatible AppleScript interface.
 
@@ -146,29 +131,11 @@ Watch mode starts immediately and fetches fresh data on every update. The interv
 
 ## Everyday shortcuts
 
-Run `pocketcastsctl queue` to list Up Next. It supports `--search`, `--limit`, `--json` and `--plain`.
-For group help use `queue --help` or `help queue`.
-
-| Task | Web Player | Local audio |
-| --- | --- | --- |
-| Play queue item 3 | `pocketcastsctl play 3` | `pocketcastsctl play --local 3` |
-| Pause | `pocketcastsctl pause` | `pocketcastsctl pause --local` |
-| Resume | `pocketcastsctl web play` | `pocketcastsctl resume` |
-| Check status | `pocketcastsctl status` | `pocketcastsctl status --local` |
-| Stop | — | `pocketcastsctl stop` |
-
-`play`, `pause` and `status` default to the Web Player even when local audio is active.
-Put `--local` immediately after the command to select local playback.
-`toggle` always targets the Web Player.
-Preview either route with `play 3 --dry-run` or `play --local 3 --dry-run`.
-[Check the exit status](queue.md#browse-the-queue) before relying on a preview.
-The longer `local` and `web` commands remain available.
+See the [command comparison](../README.md#everyday-commands). Use `pc status` for offline local state, `pc now` for local state plus Up Next and `pc web status` for a browser.
 
 ## Continue listening
 
-Preview unfinished episodes with `pocketcastsctl continue --dry-run`.
-Choose one player. Run `pocketcastsctl continue` for the Web Player or
-`pocketcastsctl continue --local` for local playback with `mpv`.
+Preview unfinished episodes with `pc continue --dry-run` or `pc web continue --dry-run`.
 
 With the optional alias, use `pc continue`. The command checks live Up Next
 for unfinished episodes with saved progress. One match starts immediately.
@@ -219,9 +186,9 @@ listening order. [Listening History](https://support.pocketcasts.com/knowledge-b
 is separate and limited on the web.
 
 The Web Player handles its own synced position. For local listening,
-`continue --local` requires `mpv` (`brew install mpv`) to start at the saved
+`continue` requires `mpv` (`brew install mpv`) to start at the saved
 offset. This uses Pocket Casts progress, which can differ from your last
 local position. To unpause the existing local player, use `resume`.
-Use `web play` to resume the current Web Player episode.
+Use `web resume` to resume the current Web Player episode.
 
 [All guides](../README.md#docs) · [Quick start](../README.md#quick-start)

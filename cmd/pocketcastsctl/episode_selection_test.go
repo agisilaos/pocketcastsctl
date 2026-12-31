@@ -45,24 +45,19 @@ func TestPlayTitleRoutes(t *testing.T) {
 		args []string
 		want string
 	}{
-		{[]string{"play", "Design ENG", "--dry-run"}, "in web player: Design Engineering (abcdefab-2222"},
-		{[]string{"play", "--local", "  engineering  ", "--dry-run"}, "local audio: Design Engineering (abcdefab-2222"},
-		{[]string{"local", "play", "Design Engineering", "--dry-run"}, "[from 1:35]"},
-		{[]string{"play", "design", "--dry-run"}, "in web player: Design (12345678"},
-		{[]string{"play", "2", "--dry-run"}, "Design Engineering"},
-		{[]string{"play", "--local", "12345678", "--dry-run"}, "Design (12345678"},
-		{[]string{"play", "id:00000001", "--dry-run"}, "1984"},
-		{[]string{"play", "--local", "title:1984", "--dry-run"}, "1984"},
-		{[]string{"play", "--dry-run", "--", "-Intro"}, "-Intro"},
-		{[]string{"play", "--local", "ABCDEFAB-222", "--dry-run", "--from-start"}, "Design Engineering"},
-		{[]string{"play", "1", "--search", "design", "--dry-run"}, "Design Engineering"},
-		{[]string{"play", "index:2", "--search", "design", "--dry-run"}, "Design Engineering"},
-		{[]string{"play", "--browser", "chrome", "--dry-run", "--", "--local"}, "in web player: --local"},
-		{[]string{"play", "--local", "--dry-run", "--", "--local"}, "local audio: --local"},
-		{[]string{"play", "id:1234", "--search", "design", "--dry-run"}, "in web player: Design (12345678"},
-		{[]string{"play", "abcdefab-2222-2222-2222-222222222222", "--search", "design", "--dry-run"}, "in web player: Design Engineering"},
-		{[]string{"play", "index:3", "--search", "design", "--dry-run"}, "in web player: Design (12345678"},
-		{[]string{"play", "index:00000002", "--dry-run"}, "in web player: Design Engineering"},
+		{[]string{"web", "play", "Design ENG", "--dry-run"}, "in web player: Design Engineering (abcdefab-2222"},
+		{[]string{"play", "  engineering  ", "--dry-run"}, "local audio: Design Engineering (abcdefab-2222"},
+		{[]string{"play", "Design Engineering", "--dry-run"}, "[from 1:35]"},
+		{[]string{"web", "play", "design", "--dry-run"}, "in web player: Design (12345678"},
+		{[]string{"web", "play", "2", "--dry-run"}, "Design Engineering"},
+		{[]string{"play", "12345678", "--dry-run"}, "Design (12345678"},
+		{[]string{"web", "play", "id:00000001", "--dry-run"}, "1984"},
+		{[]string{"play", "title:1984", "--dry-run"}, "1984"},
+		{[]string{"web", "play", "--dry-run", "--", "-Intro"}, "-Intro"},
+		{[]string{"play", "ABCDEFAB-222", "--dry-run", "--from-start"}, "Design Engineering"},
+		{[]string{"web", "play", "--browser", "chrome", "--dry-run", "--", "--local"}, "in web player: --local"},
+		{[]string{"play", "--dry-run", "--", "--local"}, "local audio: --local"},
+		{[]string{"web", "play", "index:00000002", "--dry-run"}, "in web player: Design Engineering"},
 	} {
 		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {
 			code, out, errOut := runForTest(t, tc.args, "")
@@ -80,7 +75,7 @@ func TestPlayRejectsAmbiguousSelectors(t *testing.T) {
 		{"desi", "queue positions 2, 3"}, {"title:", "empty title"}, {"id:", "empty selector"},
 		{"index:0", "no matching queue position"}, {"9", "index out of range"}, {"missing", "no episode matches"},
 	} {
-		for _, route := range [][]string{{"play"}, {"play", "--local"}} {
+		for _, route := range [][]string{{"web", "play"}, {"play"}} {
 			args := append(route, tc.sel, "--dry-run")
 			code, out, errOut := runForTest(t, args, "2\n")
 			if code != 2 || out != "" || !strings.Contains(errOut, tc.want) {
@@ -89,7 +84,7 @@ func TestPlayRejectsAmbiguousSelectors(t *testing.T) {
 		}
 	}
 	// No dry run and piped stdin: a partial match must not consume input or act.
-	for _, route := range [][]string{{"play", "desi"}, {"play", "--local", "desi"}} {
+	for _, route := range [][]string{{"web", "play", "desi"}, {"play", "desi"}} {
 		code, out, errOut := runForTest(t, route, "2\n")
 		if code != 2 || out != "" || !strings.Contains(errOut, "ambiguous title") {
 			t.Fatalf("%v: %d %q %q", route, code, out, errOut)
@@ -208,26 +203,6 @@ func TestAmbiguousReferencesAndRepeatedTitles(t *testing.T) {
 	}
 }
 
-func TestFilteredReferencesFailClosed(t *testing.T) {
-	selectionFixture(t)
-	for _, tc := range []struct {
-		args []string
-		want string
-	}{
-		{[]string{"play", "00000002"}, "no episode matches ID"},
-		{[]string{"local", "play", "00000002"}, "no episode matches ID"},
-		{[]string{"play", "abcdefab", "--search", "Engineering"}, "ambiguous episode ID"},
-		{[]string{"play", "id:abcdefab", "--search", "Engineering"}, "ambiguous episode ID"},
-		{[]string{"play", "00000001", "--search", "design"}, "outside"},
-		{[]string{"play", "index:1", "--search", "design"}, "no matching queue position"},
-	} {
-		code, out, errOut := runForTest(t, append(tc.args, "--dry-run"), "")
-		if code != 2 || out != "" || !strings.Contains(errOut, tc.want) {
-			t.Errorf("%v: %d %q %q", tc.args, code, out, errOut)
-		}
-	}
-}
-
 func TestExactTitleBeforeSubstringAcrossCaseForms(t *testing.T) {
 	rows := queueOccurrences([]pocketcasts.UpNextEpisode{{Title: "ΟΣ"}, {Title: "More ος"}})
 	got, _, err := systemHost().selectPlayback(rows, rows, "ος", true)
@@ -244,32 +219,6 @@ func TestPartialTitleCaseFormsStayAmbiguous(t *testing.T) {
 		}
 		if got := titleMatches(rows, query, 0); len(got) != 2 {
 			t.Fatalf("%s: %+v", query, got)
-		}
-	}
-}
-
-func TestPlaybackFilteredNumber(t *testing.T) {
-	selectionFixture(t)
-	code, out, stderr := runForTest(t, []string{"queue", "--search", "Design", "--plain"}, "")
-	if code != 0 || !strings.HasPrefix(out, "2\tDesign Engineering\t") {
-		t.Fatalf("listing: %d %q %q", code, out, stderr)
-	}
-	number, _, _ := strings.Cut(out, "\t")
-	// The first displayed position is also the rank of a different result.
-	play := func(sel string) (int, string, string) {
-		return runForTest(t, []string{"play", "--search", "Design", "--dry-run", sel}, "")
-	}
-	code, out, stderr = play(number)
-	if code != 2 || out != "" || !strings.Contains(stderr, "index:2") || !strings.Contains(stderr, "index:3") {
-		t.Errorf("conflicting position: %d %q %q", code, out, stderr)
-	}
-	for sel, want := range map[string]string{
-		"index:" + number: "Design Engineering (",
-		"index:3":         "Design (",
-		"1":               "Design Engineering (",
-	} {
-		if code, out, stderr := play(sel); code != 0 || !strings.Contains(out, want) {
-			t.Errorf("%s: %d %q %q", sel, code, out, stderr)
 		}
 	}
 }
@@ -305,13 +254,13 @@ func TestPlaybackRequiresCompleteQueue(t *testing.T) {
 				want = "unknown Up Next response shape"
 			}
 			// Avoid opening a picker even if a regression accepts the response.
-			for _, args := range [][]string{{"pick", "--id-only", "--search", "absent"}, {"pick", "--local", "--search", "absent"}} {
+			for _, args := range [][]string{{"web", "pick", "--search", "absent"}, {"pick", "--search", "absent"}} {
 				code, out, stderr := runForTest(t, args, "")
 				if code != 1 || out != "" || !strings.Contains(stderr, want) {
 					t.Errorf("%v: %d %q %q", args, code, out, stderr)
 				}
 			}
-			for _, route := range [][]string{{"play"}, {"play", "--local"}} {
+			for _, route := range [][]string{{"web", "play"}, {"play"}} {
 				for _, sel := range []string{"Design", "abcdefab", "1"} {
 					args := append(route, "--dry-run", sel)
 					code, out, stderr := runForTest(t, args, "")
@@ -328,7 +277,7 @@ func TestPlaybackStaleShortID(t *testing.T) {
 	cli := newInvocation("pocketcastsctl")
 
 	cli.continueFixture(t, `{"episodes":[{"uuid":"abcdefab-1111-1111-1111-111111111111","url":"https://example.invalid/audio","title":"Cafe Society"},{"uuid":"98765432-1111-1111-1111-111111111111","url":"https://example.invalid/audio","title":"A-B"}]}`)
-	for _, route := range [][]string{{"play"}, {"local", "play"}} {
+	for _, route := range [][]string{{"web", "play"}, {"play"}} {
 		for _, sel := range []string{"cafe", "CAFE"} {
 			code, out, stderr := cli.runForTest(t, append(route, "--dry-run", sel), "")
 			if code != 2 || out != "" || !strings.Contains(stderr, "title:"+sel) {
@@ -343,22 +292,6 @@ func TestPlaybackStaleShortID(t *testing.T) {
 			if code != 0 || !strings.Contains(out, "Cafe Society") {
 				t.Errorf("%v %s: %d %q %q", route, sel, code, out, stderr)
 			}
-		}
-	}
-}
-
-func TestFilteredRepeatedPositions(t *testing.T) {
-	cli := newInvocation("pocketcastsctl")
-
-	const row = `{"uuid":"` + continueA + `","title":"Design"}`
-	cli.continueFixture(t, `{"episodes":[{"uuid":"`+continueB+`","title":"Other"},`+row+`,`+row+`]}`)
-	code, out, stderr := cli.runForTest(t, strings.Fields("play 2 --search Design --dry-run"), "")
-	if code != 2 || out != "" || !strings.Contains(stderr, "queue positions") || !strings.Contains(stderr, "index:2") || !strings.Contains(stderr, "index:3") {
-		t.Fatalf("expected ambiguity between queue positions even for one UUID: %d %q %q", code, out, stderr)
-	}
-	for _, sel := range []string{"index:2", "index:3"} {
-		if code, out, stderr := cli.runForTest(t, []string{"play", sel, "--search", "Design", "--dry-run"}, ""); code != 0 || !strings.Contains(out, continueA) {
-			t.Errorf("%s: %d %q %q", sel, code, out, stderr)
 		}
 	}
 }

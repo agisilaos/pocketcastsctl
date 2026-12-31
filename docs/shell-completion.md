@@ -7,8 +7,7 @@ Completions suggest flags for the current command, browser names where
 supported, and diagnostic codes for `doctor explain`. Type `pocketcastsctl help `
 and press Tab for help topics. Keep going after `help queue ` to see the
 operations for that group. Help completion stops at the last topic word.
-Use the command itself to complete flags. For `pick`, select `--local`
-before completing `--from-start`.
+Use the command itself to complete flags.
 
 For offline searches, type `pocketcastsctl help --` and press Tab to see
 the output modes. After `help --list `, complete a command name or start
@@ -172,6 +171,6 @@ your shell startup file to keep it across sessions.
 
 The generated shell function leaves an existing `pc` command alone. Check
 `type pc` before using it. It forwards arguments unchanged, so `pc play 3`
-uses the browser and `pc play --local 3` uses local audio.
+uses local audio and `pc web play 3` uses the browser.
 
 [All guides](../README.md#docs) · [Quick start](../README.md#quick-start)

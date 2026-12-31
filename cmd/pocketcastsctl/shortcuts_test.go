@@ -7,31 +7,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
 	"pocketcastsctl/internal/config"
 )
-
-func TestShortcutTargets(t *testing.T) {
-	for _, tc := range []struct{ short, full string }{
-		{"queue", "queue"}, {"queue --raw", "queue --raw"}, {"queue ls", "queue ls"}, {"queue --help", "queue --help"},
-		{"", ""}, {"foo bar", "foo bar"}, {"play 3", "play 3"},
-		{"play 3 --browser chrome", "play 3 --browser chrome"},
-		{"play --search --local 3", "play --search --local 3"},
-		{"play -- --local", "play -- --local"},
-		{"pause", "web pause"}, {"status --details", "web status --details"}, {"toggle", "web toggle"},
-		{"play --local 3 --from-start", "local play 3 --from-start"},
-		{"pause --local", "local pause"}, {"status --local --json", "local status --json"},
-		{"resume", "local resume"}, {"stop", "local stop"},
-	} {
-		got := rewriteAliases(strings.Fields(tc.short))
-		if !slices.Equal(got, strings.Fields(tc.full)) {
-			t.Errorf("%s => %q", tc.short, got)
-		}
-	}
-}
 
 func TestShortcutPlaybackAndQueue(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -52,11 +32,11 @@ func TestShortcutPlaybackAndQueue(t *testing.T) {
 		want string
 	}{
 		{"queue", 0, "Fixture episode"}, {"queue --limit 1 --search Fixture --json", 0, "Fixture episode"},
-		{"play 1 --browser chrome --dry-run", 0, "would play in web player: Fixture episode"},
-		{"play --local 1 --dry-run", 0, "would play local audio: Fixture episode"},
-		{"play --local 1 --browser chrome --dry-run", 2, "flag provided but not defined"},
+		{"web play 1 --browser chrome --dry-run", 0, "would play in web player: Fixture episode"},
+		{"play 1 --dry-run", 0, "would play local audio: Fixture episode"},
+		{"play 1 --browser chrome --dry-run", 2, "flag provided but not defined"},
 		{"play 1 --local --dry-run", 2, "flag provided but not defined"},
-		{"play 1 --search --local --dry-run", 1, "no episodes matched"},
+		{"play 1 --search --local --dry-run", 2, "flag provided but not defined"},
 	} {
 		code, out, errOut := runForTest(t, strings.Fields(tc.args), "")
 		if code != tc.code || !strings.Contains(out+errOut, tc.want) || (code == 0 && errOut != "") {
@@ -68,7 +48,7 @@ func TestShortcutPlaybackAndQueue(t *testing.T) {
 func TestShortcutsSkipConfigForHelpAndLocalControls(t *testing.T) {
 	cli := newInvocation("pocketcastsctl")
 
-	for _, args := range []string{"help play", "help pause", "help status", "help alias", "queue --help", "queue --json --help", "play 3 --help", "play --local 3 --help", "status --local --json", "alias zsh", "stop extra", "resume extra", "pause --local extra"} {
+	for _, args := range []string{"help play", "help pause", "help status", "help alias", "queue --help", "queue --json --help", "play 3 --help", "play 3 --help", "status --json", "alias zsh", "stop extra", "resume extra", "pause extra"} {
 		t.Run(args, func(t *testing.T) {
 			t.Setenv(config.EnvConfigPath, filepath.Join(t.TempDir(), "config.json"))
 			code, out, errOut := cli.runForTestWithRunner(t, strings.Fields(args), "", func(cli invocation, argv []string) int {
@@ -129,8 +109,8 @@ func TestOptionalPC(t *testing.T) {
 				}
 			}
 			for _, collision := range []bool{false, true} {
-				text := script + "\npc play --local 'a b' '' '--dry-run'\n"
-				want, exit := "<play><--local><a b><><--dry-run>", 17
+				text := script + "\npc play 'a b' '' '--dry-run'\n"
+				want, exit := "<play><a b><><--dry-run>", 17
 				if collision {
 					text = existing + text
 					want, exit = "existing\n", 0
@@ -199,17 +179,17 @@ func TestShortcutBrowserIsolation(t *testing.T) {
 		t.Fatal(err)
 	}
 	probe := cli.installWebRuntimeProbe(t)
-	for _, name := range []string{"pause", "status", "toggle"} {
+	for _, name := range []string{"pause", "status", "resume"} {
 		before := len(probe.controllerOptions)
-		code, _, errOut := cli.runForTest(t, []string{name, "--browser", "safari", "--url-contains", "--local"}, "")
+		code, _, errOut := cli.runForTest(t, []string{"web", name, "--browser", "safari"}, "")
 		if code != 2 || !strings.Contains(errOut, "web controller probe") || len(probe.controllerOptions) != before+1 {
 			t.Fatalf("%s: %d %q", name, code, errOut)
 		}
-		if options := probe.controllerOptions[before]; options.Browser != "safari" || options.URLContains != "--local" {
+		if options := probe.controllerOptions[before]; options.Browser != "safari" {
 			t.Fatalf("misrouted %s: %+v", name, options)
 		}
 	}
-	for _, args := range []string{"pause --local --browser chrome", "status --local --details", "next --local", "resume --browser safari", "stop --help"} {
+	for _, args := range []string{"pause --browser chrome", "status --details", "next --local", "resume --browser safari", "stop --help"} {
 		code, _, _ := cli.runForTest(t, strings.Fields(args), "")
 		want := 2
 		if args == "stop --help" {
@@ -221,5 +201,17 @@ func TestShortcutBrowserIsolation(t *testing.T) {
 	}
 	if got, err := os.ReadFile(config.StatePath()); err != nil || string(got) != string(state) {
 		t.Fatal("local state changed", err)
+	}
+}
+
+func TestRemovedPlaybackRoutes(t *testing.T) {
+	for _, args := range []string{"toggle", "web toggle", "local play 1", "local status", "play --local 1", "pause --local", "status --local", "pick --local", "continue --local", "web play", "play 1 --search x", "web play 1 --search x", "pick --limit 1", "pick --recent", "pick --unplayed", "pick --in-progress", "pick --id-only", "web pick --from-start", "web status --details", "web login --url x", "web pause --browser-app x", "web play 1 --web-base x", "web status --url-contains x"} {
+		t.Run(args, func(t *testing.T) {
+			t.Setenv(config.EnvConfigPath, filepath.Join(t.TempDir(), "profile"))
+			code, _, diag := runForTest(t, strings.Fields(args), "")
+			if code != 2 {
+				t.Fatalf("got %d %q", code, diag)
+			}
+		})
 	}
 }

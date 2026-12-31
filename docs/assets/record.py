@@ -87,7 +87,7 @@ def capture(binary, home):
 
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
-            for args in ["queue", "local play 2", "local pause", "local resume"]:
+            for args in ["queue", "play 2", "pause", "resume"]:
                 lines = terminal_lines([binary, *args.split()], env)
                 print("$ pocketcastsctl " + args, *lines, sep="\n")
                 yield "pocketcastsctl " + args, lines

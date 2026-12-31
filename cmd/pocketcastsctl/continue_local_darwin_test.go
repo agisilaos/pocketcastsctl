@@ -26,11 +26,11 @@ exec /bin/sleep 8
 		t.Fatal(err)
 	}
 	defer func() {
-		if code, _, stderr := cli.runForTest(t, []string{"local", "stop"}, ""); code != 0 {
+		if code, _, stderr := cli.runForTest(t, []string{"stop"}, ""); code != 0 {
 			t.Errorf("stop %d %q", code, stderr)
 		}
 	}()
-	code, out := cli.terminalCommand(t, 80, "2\n", "continue", "--local")
+	code, out := cli.terminalCommand(t, 80, "2\n", "continue")
 	t.Logf("exit %d %q", code, out)
 	var args []byte
 	deadline := time.Now().Add(10 * time.Second)

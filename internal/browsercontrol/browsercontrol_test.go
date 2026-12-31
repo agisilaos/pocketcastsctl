@@ -25,7 +25,7 @@ func TestParseBrowserVariants(t *testing.T) {
 		{name: "safari", browser: "safari", wantApp: "Safari", wantKind: kindSafari},
 		{name: "arc", browser: "arc", wantApp: "Arc", wantKind: kindChromium},
 		{name: "dia", browser: "dia", wantApp: "Dia", wantKind: kindDia},
-		{name: "chromium needs app", browser: "chromium", wantErr: "requires --browser-app"},
+		{name: "chromium needs app", browser: "chromium", wantErr: "requires an application name"},
 		{name: "custom unknown", browser: "my-browser", wantApp: "my-browser", wantKind: kindChromium},
 	}
 

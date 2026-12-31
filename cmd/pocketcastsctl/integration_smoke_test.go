@@ -125,7 +125,7 @@ func TestCLISmokeQueueAPIPlayDryRun(t *testing.T) {
 	defer srv.Close()
 	writeSmokeConfig(t, srv.URL)
 
-	code, stdout, stderr := runForTest(t, []string{"play", "--dry-run", "1"}, "")
+	code, stdout, stderr := runForTest(t, []string{"web", "play", "--dry-run", "1"}, "")
 	if code != 0 {
 		t.Fatalf("exit code = %d, want 0; stderr=%q", code, stderr)
 	}
@@ -146,7 +146,7 @@ func TestCLISmokeLocalPlayDryRun(t *testing.T) {
 	defer srv.Close()
 	writeSmokeConfig(t, srv.URL)
 
-	code, stdout, stderr := runForTest(t, []string{"local", "play", "--dry-run", "1"}, "")
+	code, stdout, stderr := runForTest(t, []string{"play", "--dry-run", "1"}, "")
 	if code != 0 {
 		t.Fatalf("exit code = %d, want 0; stderr=%q", code, stderr)
 	}

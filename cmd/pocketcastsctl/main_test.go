@@ -316,7 +316,7 @@ func TestAuthPlainContracts(t *testing.T) {
 }
 
 func TestLocalStatusJSONContract(t *testing.T) {
-	code, stdout, stderr := runForTest(t, []string{"local", "status", "--json"}, "")
+	code, stdout, stderr := runForTest(t, []string{"status", "--json"}, "")
 	if code != 0 {
 		t.Fatalf("exit code = %d, want 0; stderr=%q", code, stderr)
 	}
@@ -422,35 +422,6 @@ func TestRunDoctorExplainUnknownCode(t *testing.T) {
 	}
 	if !strings.Contains(stderr, "unknown code") {
 		t.Fatalf("stderr missing unknown code message: %q", stderr)
-	}
-}
-
-func TestApplyQueueOccurrenceFilters(t *testing.T) {
-	input := []pocketcasts.UpNextEpisode{
-		{UUID: "a1111111-1111-1111-1111-111111111111", Title: "Old", Published: "2025-01-01T00:00:00Z"},
-		{UUID: "b2222222-2222-2222-2222-222222222222", Title: "Mid", Published: "2025-06-01T00:00:00Z"},
-		{UUID: "c3333333-3333-3333-3333-333333333333", Title: "New", Published: "2025-12-01T00:00:00Z"},
-	}
-	progress := map[string]pocketcasts.EpisodeProgress{
-		"b2222222-2222-2222-2222-222222222222": {State: pocketcasts.ProgressSaved, Seconds: 120},
-	}
-
-	snapshot := pocketcasts.UpNextSnapshot{Episodes: input, Progress: progress}
-	unplayed := pickerCandidates(snapshot, pickerFilters{unplayed: true})
-	if len(unplayed) != 2 {
-		t.Fatalf("unplayed len = %d, want 2", len(unplayed))
-	}
-	inProgress := pickerCandidates(snapshot, pickerFilters{inProgress: true})
-	if len(inProgress) != 1 || inProgress[0].Episode.UUID != "b2222222-2222-2222-2222-222222222222" {
-		t.Fatalf("inProgress unexpected: %+v", inProgress)
-	}
-	recent := pickerCandidates(snapshot, pickerFilters{recent: true})
-	if len(recent) != 3 || recent[0].Episode.Title != "New" {
-		t.Fatalf("recent ordering unexpected: %+v", recent)
-	}
-	limited := pickerCandidates(snapshot, pickerFilters{recent: true, unplayed: true, limit: 1})
-	if len(limited) != 1 || limited[0].QueueIndex != 2 {
-		t.Fatalf("want newest unplayed episode at original index 2, got %+v", limited)
 	}
 }
 
@@ -635,13 +606,13 @@ func TestNestedHelpBypassesMalformedConfig(t *testing.T) {
 		{"auth", "import-browser", "--help"},
 		{"doctor", "--quick", "--help"},
 		{"doctor", "explain", "CODE", "--help"},
-		{"pick", "--local", "--from-start", "--help"},
+		{"pick", "--from-start", "--help"},
 		{"queue", "help"},
 		{"queue", "--help"},
 		{"queue", "rm", "--help"},
-		{"play", "1", "--help"},
+		{"web", "play", "1", "--help"},
 		{"setup", "--no-input", "--help"},
-		{"web", "login", "--url=https://example.com", "--help"},
+		{"web", "login", "--browser=chrome", "--help"},
 	} {
 		t.Run(strings.Join(args, "_"), func(t *testing.T) {
 			code, stdout, stderr := runForTest(t, args, "")
@@ -674,7 +645,7 @@ func TestAliasBootstrapFailureEmitsOneDiagnostic(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	code, stdout, stderr := runForTest(t, []string{"play", "1", "--dry-run"}, "")
+	code, stdout, stderr := runForTest(t, []string{"web", "play", "1", "--dry-run"}, "")
 	if code != 1 || stdout != "" || !strings.HasPrefix(stderr, "failed to load config:") || strings.Count(stderr, "\n") != 1 {
 		t.Fatalf("code=%d stdout=%q stderr=%q", code, stdout, stderr)
 	}

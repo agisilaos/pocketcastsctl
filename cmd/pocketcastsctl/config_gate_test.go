@@ -17,12 +17,11 @@ func TestRequiresConfigFailsClosed(t *testing.T) {
 	}{
 		{name: "completion", args: []string{"completion", "bash"}, want: false},
 		{name: "doctor explain", args: []string{"doctor", "explain", "doctor.auth.invalid"}, want: false},
-		{name: "local pause", args: []string{"local", "pause"}, want: false},
-		{name: "local resume", args: []string{"local", "resume"}, want: false},
-		{name: "local stop", args: []string{"local", "stop"}, want: false},
-		{name: "local status", args: []string{"local", "status", "--json"}, want: false},
+		{name: "pause", args: []string{"pause"}, want: false},
+		{name: "resume", args: []string{"resume"}, want: false},
+		{name: "stop", args: []string{"stop"}, want: false},
+		{name: "status", args: []string{"status", "--json"}, want: false},
 		{name: "auth group help", args: []string{"auth"}, want: false},
-		{name: "local group help", args: []string{"local"}, want: false},
 		{name: "web group help", args: []string{"web"}, want: false},
 		{name: "queue group help", args: []string{"queue", "--help"}, want: false},
 		{name: "setup", args: []string{"setup", "--json"}, want: true},
@@ -31,8 +30,8 @@ func TestRequiresConfigFailsClosed(t *testing.T) {
 		{name: "auth runtime", args: []string{"auth", "status"}, want: true},
 		{name: "web runtime", args: []string{"web", "status"}, want: true},
 		{name: "queue runtime", args: []string{"queue"}, want: true},
-		{name: "pick --local", args: []string{"pick", "--local"}, want: true},
-		{name: "local play", args: []string{"local", "play", "1"}, want: true},
+		{name: "pick", args: []string{"pick"}, want: true},
+		{name: "play", args: []string{"play", "1"}, want: true},
 		{name: "unknown defaults closed", args: []string{"future-command"}, want: true},
 	}
 
@@ -60,7 +59,7 @@ func TestConfigIndependentDispatchSkipsLoader(t *testing.T) {
 		{name: "auth group help", args: []string{"auth"}, code: 0},
 		{name: "completion parser", args: []string{"completion", "powershell"}, code: 2},
 		{name: "doctor explain", args: []string{"doctor", "explain", "doctor.unknown"}, code: 2},
-		{name: "local status parser", args: []string{"local", "status", "extra"}, code: 2},
+		{name: "status parser", args: []string{"status", "extra"}, code: 2},
 		{name: "config path", args: []string{"config", "path"}, code: 0},
 	}
 
@@ -105,8 +104,8 @@ func TestConfigDependentDispatchLoadsOnceBeforeRuntime(t *testing.T) {
 		{"auth", "status"},
 		{"web", "status"},
 		{"queue"},
-		{"pick", "--local"},
-		{"local", "play", "1"},
+		{"pick"},
+		{"play", "1"},
 		{"queue"},
 	}
 
@@ -146,7 +145,7 @@ func BenchmarkRequiresConfig(b *testing.B) {
 	commands := [][]string{
 		{"completion", "bash"},
 		{"doctor", "explain", "doctor.auth.invalid"},
-		{"local", "status", "--json"},
+		{"status", "--json"},
 		{"queue"},
 	}
 	b.ReportAllocs()

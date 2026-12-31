@@ -15,7 +15,7 @@ func TestPlainStatusKeepsTitlesInOneField(t *testing.T) {
 		command string
 		keys    []string
 	}{
-		{"local status --plain", []string{"title"}},
+		{"status --plain", []string{"title"}},
 		{"now --plain", []string{"local_title", "queue_next_title"}},
 	} {
 		code, out, err := cli.runForTest(t, strings.Fields(tc.command), "")
@@ -31,7 +31,7 @@ func TestLocalStatusPlainShortWrite(t *testing.T) {
 	cli := newInvocation("pc")
 	cli.continueFixture(t, continueOne)
 	cli.startSilentPlayer(t)
-	checkShortWrite(t, cli, []string{"local", "status", "--plain"}, "status\tplaying\ntitle\t")
+	checkShortWrite(t, cli, []string{"status", "--plain"}, "status\tplaying\ntitle\t")
 }
 
 func (cli invocation) startSilentPlayer(t *testing.T) {
@@ -39,8 +39,8 @@ func (cli invocation) startSilentPlayer(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(os.Getenv("PATH"), "mpv"), []byte("#!/bin/sh\nexec /bin/sleep 8\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	if code, _, err := cli.runForTest(t, []string{"local", "play", "1"}, ""); code != 0 {
+	if code, _, err := cli.runForTest(t, []string{"play", "1"}, ""); code != 0 {
 		t.Fatalf("start: %d %q", code, err)
 	}
-	t.Cleanup(func() { cli.runForTest(t, []string{"local", "stop"}, "") })
+	t.Cleanup(func() { cli.runForTest(t, []string{"stop"}, "") })
 }

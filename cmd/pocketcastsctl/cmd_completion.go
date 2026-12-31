@@ -135,9 +135,8 @@ func canonicalCommands(codes doctorCatalog, help completionCommand) completionCo
 	}
 	output := flags("json", "plain")
 	onboarding := flags("json", "plain", "no-input")
-	browser := []completionOption{value("browser", browsers...), value("browser-app"), value("url-contains")}
+	browser := []completionOption{value("browser", browsers...)}
 	importOptions := append([]completionOption{value("browser", imports...), value("profile")}, flags("force", "no-input", "json", "plain")...)
-	picker := []completionOption{value("search"), value("limit"), {name: "recent"}, {name: "unplayed"}, {name: "in-progress"}}
 	doctorCodes := slices.Sorted(maps.Keys(codes))
 
 	remove := flags("dry-run", "force")
@@ -153,7 +152,8 @@ func canonicalCommands(codes doctorCatalog, help completionCommand) completionCo
 		{name: "alias", values: shells},
 		help, {name: "version"},
 		{name: "completion", values: shells},
-		leaf("continue", slices.Concat(flags("local", "dry-run"), browser, []completionOption{value("web-base")})...),
+
+		leaf("continue", flags("dry-run")...),
 		leaf("now", flags("json", "plain", "watch")...),
 		{name: "doctor", options: flags("json", "plain", "quick", "fix"), children: []completionCommand{
 			{name: "explain", options: flags("json", "plain", "list"), flagsAfterArguments: true, values: doctorCodes},
@@ -169,43 +169,22 @@ func canonicalCommands(codes doctorCatalog, help completionCommand) completionCo
 			leaf("import-browser", importOptions...), leaf("refresh", output...), leaf("status", output...), leaf("verify", output...), leaf("logout", output...),
 		}},
 		{name: "web", children: []completionCommand{
-			leaf("login", value("browser", browsers...), value("browser-app"), value("url")),
-			leaf("play", browser...), leaf("pause", browser...), leaf("toggle", browser...),
-			leaf("status", slices.Concat(browser, flags("details", "json", "plain"))...),
+			leaf("login", browser...),
+			withOperands("play", append(browser, completionOption{name: "dry-run"})...), leaf("pick", append(browser, value("search"))...), leaf("continue", append(browser, completionOption{name: "dry-run"})...), leaf("pause", browser...), leaf("resume", browser...),
+			leaf("status", slices.Concat(browser, flags("json", "plain"))...),
 		}},
 		{name: "queue", options: listing, children: []completionCommand{
 			leaf("shows", shows...), leaf("stats", slices.Concat(flags("json"), episodes)...),
 			withOperands("add", add...), withOperands("rm", remove...),
 		}},
-		leaf("pick", slices.Concat(picker, flags("local", "from-start", "id-only"), browser, []completionOption{value("web-base")})...),
-		{name: "play", options: slices.Concat([]completionOption{value("search"), value("web-base")}, flags("dry-run"), browser), flagsAfterArguments: true, children: []completionCommand{withOperands("--local", flags("from-start", "dry-run")...)}},
-		{name: "local", children: []completionCommand{
-			withOperands("play", flags("from-start", "dry-run")...), leaf("pause"), leaf("resume"), leaf("stop"), leaf("status", output...),
-		}},
+		leaf("pick", value("search"), completionOption{name: "from-start"}),
+		withOperands("play", flags("from-start", "dry-run")...), leaf("pause"), leaf("resume"), leaf("stop"), leaf("status", output...),
 	}}
 	return tree
 }
 
 func completionTreeFor(codes doctorCatalog) completionCommand {
 	tree := canonicalCommands(codes, helpCompletion())
-	// Reuse canonical flag scopes, including browser values and trailing flags.
-	paths := make(map[string]completionCommand, len(playbackShortcuts)+3)
-	for _, group := range tree.children {
-		switch group.name {
-		case "web", "local":
-			walkCompletion(group, group.name, func(node completionCommand, path string) { paths[path] = node })
-		}
-	}
-	for _, name := range slices.Sorted(maps.Keys(playbackShortcuts)) {
-		node := paths[playbackShortcuts[name]]
-		node.name = name
-		if hasLocalVariant(name) {
-			local := paths["local "+name]
-			local.name = "--local"
-			node.children = []completionCommand{local}
-		}
-		tree.children = append(tree.children, node)
-	}
 	return tree
 }
 
@@ -289,13 +268,6 @@ type exclusion struct {
 
 func completionExclusions() []exclusion {
 	return []exclusion{
-		{"--from-start", []string{"--id-only", "--browser", "--browser-app", "--url-contains", "--web-base"}},
-		{"--id-only", []string{"--local", "--from-start", "--browser", "--browser-app", "--url-contains", "--web-base"}},
-		{"--local", []string{"--id-only", "--browser", "--browser-app", "--url-contains", "--web-base"}},
-		{"--browser", []string{"--local", "--id-only", "--from-start"}},
-		{"--browser-app", []string{"--local", "--id-only", "--from-start"}},
-		{"--url-contains", []string{"--local", "--id-only", "--from-start"}},
-		{"--web-base", []string{"--local", "--id-only", "--from-start"}},
 		{"--unplayed", []string{"--in-progress"}},
 		{"--in-progress", []string{"--unplayed"}},
 		{"--watch", []string{"--json", "--plain"}},
@@ -452,14 +424,7 @@ _pocketcastsctl_candidates() {
     [[ "$import_browser" =~ ^[[:space:]]*[sS][aA][fF][aA][rR][iI][[:space:]]*$ ]] && excluded+=(--profile)
     [[ "$import_profile" == *[![:space:]]* ]] && excluded+=(safari)
   fi
-  if [[ "$command_path" == pick ]]; then
-    if [[ "$active" == *' --local '* ]]; then
-      excluded+=(--local)
-    else
-      excluded+=(--from-start)
-    fi
-  fi
-  if [[ "$command_path" == 'local status' || "$command_path" == 'status --local' ]]; then active=' '; fi
+
 `)
 	for _, rule := range completionExclusions() {
 		fmt.Fprintf(&b, "  if [[ \"$active\" == *' %s '* ]]; then excluded+=(%s); fi\n", rule.option, completionWords(rule.hides, completionQuote))
@@ -621,16 +586,7 @@ func renderFishCompletion(tree completionCommand, codes doctorCatalog) string {
         string match -qri -- '^[[:space:]]*safari[[:space:]]*$' "$import_browser"; and set -a excluded --profile
         string match -qr -- '[^[:space:]]' "$import_profile"; and set -a excluded safari
     end
-    if test "$command_path" = pick
-        if contains -- --local $active
-            set -a excluded --local
-        else
-            set -a excluded --from-start
-        end
-    end
-    if contains -- "$command_path" 'local status' 'status --local'
-        set active
-    end
+
 `)
 	for _, rule := range completionExclusions() {
 		fmt.Fprintf(&b, "    contains -- %s $active; and set -a excluded %s\n", completionFishQuote(rule.option), completionWords(rule.hides, completionFishQuote))

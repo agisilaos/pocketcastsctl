@@ -9,8 +9,7 @@
 Search command names, shortcuts and task descriptions without
 loading your configuration or contacting Pocket Casts. All terms must
 match. Words are case insensitive and can match part of a word. Terms
-starting with `--` match a complete option from the synopsis or a leading
-`--local` shortcut. The first argument after `help` selects the output
+starting with `--` match a complete option from the synopsis. The first argument after `help` selects the output
 format. Later arguments are always search terms.
 
 ```bash
@@ -74,7 +73,7 @@ pocketcastsctl help --json-flags cmd.queue.shows |
 
 An exact lookup includes `conflicts` when another active flag is incompatible
 and `condition` for selected prerequisites, value rules and precedence.
-For example, `pick --from-start` requires `--local`, while `local status`
+For example, `status`
 accepts both `--json` and `--plain` and uses JSON. The list describes
 pairwise exclusions from shell completion. Missing conflicts do not guarantee
 a valid invocation. Check values and required arguments separately. Search
@@ -284,7 +283,7 @@ and local status titles may have surrounding whitespace trimmed.
 - For scripting:
   - Prefer `--json` where available for structured output.
   - Prefer `--plain` for stable tab/line-oriented output. In `auth`, `setup` and `doctor`, embedded tabs and line breaks in a field collapse to a space. Use `--json` to preserve them.
-- Choose one output mode. API authentication commands reject `--json` and `--plain` together. For `local status`, `--json` takes precedence.
+- Choose one output mode. API authentication commands reject `--json` and `--plain` together. For `status`, `--json` takes precedence.
 - Destructive safety checks (for example `queue rm` without `--force` in non-interactive mode) fail with a non-zero exit code and error text on `stderr`.
 
 When redirecting `alias` or `completion` output to a file, check the exit code
@@ -296,7 +295,7 @@ short write. In v0.4.0, they can exit 0 with a partial script.
 | `queue shows` | podcast groups | [selectable counts](#compare-shows-in-up-next) | array of groups |
 | `queue stats` | labeled counts | — | [queue statistics](#summarize-up-next) |
 | `queue` | numbered episodes | tab-separated rows | [episode array](#queue-output) |
-| `now` | dashboard with Web Player playback details | key/value lines | full snapshot object |
+| `now` | local playback and Up Next | key/value lines | full snapshot object |
 | `setup` | guided onboarding | key/value step report | structured step report |
 | `doctor` | checklist | tab-separated checks | structured checks + counts |
 | `doctor explain` | one explanation | code, title, description and fix | explanation object |
@@ -308,8 +307,8 @@ short write. In v0.4.0, they can exit 0 with a partial script.
 | `auth status` | local session summary | key/value lines | status object |
 | `auth verify` | API verification result | key/value lines | verification object |
 | `auth logout` | logout result/warning | status fields | structured result/warning |
-| `web status` | single state line; `--details` adds snapshot rows | single state line; `--details` adds key/value rows | playback snapshot object |
-| `local status` | human status line | key/value lines | `status`, plus `title` and `player` while playing or paused |
+| `web status` | episode details | single state line | playback snapshot object |
+| `status` | human status line | key/value lines | `status`, plus `title` and `player` while playing or paused |
 
 All three formats identify the player while playing or paused. Scripts that support v0.3.0 should treat `player` as optional.
 
@@ -387,7 +386,7 @@ Use `--columns` as a search term to find only selectable tables.
 
 ```bash
 pocketcastsctl help --layout queue --columns
-pocketcastsctl help --layout --details
+pocketcastsctl help --layout web status
 pocketcastsctl help --layout setup step_N
 pocketcastsctl help --json-layout --columns |
   jq -r '.[] | select(.command == "queue") | .name'
@@ -405,7 +404,7 @@ Options identify a layout and can omit required operands.
 | `line` | Read the entire line as one value. The documented name is a label, absent from the output. |
 
 Check the exit code before parsing. For example, `web status --plain`
-prints just the state, while `--details` switches to keyed lines. A usage
+prints just the state. A usage
 error may exit before any report is available.
 
 ### Find the JSON equivalent of a plain field
@@ -484,7 +483,7 @@ so two rows can look identical if you omit the fields that distinguish them.
 
 ## Queue output
 
-Use `queue --json` for episode objects. A recognized empty queue produces `[]` and exits 0. Stop there if the array is empty. With no episode to select, `local play 1 --dry-run` exits 2. On v0.2.0, tabs or line breaks in titles can split plain output into extra fields or rows.
+Use `queue --json` for episode objects. A recognized empty queue produces `[]` and exits 0. Stop there if the array is empty. With no episode to select, `play 1 --dry-run` exits 2. On v0.2.0, tabs or line breaks in titles can split plain output into extra fields or rows.
 
 **Plain listings.** Each parsed episode occupies one line with tab-separated fields.
 
@@ -659,7 +658,7 @@ In v0.5.0, `config path`, `version` and `--version` also report a failed or
 short write on stderr and exit 1. Check the exit status before using the
 value. In v0.4.0, these commands can exit 0 with missing or partial output.
 
-`pick --id-only` and `queue rm --dry-run` stop
+`queue rm --dry-run` stops
 at the first failed or short UUID write, report it on stderr and exit 1.
 Discard the entire result on failure. The picker starts no playback and
 the preview sends no removal request, even with `--force`. In v0.4.0,
@@ -676,8 +675,7 @@ status 2, with a diagnostic on stderr and root help on stdout.
 
 Command flags may appear before or after positional arguments, including safety
 flags such as `queue rm <episode-uuid> --dry-run`. Use `--` to end flag
-parsing when an argument begins with a dash. The shortcut selector `--local`
-must immediately follow `play`, `pause` or `status` to choose the playback source.
+parsing when an argument begins with a dash.
 
 If a flag is missing its value, check the example at the end of stderr.
 Use `--watch=false` to turn a switch off. A separate `false` is an operand.

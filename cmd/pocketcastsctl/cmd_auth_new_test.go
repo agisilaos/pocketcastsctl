@@ -461,7 +461,7 @@ func TestQueueRefreshStatus(t *testing.T) {
 
 	t.Setenv(config.EnvAccessToken, "")
 	t.Setenv(config.EnvAPIBaseURL, "")
-	for _, command := range []string{"play 1 --dry-run", "local play 1 --dry-run", "continue --dry-run", "queue --plain"} {
+	for _, command := range []string{"play 1 --dry-run", "play 1 --dry-run", "continue --dry-run", "queue --plain"} {
 		t.Run(command, func(t *testing.T) {
 			store := cli.useCommandMemoryStore(t)
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

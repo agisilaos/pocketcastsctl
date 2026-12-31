@@ -30,7 +30,7 @@ func TestContinueTerminalPreview(t *testing.T) {
 	t.Setenv(config.EnvAPIBaseURL, "http://127.0.0.1:1")
 	t.Setenv("NO_COLOR", "1")
 	queueFixture(t, previewOne, func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, acquired) })
-	code, out := cli.terminalCommand(t, 80, "", "continue", "--dry-run")
+	code, out := cli.terminalCommand(t, 80, "", "web", "continue", "--dry-run")
 	if code != 0 || out != "Continue listening · Web Player (dry run)\n\n 1. LEGO\n    Acquired · 82% played · 17m left\n    Saved at 1:15:45\n" {
 		t.Fatalf("%d %q", code, out)
 	}
@@ -55,7 +55,7 @@ func TestContinueTerminalPreviewOutputFailure(t *testing.T) {
 	if !cli.playbackTerminal() {
 		t.Fatal("expected a terminal preview")
 	}
-	if code := cli.run([]string{"continue", "--dry-run"}); code != 1 || calls.Load() != 1 {
+	if code := cli.run([]string{"web", "continue", "--dry-run"}); code != 1 || calls.Load() != 1 {
 		t.Errorf("exit %d, list requests %d, want 1 each", code, calls.Load())
 	}
 }
@@ -64,7 +64,7 @@ func TestPlaybackSelectionRequiresWritableTerminal(t *testing.T) {
 	const queue = `{"episodes":[
 		{"uuid":"` + continueA + `","title":"Pilot","playedUpTo":31,"url":"https://example.invalid/a"},
 		{"uuid":"` + continueB + `","title":"Pilot","playedUpTo":11}]}`
-	for _, command := range []string{"continue", "continue --local", "play Pilot", "local play Pilot"} {
+	for _, command := range []string{"web continue", "continue", "web play Pilot", "play Pilot"} {
 		t.Run(command, func(t *testing.T) {
 			cli := newInvocation("pc")
 			calls := cli.continueFixture(t, queue)
@@ -162,7 +162,7 @@ func TestContinueTerminalProgress(t *testing.T) {
 		t.Run(tc.want, func(t *testing.T) {
 			body := fmt.Sprintf(`{"episodes":[{"uuid":"%s","title":"One","playedUpTo":%d,"duration":%d}]}`, continueA, tc.offset, tc.duration)
 			cli.continueFixture(t, body)
-			code, out := cli.terminalCommand(t, 80, "", "continue", "--local", "--dry-run")
+			code, out := cli.terminalCommand(t, 80, "", "continue", "--dry-run")
 			if code != 0 || !strings.Contains(out, "Continue listening · Local (dry run)\n\n 1. One\n    "+tc.want+"\n") {
 				t.Fatalf("%d %q", code, out)
 			}
@@ -181,13 +181,13 @@ func TestContinueTerminalWidthAndStyle(t *testing.T) {
 		want  string
 	}{{33, "    Acqu… · 82% played · 17m left"},
 		{28, "    82% played · 17m left"}} {
-		code, out := cli.terminalCommand(t, tc.width, "", "continue", "--dry-run")
+		code, out := cli.terminalCommand(t, tc.width, "", "web", "continue", "--dry-run")
 		if code != 0 || !strings.Contains(out, "…\n"+tc.want+"\n") || strings.Contains(out, "\x1b") {
 			t.Errorf("%d %q", code, out)
 		}
 	}
 	t.Setenv("NO_COLOR", "")
-	_, out := cli.terminalCommand(t, 100, "", "continue", "--dry-run")
+	_, out := cli.terminalCommand(t, 100, "", "web", "continue", "--dry-run")
 	for _, want := range []string{"\x1b[1m", "\x1b[2mAcquired", "\x1b[0m", "82% played"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q: %q", want, out)
@@ -200,7 +200,7 @@ func TestContinueTerminalRetryAndCancel(t *testing.T) {
 
 	t.Setenv("NO_COLOR", "1")
 	calls := cli.continueFixture(t, continueMany)
-	code, out := cli.terminalCommand(t, 80, "3\nx\n\n", "continue")
+	code, out := cli.terminalCommand(t, 80, "3\nx\n\n", "web", "continue")
 	const prompt = "Enter queue number (Enter to cancel) › "
 	if code != 0 || calls.Load() != 1 || !strings.Contains(out, "Continue listening · Web Player\n\n 2. First\n    2m played\n\n 4. Second line\n    1h 11m played\n\n") || strings.Count(out, prompt) != 3 || strings.Count(out, "Choose one of 2 or 4.") != 2 || !strings.HasSuffix(out, prompt) {
 		t.Fatalf("%d %q", code, out)
@@ -212,7 +212,7 @@ func TestContinueTerminalRefresh(t *testing.T) {
 
 	t.Setenv("NO_COLOR", "1")
 	calls := cli.continueFixture(t, continueMany, continueOne)
-	code, out := cli.terminalSession(t, 80, "4\n1\n", []terminalReply{{"Refreshing unfinished episodes…", ""}, {"Enter queue number (Enter to cancel) › ", "\n"}}, "continue", "--local")
+	code, out := cli.terminalSession(t, 80, "4\n1\n", []terminalReply{{"Refreshing unfinished episodes…", ""}, {"Enter queue number (Enter to cancel) › ", "\n"}}, "continue")
 	if code != 0 || calls.Load() != 2 || !strings.Contains(out, "This episode is no longer in progress.") || !strings.Contains(out, "Continue listening · Local\n\n 1. One\n    16% played · 8m left") || strings.Count(out, "Enter queue number") != 2 {
 		t.Fatalf("%d %q", code, out)
 	}
@@ -229,7 +229,7 @@ func (cli *invocation) recordContinueBrowser(t *testing.T) func() string {
 	t.Cleanup(func() { cli.applicationAvailable = previous })
 	const script = `#!/bin/sh
 case "$5" in
-  https://example.invalid/episode/*) echo "$5" >> "$CALLS"; echo ok ;;
+  https://play.pocketcasts.com/episode/*) echo "$5" >> "$CALLS"; echo ok ;;
   *clickedLabel*) echo "$6" >> "$CALLS"; echo '{"clicked":true,"clickedLabel":"Play"}' ;;
   *) echo unexpected >> "$CALLS"; exit 1 ;;
 esac
@@ -258,7 +258,7 @@ func TestContinueTerminalRefreshUnauthorized(t *testing.T) {
 		w.WriteHeader(http.StatusUnauthorized)
 	})
 	browser := cli.recordContinueBrowser(t)
-	code, out := cli.terminalCommand(t, 80, "4\n", "continue", "--browser", "chrome", "--web-base", "https://example.invalid")
+	code, out := cli.terminalCommand(t, 80, "4\n", "web", "continue", "--browser", "chrome")
 	if got := browser(); got != "" {
 		t.Fatalf("browser called after failed refresh: %q", got)
 	}
@@ -278,8 +278,8 @@ func TestContinueTerminalRefreshPlaysReplacement(t *testing.T) {
 	code, out := cli.terminalSession(t, 80, "4\n", []terminalReply{
 		{"Refreshing unfinished episodes…", ""},
 		{"Enter queue number (Enter to cancel) › ", "1\n"},
-	}, "continue", "--browser", "chrome", "--web-base", "https://example.invalid")
-	if got := browser(); got != "https://example.invalid/episode/"+continueA+"\nclick\n" {
+	}, "web", "continue", "--browser", "chrome")
+	if got := browser(); got != "https://play.pocketcasts.com/episode/"+continueA+"\nclick\n" {
 		t.Fatalf("unexpected browser actions %q, output=%q", got, out)
 	}
 	if code != 0 || calls.Load() != 3 || strings.Count(out, "Enter queue number") != 2 ||
@@ -299,7 +299,7 @@ func TestContinueTerminalEmpty(t *testing.T) {
 		} else {
 			cli.continueFixture(t, `{"episodes":[]}`)
 		}
-		code, out := cli.terminalCommand(t, 80, "2\n", "continue")
+		code, out := cli.terminalCommand(t, 80, "2\n", "web", "continue")
 		if code != 1 || !strings.HasSuffix(out, "No unfinished episodes in Up Next.\n\nRun `pocketcastsctl queue` to find something to play.\n") {
 			t.Fatalf("%d %q", code, out)
 		}
@@ -321,7 +321,7 @@ func TestContinueTerminalSuccess(t *testing.T) {
 		return startOperation(parent)
 	}
 	cli.setupWebActionFakeOsa(t, `{"clicked":true,"clickedLabel":"Play"}`)
-	code, out := cli.terminalCommand(t, 80, "2\n", "continue")
+	code, out := cli.terminalCommand(t, 80, "2\n", "web", "continue")
 	if starts != 1 {
 		t.Fatalf("browser deadline started %d times, want 1", starts)
 	}
@@ -337,12 +337,12 @@ func TestContinueTerminalSingle(t *testing.T) {
 	cli.setupWebActionFakeOsa(t, `{"clicked":true,"clickedLabel":"Play"}`)
 	var calls atomic.Int32
 	queueFixture(t, previewOne, func(w http.ResponseWriter, r *http.Request) { calls.Add(1); io.WriteString(w, acquired) })
-	code, out := cli.terminalCommand(t, 80, "", "continue")
+	code, out := cli.terminalCommand(t, 80, "", "web", "continue")
 	if code != 0 || out != "Continuing LEGO · Web Player\n82% played · 17m left\n" || calls.Load() != 0 {
 		t.Fatalf("%d %q calls=%d", code, out, calls.Load())
 	}
-	cli.terminalCommand(t, 80, "", "continue", "--dry-run")
-	code, out = cli.terminalCommand(t, 80, "", "continue")
+	cli.terminalCommand(t, 80, "", "web", "continue", "--dry-run")
+	code, out = cli.terminalCommand(t, 80, "", "web", "continue")
 	if code != 0 || out != "Continuing LEGO · Web Player\nAcquired · 82% played · 17m left\n" || calls.Load() != 1 {
 		t.Fatalf("%d %q calls=%d", code, out, calls.Load())
 	}
@@ -354,7 +354,7 @@ func TestContinueTerminalNarrowSuccess(t *testing.T) {
 	t.Setenv("NO_COLOR", "1")
 	cli.continueFixture(t, continueOne)
 	cli.setupWebActionFakeOsa(t, `{"clicked":true,"clickedLabel":"Play"}`)
-	code, out := cli.terminalCommand(t, 24, "", "continue")
+	code, out := cli.terminalCommand(t, 24, "", "web", "continue")
 	if code != 0 || !strings.Contains(out, "One") || !strings.Contains(out, "Web Player") {
 		t.Fatalf("%d %q", code, out)
 	}
@@ -385,7 +385,7 @@ func TestContinueTerminalFailureHasNoConfirmation(t *testing.T) {
 	cli := newInvocation("pocketcastsctl")
 
 	cli.continueFixture(t, continueOne)
-	for _, args := range [][]string{{"continue", "--local"}, {"continue", "--browser", "safari"}} {
+	for _, args := range [][]string{{"continue"}, {"web", "continue", "--browser", "safari"}} {
 		code, out := cli.terminalCommand(t, 80, "", args...)
 		if code != 1 || strings.Contains(out, "Continuing") || out == "" {
 			t.Fatalf("%v %d %q", args, code, out)
@@ -402,7 +402,7 @@ func TestContinueFractionalProgress(t *testing.T) {
 	if code != 0 || !strings.Contains(out, "51% played · <1m left\n    Saved at 1:00\n") {
 		t.Fatalf("%d %q", code, out)
 	}
-	code, out, stderr := cli.runForTest(t, []string{"continue", "--dry-run"}, "")
+	code, out, stderr := cli.runForTest(t, []string{"web", "continue", "--dry-run"}, "")
 	if code != 0 || stderr != "" || !strings.Contains(out, `"One"  [saved 1:00]`) {
 		t.Fatalf("%d %q %q", code, out, stderr)
 	}
@@ -432,7 +432,7 @@ func TestContinueInputDuringRedraw(t *testing.T) {
 	code, out := cli.terminalSession(t, 80, "4\n", []terminalReply{
 		{"Refreshing unfinished episodes…", "1\n"},
 		{"Enter queue number (Enter to cancel) › ", "\n"},
-	}, "continue", "--local")
+	}, "continue")
 	if code != 0 || calls.Load() != 2 || !strings.Contains(out, "Replacement 1000") || strings.Count(out, "Enter queue number") != 2 {
 		t.Fatalf("exit %d, %d requests, output tail %q", code, calls.Load(), out[max(0, len(out)-240):])
 	}
@@ -446,7 +446,7 @@ func TestContinueConflictingProgressStopsPlayback(t *testing.T) {
 	cli.continueFixture(t, raw)
 	browser := cli.recordContinueBrowser(t)
 	const want = "continue: conflicting saved positions for Up Next episode #4.\nSaved progress could not be verified.\n\nRun `pocketcastsctl queue` to inspect your queue.\n"
-	for _, args := range [][]string{{"continue", "--browser", "chrome"}, {"continue", "--local"}, {"continue", "--dry-run"}} {
+	for _, args := range [][]string{{"web", "continue", "--browser", "chrome"}, {"continue"}, {"web", "continue", "--dry-run"}} {
 		code, stdout, stderr := cli.runForTest(t, args, "")
 		if code != 1 || stdout != "" || stderr != want {
 			t.Errorf("%v exit=%d stdout=%q stderr=%q", args, code, stdout, stderr)

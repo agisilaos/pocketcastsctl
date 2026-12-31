@@ -11,7 +11,6 @@ func (cli invocation) runWebLogin(args []string, cfg config.Config) int {
 	fs := cli.commandFlags("web login")
 	web := newWebControlFlags(cfg)
 	web.registerBrowser(fs)
-	openURL := fs.String("url", defaultWebPlayerURL, "URL to open once (explicit browser preferences are saved)")
 	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
 		return code
 	}
@@ -37,7 +36,7 @@ func (cli invocation) runWebLogin(args []string, cfg config.Config) int {
 	if open == nil {
 		open = cli.openInBrowser
 	}
-	if err := open(target.AppName, *openURL, launchArgs...); err != nil {
+	if err := open(target.AppName, defaultWebPlayerURL, launchArgs...); err != nil {
 		target.printFailure(cli.stderr, "web login", err)
 		return 1
 	}

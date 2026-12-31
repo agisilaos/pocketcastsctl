@@ -223,8 +223,11 @@ func (t browserTarget) loginCommand() string {
 		name = strconv.Quote(name)
 	}
 	login := "web login --browser " + name
+	if strings.ContainsAny(t.AppName, "$`!\\") {
+		return ""
+	}
 	if t.AppName != defaultTarget.AppName {
-		login += " --browser-app " + strconv.Quote(t.AppName)
+		return t.cliCommand("web login")
 	}
 	// Avoid suggesting shell expansions or Go escapes as literal app names.
 	if strings.ContainsAny(login, "$`!\\") {

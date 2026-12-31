@@ -66,7 +66,7 @@ func TestQueuePickAllowsTimeForHumanSelection(t *testing.T) {
 	}))
 	defer server.Close()
 	writeSmokeConfig(t, server.URL)
-	code, stdout, stderr := cli.runForTest(t, []string{"pick"}, "")
+	code, stdout, stderr := cli.runForTest(t, []string{"web", "pick"}, "")
 	if code != 0 || stdout != "playing: Episode\n" || stderr != "" {
 		t.Fatalf("selection after API timeout failed: code=%d stdout=%q stderr=%q", code, stdout, stderr)
 	}
@@ -85,11 +85,11 @@ func TestQueueInteractiveCommandsRespectParentCancellation(t *testing.T) {
 	t.Setenv(config.EnvAccessToken, "test-token")
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	for _, command := range []string{"pick", "rm"} {
+	for _, command := range []string{"web", "pick", "rm"} {
 		t.Run(command, func(t *testing.T) {
 			code, stdout, stderr := cli.runForTestWithRunner(t, nil, "", func(cli invocation, _ []string) int {
 				if command == "pick" {
-					return cli.runPick(nil, cfg, ctx)
+					return cli.runPick(nil, cfg, ctx, false)
 				}
 				return cli.runQueueRemove([]string{"--force", "a1111111-1111-1111-1111-111111111111"}, cfg, ctx, "0")
 			})

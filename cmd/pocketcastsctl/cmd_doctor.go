@@ -654,7 +654,7 @@ func (cli invocation) doctorCodeCatalogForBrowser(fallbackBrowser string, target
 			Title:       "fzf not installed",
 			Description: "Interactive picker falls back to a basic prompt without `fzf`.",
 			Hint:        "install fzf for a faster picker UX",
-			Check:       "Try `pick --id-only` to test selection without starting playback.",
+			Check:       "Try `play 1 --dry-run` to preview a selection without starting playback.",
 			Commands:    []string{"brew install fzf"},
 		},
 	}

@@ -300,7 +300,7 @@ func TestQueueTerminalEquivalentUUIDs(t *testing.T) {
 			t.Errorf("wrong show, short ID or row count at %d columns: %q", width, got)
 		}
 	}
-	if code, out, err := cli.runForTest(t, []string{"play", "--dry-run", "CCCCCCCC"}, ""); code != 0 || !strings.Contains(out, "Test (") {
+	if code, out, err := cli.runForTest(t, []string{"web", "play", "--dry-run", "CCCCCCCC"}, ""); code != 0 || !strings.Contains(out, "Test (") {
 		t.Errorf("displayed prefix selected wrong row: %d %q %q", code, out, err)
 	}
 	if calls.Load() != 1 {
@@ -594,9 +594,9 @@ func TestTerminalPlayerTargets(t *testing.T) {
 	cli := newInvocation("pc")
 	cli.continueFixture(t, continueOne)
 	for _, tc := range []struct{ args, player, detail string }{
-		{"play 1 --dry-run", "Web Player", "Up Next position: 1"},
-		{"play --local 1 --dry-run", "This Mac", "Resume at 1:35 (requires mpv)"},
-		{"local play 1 --dry-run --from-start", "This Mac", "From start"},
+		{"web play 1 --dry-run", "Web Player", "Up Next position: 1"},
+		{"play 1 --dry-run", "This Mac", "Resume at 1:35 (requires mpv)"},
+		{"play 1 --dry-run --from-start", "This Mac", "From start"},
 	} {
 		code, out := cli.terminalCommand(t, 90, "", strings.Fields(tc.args)...)
 		for _, want := range []string{"One", "Player: " + tc.player, tc.detail, continueA} {
@@ -606,7 +606,7 @@ func TestTerminalPlayerTargets(t *testing.T) {
 		}
 	}
 	installFakeFZF(t, "#!/bin/sh\nexit 2\n")
-	for _, tc := range []struct{ args, detail string }{{"pick --local", "Resume at 1:35"}, {"pick --local --from-start", "From start"}, {"pick", "Web Player"}} {
+	for _, tc := range []struct{ args, detail string }{{"pick", "Resume at 1:35"}, {"pick --from-start", "From start"}, {"web pick", "Web Player"}} {
 		code, out := cli.terminalCommand(t, 90, "\n", strings.Fields(tc.args)...)
 		if code == 0 || !strings.Contains(out, tc.detail) || !strings.Contains(out, "Enter to cancel") {
 			t.Fatal(tc.args, code, out)
@@ -615,11 +615,11 @@ func TestTerminalPlayerTargets(t *testing.T) {
 }
 
 func TestWebTerminalControlLabel(t *testing.T) {
-	for _, name := range []string{"pause", "toggle"} {
+	for _, name := range []string{"pause"} {
 		t.Run(name, func(t *testing.T) {
 			cli := newInvocation("pc")
 			cli.setupWebActionFakeOsa(t, `{"clicked":true,"clickedLabel":"Pause"}`)
-			code, out := cli.terminalCommand(t, 90, "", name)
+			code, out := cli.terminalCommand(t, 90, "", "web", name)
 			if code != 0 || !strings.Contains(out, "Web Player: clicked “Pause”.") {
 				t.Fatal(code, out)
 			}

@@ -12,7 +12,7 @@ func TestSpellingHints(t *testing.T) {
 	for _, tc := range []struct{ command, hint string }{
 		{"queeu", "help queue"}, {"statUs", "help status"}, {"help queue statz", "help queue stats"},
 		{"help paly", "help play"}, {"config shw", "help config show"}, {"auth verfy", "help auth verify"},
-		{"web statuz", "help web status"}, {"local pausse", "help local pause"},
+		{"web statuz", "help web status"}, {"pausse", "help pause"},
 		{"queue shwos", "help queue shows"},
 		{"queue add --episode-jsno=PRIVATE", "--episode-json"}, {"doctor explain doctor.auth.invlaid", "doctor.auth.invalid"},
 		{"play --dryrun", "--dry-run"}, {"completion bahs", "bash"},
@@ -38,14 +38,10 @@ func TestFlagValueGuidance(t *testing.T) {
 	for _, cmd := range []string{
 		"web status --browser",
 		"auth import-browser --browser",
-		"web login --browser-app",
-		"pick --url-contains",
-		"continue --web-base",
 		"auth import-browser --profile",
 		"auth login --email",
 		"queue add --episode-json",
-		"web login --url",
-		"play 1 --search",
+		"pick --search",
 		"queue --limit",
 
 		"queue --limit=three",
@@ -55,9 +51,6 @@ func TestFlagValueGuidance(t *testing.T) {
 		_, hint, ok := strings.Cut(diag, "hint: ")
 		if code != 2 || out != "" || !ok || strings.TrimSpace(hint) == "" {
 			t.Errorf("%s exit %d: missing hint", cmd, code)
-		}
-		if cmd == "web login --url" && !strings.Contains(hint, defaultWebPlayerURL) {
-			t.Error(hint)
 		}
 		if cmd == "queue --json=maybe" && !strings.Contains(hint, "--json=false") {
 			t.Error(hint)

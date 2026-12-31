@@ -64,14 +64,9 @@ func TestBrowserResolutionLogin(t *testing.T) {
 		app, saved, override       string
 	}{
 		{"alias", "google-chrome", "", []string{"--browser", "Google-Chrome"}, "Google Chrome", "chrome", ""},
-		{"override", "google-chrome", "", []string{"--browser", "google_chrome", "--browser-app", "Chrome Beta"}, "Chrome Beta", "chrome", "Chrome Beta"},
-		{"known override", "google-chrome", "", []string{"--browser", "chromium", "--browser-app", "Safari"}, "Safari", "chromium", "Safari"},
 		{"custom", "google-chrome", "", []string{"--browser", "Browser-X Beta"}, "Browser-X Beta", "Browser-X Beta", ""},
-		{"chromium", "google-chrome", "", []string{"--browser", "Chromium", "--browser-app", "My Browser"}, "My Browser", "chromium", "My Browser"},
 		{"legacy", "google-chrome", "", nil, "Google Chrome", "google-chrome", ""},
-		{"app only", "google-chrome", "", []string{"--browser-app", "Chrome Dev"}, "Chrome Dev", "google-chrome", "Chrome Dev"},
 		{"browser replaces inherited app", "safari", "Safari", []string{"--browser", "chrome"}, "Google Chrome", "chrome", ""},
-		{"explicit app wins", "safari", "Safari", []string{"--browser", "chrome", "--browser-app", "Custom Chrome"}, "Custom Chrome", "chrome", "Custom Chrome"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cli.isolateBrowserSettings(t)
@@ -106,7 +101,7 @@ func TestBrowserResolutionChromiumRequiresApp(t *testing.T) {
 			cli.openWebLoginBrowser = func(string, string, ...string) error { opened = true; return nil }
 			code, out, stderr := cli.runForTest(t, args, "")
 			_, err := os.Stat(config.Path())
-			if code != 2 || checked || opened || !os.IsNotExist(err) || !strings.Contains(stderr, "requires --browser-app") {
+			if code != 2 || checked || opened || !os.IsNotExist(err) || !strings.Contains(stderr, "requires an application name") {
 				t.Fatalf("exit=%d checked=%v opened=%v stat=%v out=%q err=%q", code, checked, opened, err, out, stderr)
 			}
 		})

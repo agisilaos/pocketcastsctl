@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"context"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"strconv"
@@ -22,32 +21,23 @@ type continueCandidate struct {
 
 var errNoUnfinished = errors.New("no unfinished episodes")
 
-func (cli invocation) runContinue(args []string, cfg config.Config) int {
-	fs := cli.commandFlags("continue")
-	local := fs.Bool("local", false, "resume with mpv (incompatible with browser options)")
+func (cli invocation) runContinue(args []string, cfg config.Config, local bool) int {
+	name := "continue"
+	if !local {
+		name = "web continue"
+	}
+	fs := cli.commandFlags(name)
 	dry := fs.Bool("dry-run", false, "list unfinished episodes and saved positions without choosing a target or starting playback")
 	web := newWebControlFlags(cfg)
-	web.register(fs)
-	base := fs.String("web-base", "https://play.pocketcasts.com", "web player base URL")
+	if !local {
+		web.register(fs)
+	}
 	if ok, code := cli.parseWebFlagsOrExit(fs, args, &web.browserApp); !ok {
 		return code
 	}
 	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 0); !ok {
 		return code
 	}
-	if *local {
-		conflict := false
-		fs.Visit(func(f *flag.Flag) {
-			if f.Name != "local" && f.Name != "dry-run" {
-				conflict = true
-			}
-		})
-		if conflict {
-			fmt.Fprintln(cli.stderr, "continue: --local cannot be combined with browser options")
-			return 2
-		}
-	}
-
 	client := cli.newAuthenticatedClient(cfg)
 	rows, err := loadContinueCandidates(client)
 	if err != nil {
@@ -60,7 +50,7 @@ func (cli invocation) runContinue(args []string, cfg config.Config) int {
 	picked := len(rows) > 1
 	var view continueView
 	if interactive {
-		view = cli.newContinueView(client, rows, *local, *dry || picked)
+		view = cli.newContinueView(client, rows, local, *dry || picked)
 	}
 	if *dry {
 		out := cli.checkedStdout()
@@ -68,7 +58,7 @@ func (cli invocation) runContinue(args []string, cfg config.Config) int {
 			view.list(out, rows, true)
 		} else {
 			route := "Web Player"
-			if *local {
+			if local {
 				route = "local audio (requires mpv)"
 			}
 			fmt.Fprintf(out, "dry-run: continue with %s\n", route)
@@ -80,10 +70,7 @@ func (cli invocation) runContinue(args []string, cfg config.Config) int {
 	if picked {
 		if !interactive {
 			printContinueRows(cli.stderr, rows)
-			command := "pocketcastsctl continue"
-			if *local {
-				command += " --local"
-			}
+			command := "pc " + fs.Name()
 			fmt.Fprintf(cli.stderr, "continue: multiple unfinished episodes. Run %s in a terminal to choose one.\n", command)
 			return 2
 		}
@@ -99,9 +86,9 @@ func (cli invocation) runContinue(args []string, cfg config.Config) int {
 			return cli.reportContinueError(err)
 		}
 	}
-	if *local {
+	if local {
 		if strings.TrimSpace(chosen.Episode.URL) == "" {
-			fmt.Fprintln(cli.stderr, "continue: missing audio URL. Use the Web Player with pocketcastsctl continue.")
+			fmt.Fprintln(cli.stderr, "continue: missing audio URL. Use the Web Player with pc web continue.")
 			return 1
 		}
 		startAt := chosen.progress.WholeSeconds()
@@ -120,9 +107,9 @@ func (cli invocation) runContinue(args []string, cfg config.Config) int {
 	playback, stop := cli.queueOperationContext(context.Background())
 	defer stop()
 	if !interactive {
-		return cli.playEpisodeInWebPlayer(playback, web, *base, chosen.Episode)
+		return cli.playEpisodeInWebPlayer(playback, web, episodeWebBase, chosen.Episode)
 	}
-	code := cli.startWebEpisode(playback, web, *base, chosen.Episode)
+	code := cli.startWebEpisode(playback, web, episodeWebBase, chosen.Episode)
 	if code != 0 {
 		return code
 	}
