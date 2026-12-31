@@ -106,7 +106,6 @@ var fieldSelectorNotes = map[string]string{
 	"value.unknown":                    "Playback state could not be determined.",
 	"value.unverified":                 "An inconclusive API check. Inspect the error before signing in again.",
 	"value.url_contains":               "Setting for matching a Web Player tab by URL.",
-	"value.verified":                   "The requested API verification succeeded.",
 	"value.verify":                     "Setup step that tests API access.",
 	"value.warn":                       "A warning or a setup report with skipped steps. Inspect details.",
 }
