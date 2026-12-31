@@ -179,7 +179,7 @@ func TestHelpDirectory(t *testing.T) {
 	}
 	var names []string
 	for _, row := range rows {
-		if row.Usage != usageText[row.Command] || row.Usage == "" || row.Summary == "" {
+		if row.Plan != nil || row.Usage != usageText[row.Command] || row.Usage == "" || row.Summary == "" {
 			t.Fatalf("incomplete: %+v", row)
 		}
 		names = append(names, row.Command)
@@ -207,6 +207,50 @@ func TestHelpDirectory(t *testing.T) {
 	}
 	if query("--json", "not-a-topic") != "[]\n" || !strings.Contains(query("--list", "not-a-topic"), "No commands matched") {
 		t.Error("wrong no-match output")
+	}
+}
+
+func TestCommandPlans(t *testing.T) {
+	query := func(mode string, words ...string) string {
+		t.Helper()
+		cli := newInvocation("pc")
+		args := append([]string{"help", mode}, words...)
+		code, out, diag := cli.runForTestWithRunner(t, args, "", func(cli invocation, args []string) int {
+			return cli.runWithConfigLoader(args, func() (config.Config, error) { t.Fatal("plan loaded configuration"); return config.Config{}, nil })
+		})
+		if code != 0 || diag != "" {
+			t.Fatalf("%v: %d %q", args, code, diag)
+		}
+		return out
+	}
+	var rows []helpEntry
+	if err := json.Unmarshal([]byte(query("--json", "plan.all")), &rows); err != nil || len(rows) != len(commandSummaries) || len(rows) != len(commandPlans) {
+		t.Fatal(err, len(rows))
+	}
+	for _, row := range rows {
+		p := row.Plan
+		if p == nil || p.Before == "" || p.Effect == "" || p.Topic == "" {
+			t.Fatalf("%+v", row)
+		}
+		selector := commandSelector(row.Command)
+		if got := query("--plain", "plan."+p.Topic, selector); got != row.Command+"\n" {
+			t.Errorf("%s: %q", selector, got)
+		}
+		text := query("--list", selector, "plan.all")
+		for _, detail := range []string{p.Before, p.Effect, p.Check} {
+			if !strings.Contains(text, detail) {
+				t.Errorf("%s missing %s", selector, detail)
+			}
+		}
+	}
+	for terms, want := range map[string]string{
+		"CMD.queue": "queue\n", "cmd.queue.rm plan.queue --force": "queue rm\n",
+		"plan.all cmd.local.play --local": "local play\n", "PLAN.SESSION inconclusive": "auth verify\n",
+		"plan.playback cmd.queue": "", "plan.unknown": "", "cmd.": "", "plan.": "", "cmd.queue cmd.pick": "", "plan.shell plan.session": "", "plan.all --for": "",
+	} {
+		if got := query("--plain", strings.Fields(terms)...); got != want {
+			t.Errorf("%s: %q, want %q", terms, got, want)
+		}
 	}
 }
 

@@ -277,6 +277,8 @@ func TestCompletionValuesAndScope(t *testing.T) {
 		{"example command", []string{"help", "--examples"}, "que", []string{"queue"}},
 		{"example flag", []string{"help", "--examples"}, "--dry", []string{"--dry-run"}},
 		{"example omits unused flags", []string{"help", "--examples"}, "--force", nil},
+		{"directory plan", []string{"help", "--list"}, "plan.s", []string{"plan.session", "plan.settings", "plan.shell"}},
+		{"directory scope", []string{"help", "--json"}, "cmd.queue.", []string{"cmd.queue.add", "cmd.queue.rm", "cmd.queue.shows", "cmd.queue.stats"}},
 		{"directory flag", []string{"help", "--json"}, "--brow", []string{"--browser", "--browser-app"}},
 		{"directory command", []string{"help", "--plain"}, "que", []string{"queue"}},
 		{"directory nested option", []string{"help", "--list"}, "--epi", []string{"--episode-json"}},

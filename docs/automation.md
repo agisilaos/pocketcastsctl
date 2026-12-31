@@ -27,6 +27,33 @@ returns an array with `command`, `summary`, `usage` and optional `aliases`.
 No matches means exit 0 with no plain rows or an empty JSON array.
 Use `pocketcastsctl help play` for one command's syntax.
 
+### Check what a command can do
+
+Add `plan.all` to read prerequisites, possible effects and follow-up
+advice. Help does not inspect your machine, contact the API or run the
+command. The notes describe the command across its modes. Adding a flag
+filters by availability and does not simulate that combination.
+
+```bash
+pocketcastsctl help --list plan.all cmd.queue.rm
+pocketcastsctl help --plain plan.playback --dry-run
+pocketcastsctl help --json plan.session |
+  jq -r '.[] | [.command, .plan.before, .plan.effect] | @tsv'
+```
+
+Select one topic with `plan.session`, `plan.settings`, `plan.queue`,
+`plan.playback`, `plan.diagnostics` or `plan.shell`. These groups describe
+the main task. Account reads can still refresh credentials and command
+output can contain private information. Search words also match the plan
+text when a plan selector is present.
+
+`cmd.queue` selects just the listing. Separate subcommands with dots,
+as in `cmd.queue.shows`. Exact command searches also work without plans.
+Use canonical names and at most one distinct selector of each kind.
+Plain output keeps one name per line. Only plan searches add the JSON
+`plan` object with `topic`, `before`, `effect` and an optional `check`.
+Review suggested steps before running them.
+
 ### Find a working example
 
 Use `pocketcastsctl help --flags` to compare flag meanings across canonical

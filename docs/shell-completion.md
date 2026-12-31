@@ -14,6 +14,9 @@ For offline searches, type `pocketcastsctl help --` and press Tab to see
 the output modes. After `help --list `, complete a command name or start
 typing a flag like `--brow` to search across commands. Completion offers
 the first term. Add more terms by hand to narrow the results.
+For `help --list`, `help --plain` and `help --json`, complete `plan.`
+for [command guidance](automation.md#check-what-a-command-can-do) by
+topic or `cmd.` for one exact command.
 After `help --flags ` or `help --json-flags `, complete `cmd.` to check
 one command’s [flag conflicts](automation.md#find-a-working-example).
 For example, try `help --flags cmd.queue.shows --jsonl`.

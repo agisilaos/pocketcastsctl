@@ -47,10 +47,11 @@ var commandSummaries = map[string]string{
 }
 
 type helpEntry struct {
-	Command string   `json:"command"`
-	Summary string   `json:"summary"`
-	Usage   string   `json:"usage"`
-	Aliases []string `json:"aliases,omitempty"`
+	Command string       `json:"command"`
+	Summary string       `json:"summary"`
+	Usage   string       `json:"usage"`
+	Aliases []string     `json:"aliases,omitempty"`
+	Plan    *commandPlan `json:"plan,omitempty"`
 }
 
 func helpAliases() map[string][]string {
@@ -70,15 +71,6 @@ var helpListModes = []string{"--list", "--plain", "--json", "--examples", "--fla
 func synopsisTokens(usage string) []string {
 	synopsis, _, _ := strings.Cut(usage, "\n")
 	return strings.FieldsFunc(synopsis, func(r rune) bool { return strings.ContainsRune(" []()|", r) })
-}
-
-func (entry helpEntry) matches(words []string) bool {
-	if len(words) == 0 {
-		return true
-	}
-	aliases := strings.Join(entry.Aliases, " ")
-	synopsis, _, _ := strings.Cut(entry.Usage, "\n")
-	return matchesHelp(words, entry.Command+" "+entry.Summary+" "+aliases, synopsis+" "+aliases)
 }
 
 // Match prose and command text by substring, but flags only as whole
@@ -147,30 +139,55 @@ func (cli commandHost) listHelp(mode string, args []string) int {
 	if mode == "--examples" || mode == "--json-examples" {
 		return cli.printExamples(words, mode == "--json-examples")
 	}
+	return cli.printDirectory(mode, parseDirectoryQuery(words))
+}
+
+func (cli commandHost) printDirectory(mode string, q directoryQuery) int {
 	aliases := helpAliases()
-	entries := make([]helpEntry, 0, len(commandSummaries))
+	entries := make([]helpEntry, 0)
+	if mode == "--json" && q.command == "" {
+		entries = make([]helpEntry, 0, len(commandSummaries))
+	}
+	out := cli.checkedStdout()
+	found := false
 	for _, name := range slices.Sorted(maps.Keys(commandSummaries)) {
+		if q.invalid || q.command != "" && commandSelector(name) != q.command {
+			continue
+		}
 		entry := helpEntry{Command: name, Summary: commandSummaries[name], Usage: usageText[name], Aliases: aliases[name]}
-		if entry.matches(words) {
+		if q.topic != "" {
+			entry.Plan = commandPlans[name]
+			if entry.Plan == nil || q.topic != "all" && entry.Plan.Topic != q.topic {
+				continue
+			}
+		}
+		if !entry.matches(q) {
+			continue
+		}
+		found = true
+		switch mode {
+		case "--json":
 			entries = append(entries, entry)
+		case "--plain":
+			fmt.Fprintln(out, entry.Command)
+		default:
+			fmt.Fprintf(out, "%-20s  %s\n", entry.Command, entry.Summary)
+			if p := entry.Plan; p != nil {
+				fmt.Fprintf(out, "  Before  %s\n  Effect  %s\n", p.Before, p.Effect)
+				if p.Check != "" {
+					fmt.Fprintf(out, "  Check   %s\n", p.Check)
+				}
+			}
+		}
+		if out.err != nil {
+			break
 		}
 	}
 	if mode == "--json" {
 		return cli.renderJSON("help", entries)
 	}
-	out := cli.checkedStdout()
-	if mode == "--list" && len(entries) == 0 {
+	if mode == "--list" && !found {
 		fmt.Fprintln(out, "No commands matched. Try fewer words or run pocketcastsctl help --list.")
-	}
-	for _, entry := range entries {
-		if mode == "--plain" {
-			fmt.Fprintln(out, entry.Command)
-		} else {
-			fmt.Fprintf(out, "%-20s  %s\n", entry.Command, entry.Summary)
-		}
-		if out.err != nil {
-			break
-		}
 	}
 	return cli.outputStatus("help", out.err)
 }

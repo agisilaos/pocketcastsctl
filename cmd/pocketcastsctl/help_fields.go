@@ -50,6 +50,11 @@ var fieldGuide = []fieldSection{
 		{".[].command", "string", "Canonical command path, excluding the executable and shortcuts."},
 		{".[].summary", "string", "Short task description used when searching help."},
 		{".[].usage", "string", "Command synopsis, which can include additional lines of usage guidance."},
+		{".[].plan", "object?", "Operational guidance requested by a plan selector."},
+		{".[].plan.topic", "string", "Primary command group for plan searches."},
+		{".[].plan.before", "string", "Inputs or conditions to consider before running the command."},
+		{".[].plan.effect", "string", "What running the command can do, including mode-dependent behavior."},
+		{".[].plan.check", "string?", "Follow-up guidance where available. No check has been run."},
 		{".[].aliases", "array?", "Alternative invocation paths, including shortcuts with a mode flag. Deprecated spellings are excluded."},
 	}},
 	{commands: []string{"help"}, modifier: "--json-flags", fields: []jsonField{
