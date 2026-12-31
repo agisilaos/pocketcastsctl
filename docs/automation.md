@@ -295,6 +295,37 @@ or once for the entire array for `cmd.queue --json`. Diagnostics follow
 Extra keys are ignored and may still hold private data. A successful
 check does not make the original report safe to share.
 
+### Mask a copy in Python or JavaScript
+
+The [validator modules above](#check-parsed-json-in-python-or-javascript)
+also export `mask(value)`. Pass a parsed report or one decoded JSON Lines
+row. The result is a new object or array. Your input still contains the
+original values, so log only the copy. Try the modules generated above.
+
+```sh
+python3 - <<'PY'
+from episode_check import mask
+
+row = {"uuid": "example", "saved_seconds": None, "extra": "omit"}
+print(mask(row))
+PY
+node --input-type=module <<'JS'
+import { mask } from "./episode_check.mjs"
+
+const row = {uuid: "example", saved_seconds: null, extra: "omit"}
+console.log(mask(row))
+JS
+```
+
+Both copies omit `extra`, blank the ID and preserve the null position.
+The [jq masking rules](#keep-nested-fields-or-mask-their-values) also
+apply here. Review the copy before sharing. List lengths, which fields
+are present and where nulls occur can still reveal information.
+
+On a shape mismatch, Python raises `ValueError` and JavaScript throws
+`TypeError`. Neither returns a partial copy. Use `issues(value)` for
+paths and expected types. Regenerate older modules to add `mask`.
+
 ### Keep nested fields or mask their values
 
 Use `help --jq-pick` when a consumer needs only documented keys but

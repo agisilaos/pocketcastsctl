@@ -55,6 +55,7 @@ or [count missing keys](automation.md#count-types-and-missing-keys-across-a-stre
 After `help --python-errors `, `help --js-errors `, `help --schema `, `help --jq-errors `, `help --python `,
 `help --typescript `, `help --swift ` or `help --go `, complete `cmd.` to
 [validate a whole report](automation.md#validate-a-whole-report),
+[mask a copy in Python or JavaScript](automation.md#mask-a-copy-in-python-or-javascript),
 [decode Swift and Go reports](automation.md#decode-reports-in-swift-and-go)
 or [generate types](automation.md#generate-python-and-typescript-types).
 Suggestions cover all reports. Only queue listings and show groups

@@ -180,6 +180,27 @@ var helpExamples = []helpExample{
 	{"Try a wrong type for the nullable saved position.", "help --invalid-fixtures cmd.queue --jsonl key.saved_seconds"},
 	{"Check first and last position errors separately.", "help --invalid-fixtures cmd.queue.shows --jsonl key.first_position key.last_position"},
 
+	// Masked copies of parsed reports
+	{"Mask local player details in Python without changing the report.", "help --python-errors cmd.now --offline"},
+	{"Mask Web Player titles and playback positions in Python.", "help --python-errors cmd.web.status"},
+	{"Mask episode counts while retaining queue summary keys in Python.", "help --python-errors cmd.queue.stats"},
+	{"Mask grouped podcast IDs and totals in Python.", "help --python-errors cmd.queue.shows"},
+	{"Mask explanation text while preserving the catalog length in Python.", "help --python-errors cmd.doctor.explain --list"},
+	{"Mask command usage strings and nested plan values in Python.", "help --python-errors cmd.help --json"},
+	{"Mask argument lists and task names in Python.", "help --python-errors cmd.help --json-examples"},
+	{"Mask title and audio availability per JSON Lines row in Python.", "help --python-errors cmd.queue --jsonl key.title key.has_audio"},
+	{"Mask first and last episode positions per podcast in Python.", "help --python-errors cmd.queue.shows --jsonl key.first_position key.last_position"},
+
+	{"Mask episode URLs and titles in a JavaScript queue copy.", "help --js-errors cmd.queue"},
+	{"Mask dashboard fields and empty metadata maps in JavaScript.", "help --js-errors cmd.now"},
+	{"Mask diagnostic messages and retain optional hint presence in JavaScript.", "help --js-errors cmd.doctor"},
+	{"Mask setup results without changing the step count in JavaScript.", "help --js-errors cmd.setup"},
+	{"Mask saved configuration and empty header maps in JavaScript.", "help --js-errors cmd.config.show --saved"},
+	{"Mask setting sources in JavaScript while preserving record order.", "help --js-errors cmd.config.sources"},
+	{"Mask field descriptions and nested recipe values in JavaScript.", "help --js-errors cmd.help --json-fields"},
+	{"Mask IDs and preserve null saved positions per JavaScript row.", "help --js-errors cmd.queue --jsonl key.uuid key.saved_seconds"},
+	{"Mask podcast IDs and totals per grouped JavaScript row.", "help --js-errors cmd.queue.shows --jsonl key.podcast key.total"},
+
 	// Runtime checks for parsed JSON
 	{"Check a queue array before importing episodes in Python.", "help --python-errors cmd.queue"},
 	{"Find mistyped fields in nested dashboard records with Python.", "help --python-errors cmd.now"},
