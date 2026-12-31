@@ -32,6 +32,10 @@ field. Type `guard.` for [jq checks](automation.md#check-report-shapes-with-jq)
 in field or layout searches. Only field searches offer `guard.required`
 and `guard.optional`.
 
+After `help --jq-diff ` or `help --jq-profile `, complete `cmd.` to
+[compare reports](automation.md#compare-reports-without-printing-values)
+or [count missing keys](automation.md#count-types-and-missing-keys-across-a-stream).
+
 After `help --schema `, `help --jq-errors `, `help --python `,
 `help --typescript `, `help --swift ` or `help --go `, complete `cmd.` to
 [validate a whole report](automation.md#validate-a-whole-report),

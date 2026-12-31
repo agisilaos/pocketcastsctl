@@ -115,17 +115,26 @@ func rowSchema(command string, keys []string) (*reportSchema, error) {
 	if !ok {
 		return nil, fmt.Errorf("choose cmd.queue or cmd.queue.shows for --jsonl")
 	}
-	names := layout.names()
-	if len(keys) == 0 {
-		keys = names[:layout.defaults]
+	n := len(keys)
+	if n == 0 {
+		n = layout.defaults
 	}
-	root := &reportSchema{Type: []string{"object"}}
-	for _, key := range keys {
-		i := slices.Index(names, key)
-		if i < 0 || root.Properties[key] != nil {
-			return nil, fmt.Errorf("choose distinct columns from %s", strings.Join(names, ", "))
+	invalid := func() error { return fmt.Errorf("choose distinct columns from %s", strings.Join(layout.names(), ", ")) }
+	if n > len(layout.fields) {
+		return nil, invalid()
+	}
+	root := &reportSchema{Type: []string{"object"}, Required: make([]string, 0, n), Properties: make(map[string]*reportSchema, n)}
+	for i := range n {
+		field := layout.fields[i]
+		if len(keys) > 0 {
+			idx := slices.IndexFunc(layout.fields, func(f plainField) bool { return f.name == keys[i] })
+			if idx < 0 || root.Properties[keys[i]] != nil {
+				return nil, invalid()
+			}
+			field = layout.fields[idx]
 		}
-		root.add(jsonField{"." + key, columnType(command, key), layout.fields[i].note})
+		root.Required = append(root.Required, field.name)
+		root.Properties[field.name] = &reportSchema{Type: strings.Split(columnType(command, field.name), "|"), Description: field.note}
 	}
 	return root, nil
 }
@@ -136,19 +145,26 @@ func (cli commandHost) printContract(words []string, mode string) int {
 		cli.errf("help: %v\n", err)
 		return 2
 	}
-	if mode == "--schema" {
+	var payload any = schema
+	var program string
+	switch {
+	case mode == "--schema":
 		return cli.renderJSON("help", schema)
-	}
-	if mode != "--jq-errors" {
+	case mode == "--jq-errors":
+		program = reportIssues + "[issues(%s; [])]\n"
+	case reportStreams[mode] != "":
+		payload = schema.shape()
+		program = reportStreams[mode]
+	default:
 		_, err = cli.checkedStdout().WriteString(schema.declarations(mode))
 		return cli.outputStatus("help", err)
 	}
-	data, err := json.Marshal(schema)
+	data, err := json.Marshal(payload)
 	if err != nil {
 		cli.errf("help: %v\n", err)
 		return 1
 	}
-	_, err = fmt.Fprintf(cli.checkedStdout(), "%s[issues(%s; [])]\n", reportIssues, data)
+	_, err = fmt.Fprintf(cli.checkedStdout(), program, data)
 	return cli.outputStatus("help", err)
 }
 

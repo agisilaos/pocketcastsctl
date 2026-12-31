@@ -215,6 +215,50 @@ Both formats check documented types and required keys, allow extra
 properties and skip absent optional branches. They do not validate
 undocumented array contents, status meanings or command success.
 
+### Compare reports without printing values
+
+Generate a jq program offline, then give jq exactly two JSON values.
+Use `-n` so the program can read the entire stream. This example checks
+two saved dashboard fragments.
+
+```sh
+pocketcastsctl help --jq-diff cmd.now > changes.jq
+printf '%s\n' '{"queue":{"total":3}}' '{"queue":{"total":4}}' |
+  jq -n -f changes.jq
+```
+
+The result is `[{"path":["queue","total"],"change":"changed"}]`.
+`added` and `removed` describe presence, so adding a key with a null
+value still counts. An unchanged pair returns `[]`. To compare files,
+run `jq -n -f changes.jq before.json after.json`. jq counts JSON values,
+not files. Use the same [report selectors](#validate-a-whole-report)
+for both inputs.
+
+Arrays of records match by zero-based position. Reordering queue entries
+can produce many changes. An added or removed branch appears once at
+its parent key or index. Free-form maps and arrays of strings compare
+as a unit. Unknown keys in documented records are ignored.
+
+### Count types and missing keys across a stream
+
+Use `--jq-profile` to count observations by path. Select the columns
+that your JSON Lines producer writes.
+
+```sh
+pocketcastsctl help --jq-profile cmd.queue --jsonl key.saved_seconds > counts.jq
+printf '%s\n' '{"saved_seconds":42}' '{"saved_seconds":null}' '{}' |
+  jq -n -f counts.jq
+```
+
+The `.saved_seconds` entry counts one number, one null and one missing
+key. `.` counts root values. `.[]` groups array entries across reports.
+Each object contributes one observation per documented child. Absent or
+malformed parents have no child observations. An empty stream returns `{}`.
+
+Both filters report observations, including changes to malformed fields.
+Use `--jq-errors` for validation. Results omit field values, but paths,
+counts and positions can still reveal activity. Review before sharing.
+
 ### Decode reports in Swift and Go
 
 Use the [same report selectors](#validate-a-whole-report) to generate

@@ -10,6 +10,8 @@ import (
 )
 
 var completionTopics = map[string]string{
+	"help --jq-diff":       "Generate a jq filter listing changed report paths without values.",
+	"help --jq-profile":    "Generate a jq filter counting types and missing keys across reports.",
 	"help --swift":         "Generate Swift Decodable types for a JSON report or row.",
 	"help --go":            "Generate Go structs for a JSON report or row.",
 	"help --python":        "Generate Python 3.11+ types for a JSON report or row.",

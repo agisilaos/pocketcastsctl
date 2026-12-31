@@ -138,6 +138,28 @@ var helpExamples = []helpExample{
 	{"Rank podcasts by queued releases since a UTC cutoff.", "queue shows --since 2026-01-01 --top 5 --json"},
 	{"Find older podcast groups with incomplete audio metadata.", "queue shows --before 2025-01-01 --columns podcast,total,missing_audio_url --header"},
 
+	// Offline report comparisons
+	{"Generate a jq filter for changes in dashboard counts, player state and timestamps.", "help --jq-diff cmd.now"},
+	{"Compare two settings-source lists by position without showing paths or values.", "help --jq-diff cmd.config.sources"},
+	{"Find changes in authorization and expiry without printing the account ID.", "help --jq-diff cmd.auth.status"},
+	{"Compare diagnostic counts and individual checks by index.", "help --jq-diff cmd.doctor"},
+	{"See which setup steps changed between two runs in the same mode.", "help --jq-diff cmd.setup"},
+	{"Compare aggregate Up Next totals without matching individual episodes.", "help --jq-diff cmd.queue.stats"},
+	{"Compare two rows for the same episode using only progress and saved time.", "help --jq-diff cmd.queue --jsonl key.progress key.saved_seconds"},
+	{"Compare totals and conflicts for two rows of the same podcast.", "help --jq-diff cmd.queue.shows --jsonl key.total key.conflicting_progress"},
+	{"Compare CLI field directories by position to find changed type or presence rules.", "help --jq-diff cmd.help --json-fields"},
+
+	// Offline field counts
+	{"Count queue errors and absent next titles separately across dashboards.", "help --jq-profile cmd.now"},
+	{"Count local titles and player names separately without listing either.", "help --jq-profile cmd.status"},
+	{"Count missing Web Player positions and durations separately.", "help --jq-profile cmd.web.status"},
+	{"Count authorization errors and persistence warnings separately.", "help --jq-profile cmd.auth.verify"},
+	{"Count diagnostic checks with a recovery hint across saved runs.", "help --jq-profile cmd.doctor"},
+	{"Count setup steps with hints and runs with next actions.", "help --jq-profile cmd.setup"},
+	{"Count numeric, null and missing saved positions in a queue export.", "help --jq-profile cmd.queue --jsonl key.saved_seconds"},
+	{"Count publication day and state types separately across exported rows.", "help --jq-profile cmd.queue --jsonl key.published_day key.publication_state"},
+	{"Count conflict lists and value hints across flag entries.", "help --jq-profile cmd.help --json-flags"},
+
 	// Automation discovery
 	{"Check which token expiry fields can be absent.", "help --fields auth status token"},
 	{"Look up the partial credential persistence warning.", "help --fields auth verify persistence_outcome"},
