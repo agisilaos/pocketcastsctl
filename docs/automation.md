@@ -190,8 +190,9 @@ pocketcastsctl help --json-fields jq.check cmd.doctor |
 ```
 
 Choose `jq.count` for counts, `jq.select` for selections, `jq.summary`
-for grouped or condensed results, `jq.check` for boolean tests or
-`jq.convert` for conversions. Each recipe is indexed under one primary
+for grouped or condensed results, `jq.check` for conditions or
+`jq.convert` for conversions. A check can return `null` when a comparison
+is inconclusive, for example when a player title is missing. Each recipe is indexed under one primary
 field. `type.number` matches numeric fields including optional ones.
 It describes the input field, not the result of the filter.
 

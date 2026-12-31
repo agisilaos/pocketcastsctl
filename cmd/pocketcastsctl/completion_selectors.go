@@ -4,7 +4,7 @@ package main
 // every applicable report, including different meanings of empty and ready.
 
 var planSelectorNotes = map[string]string{
-	"plan.all":         "Show prerequisites, effects and follow-up checks for every task.",
+	"plan.all":         "Review prerequisites, effects and any follow-up checks.",
 	"plan.diagnostics": "Inspect setup checks, diagnostic codes and the dashboard.",
 	"plan.playback":    "Choose, monitor or control local and Web Player playback.",
 	"plan.queue":       "Review Up Next listings, summaries, additions and removals.",
@@ -22,7 +22,7 @@ var fieldSelectorNotes = map[string]string{
 	"--list":                           "Fields in the Doctor diagnostic code listing.",
 	"--saved":                          "Stored configuration fields before overrides and defaults.",
 	"jq.all":                           "Find a jq filter by task or primary field.",
-	"jq.check":                         "Test a condition and return true or false.",
+	"jq.check":                         "Test a condition. An inconclusive comparison can return null.",
 	"jq.convert":                       "Convert units, times or ratios while handling missing data.",
 	"jq.count":                         "Count matching items or aggregate totals.",
 	"jq.select":                        "Extract matching rows or values from a report.",
@@ -82,7 +82,7 @@ var fieldSelectorNotes = map[string]string{
 	"value.object":                     "Field type for a record or dictionary.",
 	"value.ok":                         "Success at the reported scope. Check the separate verification result.",
 	"value.paused":                     "A local or Web Player episode is paused.",
-	"value.picker_optional":            "Doctor check for fzf and the fallback picker.",
+	"value.picker_optional":            "Doctor checks for fzf. A basic prompt is available without it.",
 	"value.playing":                    "Active playback reported by the selected player.",
 	"value.present":                    "The profile exists, regardless of its contents.",
 	"value.profile":                    "Setting for the configuration file location.",
