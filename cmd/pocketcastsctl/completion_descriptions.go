@@ -10,6 +10,9 @@ import (
 )
 
 var completionTopics = map[string]string{
+	"help --fixture":          "Generate a synthetic JSON report with all documented fields.",
+	"help --invalid-fixtures": "Generate one mistyped input and expected diagnostic per field.",
+
 	"help --python-errors": "Generate a Python function to check parsed JSON reports.",
 	"help --js-errors":     "Generate a JavaScript module to check parsed JSON reports.",
 	"help --jq-rows":       "Generate a jq filter for flat records with dotted keys.",

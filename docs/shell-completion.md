@@ -36,6 +36,10 @@ field. Type `guard.` for [jq checks](automation.md#check-report-shapes-with-jq)
 in field or layout searches. Only field searches offer `guard.required`
 and `guard.optional`.
 
+After `help --fixture ` or `help --invalid-fixtures `, complete `cmd.`
+to [generate synthetic reports](automation.md#generate-synthetic-reports).
+Use `key.` to narrow a JSON Lines row to selected columns.
+
 Use `help --jq-rows ` or `help --sqlite ` for
 [flat records](automation.md#turn-reports-into-rows-with-jq-or-sqlite).
 Complete `cmd.` for a report or `key.` for a JSON Lines column.

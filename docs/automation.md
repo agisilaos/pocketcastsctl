@@ -215,6 +215,46 @@ Both formats check documented types and required keys, allow extra
 properties and skip absent optional branches. They do not validate
 undocumented array contents, status meanings or command success.
 
+### Generate synthetic reports
+
+Use `help --fixture` to try a parser without accessing your account
+or running the selected command. Match the [report and options](#validate-a-whole-report)
+you plan to consume. Each documented key is present, including optional
+ones. Arrays have one element. Free-form maps are empty. Placeholder
+values exercise JSON types only. Dates, IDs, URLs, totals and status
+combinations can be unrealistic.
+
+```sh
+pocketcastsctl help --fixture cmd.doctor | jq '.checks[0]'
+pocketcastsctl help --fixture cmd.queue --jsonl key.title key.saved_seconds
+```
+
+The second command prints one compact row. Omit the keys to use the
+default columns. Use `help --invalid-fixtures` with the same selectors
+for a JSON array of cases, even when the input shape is a JSON Lines row.
+Each `input` changes one field to null or, if null is allowed, to a
+different unsupported type. Its `issue` gives the expected diagnostic,
+including the zero-based path. In an empty directory, check a
+consumer against every case.
+
+```sh
+pocketcastsctl help --python-errors cmd.doctor > check_doctor.py
+pocketcastsctl help --invalid-fixtures cmd.doctor > cases.json
+python3 - <<'PY'
+import json
+from check_doctor import issues
+
+with open("cases.json") as source:
+    for case in json.load(source):
+        if issues(case["input"]) != [case["issue"]]:
+            raise SystemExit(f"Unexpected result at {case['issue']['path']}")
+print("All cases matched")
+PY
+```
+
+To test missing keys
+or empty lists, remove a key or replace an array in the original fixture.
+
 ### Check parsed JSON in Python or JavaScript
 
 Generate a module once for the exact report and options you consume.

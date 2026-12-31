@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-func tableProgram(t *testing.T, query string) string {
+func reportProgram(t *testing.T, query string) string {
 	t.Helper()
 	code, out, diag := runForTest(t, append([]string{"help"}, strings.Fields(query)...), "")
 	if code != 0 || out == "" || diag != "" {
@@ -27,7 +27,7 @@ func TestReportJQRows(t *testing.T) {
 		{"cmd.queue", `[{"title":"B"},{"title":"A"}]`, ".title", "\"B\"\n\"A\""},
 		{"cmd.queue", "[]", ".", ""},
 	} {
-		filter := tableProgram(t, "--jq-rows "+tc.args)
+		filter := reportProgram(t, "--jq-rows "+tc.args)
 		cmd := exec.Command(jq, "-c", "("+filter+") | "+tc.selectFields)
 		cmd.Stdin = strings.NewReader(tc.input)
 		out, err := cmd.CombinedOutput()
@@ -57,7 +57,7 @@ func TestReportSQLite(t *testing.T) {
 		{"cmd.queue", `[{"title":"B"},{"title":"A"}]`, "title", "B\nA"},
 		{"cmd.now", `{"queue":{"total":0},"meta":{}}`, `"queue.total","meta.count"`, "0|0"},
 	} {
-		query := tableProgram(t, "--sqlite "+tc.args)
+		query := reportProgram(t, "--sqlite "+tc.args)
 		if !strings.HasPrefix(query, "SELECT") || !strings.Contains(query, ":report") {
 			t.Fatal(query)
 		}

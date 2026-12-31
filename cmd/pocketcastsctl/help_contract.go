@@ -178,6 +178,14 @@ func (cli commandHost) printContract(words []string, mode string) int {
 	var payload any = schema
 	var program string
 	switch {
+	case mode == "--fixture":
+		input := schema.fixture("", nil, nil)
+		if slices.Contains(words, "--jsonl") {
+			return cli.outputStatus("help", json.NewEncoder(cli.checkedStdout()).Encode(input))
+		}
+		return cli.renderJSON("help", input)
+	case mode == "--invalid-fixtures":
+		return cli.renderJSON("help", schema.invalidFixtures())
 	case mode == "--schema":
 		return cli.renderJSON("help", schema)
 	case mode == "--sqlite" || mode == "--jq-rows":

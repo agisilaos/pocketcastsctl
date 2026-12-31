@@ -54,7 +54,12 @@ type helpEntry struct {
 	Plan    *commandPlan `json:"plan,omitempty"`
 }
 
-var contractModes = slices.Concat([]string{"--schema", "--jq-errors", "--jq-rows", "--sqlite"}, slices.Sorted(maps.Keys(reportValidators)), slices.Sorted(maps.Keys(reportStreams)), slices.Sorted(maps.Keys(reportLanguages)))
+var contractModes = slices.Concat(
+	[]string{"--schema", "--jq-errors", "--jq-rows", "--sqlite", "--fixture", "--invalid-fixtures"},
+	slices.Sorted(maps.Keys(reportValidators)),
+	slices.Sorted(maps.Keys(reportStreams)),
+	slices.Sorted(maps.Keys(reportLanguages)),
+)
 
 var helpListModes = slices.Concat([]string{"--list", "--plain", "--json", "--examples", "--flags", "--fields", "--json-fields", "--json-flags", "--json-examples", "--layout", "--json-layout"}, contractModes)
 
