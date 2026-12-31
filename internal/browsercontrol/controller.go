@@ -42,6 +42,7 @@ type PlayTarget struct {
 
 type playDestination struct {
 	url         string
+	episodeID   string
 	chromeTabID *int // AppleScript provides only a URL guard.
 }
 
@@ -138,11 +139,17 @@ func (c *Controller) do(ctx context.Context, action Action, destination *playDes
 
 	verify := c.browser.kind == kindDia && isPlaybackStateAction(action)
 	r := browserRequest{op: click, payload: jsClickByAriaLabels(labels), destination: destination}
-	if verify {
-		r.payload = jsVerifiedClick(r.payload)
-	}
-	if destination != nil {
-		r.payload = guardClick(r.payload, destination.url)
+	episode := destination != nil && destination.episodeID != ""
+	if episode {
+		labels = []string{"Play episode"}
+		r.payload = c.episodeJS(destination.episodeID, false)
+	} else {
+		if verify {
+			r.payload = jsVerifiedClick(r.payload)
+		}
+		if destination != nil {
+			r.payload = guardClick(r.payload, destination.url)
+		}
 	}
 	wire, out, err := readResult[actionWireResult](ctx, c, r)
 	if err != nil {
@@ -162,6 +169,9 @@ func (c *Controller) do(ctx context.Context, action Action, destination *playDes
 		return ActionResult{}, missingControl{action, confirmed}
 	}
 	res := ActionResult{Action: action, Label: wire.ClickedLabel}
+	if episode {
+		return res, c.verifyEpisode(ctx, destination, wire.DocumentID)
+	}
 	if verify {
 		if err := c.verifyPlaybackAction(ctx, action, wire); err != nil {
 			return res, err

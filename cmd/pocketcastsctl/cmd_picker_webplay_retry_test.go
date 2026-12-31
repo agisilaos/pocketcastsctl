@@ -21,7 +21,7 @@ func TestWebPlayerStartupRetriesOnlyMissingControls(t *testing.T) {
 		wantCode    int
 		wantCalls   string
 	}{
-		{"not ready", `{"clicked":false,"clickedLabel":""}`, 0, "NPP"},
+		{"not ready", `{"clicked":false,"clickedLabel":""}`, 0, "NPPV"},
 		{"conflicting flags", `{"clicked":true,"clicked":false,"clickedLabel":""}`, 1, "NP"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -34,14 +34,14 @@ func TestWebPlayerStartupRetriesOnlyMissingControls(t *testing.T) {
 			t.Setenv("PATH", dir)
 			const script = `#!/bin/sh
 case "$5" in
- https://example.org/episode/episode)
+ https://play.pocketcasts.com/episode/*)
   printf N >> "$CALLS"
   echo ok;;
- *https://example.org/episode/episode*clickedLabel*)
-  [ "$6" = click ] || exit 1
+ *clickedLabel*)
+  if [ "$6" != click ]; then printf V >> "$CALLS"; echo '{"playing":true,"documentID":"page"}'; exit; fi
   printf P >> "$CALLS"
   read -r calls < "$CALLS" || :
-  if [ "$calls" = NP ]; then printf '%s' "$FIRST_REPLY"; else echo '{"clicked":true,"clickedLabel":"Play"}'; fi;;
+  if [ "$calls" = NP ]; then printf '%s' "$FIRST_REPLY"; else echo '{"clicked":true,"clickedLabel":"Play episode","documentID":"page"}'; fi;;
  *) exit 1;;
 esac
 `
@@ -50,11 +50,11 @@ esac
 			}
 			ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 			defer cancel()
-			web := webControlFlags{browser: "chrome", urlContains: "example.org"}
-			code := cli.playEpisodeInWebPlayer(ctx, web, "https://example.org", pocketcasts.UpNextEpisode{UUID: "episode", Title: "Test"})
+			web := webControlFlags{browser: "chrome", urlContains: "pocketcasts.com"}
+			code := cli.playEpisodeInWebPlayer(ctx, web, pocketcasts.UpNextEpisode{UUID: continueA, Title: "Test"})
 			calls, err := os.ReadFile(os.Getenv("CALLS"))
 			if err != nil || string(calls) != tc.wantCalls || code != tc.wantCode || ctx.Err() != nil {
-				t.Fatalf("code=%d calls=%q (N=navigate, P=Play) err=%v context=%v", code, calls, err, ctx.Err())
+				t.Fatalf("code=%d calls=%q (N=navigate, P=Play, V=verify) err=%v context=%v", code, calls, err, ctx.Err())
 			}
 		})
 	}

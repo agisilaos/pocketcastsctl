@@ -18,8 +18,8 @@ import (
 
 var errPickerCanceled = errors.New("canceled")
 
-func (cli invocation) playEpisodeInWebPlayer(ctx context.Context, web webControlFlags, webBase string, ep pocketcasts.UpNextEpisode) int {
-	if code := cli.startWebEpisode(ctx, web, webBase, ep); code != 0 {
+func (cli invocation) playEpisodeInWebPlayer(ctx context.Context, web webControlFlags, ep pocketcasts.UpNextEpisode) int {
+	if code := cli.startWebEpisode(ctx, web, ep); code != 0 {
 		return code
 	}
 	return cli.webPlaybackConfirmation("playback", cli.writeLine("playing: "+displayField(strings.TrimSpace(ep.Title))))
@@ -33,21 +33,24 @@ func (cli commandHost) webPlaybackConfirmation(command string, err error) int {
 	return 0
 }
 
-func (cli invocation) startWebEpisode(ctx context.Context, web webControlFlags, webBase string, ep pocketcasts.UpNextEpisode) int {
+func (cli invocation) startWebEpisode(ctx context.Context, web webControlFlags, ep pocketcasts.UpNextEpisode) int {
 	controller, target, code := cli.prepareWebController(web, "web player playback")
 	if code != 0 {
 		return code
 	}
 
-	episodeURL := strings.TrimRight(strings.TrimSpace(webBase), "/") + "/episode/" + ep.UUID
-	destination, err := controller.NavigateForPlayback(ctx, episodeURL)
+	destination, err := controller.NavigateForEpisode(ctx, ep.UUID)
 	if err != nil {
 		target.printFailure(cli.stderr, "web player navigation", err)
 		return 1
 	}
 
 	if err := startPlayback(ctx, destination); err != nil {
-		target.printFailure(cli.stderr, "web player playback", err)
+		if errors.Is(err, browsercontrol.ErrEpisodeUnconfirmed) || errors.Is(err, context.DeadlineExceeded) {
+			cli.errf("Could not confirm playback of “%s”.\nCheck the Web Player before retrying.\n", displayField(safeEpisodeTitle(ep)))
+		} else {
+			target.printFailure(cli.stderr, "web player playback", err)
+		}
 		return 1
 	}
 	return 0

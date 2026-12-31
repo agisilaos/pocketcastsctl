@@ -12,6 +12,7 @@ const richWebPlaybackSnapshotJSON = `{"state":"playing","episode_title":"Episode
 
 func setupWebStatusFakeOsa(t *testing.T, output string) string {
 	t.Helper()
+	t.Setenv("VERIFICATION", "")
 	dir := t.TempDir()
 	bin := filepath.Join(dir, "osascript")
 	// The navigation script acknowledges the URL change separately from the
@@ -20,7 +21,11 @@ func setupWebStatusFakeOsa(t *testing.T, output string) string {
 printf x >> "$0.calls"
 case "$2" in
   *'set URL of t to newURL'*) echo ok ;;
-  *) printf '%s' "$OSASCRIPT_OUT" ;;
+  *) if [ "$6" != click ] && [ -n "$VERIFICATION" ]; then
+       printf '%s' "$VERIFICATION"
+     else
+       printf '%s' "$OSASCRIPT_OUT"
+     fi ;;
 esac
 `
 	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {

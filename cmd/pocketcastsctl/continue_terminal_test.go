@@ -230,7 +230,9 @@ func (cli *invocation) recordContinueBrowser(t *testing.T) func() string {
 	const script = `#!/bin/sh
 case "$5" in
   https://play.pocketcasts.com/episode/*) echo "$5" >> "$CALLS"; echo ok ;;
-  *clickedLabel*) echo "$6" >> "$CALLS"; echo '{"clicked":true,"clickedLabel":"Play"}' ;;
+  *clickedLabel*)
+    if [ "$6" = click ]; then echo click >> "$CALLS"; echo '{"clicked":true,"clickedLabel":"Play episode","documentID":"page"}'
+    else echo verify >> "$CALLS"; echo '{"playing":true,"documentID":"page"}'; fi ;;
   *) echo unexpected >> "$CALLS"; exit 1 ;;
 esac
 `
@@ -279,7 +281,7 @@ func TestContinueTerminalRefreshPlaysReplacement(t *testing.T) {
 		{"Refreshing unfinished episodes…", ""},
 		{"Enter queue number (Enter to cancel) › ", "1\n"},
 	}, "web", "continue", "--browser", "chrome")
-	if got := browser(); got != "https://play.pocketcasts.com/episode/"+continueA+"\nclick\n" {
+	if got := browser(); got != "https://play.pocketcasts.com/episode/"+continueA+"\nclick\nverify\n" {
 		t.Fatalf("unexpected browser actions %q, output=%q", got, out)
 	}
 	if code != 0 || calls.Load() != 3 || strings.Count(out, "Enter queue number") != 2 ||
@@ -320,7 +322,7 @@ func TestContinueTerminalSuccess(t *testing.T) {
 		}
 		return startOperation(parent)
 	}
-	cli.setupWebActionFakeOsa(t, `{"clicked":true,"clickedLabel":"Play"}`)
+	cli.setupEpisodePlayer(t)
 	code, out := cli.terminalCommand(t, 80, "2\n", "web", "continue")
 	if starts != 1 {
 		t.Fatalf("browser deadline started %d times, want 1", starts)
@@ -334,7 +336,7 @@ func TestContinueTerminalSingle(t *testing.T) {
 	cli := newInvocation("pocketcastsctl")
 
 	t.Setenv("NO_COLOR", "1")
-	cli.setupWebActionFakeOsa(t, `{"clicked":true,"clickedLabel":"Play"}`)
+	cli.setupEpisodePlayer(t)
 	var calls atomic.Int32
 	queueFixture(t, previewOne, func(w http.ResponseWriter, r *http.Request) { calls.Add(1); io.WriteString(w, acquired) })
 	code, out := cli.terminalCommand(t, 80, "", "web", "continue")
@@ -353,7 +355,7 @@ func TestContinueTerminalNarrowSuccess(t *testing.T) {
 
 	t.Setenv("NO_COLOR", "1")
 	cli.continueFixture(t, continueOne)
-	cli.setupWebActionFakeOsa(t, `{"clicked":true,"clickedLabel":"Play"}`)
+	cli.setupEpisodePlayer(t)
 	code, out := cli.terminalCommand(t, 24, "", "web", "continue")
 	if code != 0 || !strings.Contains(out, "One") || !strings.Contains(out, "Web Player") {
 		t.Fatalf("%d %q", code, out)

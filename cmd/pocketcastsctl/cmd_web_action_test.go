@@ -84,6 +84,13 @@ func TestWebActionOutputFailure(t *testing.T) {
 	}
 }
 
+func (cli *invocation) setupEpisodePlayer(t *testing.T) string {
+	t.Helper()
+	log := cli.setupWebActionFakeOsa(t, `{"clicked":true,"clickedLabel":"Play episode","documentID":"page"}`)
+	t.Setenv("VERIFICATION", `{"playing":true,"documentID":"page"}`)
+	return log
+}
+
 func TestWebEpisodeConfirmationOutput(t *testing.T) {
 	for _, command := range []string{"web play 1", "web play", "web continue"} {
 		for _, mode := range []string{"success", "closed", "short"} {
@@ -94,7 +101,7 @@ func TestWebEpisodeConfirmationOutput(t *testing.T) {
 					cli = cli.withPickerTerminal()
 					installFakeFZF(t, "#!/bin/sh\nprintf ' 1 One\\n'\n")
 				}
-				browser := cli.setupWebActionFakeOsa(t, `{"clicked":true,"clickedLabel":"Play"}`)
+				browser := cli.setupEpisodePlayer(t)
 				args := strings.Fields(command)
 				var diag string
 				switch mode {
@@ -111,8 +118,8 @@ func TestWebEpisodeConfirmationOutput(t *testing.T) {
 				if mode != "success" && (!strings.Contains(diag, "clicked") || !strings.Contains(diag, "Check the Web Player before retrying")) {
 					t.Errorf("missing recovery guidance after click: %q", diag)
 				}
-				if got, err := os.ReadFile(browser); err != nil || string(got) != "xx" || requests.Load() != 1 {
-					t.Errorf("want one listing, navigation and click, got requests %d, browser calls %q, err %v", requests.Load(), got, err)
+				if got, err := os.ReadFile(browser); err != nil || string(got) != "xxx" || requests.Load() != 1 {
+					t.Errorf("want one listing, navigation, click and verification, got requests %d, browser calls %q, err %v", requests.Load(), got, err)
 				}
 			})
 		}
@@ -139,5 +146,20 @@ func TestWebLoginPartialSuccess(t *testing.T) {
 	code, _, diag := cli.runForTest(t, []string{"web", "login", "--browser", "chrome"}, "")
 	if code != 1 || !strings.Contains(diag, "browser opened") || !strings.Contains(diag, "config show --saved") {
 		t.Fatalf("code=%d diag=%q", code, diag)
+	}
+}
+
+func TestWebEpisodeCannotConfirm(t *testing.T) {
+	cli := newInvocation("pc")
+	cli.continueFixture(t, continueOne)
+	log := cli.setupEpisodePlayer(t)
+	t.Setenv("VERIFICATION", `{"playing":true,"documentID":"changed"}`)
+	code, out, diag := cli.runForTest(t, []string{"web", "play", continueA}, "")
+	const want = "Could not confirm playback of “One”.\nCheck the Web Player before retrying.\n"
+	if code != 1 || out != "" || diag != want {
+		t.Fatalf("code=%d out=%q diag=%q", code, out, diag)
+	}
+	if got, err := os.ReadFile(log); err != nil || string(got) != "xxx" {
+		t.Fatalf("want navigation, click and one check, got %q %v", got, err)
 	}
 }

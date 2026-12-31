@@ -47,7 +47,7 @@ func TestQueuePickAllowsTimeForHumanSelection(t *testing.T) {
 	cli := newInvocation("pocketcastsctl")
 
 	t.Setenv(config.EnvAccessToken, "test-token")
-	cli.setupWebActionFakeOsa(t, `{"clicked":true,"clickedLabel":"Play"}`)
+	cli.setupEpisodePlayer(t)
 	picker := filepath.Join(t.TempDir(), "fzf")
 	expire := cli.expireQueueOperationsOnInput(t)
 	lookup := cli.lookPath

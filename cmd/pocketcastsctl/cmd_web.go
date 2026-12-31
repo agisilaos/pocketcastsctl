@@ -10,8 +10,6 @@ import (
 	"pocketcastsctl/internal/config"
 )
 
-const episodeWebBase = "https://play.pocketcasts.com"
-
 func (cli invocation) runWeb(args []string, cfg config.Config) int {
 	if len(args) == 0 || isHelpArg(args[0]) {
 		return cli.runHelp([]string{"web"})

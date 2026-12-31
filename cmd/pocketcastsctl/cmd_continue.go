@@ -109,9 +109,9 @@ func (cli invocation) runContinue(args []string, cfg config.Config, local bool) 
 	playback, stop := cli.queueOperationContext(context.Background())
 	defer stop()
 	if !interactive {
-		return cli.playEpisodeInWebPlayer(playback, web, episodeWebBase, chosen.Episode)
+		return cli.playEpisodeInWebPlayer(playback, web, chosen.Episode)
 	}
-	code := cli.startWebEpisode(playback, web, episodeWebBase, chosen.Episode)
+	code := cli.startWebEpisode(playback, web, chosen.Episode)
 	if code != 0 {
 		return code
 	}

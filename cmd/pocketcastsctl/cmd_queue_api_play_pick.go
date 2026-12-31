@@ -36,7 +36,7 @@ func (cli invocation) runPlay(args []string, cfg config.Config, ctx context.Cont
 		}
 		playCtx, stop := cli.queueOperationContext(ctx)
 		defer stop()
-		return cli.playEpisodeInWebPlayer(playCtx, web, episodeWebBase, chosen.Episode)
+		return cli.playEpisodeInWebPlayer(playCtx, web, chosen.Episode)
 	}
 	queue := playbackOccurrences(snapshot.Episodes)
 	candidates := queue
@@ -65,7 +65,7 @@ func (cli invocation) runPlay(args []string, cfg config.Config, ctx context.Cont
 		opCtx, stop = cli.queueOperationContext(ctx)
 		defer stop()
 	}
-	return cli.playEpisodeInWebPlayer(opCtx, web, episodeWebBase, target.Episode)
+	return cli.playEpisodeInWebPlayer(opCtx, web, target.Episode)
 }
 
 func (cli invocation) validatePlay(fs *flag.FlagSet, dryRun bool) bool {
