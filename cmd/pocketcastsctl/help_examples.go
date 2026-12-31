@@ -138,6 +138,27 @@ var helpExamples = []helpExample{
 	{"Rank podcasts by queued releases since a UTC cutoff.", "queue shows --since 2026-01-01 --top 5 --json"},
 	{"Find older podcast groups with incomplete audio metadata.", "queue shows --before 2025-01-01 --columns podcast,total,missing_audio_url --header"},
 
+	// Nested report projections
+	{"Keep documented queue fields in episode order.", "help --jq-pick cmd.queue"},
+	{"Select known dashboard fields without flattening nested records.", "help --jq-pick cmd.now"},
+	{"Select the local-only status fields from an offline report.", "help --jq-pick cmd.now --offline"},
+	{"Keep documented diagnostic fields in each check.", "help --jq-pick cmd.doctor"},
+	{"Keep setup steps in their original list.", "help --jq-pick cmd.setup"},
+	{"Project the command catalog with its nested plans.", "help --jq-pick cmd.help --json"},
+	{"Keep podcast counts and original queue positions.", "help --jq-pick cmd.queue.shows"},
+	{"Keep titles and audio availability from wider JSON Lines rows.", "help --jq-pick cmd.queue --jsonl key.title key.has_audio"},
+	{"Extract podcast IDs and totals from grouped rows.", "help --jq-pick cmd.queue.shows --jsonl key.podcast key.total"},
+
+	{"Replace episode titles and audio URLs with blank strings.", "help --jq-mask cmd.queue"},
+	{"Empty dashboard metadata while preserving nested field presence.", "help --jq-mask cmd.now"},
+	{"Replace offline playback values with placeholders.", "help --jq-mask cmd.now --offline"},
+	{"Empty header maps and mask saved configuration values.", "help --jq-mask cmd.config.show --saved"},
+	{"Keep check order and hint presence without diagnostic text.", "help --jq-mask cmd.doctor"},
+	{"Mask setup results while retaining the number of steps.", "help --jq-mask cmd.setup"},
+	{"Replace example arguments with one blank per item.", "help --jq-mask cmd.help --json-examples"},
+	{"Keep null positions distinct from masked numbers.", "help --jq-mask cmd.queue --jsonl key.saved_seconds"},
+	{"Replace grouped queue counts with zeros.", "help --jq-mask cmd.queue.shows --jsonl key.total key.in_progress"},
+
 	// Synthetic reports and expected diagnostics
 	{"Try a queue importer with one synthetic episode.", "help --fixture cmd.queue"},
 	{"Preview the dashboard structure with every optional branch.", "help --fixture cmd.now"},

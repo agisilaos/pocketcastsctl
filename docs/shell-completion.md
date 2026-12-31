@@ -40,6 +40,10 @@ After `help --fixture ` or `help --invalid-fixtures `, complete `cmd.`
 to [generate synthetic reports](automation.md#generate-synthetic-reports).
 Use `key.` to narrow a JSON Lines row to selected columns.
 
+Use `help --jq-pick ` or `help --jq-mask ` to
+[keep nested fields or mask their values](automation.md#keep-nested-fields-or-mask-their-values).
+Complete `cmd.now` with `--offline` for the local-only report.
+
 Use `help --jq-rows ` or `help --sqlite ` for
 [flat records](automation.md#turn-reports-into-rows-with-jq-or-sqlite).
 Complete `cmd.` for a report or `key.` for a JSON Lines column.

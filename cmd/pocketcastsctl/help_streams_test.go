@@ -40,3 +40,28 @@ func TestReportStreams(t *testing.T) {
 		}
 	}
 }
+
+func TestReportProjection(t *testing.T) {
+	jq, err := exec.LookPath("jq")
+	if err != nil {
+		t.Skip(err)
+	}
+	for _, tc := range []struct{ args, input, pick, mask string }{
+		{"cmd.queue --jsonl key.title key.saved_seconds key.has_audio", `{"title":"private","saved_seconds":null,"has_audio":true,"other":"private"}`, `{"has_audio":true,"saved_seconds":null,"title":"private"}`, `{"has_audio":false,"saved_seconds":null,"title":""}`},
+		{"cmd.help --json-examples", `[{"task":"private","args":["private",{"private":1}],"other":true}]`, `[{"args":["private",{"private":1}],"task":"private"}]`, `[{"args":["",""],"task":""}]`},
+		{"cmd.now --offline", `{"status":"stopped","other":"private"}`, `{"status":"stopped"}`, `{"status":""}`},
+		{"cmd.queue", "[]", "[]", "[]"},
+		{"cmd.queue --jsonl key.position", `{"position":"private"}`, "", ""},
+		{"cmd.queue", `[{}]`, "", ""},
+	} {
+		for mode, want := range map[string]string{"--jq-pick": tc.pick, "--jq-mask": tc.mask} {
+			filter := reportProgram(t, mode+" "+tc.args)
+			cmd := exec.Command(jq, "-cS", filter)
+			cmd.Stdin = strings.NewReader(tc.input)
+			out, err := cmd.Output()
+			if (err != nil) != (want == "") || strings.TrimSpace(string(out)) != want {
+				t.Errorf("%s %s: %v got %s want %s", mode, tc.args, err, out, want)
+			}
+		}
+	}
+}

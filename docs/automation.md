@@ -295,6 +295,41 @@ or once for the entire array for `cmd.queue --json`. Diagnostics follow
 Extra keys are ignored and may still hold private data. A successful
 check does not make the original report safe to share.
 
+### Keep nested fields or mask their values
+
+Use `help --jq-pick` when a consumer needs only documented keys but
+expects the original nesting. It keeps **actual values**, including
+the entire contents of free-form maps and lists without an item schema.
+Treat the result as private.
+
+Use `help --jq-mask` to troubleshoot a report’s structure. It replaces
+strings with `""`, numbers with `0` and booleans with `false`. It empties
+free-form maps such as saved headers and replaces each item in a list
+without an item schema with `""`. Null stays null. Review before sharing.
+Which keys appear, which values are null and how many entries a list
+contains can still reveal information.
+
+Try both filters in an empty directory on the same JSON Lines row.
+
+```sh
+pocketcastsctl help --jq-pick cmd.queue --jsonl key.title key.saved_seconds > keep.jq
+pocketcastsctl help --jq-mask cmd.queue --jsonl key.title key.saved_seconds > mask.jq
+row='{"title":"Intro","saved_seconds":42,"position":1}'
+printf '%s\n' "$row" | jq -c -f keep.jq
+printf '%s\n' "$row" | jq -c -f mask.jq
+```
+
+Both omit `position`. The first keeps `"Intro"` and `42`. The second
+emits `{"saved_seconds":0,"title":""}`. Omit the `key.` selectors for
+the default columns. For a whole report, use its exact options, such
+as `cmd.now --offline` for local status.
+
+Both filters keep array order and omit absent optional fields. They
+[check the shape](#validate-a-whole-report) before emitting each document.
+A missing required key or wrong type fails that document. Earlier rows
+may already have been written. Check jq’s exit code and use
+`help --jq-errors` to locate the problem. Keep parser diagnostics private.
+
 ### Turn reports into rows with jq or SQLite
 
 Generate a jq filter or a read-only SQLite query for the

@@ -52,7 +52,7 @@ type helpEntry struct {
 }
 
 var contractModes = slices.Concat(
-	[]string{"--schema", "--jq-errors", "--jq-rows", "--sqlite", "--fixture", "--invalid-fixtures"},
+	[]string{"--schema", "--jq-errors", "--jq-rows", "--sqlite", "--fixture", "--invalid-fixtures", "--jq-pick", "--jq-mask"},
 	slices.Sorted(maps.Keys(reportValidators)),
 	slices.Sorted(maps.Keys(reportStreams)),
 	slices.Sorted(maps.Keys(reportLanguages)),

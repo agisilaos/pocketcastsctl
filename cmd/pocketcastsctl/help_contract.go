@@ -191,6 +191,10 @@ func (cli commandHost) printContract(words []string, mode string) int {
 	case mode == "--sqlite" || mode == "--jq-rows":
 		_, err = cli.checkedStdout().WriteString(schema.tableQuery(mode, slices.Contains(words, "--jsonl")))
 		return cli.outputStatus("help", err)
+	case mode == "--jq-pick":
+		program = reportProjection + "checked(false)\n"
+	case mode == "--jq-mask":
+		program = reportProjection + "checked(true)\n"
 	case mode == "--jq-errors":
 		program = reportIssues + "[issues(%s; [])]\n"
 	case reportValidators[mode] != "":
@@ -227,4 +231,28 @@ const reportIssues = `def issues($s; $p):
       {path: ($p + [$k]), expected: $child.type, actual: "missing"}
     else empty end
   else empty end;
+`
+
+// Rebuild records from schema keys. A free-form map or a list without
+// a member schema is a single value, never a source of field names.
+const reportProjection = reportIssues + `def project($s; $mask):
+  if . == null then null
+  elif $s.items != null then map(project($s.items; $mask))
+  elif $s.properties != null then
+    . as $record |
+    reduce ($s.properties | keys[]) as $key ({};
+      if ($record | has($key)) then
+        .[$key] = ($record[$key] | project($s.properties[$key]; $mask))
+      else . end)
+  elif $mask then
+    if type == "string" then ""
+    elif type == "number" then 0
+    elif type == "boolean" then false
+    elif type == "array" then map("")
+    else {} end
+  else . end;
+def checked($mask):
+  %s as $schema |
+  if any(issues($schema; []); true) then error("report shape mismatch, check with --jq-errors")
+  else project($schema; $mask) end;
 `
