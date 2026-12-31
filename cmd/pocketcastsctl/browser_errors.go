@@ -119,6 +119,13 @@ func (cli browserEnvironment) browserFallback(excludeApp string) (string, bool) 
 }
 
 func (t browserTarget) printFailure(stderr io.Writer, operation string, err error) {
+	if operation == "status" && t.urlContains == "pocketcasts.com" && t.missingTab(err) {
+		t.invokedCommand = "pc"
+		if login := t.loginCommand(); login != "" {
+			fmt.Fprintf(stderr, "No Pocket Casts tab found in %s.\nRun %s to open the Web Player.\n", displayField(t.AppName), login)
+			return
+		}
+	}
 	message, hint := t.failure(err)
 	fmt.Fprintf(stderr, "%s failed: %s\n", operation, message)
 	if hint != "" {
@@ -131,6 +138,14 @@ type tabMissingError interface {
 	TabMissing() bool
 }
 
+func (t browserTarget) missingTab(err error) bool {
+	if miss, ok := errors.AsType[tabMissingError](err); ok && miss.TabMissing() {
+		return true
+	}
+	// The filter text itself may resemble a launch or permission error.
+	return err != nil && strings.Contains(strings.ToLower(err.Error()), "no tab found in "+strings.ToLower(t.AppName)+" with url containing: ")
+}
+
 func (t browserTarget) failure(err error) (string, string) {
 	appName := t.AppName
 	if _, ok := errors.AsType[*browsercontrol.ActionNotAppliedError](err); ok {
@@ -138,7 +153,7 @@ func (t browserTarget) failure(err error) (string, string) {
 			"use Safari or Chrome for Web Player playback actions")
 	}
 
-	if miss, ok := errors.AsType[tabMissingError](err); ok && miss.TabMissing() {
+	if t.missingTab(err) {
 		return t.missingTabFailure()
 	}
 	raw := "browser automation failed"
@@ -148,11 +163,6 @@ func (t browserTarget) failure(err error) (string, string) {
 		}
 	}
 	lower := strings.ToLower(raw)
-	// String-only diagnostics can contain a URL filter that itself looks
-	// like a launch or permission error. Check the full prefix first.
-	if strings.Contains(lower, "no tab found in ") && strings.Contains(lower, "no tab found in "+strings.ToLower(appName)+" with url containing: ") {
-		return t.missingTabFailure()
-	}
 	if strings.Contains(lower, diaJavaScriptLaunchFlag) {
 		return "Dia is running without AppleScript JavaScript support",
 			"quit Dia, then " + loginHint(t.loginCommand())

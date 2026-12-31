@@ -141,3 +141,26 @@ func TestWebTextOutputFailure(t *testing.T) {
 		})
 	}
 }
+
+func TestWebStatusNoEpisode(t *testing.T) {
+	cli := newInvocation("pc")
+	cli.setupWebActionFakeOsa(t, `{"state":"no_episode"}`)
+	for _, tc := range []struct{ command, want string }{
+		{"web status", "No episode selected."},
+		{"web status --plain", "no_episode"},
+		{"web status --json", `{"state":"no_episode"}`},
+	} {
+		code, out, diag := cli.runForTest(t, strings.Fields(tc.command), "")
+		if strings.HasSuffix(tc.command, "--json") {
+			var st map[string]any
+			if err := json.Unmarshal([]byte(out), &st); err != nil {
+				t.Fatal(err)
+			}
+			b, _ := json.Marshal(st)
+			out = string(b)
+		}
+		if code != 0 || strings.TrimSpace(out) != tc.want || diag != "" {
+			t.Errorf("%s: %d %q %q", tc.command, code, out, diag)
+		}
+	}
+}

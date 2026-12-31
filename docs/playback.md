@@ -127,6 +127,8 @@ In a terminal, `pc web pause` prints `pause requested (web)` and `pc web resume`
 
 `pc web status` shows available title, podcast, position and duration. Use `--plain` for a single state line or `--json` for the full snapshot. Browser commands accept `--browser`. Only an explicit selection on `web login` saves a preference. Safari, Chrome and Dia have dedicated adapters.
 
+If the player reports `No episode selected.`, choose an episode with `pc web play`. The plain and JSON state remains `no_episode`. If Chrome has no Pocket Casts tab, run `pc web login --browser chrome` to open one. Replace `pc` with `pocketcastsctl` if you use the full command name.
+
 ### Permissions and browser behavior
 
 On macOS, the CLI sends Apple Events directly to Google Chrome. Other browsers use `osascript`, which also handles Chrome when native tab discovery is unavailable. macOS may ask for Automation permission to control your browser.

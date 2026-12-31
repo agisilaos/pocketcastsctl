@@ -9,6 +9,10 @@ import (
 )
 
 func (cli commandHost) printWebStatusDetails(snapshot browsercontrol.PlaybackSnapshot) {
+	if snapshot.State == browsercontrol.PlaybackStateNoEpisode {
+		fmt.Fprintln(cli.stdout, "No episode selected.")
+		return
+	}
 	state := string(snapshot.State)
 	if state != "" {
 		state = strings.ToUpper(state[:1]) + state[1:]

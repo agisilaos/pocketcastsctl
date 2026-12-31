@@ -278,3 +278,15 @@ func TestDiaInspectionFailureDoesNotAuthorizeLaunch(t *testing.T) {
 		t.Fatalf("launch=%v, exit=%d, stderr=%q", opened, code, stderr)
 	}
 }
+
+func TestWebStatusMissingTabHint(t *testing.T) {
+	cli := newInvocation("/tmp/build/pocketcastsctl")
+	target := cli.newBrowserTarget("chrome", "", "pocketcasts.com")
+	for _, err := range []error{nativeTabMiss{errors.New("missing")}, errors.New("No tab found in Google Chrome with URL containing: pocketcasts.com")} {
+		var out strings.Builder
+		target.printFailure(&out, "status", err)
+		if got := out.String(); got != "No Pocket Casts tab found in Google Chrome.\nRun pc web login --browser chrome to open the Web Player.\n" {
+			t.Errorf("%q", got)
+		}
+	}
+}
