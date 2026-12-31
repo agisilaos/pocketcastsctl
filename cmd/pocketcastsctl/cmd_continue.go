@@ -200,7 +200,7 @@ func loadContinueCandidates(reader playbackReader) ([]continueCandidate, error) 
 			continue
 		}
 		delete(plans, ep.UUID)
-		if plan.start <= 0 {
+		if plan.start <= 0 && plan.blocked == "" {
 			continue
 		}
 		progress := plan.point.SavedProgress
@@ -214,6 +214,10 @@ func loadContinueCandidates(reader playbackReader) ([]continueCandidate, error) 
 
 func printContinueRows(out io.Writer, rows []continueCandidate) {
 	for _, row := range rows {
+		if row.plan.blocked != "" {
+			fmt.Fprintf(out, "%2d. %q  [progress unavailable]\n", row.queueNumber(), row.Episode.Title)
+			continue
+		}
 		if row.plan.conflict() {
 			fmt.Fprintf(out, "%2d. %q  [%s]\n", row.queueNumber(), row.Episode.Title, row.plan.positions())
 			continue

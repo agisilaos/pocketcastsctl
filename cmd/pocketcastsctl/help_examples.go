@@ -36,7 +36,7 @@ var helpExamples = []helpExample{
 	{"Compare conflicting and saved progress by podcast.", "queue shows --columns podcast,conflicting_progress,in_progress --header"},
 	{"Find the three largest groups of unplayed entries.", "queue shows --unplayed --top 3 --json"},
 	{"Compare missing audio and publication metadata across shows.", "queue shows --columns podcast,missing_audio_url,missing_published --jsonl"},
-	{"Preview an original queue position after narrowing by title.", "play index:3 --dry-run"},
+	{"Preview the third episode in Up Next.", "play index:3 --dry-run"},
 	{"Count distinct shows with unplayed entries.", "queue stats --unplayed --json"},
 	{"Summarize how many matching news episodes have saved progress.", "queue stats --search news --json"},
 	{"Check progress and missing podcast metadata across Up Next.", "queue stats --json"},

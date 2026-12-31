@@ -38,6 +38,7 @@ func (r playbackReader) scope() string {
 }
 
 type resumePlan struct {
+	blocked           string
 	point             pocketcasts.ResumePoint
 	bookmark          localplayback.Bookmark
 	start             int
@@ -92,7 +93,11 @@ type planOptions struct {
 }
 
 func localPlans(snapshot pocketcasts.UpNextSnapshot, opts planOptions) (map[string]resumePlan, error) {
-	points, err := snapshot.ResumePoints()
+	read := snapshot.SelectionPoints
+	if opts.continuing {
+		read = snapshot.ResumePoints
+	}
+	points, err := read()
 	if err != nil && !opts.fromStart && (opts.continuing || opts.scope != "") {
 		return nil, err
 	}
@@ -103,15 +108,28 @@ func localPlans(snapshot pocketcasts.UpNextSnapshot, opts planOptions) (map[stri
 			continue
 		}
 		point, ok := points[id]
-		if !ok {
+		if point.Issue != nil && !opts.fromStart && opts.scope != "" {
+			if opts.onlyID != "" {
+				return nil, point.Issue
+			}
+			plans[id] = resumePlan{blocked: point.Issue.Error()}
+			continue
+		}
+		if !ok || point.Issue != nil {
 			point.Offset = float64(snapshot.Progress[id].ResumeSeconds())
 		}
 		plan, err := makePlan(ep, point, opts.scope, opts.fromStart)
 		if err != nil {
-			return nil, err
+			if opts.onlyID != "" {
+				return nil, err
+			}
+			plan = resumePlan{blocked: err.Error()}
 		}
 		if previous, exists := plans[id]; exists && previous.bookmark != plan.bookmark {
-			return nil, errors.New("inconsistent episode identity in Up Next")
+			if opts.onlyID != "" {
+				return nil, errors.New("inconsistent episode identity in Up Next")
+			}
+			plan = resumePlan{blocked: "inconsistent episode identity in Up Next"}
 		}
 		plans[id] = plan
 	}
@@ -119,6 +137,10 @@ func localPlans(snapshot pocketcasts.UpNextSnapshot, opts planOptions) (map[stri
 }
 
 func (cli invocation) resolveStart(ep pocketcasts.UpNextEpisode, p resumePlan) (resumePlan, int) {
+	if p.blocked != "" {
+		cli.errf("Playback unavailable: %s\n", p.blocked)
+		return p, 1
+	}
 	if !p.conflict() {
 		return p, 0
 	}

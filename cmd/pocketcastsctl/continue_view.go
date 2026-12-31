@@ -64,6 +64,10 @@ func (v continueView) list(w io.Writer, rows []continueCandidate, dry bool) {
 		indent := strings.Repeat(" ", len(prefix))
 		room := v.width - len(prefix)
 		title := queueFit(queueText(ep.Title, "(untitled)"), room)
+		if r.plan.blocked != "" {
+			fmt.Fprintf(w, "\n%s\n%sProgress unavailable\n", v.bold(prefix+title), indent)
+			continue
+		}
 		fmt.Fprintf(w, "\n%s\n%s\n", v.bold(prefix+title), v.details(ep, p, indent))
 		if r.plan.conflict() {
 			fmt.Fprintln(w, indent+r.plan.positions())

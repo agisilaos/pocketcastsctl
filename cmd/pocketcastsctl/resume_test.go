@@ -113,3 +113,39 @@ func TestPlaybackChoiceRechecksFullPrecision(t *testing.T) {
 		t.Fatal(code, out)
 	}
 }
+
+func TestDamagedProgressStaysWithOneEpisode(t *testing.T) {
+	const second = `},{"uuid":"` + continueB + `","podcast":"` + continueA + `","title":"Other","url":"https://example.invalid/other","playedUpTo":62`
+	for _, tc := range []struct{ name, fields string }{{"bookmark", ""}, {"metadata", `,"playedUpTo":25,"played_up_to":40`}} {
+		t.Run(tc.name, func(t *testing.T) {
+			cli, path := savedPositionFixture(t, tc.fields+second)
+			if tc.name == "bookmark" {
+				if err := os.WriteFile(path, []byte("malformed"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			code, out, diag := cli.runForTest(t, strings.Fields("play 2 --dry-run"), "")
+			if code != 0 || !strings.Contains(out, "1:02") {
+				t.Error(code, out, diag)
+			}
+			code, out, diag = cli.runForTest(t, strings.Fields("play 1 --dry-run"), "")
+			if code != 1 || out != "" {
+				t.Error(code, out, diag)
+			}
+			code, out, diag = cli.runForTest(t, strings.Fields("pick --search Other"), "1\n")
+			if code != 1 || !strings.Contains(diag, "continuing from 1:02") {
+				t.Error(code, out, diag)
+			}
+			if tc.name == "bookmark" {
+				code, out, diag = cli.runForTest(t, strings.Fields("continue --dry-run"), "")
+				if code != 0 || !strings.Contains(out, "1:02") || !strings.Contains(out, "unavailable") {
+					t.Error(code, out, diag)
+				}
+				code, out, diag = cli.runForTest(t, []string{"continue"}, "")
+				if code != 2 || !strings.Contains(diag, "unavailable") {
+					t.Error("must not silently start the other episode", code, out, diag)
+				}
+			}
+		})
+	}
+}

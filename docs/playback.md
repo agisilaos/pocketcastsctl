@@ -57,6 +57,8 @@ Playback positions differ.
 Progress saves on this Mac only. Choose [1/2] or Enter to cancel:
 ```
 
+If a Mac bookmark is damaged, the picker marks that episode unavailable. Other episodes remain selectable. Use `pc play 3 --from-start` to restart episode 3 without reading its bookmark.
+
 A choice is checked again before launch. If the positions changed or a player is active, playback stays unchanged. Use `pc stop` before choosing a different position. Preview with `pc play 3 --dry-run` or `pc continue --dry-run`. Previews never start a player or write a bookmark.
 
 The CLI loads a Lua script in mpv. It samples the observed position about once a second when duration is known. A sudden stop may lose the last interval. Reaching the end removes the bookmark. The native player and `afplay` cannot save progress. The bookmark holds only position and duration in milliseconds, inside a private `progress-*` directory beside the profile’s playback record. It persists across logout. Stop playback before deleting a bookmark.

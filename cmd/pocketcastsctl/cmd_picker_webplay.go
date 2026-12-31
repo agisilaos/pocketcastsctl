@@ -190,7 +190,9 @@ func (m pickerMenu) writePickerRows(w io.Writer, candidates []queueOccurrence, s
 		title := queueText(ep.Title, "(untitled)")
 		if m.local {
 			plan := m.plans[ep.EpisodeKey()]
-			if plan.conflict() {
+			if plan.blocked != "" {
+				title += " · Progress unavailable"
+			} else if plan.conflict() {
 				title += " · " + plan.positions()
 			} else {
 				title += " · " + startDescription(plan.start)

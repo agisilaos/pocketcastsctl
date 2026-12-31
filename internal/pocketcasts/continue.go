@@ -49,10 +49,21 @@ func (s UpNextSnapshot) ContinueProgress() (map[string]SavedProgress, error) {
 type ResumePoint struct {
 	SavedProgress
 	AllowBookmark bool
+	Issue         *ProgressError
 }
 
 // ResumePoints checks all queue and episodeSync evidence before offering a start.
 func (s UpNextSnapshot) ResumePoints() (map[string]ResumePoint, error) {
+	return s.resumePoints(true)
+}
+
+// SelectionPoints keeps an episode-specific error with its queue row. A
+// malformed envelope still prevents selection across the entire queue.
+func (s UpNextSnapshot) SelectionPoints() (map[string]ResumePoint, error) {
+	return s.resumePoints(false)
+}
+
+func (s UpNextSnapshot) resumePoints(strict bool) (map[string]ResumePoint, error) {
 	queue, err := s.checkedQueue()
 	if err != nil {
 		return nil, err
@@ -92,7 +103,13 @@ func (s UpNextSnapshot) ResumePoints() (map[string]ResumePoint, error) {
 				st.position = i + 1
 			}
 			if reason := st.merge(obj); reason != "" {
-				return nil, &ProgressError{position: st.position, reason: reason}
+				issue := &ProgressError{position: st.position, reason: reason}
+				if strict {
+					return nil, issue
+				}
+				if st.issue == nil {
+					st.issue = issue
+				}
 			}
 			byID[id] = st
 		}
@@ -100,7 +117,9 @@ func (s UpNextSnapshot) ResumePoints() (map[string]ResumePoint, error) {
 	progress := make(map[string]ResumePoint, len(byID))
 	for id, st := range byID {
 		p := ResumePoint{SavedProgress: SavedProgress{Duration: st.Duration}}
-		if st.unfinished() {
+		if st.issue != nil {
+			p.Issue = st.issue
+		} else if st.unfinished() {
 			p.SavedProgress = st.SavedProgress
 			p.AllowBookmark = true
 		} else if !st.offsetKnown && st.status == statusOmitted {
@@ -123,6 +142,7 @@ const (
 )
 
 type continueState struct {
+	issue *ProgressError
 	SavedProgress
 	position    int
 	offsetKnown bool
