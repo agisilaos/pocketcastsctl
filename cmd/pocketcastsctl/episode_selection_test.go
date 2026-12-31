@@ -303,3 +303,17 @@ func selectEpisode(rows []queueOccurrence, selector string) (queueOccurrence, er
 	}
 	return row, err
 }
+
+func TestMissingAudioSuggestsWebPreview(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+	calls := cli.continueFixture(t, `{"episodes":[{"uuid":"`+continueA+`","title":"North"},{"uuid":"`+continueB+`","title":"South"}]}`)
+	code, out, diag := cli.runForTest(t, []string{"play", "South", "--dry-run"}, "")
+	const hint = "pocketcastsctl web play 2 --dry-run"
+	if code != 1 || out != "" || diag != "Cannot play South on this Mac. No audio URL is available.\nPreview in the Web Player with "+hint+".\n" {
+		t.Fatalf("exit %d, stdout %q, stderr %q", code, out, diag)
+	}
+	code, out, diag = cli.runForTest(t, strings.Fields(hint)[1:], "")
+	if code != 0 || diag != "" || !strings.Contains(out, "dry-run: would play in web player: South ("+continueB+")") || calls.Load() != 2 {
+		t.Fatalf("preview exit %d, stdout %q, stderr %q, requests %d", code, out, diag, calls.Load())
+	}
+}

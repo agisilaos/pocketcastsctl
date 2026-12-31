@@ -100,7 +100,7 @@ func (cli invocation) runLocalPlay(args []string, cfg config.Config) int {
 		ep := target.Episode
 		title := displayField(safeEpisodeTitle(ep))
 		if strings.TrimSpace(ep.URL) == "" {
-			cli.errf("Cannot play %s on this Mac. No audio URL is available. Try the Web Player with pc web play %d.\n", title, target.QueueIndex+1)
+			cli.errf("Cannot play %s on this Mac. No audio URL is available.\nPreview in the Web Player with pocketcastsctl web play %d --dry-run.\n", title, target.QueueIndex+1)
 			return 1
 		}
 		if plan.conflict() {

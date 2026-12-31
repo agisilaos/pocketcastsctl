@@ -42,7 +42,9 @@ For previews, supply an episode instead of a filter. For example, run `pc queue 
 
 In a terminal, `web play 1 --dry-run` shows the Web Player target and position.
 `play 1 --dry-run` shows the start time and any mpv requirement.
-A missing audio URL exits 1 for local previews. Neither preview starts audio.
+If an episode has no audio URL, the local preview exits 1 and suggests a
+Web Player preview at the same queue position. For example, use
+`pocketcastsctl web play 2 --dry-run` for episode 2. Neither preview starts audio.
 
 ```bash
 pocketcastsctl queue
