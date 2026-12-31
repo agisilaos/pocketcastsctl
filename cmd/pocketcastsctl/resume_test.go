@@ -13,6 +13,8 @@ import (
 
 	"pocketcastsctl/internal/authn"
 	"pocketcastsctl/internal/config"
+	"pocketcastsctl/internal/localplayback"
+	"pocketcastsctl/internal/pocketcasts"
 )
 
 // A loopback-only queue, fake credential store, isolated HOME and empty PATH.
@@ -151,5 +153,49 @@ func TestDamagedProgressStaysWithOneEpisode(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestRestartPlanKeepsOnlyBookmarkDestination(t *testing.T) {
+	for _, fields := range []string{`,"playedUpTo":123`, `,"playedUpTo":"bad"`} {
+		cli, path := savedPositionFixture(t, fields)
+		if err := os.WriteFile(path, []byte("malformed"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		cfg, err := config.Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		snapshot, scope, ok := cli.loadLocalPlaybackQueue(cfg, "play")
+		if !ok || scope == "" {
+			t.Fatal("expected a bound queue")
+		}
+		plans, err := localPlans(snapshot, planOptions{scope: scope, onlyID: continueA, fromStart: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := resumePlan{fromStart: true, bookmark: localplayback.BookmarkFor(config.StatePath(), scope, continueB, continueA)}
+		if plans[continueA] != want {
+			t.Errorf("%s: restart should retain the destination without resume data", fields)
+		}
+		code, out, diag := cli.runForTest(t, strings.Fields("play 1 --from-start --dry-run"), "")
+		if code != 0 || diag != "" || out != "dry-run: would play local audio: Test ("+continueA+")\n" {
+			t.Fatal(code, out, diag)
+		}
+		if data, err := os.ReadFile(path); err != nil || string(data) != "malformed" {
+			t.Fatal("bookmark changed")
+		}
+	}
+}
+
+func TestRestartChecksDuplicateIdentity(t *testing.T) {
+	t.Setenv(config.EnvConfigPath, filepath.Join(t.TempDir(), "config.json"))
+	snapshot := pocketcasts.UpNextSnapshot{Episodes: []pocketcasts.UpNextEpisode{
+		{UUID: continueA, Podcast: continueB},
+		{UUID: continueA, Podcast: continueA},
+	}}
+	_, err := localPlans(snapshot, planOptions{scope: "listener", onlyID: continueA, fromStart: true})
+	if err == nil || !strings.Contains(err.Error(), "inconsistent episode identity") {
+		t.Fatalf("expected conflicting bookmark destinations, got %v", err)
 	}
 }

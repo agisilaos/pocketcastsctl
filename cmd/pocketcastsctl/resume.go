@@ -93,29 +93,37 @@ type planOptions struct {
 }
 
 func localPlans(snapshot pocketcasts.UpNextSnapshot, opts planOptions) (map[string]resumePlan, error) {
-	read := snapshot.SelectionPoints
-	if opts.continuing {
-		read = snapshot.ResumePoints
+	var points map[string]pocketcasts.ResumePoint
+	if !opts.fromStart {
+		read := snapshot.SelectionPoints
+		if opts.continuing {
+			read = snapshot.ResumePoints
+		}
+		var err error
+		points, err = read()
+		if err != nil && (opts.continuing || opts.scope != "") {
+			return nil, err
+		}
 	}
-	points, err := read()
-	if err != nil && !opts.fromStart && (opts.continuing || opts.scope != "") {
-		return nil, err
+	size := len(snapshot.Episodes)
+	if opts.onlyID != "" {
+		size = 1
 	}
-	plans := make(map[string]resumePlan, len(snapshot.Episodes))
+	plans := make(map[string]resumePlan, size)
 	for _, ep := range snapshot.Episodes {
 		id := ep.EpisodeKey()
 		if opts.onlyID != "" && id != opts.onlyID {
 			continue
 		}
 		point, ok := points[id]
-		if point.Issue != nil && !opts.fromStart && opts.scope != "" {
+		if point.Issue != nil && opts.scope != "" {
 			if opts.onlyID != "" {
 				return nil, point.Issue
 			}
 			plans[id] = resumePlan{blocked: point.Issue.Error()}
 			continue
 		}
-		if !ok || point.Issue != nil {
+		if !opts.fromStart && (!ok || point.Issue != nil) {
 			point.Offset = float64(snapshot.Progress[id].ResumeSeconds())
 		}
 		plan, err := makePlan(ep, point, opts.scope, opts.fromStart)
