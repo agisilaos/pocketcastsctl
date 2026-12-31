@@ -51,7 +51,7 @@ var fieldRecipes = map[string]*fieldRecipe{
 	"now .queue.in_progress_count":    {"select", "Find ready queues with resumable episode IDs.", `.queue | select(.status == "ready" and .in_progress_count > 0) | .in_progress_count`},
 	"now .queue.error":                {"summary", "Pair the queue outcome with error presence for redacted logs.", `.queue | {status,has_error:has("error")}`},
 	"now .auth":                       {"check", "Detect a loaded credential with an unauthorized queue response.", `.auth.authorization_present and .queue.status == "unauthorized"`},
-	"now .auth.status":                {"check", "Require successful API verification in this snapshot.", `.auth.status == "verified"`},
+	"now .auth.status":                {"check", "Check whether a credential loaded locally.", `.auth.status == "configured"`},
 	"now .auth.authorization_present": {"summary", "Compare credential presence with the reported authentication state.", `.auth | {authorization_present,status}`},
 	"now .auth.source":                {"select", "Return the selected source only for loaded credentials.", `.auth | select(.authorization_present) | .source // empty`},
 	"now .auth.method":                {"summary", "Group sign-in method and credential source with unknown fallbacks.", `.auth | {method:(.method // "unknown"),source:(.source // "unknown")}`},

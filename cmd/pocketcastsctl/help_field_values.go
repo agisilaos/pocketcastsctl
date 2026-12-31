@@ -40,10 +40,7 @@ func fieldValues(report, path string) []fieldValue {
 		return []fieldValue{
 			{"missing", "No configured API session was found."},
 			{"unavailable", "Credential lookup failed or was interrupted."},
-			{"configured", "Credentials loaded locally. API acceptance has not been verified by this check."},
-			{"verified", "The requested API check succeeded."},
-			{"unauthorized", "Verification rejected the loaded session."},
-			{"unverified", "The check was inconclusive. Inspect .auth.error before signing in again."},
+			{"configured", "A credential loaded locally. Use auth verify --json to check API access."},
 		}
 	case "auth verify .status":
 		return []fieldValue{

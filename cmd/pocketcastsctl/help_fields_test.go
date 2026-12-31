@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"os/exec"
 	"reflect"
 	"slices"
 	"strings"
@@ -244,6 +245,7 @@ func TestFieldValueLookup(t *testing.T) {
 		{"CMD.now key.status .queue.status value.ALL", ".queue.status", 4},
 		{"cmd.web.status value.loading", ".state", 1},
 		{"cmd.now --offline value.all", ".status", 3},
+		{"cmd.now .auth.status value.configured", ".auth.status", 1},
 		{"cmd.auth.verify value.unverified", ".status", 1},
 		{"--json-layout value.number|null", ".[].value_type", 1},
 		{"cmd.config.sources key.setting value.all", ".[].setting", 9},
@@ -284,6 +286,7 @@ func TestFieldSamples(t *testing.T) {
 		{"sample.none cmd.now key.in_progress_count", ".queue.in_progress_count", ""},
 		{"sample.null cmd.queue.stats denominator", ".shows", "null"},
 		{"sample.number cmd.now jq.select key.total", ".queue.total", "0"},
+		{"sample.object cmd.now key.authorization_present", ".auth.authorization_present", `{"authorization_present":true,"status":"configured"}`},
 		{"sample.boolean cmd.now key.status rejected session", ".queue.status", "false"},
 		{"sample.all sample.none", "", ""}, {"sample.unknown", "", ""}, {"sample.none jq.check", "", ""},
 	} {
@@ -299,5 +302,51 @@ func TestFieldSamples(t *testing.T) {
 	code, out, diag := runForTest(t, []string{"help", "--fields", "sample.none", "key.in_progress_count"}, "")
 	if code != 0 || diag != "" || !strings.Contains(out, "(no output)") || !strings.Contains(out, `printf '%s\n'`) {
 		t.Fatalf("%d %q %q", code, out, diag)
+	}
+}
+
+func TestNowCredentialGuide(t *testing.T) {
+	rows := queryFields(t, "cmd.now", ".auth.status", "value.all", "sample.boolean")
+	if len(rows) != 1 || rows[0].Recipe == nil || rows[0].Sample == nil {
+		t.Fatal(rows)
+	}
+	row := rows[0]
+	if len(row.Values) != 3 || row.Values["configured"] == "" || row.Values["missing"] == "" || row.Values["unavailable"] == "" {
+		t.Errorf("dashboard credential states: %v", row.Values)
+	}
+	if row.Sample.Output != "true" || !strings.Contains(row.Recipe.Task, "local") {
+		t.Errorf("recipe %+v sample %+v", row.Recipe, row.Sample)
+	}
+	for _, args := range [][]string{{"--fields", "cmd.now", ".auth.status", "jq.check"}, {"--schema", "cmd.now"}} {
+		code, out, diag := runForTest(t, append([]string{"help"}, args...), "")
+		if code != 0 || diag != "" || !strings.Contains(out, "auth verify --json") || strings.Contains(out, "requested verification") {
+			t.Errorf("%v: expected local status and explicit verification guidance, exit %d: %s", args, code, diag)
+		}
+	}
+}
+
+func TestNowCredentialRecipe(t *testing.T) {
+	jq, err := exec.LookPath("jq")
+	if err != nil {
+		t.Skip("jq unavailable")
+	}
+	rows := queryFields(t, "cmd.now", ".auth.status", "jq.check")
+	if len(rows) != 1 || rows[0].Recipe == nil {
+		t.Fatal(rows)
+	}
+	for _, tc := range []struct {
+		status, output string
+		exit           int
+	}{
+		{"configured", "true", 0},
+		{"missing", "false", 1},
+		{"unavailable", "false", 1},
+	} {
+		cmd := exec.Command(jq, "-e", rows[0].Recipe.Filter)
+		cmd.Stdin = strings.NewReader(`{"auth":{"status":"` + tc.status + `"}}`)
+		out, err := cmd.CombinedOutput()
+		if cmd.ProcessState.ExitCode() != tc.exit || strings.TrimSpace(string(out)) != tc.output {
+			t.Errorf("%s: %s returned %q (%v)", tc.status, rows[0].Recipe.Filter, out, err)
+		}
 	}
 }
