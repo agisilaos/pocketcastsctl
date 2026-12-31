@@ -53,6 +53,8 @@ func TestReportProjection(t *testing.T) {
 		{"cmd.queue", "[]", "[]", "[]"},
 		{"cmd.queue --jsonl key.position", `{"position":"private"}`, "", ""},
 		{"cmd.queue", `[{}]`, "", ""},
+		{"cmd.queue --jsonl key.title", `{"title":3}
+{"title":"later"}`, "", ""},
 	} {
 		for mode, want := range map[string]string{"--jq-pick": tc.pick, "--jq-mask": tc.mask} {
 			filter := reportProgram(t, mode+" "+tc.args)

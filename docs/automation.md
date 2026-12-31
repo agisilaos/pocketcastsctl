@@ -326,8 +326,8 @@ as `cmd.now --offline` for local status.
 
 Both filters keep array order and omit absent optional fields. They
 [check the shape](#validate-a-whole-report) before emitting each document.
-A missing required key or wrong type fails that document. Earlier rows
-may already have been written. Check jq’s exit code and use
+A missing required key or wrong type stops the filter with exit code 5.
+Earlier rows may already have been written. Check jq’s exit code and use
 `help --jq-errors` to locate the problem. Keep parser diagnostics private.
 
 ### Turn reports into rows with jq or SQLite

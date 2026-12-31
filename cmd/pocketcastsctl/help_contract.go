@@ -253,6 +253,6 @@ const reportProjection = reportIssues + `def project($s; $mask):
   else . end;
 def checked($mask):
   %s as $schema |
-  if any(issues($schema; []); true) then error("report shape mismatch, check with --jq-errors")
+  if any(issues($schema; []); true) then "report shape mismatch, check with --jq-errors\n" | halt_error(5)
   else project($schema; $mask) end;
 `
