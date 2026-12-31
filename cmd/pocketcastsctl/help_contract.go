@@ -45,7 +45,7 @@ func (s *reportSchema) add(field jsonField, leaf *reportSchema) {
 			s = s.Items
 		}
 	}
-	s.Type = strings.Split(strings.TrimSuffix(field.kind, "?"), "|")
+	s.Type = leaf.Type
 	s.Description = field.note
 }
 
@@ -107,7 +107,16 @@ func schemaFor(words []string) (*reportSchema, error) {
 		// Allocate the section's field nodes together. Each path still owns
 		// its type and description, including parents with nested fields.
 		nodes := make([]reportSchema, len(section.fields))
+		types := make([]string, len(nodes))
 		for i, field := range section.fields {
+			kind := strings.TrimSuffix(field.kind, "?")
+			if strings.Contains(kind, "|") {
+				nodes[i].Type = strings.Split(kind, "|")
+			} else {
+				// Cap each slice so appending cannot overwrite a neighboring field.
+				types[i] = kind
+				nodes[i].Type = types[i : i+1 : i+1]
+			}
 			root.add(field, &nodes[i])
 		}
 	}
