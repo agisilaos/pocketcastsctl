@@ -149,6 +149,32 @@ pocketcastsctl help --json-fields now |
 pocketcastsctl help --json-fields now position
 ```
 
+### Find a jq filter for a report
+
+Use `jq.all` to search task descriptions alongside field names and notes.
+For example, find a filter that skips failed queue lookups while preserving
+a confirmed count of zero.
+
+```bash
+pocketcastsctl help --fields cmd.now key.total jq.all
+pocketcastsctl help --fields cmd.queue jq.count copies
+pocketcastsctl help --json-fields jq.check cmd.doctor |
+  jq -r '.[] | [.recipe.task, .recipe.filter] | @tsv'
+```
+
+Choose `jq.count` for counts, `jq.select` for selections, `jq.summary`
+for grouped or condensed results, `jq.check` for boolean tests or
+`jq.convert` for conversions. Each recipe is indexed under one primary
+field. `type.number` matches numeric fields including optional ones.
+It describes the input field, not the result of the filter.
+
+Only a `jq.` search adds the `recipe` object with `category`, `task`
+and `filter` to matching JSON rows. Help works offline without jq.
+Review the filter before using it with jq on a complete JSON report.
+Check the original command’s exit status separately. A filter may
+produce no rows. Counts apply to the returned page or selection.
+Review titles, identifiers and messages locally before sharing output.
+
 ### Interpret a reported value
 
 Use `value.all` to list fields with documented string values. Replace

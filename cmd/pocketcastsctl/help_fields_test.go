@@ -164,18 +164,51 @@ func TestLayoutJSONFilters(t *testing.T) {
 	}
 }
 
-func TestFieldValueLookup(t *testing.T) {
-	query := func(terms ...string) []fieldDescription {
-		t.Helper()
-		code, out, diag := runForTest(t, append([]string{"help", "--json-fields"}, terms...), "")
-		var rows []fieldDescription
-		if code != 0 || diag != "" || json.Unmarshal([]byte(out), &rows) != nil {
-			t.Fatalf("%v: %d %q %q", terms, code, out, diag)
-		}
-		return rows
+func queryFields(t *testing.T, terms ...string) []fieldDescription {
+	t.Helper()
+	code, out, diag := runForTest(t, append([]string{"help", "--json-fields"}, terms...), "")
+	var rows []fieldDescription
+	if code != 0 || diag != "" || json.Unmarshal([]byte(out), &rows) != nil {
+		t.Fatalf("%v: %d %q %q", terms, code, out, diag)
 	}
+	return rows
+}
+
+func TestFieldRecipes(t *testing.T) {
+	rows := queryFields(t, "jq.all")
+	if len(rows) != len(fieldRecipes) || len(rows) == 0 {
+		t.Fatal(len(rows))
+	}
+	seen := map[string]bool{}
+	terms := fieldTerms()
+	for _, row := range rows {
+		r := row.Recipe
+		if r == nil || r.Task == "" || r.Filter == "" || seen[r.Filter] || strings.ContainsAny(r.Filter, "'\n") || !slices.Contains(terms, "jq."+r.Category) {
+			t.Fatalf("%+v", r)
+		}
+		seen[r.Filter] = true
+	}
+	for _, tc := range []struct{ terms, path string }{
+		{"JQ.count cmd.queue copies", ".[].uuid"},
+		{"jq.select cmd.now type.number key.total", ".queue.total"},
+		{"jq.all value.unverified cmd.auth.verify", ".status"},
+		{"jq.check jq.summary", ""}, {"jq.unknown", ""}, {"type.number type.string", ""}, {"type.boolean cmd.queue", ""},
+	} {
+		rows := queryFields(t, strings.Fields(tc.terms)...)
+		if tc.path == "" && len(rows) > 0 || tc.path != "" && (len(rows) != 1 || rows[0].Path != tc.path) {
+			t.Errorf("%s: %+v", tc.terms, rows)
+		}
+	}
+	code, out, diag := runForTest(t, []string{"help", "--fields", "jq.check", "cmd.now", "key.status", "confirm", "empty"}, "")
+	if code != 0 || diag != "" || !strings.Contains(out, `jq '.queue.status == "empty"'`) {
+		t.Fatalf("%d %q %q", code, out, diag)
+	}
+}
+
+func TestFieldValueLookup(t *testing.T) {
+	query := func(terms ...string) []fieldDescription { return queryFields(t, terms...) }
 	for _, r := range query() {
-		if r.Values != nil {
+		if r.Values != nil || r.Recipe != nil {
 			t.Fatal(r)
 		}
 	}
