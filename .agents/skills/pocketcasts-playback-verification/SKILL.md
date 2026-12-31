@@ -38,14 +38,14 @@ go test -count=1 -v ./internal/browsercontrol -run '^Test(ControllerStatusExtrac
 go test -count=1 -v ./internal/app -run '^Test(CollectNowSnapshotSharesOneRequest|NowSnapshotStartsIndependentCollectorsConcurrently|NowSnapshotCancellationReachesAllCollectors|NowProbeUsesOneManagerThroughRefresh)$'
 ```
 
-- For `pc play`, trace selection through navigation to the intended
+- For `pc web play`, trace selection through navigation to the intended
   episode. A stale page must not receive the click. If a click may already
   have happened, do not retry automatically. Offline fixtures cannot establish
   what happened in a live tab.
 - Keep [API authentication independent of browser control](../../../docs/adr/0001-separate-api-authentication-from-browser-control.md).
-  In `now --verify-auth`, check that queue health and authentication share the
-  Up Next probe. Authentication can succeed even if queue parsing fails.
-  Verify both snapshots survive partial data and cancellation reaches each collector.
+  Verify that `pc now` reads local playback and Up Next without creating a
+  browser controller. Use `pc web status` for browser details and `pc auth verify`
+  for explicit API checks. Verify cancellation reaches both dashboard collectors.
 
 ## Managed local playback
 
@@ -68,10 +68,24 @@ go test -count=1 -v ./internal/localplayback -run '^Test(ConcurrentControllerSta
   Older workers without that lock follow graceful termination and escalation.
   Verify resume waits for audio confirmation and a failed stop preserves state.
 
+## Mac bookmarks
+
+Check the matching listener, API endpoint, profile, podcast and episode with
+synthetic credentials. Confirm that conflicting positions leave playback
+unchanged when canceled or redirected. Check for exit 2 in scripts and
+verify the displayed choice again before launch.
+
+With mpv installed, run the silent generated-media tests. They use the null
+audio output and a temporary home. The command fixture uses a loopback queue.
+
+```sh
+POCKETCASTS_TEST_MPV=1 go test -count=1 -v ./internal/localplayback ./cmd/pocketcastsctl -run '^Test(MPVBookmarkInterruptionAndEOF|MacBookmarkRoundTrip)$'
+```
+
 ## Command behavior and handoff
 
 ```sh
-go test -count=1 -v ./cmd/pocketcastsctl -run '^Test(CLISmokeQueueAPIPlayDryRun|CLISmokeLocalPlayDryRun|LocalLifecycleArgumentsNeverActOnHelpOrInvalidInput|LocalStatusJSONContract|NowJSONIncludesWebPlaybackSnapshot)$'
+go test -count=1 -v ./cmd/pocketcastsctl -run '^Test(CLISmokeQueueAPIPlayDryRun|CLISmokeLocalPlayDryRun|LocalLifecycleArgumentsNeverActOnHelpOrInvalidInput|LocalStatusJSONContract|InvocationAdaptersReachDashboard|RemovedPlaybackRoutes|PlaybackPositionResolution|PlaybackConflictPreservesPlayer|PlaybackChoiceRechecksFullPrecision)$'
 ```
 
 For command changes, check stdout, stderr, status and resulting fixture state.
