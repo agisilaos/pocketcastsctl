@@ -52,9 +52,28 @@ func queueShows(snapshot pocketcasts.UpNextSnapshot, page queuePage, minCount, t
 	return rankQueueGroups(rows, top, func(r showStats) (int, int) { return r.Total, r.FirstPosition })
 }
 
-func (r showStats) cells() []string {
-	n := strconv.Itoa
-	return []string{plainQueueField(r.Podcast), n(r.Total), n(r.Unplayed), n(r.InProgress), n(r.ConflictingProgress), n(r.MissingAudioURL), n(r.MissingPublished), n(r.FirstPosition), n(r.LastPosition)}
+func (r *showStats) cell(name string) string {
+	switch name {
+	case "podcast":
+		return plainQueueField(r.Podcast)
+	case "total":
+		return strconv.Itoa(r.Total)
+	case "unplayed":
+		return strconv.Itoa(r.Unplayed)
+	case "in_progress":
+		return strconv.Itoa(r.InProgress)
+	case "conflicting_progress":
+		return strconv.Itoa(r.ConflictingProgress)
+	case "missing_audio_url":
+		return strconv.Itoa(r.MissingAudioURL)
+	case "missing_published":
+		return strconv.Itoa(r.MissingPublished)
+	case "first_position":
+		return strconv.Itoa(r.FirstPosition)
+	case "last_position":
+		return strconv.Itoa(r.LastPosition)
+	}
+	return ""
 }
 
 func (cli commandHost) printShowTable(rows []showStats, table *tableOptions) int {
@@ -63,8 +82,9 @@ func (cli commandHost) printShowTable(rows []showStats, table *tableOptions) int
 	if err := table.writeHeader(out); err != nil {
 		return cli.plainStatus(table.command, err)
 	}
-	for _, row := range rows {
-		if err := table.writeRow(out, row.cells()...); err != nil {
+	writer := table.writer(out)
+	for i := range rows {
+		if err := writer.writeRow(rows[i].cell); err != nil {
 			return cli.tableStatus(table, err)
 		}
 	}

@@ -103,7 +103,13 @@ func TestQueueContextColumns(t *testing.T) {
 			t.Error(tc.args, code, out, diag)
 		}
 	}
-	code, out, diag := runForTest(t, []string{"queue", "--jsonl", "--offset", "3", "--columns", "progress,saved_seconds,show_entries"}, "")
+	code, out, diag := runForTest(t, []string{"queue", "--jsonl", "--offset", "2", "--columns", "saved_seconds,show_entries"}, "")
+	if code != 0 || diag != "" || out != `{"saved_seconds":8,"show_entries":3}
+{"saved_seconds":null,"show_entries":null}
+` {
+		t.Error(code, out, diag)
+	}
+	code, out, diag = runForTest(t, []string{"queue", "--jsonl", "--offset", "3", "--columns", "progress,saved_seconds,show_entries"}, "")
 	if code != 0 || diag != "" || out != `{"progress":"conflict","saved_seconds":null,"show_entries":null}`+"\n" {
 		t.Error(code, out, diag)
 	}

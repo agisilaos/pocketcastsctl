@@ -316,6 +316,10 @@ func (cli commandHost) printFieldGuide(words []string) int {
 	return cli.outputStatus("help", out.err)
 }
 
+func (field jsonField) leaf() string {
+	return field.path[strings.LastIndexByte(field.path, '.')+1:]
+}
+
 func fieldTerms() []string {
 	var terms []string
 	for _, section := range fieldGuide {
@@ -324,7 +328,7 @@ func fieldTerms() []string {
 			terms = append(terms, strings.Fields(name)...)
 		}
 		for _, field := range section.fields {
-			terms = append(terms, field.path[strings.LastIndexByte(field.path, '.')+1:])
+			terms = append(terms, field.leaf())
 		}
 	}
 	slices.Sort(terms)

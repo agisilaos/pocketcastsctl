@@ -25,6 +25,7 @@ func (cli commandHost) writeQueueTable(out *checkedWriter, t *tableOptions, snap
 		}
 	}
 	withProgress := slices.Contains(t.names, "progress") || slices.Contains(t.names, "saved_seconds")
+	writer := t.writer(out)
 	for _, pos := range positions {
 		ep := &episodes[pos]
 		var progress pocketcasts.EpisodeProgress
@@ -34,8 +35,8 @@ func (cli commandHost) writeQueueTable(out *checkedWriter, t *tableOptions, snap
 		var published time.Time
 		var state string
 		var dateOnly bool
-		err := t.writeSelected(out, func(i int) string {
-			switch t.names[i] {
+		err := writer.writeRow(func(name string) string {
+			switch name {
 			case "has_show":
 				return strconv.FormatBool(ep.PodcastKey() != "")
 			case "position_from_end":
@@ -44,16 +45,16 @@ func (cli commandHost) writeQueueTable(out *checkedWriter, t *tableOptions, snap
 				if state == "" {
 					published, state, dateOnly = publicationDate(ep.Published)
 				}
-				if t.names[i] == "has_time" {
+				if name == "has_time" {
 					return strconv.FormatBool(state == "dated" && !dateOnly)
 				}
-				if t.names[i] == "publication_state" {
+				if name == "publication_state" {
 					return state
 				}
 				if state != "dated" {
 					return ""
 				}
-				return publicationPeriod(published, strings.TrimPrefix(t.names[i], "published_"), dateOnly)
+				return publicationPeriod(published, strings.TrimPrefix(name, "published_"), dateOnly)
 			case "position":
 				return strconv.Itoa(pos + 1)
 			case "title":

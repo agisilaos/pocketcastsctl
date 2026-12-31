@@ -74,11 +74,11 @@ func (layout tableLayout) names() []string {
 }
 
 type tableOptions struct {
-	header  bool
-	jsonl   bool
-	command string
-	names   []string
-	indices []int
+	header   bool
+	jsonl    bool
+	command  string
+	names    []string
+	selected bool
 }
 
 func registerTable(fs *flag.FlagSet) *tableOptions {
@@ -89,26 +89,23 @@ func registerTable(fs *flag.FlagSet) *tableOptions {
 	fs.BoolVar(&t.header, "header", false, "include column names on the first line (implies --plain)")
 	fs.Func("columns", "choose comma-separated columns in output order (plain or --jsonl): "+strings.Join(names, ", "), func(raw string) error {
 		selected := strings.Split(raw, ",")
-		indices := make([]int, 0, len(selected))
 		for i, name := range selected {
 			name = strings.TrimSpace(name)
-			idx := slices.Index(names, name)
-			if idx < 0 {
+			if !slices.Contains(names, name) {
 				return fmt.Errorf("choose columns from %s", strings.Join(names, ", "))
 			}
-			if slices.Contains(indices, idx) {
+			if slices.Contains(selected[:i], name) {
 				return fmt.Errorf("duplicate column %s", name)
 			}
 			selected[i] = name
-			indices = append(indices, idx)
 		}
-		t.names, t.indices = selected, indices
+		t.names, t.selected = selected, true
 		return nil
 	})
 	return t
 }
 
-func (t *tableOptions) enabled() bool { return t.jsonl || t.header || t.indices != nil }
+func (t *tableOptions) enabled() bool { return t.jsonl || t.header || t.selected }
 
 func (t *tableOptions) selectRows(rows *bool, conflict bool) error {
 	if t.jsonl && (*rows || t.header || conflict) {
@@ -134,17 +131,36 @@ func (t *tableOptions) writeHeader(out *checkedWriter) error {
 	return out.err
 }
 
-// Source cells follow the layout order, with opt-in fields last.
-func (t *tableOptions) writeRow(out *checkedWriter, cells ...string) error {
-	return t.writeSelected(out, func(i int) string { return cells[t.sourceIndex(i)] })
+// A writer belongs to one report. Its columns are fixed and every JSON
+// cell is assigned before encoding, including nulls for missing values.
+type tableWriter struct {
+	out          *checkedWriter
+	names, kinds []string
+	row          map[string]any
+	encoder      *json.Encoder
+	line         []byte
 }
 
-func (t *tableOptions) writeSelected(out *checkedWriter, cell func(int) string) error {
+func (t *tableOptions) writer(out *checkedWriter) tableWriter {
+	w := tableWriter{out: out, names: t.names}
 	if t.jsonl {
-		row := make(map[string]any, len(t.names))
+		w.row = make(map[string]any, len(t.names))
+		w.encoder = json.NewEncoder(out)
+		w.kinds = make([]string, len(t.names))
 		for i, name := range t.names {
-			value := cell(i)
-			switch columnType(t.command, name) {
+			w.kinds[i] = columnType(t.command, name)
+		}
+	}
+	return w
+}
+
+func (w *tableWriter) writeRow(cell func(string) string) error {
+	out := w.out
+	if w.encoder != nil {
+		row := w.row
+		for i, name := range w.names {
+			value := cell(name)
+			switch w.kinds[i] {
 			case "boolean":
 				row[name] = value == "true"
 			case "boolean|null":
@@ -165,7 +181,7 @@ func (t *tableOptions) writeSelected(out *checkedWriter, cell func(int) string) 
 				row[name] = value
 			}
 		}
-		if err := json.NewEncoder(out).Encode(row); err != nil {
+		if err := w.encoder.Encode(row); err != nil {
 			if out.err == nil {
 				out.err = err
 			}
@@ -173,23 +189,16 @@ func (t *tableOptions) writeSelected(out *checkedWriter, cell func(int) string) 
 		}
 		return nil
 	}
-	var b strings.Builder
-	for i := range t.names {
+	line := w.line[:0]
+	for i, name := range w.names {
 		if i > 0 {
-			b.WriteByte('\t')
+			line = append(line, '\t')
 		}
-		b.WriteString(cell(i))
+		line = append(line, cell(name)...)
 	}
-	b.WriteByte('\n')
-	_, err := out.WriteString(b.String())
+	w.line = append(line, '\n')
+	_, err := out.Write(w.line)
 	return err
-}
-
-func (t *tableOptions) sourceIndex(i int) int {
-	if t.indices != nil {
-		return t.indices[i]
-	}
-	return i
 }
 
 func columnType(command, name string) string {

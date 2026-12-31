@@ -34,7 +34,11 @@ For example, Tab expands `queue --plain --columns title,uu` to
 nothing, check for a duplicate, empty or unknown name before the comma.
 
 After `help --fields ` or `help --json-fields `, Tab suggests covered command words, field names and
-report modes. Try `help --fields token_sec` to find the expiry countdown.
+report modes. In Zsh and Fish, field suggestions show jq paths and JSON
+types. A trailing `?` means the key may be absent. For example, completing
+`token_sec` shows `.token_seconds_remaining (number?)`. Shared names
+can have several paths or types. Add a command name to the search to
+see which report each path belongs to. The shell inserts only the name.
 
 Zsh and Fish show descriptions beside commands, help topics, diagnostic codes,
 flags and column names. Press Tab twice in Zsh if

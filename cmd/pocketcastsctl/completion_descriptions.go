@@ -72,11 +72,32 @@ func layoutKeyNotes() map[string]string {
 	return notes
 }
 
+// A field name can occur in multiple shapes. Keep the type beside its
+// path so an optional value in one report does not imply it in another.
+func fieldPathNotes() map[string]string {
+	paths := make(map[string][]string)
+	for _, section := range fieldGuide {
+		for _, field := range section.fields {
+			name := field.leaf()
+			entry := field.path + " (" + field.kind + ")"
+			if !slices.Contains(paths[name], entry) {
+				paths[name] = append(paths[name], entry)
+			}
+		}
+	}
+	notes := make(map[string]string, len(paths))
+	for name, entries := range paths {
+		notes[name] = strings.Join(entries, ", ")
+	}
+	return notes
+}
+
 // Embed static descriptions so pressing Tab never invokes pocketcastsctl.
 // Group identical text across commands and their help topics.
 func completionDescriptions(tree completionCommand, codes doctorCatalog) map[string][]string {
 	groups := map[string][]string{}
 	keyNotes := layoutKeyNotes()
+	fieldNotes := fieldPathNotes()
 	walkCompletion(tree, "", func(node completionCommand, path string) {
 		add := func(word, note string) {
 			if note != "" {
@@ -100,6 +121,10 @@ func completionDescriptions(tree completionCommand, codes doctorCatalog) map[str
 			describe(child.name)
 		}
 		switch path {
+		case "help --fields", "help --json-fields":
+			for _, word := range node.values {
+				add(word, fieldNotes[word])
+			}
 		case "help --layout", "help --json-layout":
 			for _, word := range node.values {
 				if name, ok := strings.CutPrefix(word, "key."); ok {
