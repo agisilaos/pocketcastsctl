@@ -125,6 +125,7 @@ type stagedPlayer interface {
 }
 
 type preparedPlayback struct {
+	script             string
 	staged             stagedPlayer
 	executable         string
 	args               []string

@@ -41,7 +41,10 @@ type StartRequest struct {
 	URL         string
 	EpisodeUUID string
 	Title       string
-	StartAt     int // Positive offsets require a player that supports seeking.
+	Bookmark    Bookmark // Optional private mpv checkpoint, rechecked before replacing playback.
+	FromStart   bool     // Ignore an earlier checkpoint for this launch.
+	RequireIdle bool     // A prompt must not authorize replacing a newly active player.
+	StartAt     int      // Positive offsets require a player that supports seeking.
 }
 
 // Options supplies player discovery, the worker capability and storage locations.

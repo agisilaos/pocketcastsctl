@@ -34,11 +34,20 @@ func (darwinProcessBackend) Prepare(ctx context.Context, request StartRequest, r
 	}
 	if executable, err := lookPath("mpv"); err == nil && executable != "" {
 		args := []string{"--no-video", "--force-window=no", "--quiet"}
+		var script string
+		if request.Bookmark.Enabled() {
+			script, err = request.Bookmark.script()
+			if err != nil {
+				return preparedPlayback{}, fmt.Errorf("prepare playback bookmark: %w", err)
+			}
+			args = append(args, "--no-resume-playback", "--no-save-position-on-quit", "--script="+script)
+		}
 		if request.StartAt > 0 {
 			args = append(args, fmt.Sprintf("--start=%d", request.StartAt))
 		}
 		args = append(args, "--", urlString)
 		return preparedPlayback{
+			script:             script,
 			executable:         executable,
 			args:               args,
 			player:             "mpv",

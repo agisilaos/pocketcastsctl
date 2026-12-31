@@ -110,6 +110,9 @@ func (controller *Controller) Start(ctx context.Context, request StartRequest) (
 		if handoff == handoffPending && prepared.staged != nil {
 			err = errors.Join(err, prepared.staged.abort())
 		}
+		if prepared.script != "" {
+			_ = os.Remove(prepared.script)
+		}
 		if prepared.cacheFile != "" {
 			if cleanupErr := removeOwnedCacheFile(controller.runtime.CacheDir, prepared.cacheFile); cleanupErr != nil {
 				err = errors.Join(err, fmt.Errorf("clean prepared local playback cache: %w", cleanupErr))
@@ -122,7 +125,7 @@ func (controller *Controller) Start(ctx context.Context, request StartRequest) (
 	lifecycle, cancel := context.WithTimeout(ctx, controller.durations.lockWait)
 	defer cancel()
 	return controller.withLock(lifecycle, func() (Snapshot, error) {
-		previous, err := controller.replaceLocked(lifecycle, prepared.staged)
+		previous, err := controller.replaceLocked(lifecycle, prepared.staged, request)
 		if err != nil {
 			return previous, err
 		}
@@ -142,10 +145,19 @@ func (controller *Controller) Start(ctx context.Context, request StartRequest) (
 	})
 }
 
-func (controller *Controller) replaceLocked(ctx context.Context, staged stagedPlayer) (Snapshot, error) {
+func (controller *Controller) replaceLocked(ctx context.Context, staged stagedPlayer, request StartRequest) (Snapshot, error) {
 	old, err := controller.observeLocked()
 	if err != nil {
 		return old.snapshot, err
+	}
+	if request.RequireIdle && old.disposition != playbackIdle {
+		return old.snapshot, errors.New("local playback is active; stop it before choosing a position")
+	}
+	if request.Bookmark.Enabled() && !request.FromStart {
+		fresh, err := request.Bookmark.Read()
+		if err != nil || fresh != request.Bookmark {
+			return old.snapshot, errors.New("saved position changed; choose again")
+		}
 	}
 	if old.disposition != playbackIdle && old.disposition != playbackActive {
 		return old.snapshot, fmt.Errorf("prepare existing local playback: %w", ErrPostcondition)
