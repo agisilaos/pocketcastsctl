@@ -90,21 +90,10 @@ func (cli invocation) runQueueList(args []string, cfg config.Config, ctx context
 	if err := table.writeHeader(out); err != nil {
 		return cli.plainStatus(fs.Name(), err)
 	}
-	if len(positions) == 0 {
-		if *plain {
+	if *plain {
+		if len(positions) == 0 {
 			return 0
 		}
-		message := emptyUpNextMessage
-		if len(episodes) > 0 {
-			message = "No episodes matched your search. Run pocketcastsctl queue to see all of Up Next."
-		}
-		if filters.offset > 0 && len(episodes) > 0 {
-			message = "No episodes on this page. Try a smaller --offset or omit it."
-		}
-		return cli.outputStatus(fs.Name(), cli.writeLine(message))
-	}
-
-	if *plain {
 		return cli.writeQueueTable(out, table, &snapshot, positions)
 	}
 
@@ -115,6 +104,25 @@ func (cli invocation) runQueueList(args []string, cfg config.Config, ctx context
 			width = 80
 		}
 	}
+	if width > 0 {
+		if len(episodes) == 0 {
+			return cli.outputStatus(fs.Name(), cli.writeLine("Up Next is empty."))
+		}
+		if _, err := fmt.Fprintf(out, "%s\n\n", queueHeading(len(positions), len(episodes), width)); err != nil {
+			return cli.outputStatus(fs.Name(), err)
+		}
+	}
+	if len(positions) == 0 {
+		message := emptyUpNextMessage
+		if len(episodes) > 0 {
+			message = "No episodes matched your search. Run pocketcastsctl queue to see all of Up Next."
+		}
+		if filters.offset > 0 && len(episodes) > 0 {
+			message = "No episodes on this page. Try a smaller --offset or omit it."
+		}
+		return cli.outputStatus(fs.Name(), cli.writeLine(message))
+	}
+
 	if width > 0 {
 		visible := episodes[:len(positions)]
 		// Matches are strictly increasing. A leading run can borrow the snapshot.

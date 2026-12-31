@@ -190,7 +190,12 @@ an ID-like or numeric title. Queue edits do not accept titles.
 
 ## Podcast names in the terminal
 
-In a terminal, `pc queue` shows the original Up Next position and episode
+In a terminal, the `pc queue` heading shows the total number of episodes.
+If filters or paging hide episodes, it shows the visible count out of the
+full queue, for example `Up Next · 7 of 43 episodes`. An empty queue
+displays `Up Next is empty.`
+
+Each entry shows the original Up Next position and episode
 title, followed by the podcast and publication date on a second line.
 Long titles and names end in an ellipsis. Very narrow windows omit the date.
 Set `NO_COLOR=1` to disable bold titles and dimmed details.

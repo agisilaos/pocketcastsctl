@@ -123,13 +123,13 @@ func TestQueueTerminalLayout(t *testing.T) {
 
 	queueFixture(t, `{"episodes":[{"uuid":"`+firstID+`","title":"LEGO","published":"2001-12-20T10:00:00Z"}]}`, func(http.ResponseWriter, *http.Request) { t.Error("missing podcast UUID should skip batch") })
 	for _, width := range []uint16{40, 89, 90, 120} {
-		if got := cli.terminalList(t, width); got != " 1. LEGO\n    Unknown podcast · Dec 20, 2001\n" {
+		if got := cli.terminalList(t, width); got != "Up Next · 1 episode\n\n 1. LEGO\n    Unknown podcast · Dec 20, 2001\n" {
 			t.Errorf("%d columns: %q", width, got)
 		}
 	}
 	t.Setenv("TERM", "xterm-256color")
 	t.Setenv("NO_COLOR", "")
-	if got := cli.terminalList(t, 80); got != "\x1b[1m 1. LEGO\x1b[0m\n    \x1b[2mUnknown podcast · Dec 20, 2001\x1b[0m\n" {
+	if got := cli.terminalList(t, 80); got != "Up Next · 1 episode\n\n\x1b[1m 1. LEGO\x1b[0m\n    \x1b[2mUnknown podcast · Dec 20, 2001\x1b[0m\n" {
 		t.Errorf("styled: %q", got)
 	}
 	t.Setenv("NO_COLOR", "1")
@@ -163,7 +163,7 @@ func TestQueueTerminalBatch(t *testing.T) {
 		io.WriteString(w, "\x08\x02\x12\x52\x0a\x24"+secondID+"\x5a\x24"+showB+"\x62\x04News"+acquired)
 	})
 	got := cli.terminalList(t, 60)
-	if calls.Load() != 1 || got != " 1. LEGO\n    Acquired\n\n 2. Other\n    News\n\n 3. LEGO\n    Acquired\n" {
+	if calls.Load() != 1 || got != "Up Next · 3 episodes\n\n 1. LEGO\n    Acquired\n\n 2. Other\n    News\n\n 3. LEGO\n    Acquired\n" {
 		t.Fatalf("calls=%d got %q", calls.Load(), got)
 	}
 }
@@ -217,7 +217,7 @@ func TestQueueTerminalCache(t *testing.T) {
 	})
 	for _, width := range []uint16{60, 100} {
 		got := cli.terminalList(t, width, "--search", "lego", "--limit", "1")
-		if !strings.HasPrefix(got, " 2. ") || !strings.Contains(got, "Acquired") || calls.Load() != 1 {
+		if !strings.HasPrefix(got, "Up Next · 1 of 2 episodes\n\n 2. ") || !strings.Contains(got, "Acquired") || calls.Load() != 1 {
 			t.Errorf("calls=%d got %q", calls.Load(), got)
 		}
 	}
@@ -237,10 +237,10 @@ func TestQueueTerminalLongTitles(t *testing.T) {
 	raw := `{"episodes":[{"uuid":"` + firstID + `","title":"` + strings.Repeat("🎧", 45) + `","published":"2001-12-20"},{"uuid":"` + secondID + `","title":"Other"}]}`
 	queueFixture(t, raw, func(http.ResponseWriter, *http.Request) { t.Error("unexpected enrichment") })
 	got := cli.terminalList(t, 90)
-	if want := " 1. " + strings.Repeat("🎧", 42) + "…\n    Unknown podcast · Dec 20, 2001\n\n 2. Other\n    Unknown podcast\n"; got != want {
+	if want := "Up Next · 2 episodes\n\n 1. " + strings.Repeat("🎧", 42) + "…\n    Unknown podcast · Dec 20, 2001\n\n 2. Other\n    Unknown podcast\n"; got != want {
 		t.Errorf("wide: %q", got)
 	}
-	if got := cli.terminalList(t, 40, "--limit", "1"); got != " 1. "+strings.Repeat("🎧", 17)+"…\n    Unknown podcast · Dec 20, 2001\n" {
+	if got := cli.terminalList(t, 40, "--limit", "1"); got != "Up Next · 1 of 2 episodes\n\n 1. "+strings.Repeat("🎧", 17)+"…\n    Unknown podcast · Dec 20, 2001\n" {
 		t.Errorf("narrow: %q", got)
 	}
 }
@@ -289,7 +289,7 @@ func TestQueueTerminalAdaptiveShowWidth(t *testing.T) {
 	if got := cli.terminalList(t, 16); !strings.Contains(got, "\n    The Knowled…\n") {
 		t.Errorf("omit date: %q", got)
 	}
-	if got := cli.terminalList(t, 60, "--search", "Other"); got != " 2. Other\n    Unknown podcast\n" {
+	if got := cli.terminalList(t, 60, "--search", "Other"); got != "Up Next · 1 of 2 episodes\n\n 2. Other\n    Unknown podcast\n" {
 		t.Errorf("filtered: %q", got)
 	}
 }
@@ -311,7 +311,7 @@ func TestQueueTerminalEquivalentUUIDs(t *testing.T) {
 		io.WriteString(w, strings.NewReplacer(firstID, mixed, showA, strings.ToUpper(showA)).Replace(acquired))
 	})
 	for _, width := range []uint16{100, 60} {
-		if got := cli.terminalList(t, width); got != " 1. Test\n    Acquired\n\n 2. Again\n    Acquired\n" {
+		if got := cli.terminalList(t, width); got != "Up Next · 2 episodes\n\n 1. Test\n    Acquired\n\n 2. Again\n    Acquired\n" {
 			t.Errorf("wrong show or row count at %d columns: %q", width, got)
 		}
 	}
@@ -384,7 +384,7 @@ func TestQueueTerminalNormalizesBeforeComparingNames(t *testing.T) {
 	queueFixture(t, `{"episodes":[`+legoRow+"]}", func(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, strings.Replace(acquired, "Acquired", "My\n\tShow", 1)+strings.Replace(acquired, "Acquired", "My  Show", 1))
 	})
-	if got := cli.terminalList(t, 60); got != " 1. LEGO\n    My Show\n" {
+	if got := cli.terminalList(t, 60); got != "Up Next · 1 episode\n\n 1. LEGO\n    My Show\n" {
 		t.Errorf("normalized title: %q", got)
 	}
 }
@@ -397,7 +397,7 @@ func TestQueueTerminalLargeListing(t *testing.T) {
 	raw := `{"episodes":[` + strings.Repeat(legoRow+",", count-1) + legoRow + "]}"
 	queueFixture(t, raw, func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, acquired) })
 	got := cli.terminalList(t, 100)
-	if strings.Count(got, "\n") != 3*count-1 || !strings.Contains(got, "1024. LEGO\n      Acquired") {
+	if strings.Count(got, "\n") != 3*count+1 || !strings.Contains(got, "1024. LEGO\n      Acquired") {
 		t.Fatalf("incomplete terminal listing (%d bytes)", len(got))
 	}
 }
@@ -416,7 +416,7 @@ func TestQueueTerminalFilteredReferences(t *testing.T) {
 		}
 		for _, width := range []uint16{60, 100} {
 			out := cli.terminalList(t, width, "--search", tc.search, "--limit", "1")
-			if !strings.HasPrefix(out, tc.position) || strings.Contains(out, tc.id[:8]) {
+			if !strings.HasPrefix(out, "Up Next · 1 of 6 episodes\n\n"+tc.position) || strings.Contains(out, tc.id[:8]) {
 				t.Errorf("%d columns: %q", width, out)
 			}
 		}
@@ -741,5 +741,33 @@ func TestFilteredPlayRetryAndCancelInTerminal(t *testing.T) {
 		if code != 0 || calls.Load() != 1 || !strings.Contains(out, "2. Match") || strings.Contains(out, "canceled") || strings.Count(out, "Enter to cancel") != 2 {
 			t.Fatalf("%s: exit %d, calls %d, %q", cmd, code, calls.Load(), out)
 		}
+	}
+}
+
+func TestQueueTerminalSummary(t *testing.T) {
+	t.Setenv("TERM", "dumb")
+	cli := newInvocation("pc")
+	selectionFixture(t)
+	for _, tc := range []struct{ flags, want string }{
+		{"", "Up Next · 6 episodes\n\n 1. Weather"},
+		{"--search Design", "Up Next · 2 of 6 episodes\n\n 2. Design Engineering"},
+		{"--search Design --limit 1 --offset 1", "Up Next · 1 of 6 episodes\n\n 3. Design"},
+		{"--search missing", "Up Next · 0 of 6 episodes\n\nNo episodes matched"},
+		{"--offset 99", "Up Next · 0 of 6 episodes\n\nNo episodes on this page"},
+	} {
+		if got := cli.terminalList(t, 80, strings.Fields(tc.flags)...); !strings.HasPrefix(got, tc.want) {
+			t.Errorf("%s: %q, want prefix %q", tc.flags, got, tc.want)
+		}
+	}
+}
+
+func TestQueueTerminalEmpty(t *testing.T) {
+	cli := newInvocation("pc")
+	queueFixture(t, `{"episodes":[]}`, func(http.ResponseWriter, *http.Request) { t.Error("unexpected enrichment") })
+	if got := cli.terminalList(t, 80); got != "Up Next is empty.\n" {
+		t.Errorf("empty queue: %q", got)
+	}
+	if got := cli.terminalList(t, 80, "--plain"); got != "" {
+		t.Errorf("empty plain: %q", got)
 	}
 }

@@ -13,6 +13,22 @@ import (
 	"pocketcastsctl/internal/pocketcasts"
 )
 
+func queueHeading(shown, total, width int) string {
+	count := strconv.Itoa(total)
+	if shown < total {
+		count = strconv.Itoa(shown) + " of " + count
+	}
+	label := "episodes"
+	if total == 1 {
+		label = "episode"
+	}
+	heading := "Up Next · " + count
+	if uniseg.StringWidth(heading)+1+len(label) <= width {
+		return heading + " " + label
+	}
+	return queueFit(heading, width)
+}
+
 func (cli commandHost) printTerminalQueue(episodes []pocketcasts.UpNextEpisode, positions []int, names map[string]string, width int) {
 	style := cli.terminalStyle()
 	now := time.Now()
