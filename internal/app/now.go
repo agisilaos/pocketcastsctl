@@ -7,19 +7,16 @@ import (
 	"time"
 
 	"pocketcastsctl/internal/authn"
-	"pocketcastsctl/internal/browsercontrol"
 	"pocketcastsctl/internal/config"
 	"pocketcastsctl/internal/localplayback"
 	"pocketcastsctl/internal/upnextcache"
 	"pocketcastsctl/internal/upnextretry"
 )
 
-// Runtime supplies the command's credential store, tool lookup and browser adapter to
+// Runtime supplies the command's credential store to
 // verification and dashboard reads. Its zero value uses platform defaults.
 type Runtime struct {
-	Store            authn.Store
-	LookPath         func(string) (string, error)
-	NewWebController func(browsercontrol.Options) (*browsercontrol.Controller, error)
+	Store authn.Store
 }
 
 type NowOptions struct {

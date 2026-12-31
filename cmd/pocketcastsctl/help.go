@@ -78,8 +78,7 @@ func isHelpArg(s string) bool {
 	}
 }
 
-// customHelp is private to explicit help routing; command dispatch and aliases
-// retain their own compatibility and parser rules.
+// Explicit help topics can provide more than the flag synopsis.
 var customHelp = map[string]func(commandHost){
 	"":           commandHost.printRootHelp,
 	"alias":      commandHost.printAliasHelp,

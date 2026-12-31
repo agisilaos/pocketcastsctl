@@ -22,7 +22,7 @@ The last example returns commands whose synopsis includes `--json`.
 Omit all terms for all runnable task topics. The directory excludes
 `help`, `version` and groups that only show usage. Results use canonical command names
 in alphabetical order. Plain output writes one name per line. JSON
-returns an array with `command`, `summary`, `usage` and optional `aliases`.
+returns an array with `command`, `summary` and `usage`.
 No matches means exit 0 with no plain rows or an empty JSON array.
 Use `pocketcastsctl help play` for one command's syntax.
 
@@ -138,7 +138,7 @@ makes that step optional. A missing value differs from zero or false.
 
 ```bash
 pocketcastsctl help --fields queue uuid
-pocketcastsctl help --fields now position
+pocketcastsctl help --fields web status position
 pocketcastsctl help --fields auth seconds
 pocketcastsctl help --fields now queue.status
 pocketcastsctl help --fields doctor --list
@@ -172,7 +172,7 @@ a path, including nested status keys. Add a path to narrow it further.
 ```bash
 pocketcastsctl help --json-fields now |
   jq -r '.[] | select(.optional and (.commands | index("now"))) | .path'
-pocketcastsctl help --json-fields now position
+pocketcastsctl help --json-fields web status position
 ```
 
 ### Validate a whole report

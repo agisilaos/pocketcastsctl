@@ -51,12 +51,8 @@ func newWebControlFlags(cfg config.Config) webControlFlags {
 	}
 }
 
-func (f *webControlFlags) registerBrowser(fs *flag.FlagSet) {
-	fs.StringVar(&f.browser, "browser", f.browser, `browser name`)
-}
-
 func (f *webControlFlags) register(fs *flag.FlagSet) {
-	f.registerBrowser(fs)
+	fs.StringVar(&f.browser, "browser", f.browser, "browser name")
 }
 
 func (f webControlFlags) controllerOptions() browsercontrol.Options {
@@ -75,19 +71,16 @@ func (cli invocation) parseWebFlagsOrExit(fs *flag.FlagSet, args []string, app *
 	return true, 0
 }
 
-func resolveBrowserFlags(fs *flag.FlagSet, appName *string) (browser, app bool) {
+// An explicit browser supersedes a saved macOS application override.
+func resolveBrowserFlags(fs *flag.FlagSet, appName *string) bool {
+	explicit := false
 	fs.Visit(func(f *flag.Flag) {
-		switch f.Name {
-		case "browser":
-			browser = true
-		case "browser-app":
-			app = true
+		if f.Name == "browser" {
+			explicit = true
+			*appName = ""
 		}
 	})
-	if browser && !app {
-		*appName = ""
-	}
-	return browser, app
+	return explicit
 }
 
 func (cli invocation) prepareWebController(flags webControlFlags, operation string) (*browsercontrol.Controller, browserTarget, int) {
@@ -104,11 +97,15 @@ func (cli invocation) prepareWebController(flags webControlFlags, operation stri
 	return controller, target, 0
 }
 
-func (cli invocation) runWebPlaybackAction(action browsercontrol.Action, args []string, cfg config.Config) int {
-	command := "web " + string(action)
+func webActionName(action browsercontrol.Action) string {
 	if action == browsercontrol.ActionPlay {
-		command = "web resume"
+		return "resume"
 	}
+	return string(action)
+}
+
+func (cli invocation) runWebPlaybackAction(action browsercontrol.Action, args []string, cfg config.Config) int {
+	command := "web " + webActionName(action)
 	fs := cli.commandFlags(command)
 	controlFlags := newWebControlFlags(cfg)
 	controlFlags.register(fs)
@@ -119,7 +116,7 @@ func (cli invocation) runWebPlaybackAction(action browsercontrol.Action, args []
 		return code
 	}
 
-	controller, target, code := cli.prepareWebController(controlFlags, string(action))
+	controller, target, code := cli.prepareWebController(controlFlags, webActionName(action))
 	if code != 0 {
 		return code
 	}
@@ -173,15 +170,15 @@ func (cli invocation) runWebStatus(args []string, cfg config.Config) int {
 func (cli commandHost) runWebAction(ctx context.Context, controller *browsercontrol.Controller, action browsercontrol.Action, target browserTarget) int {
 	res, err := controller.Do(ctx, action)
 	if err != nil {
-		target.printFailure(cli.stderr, string(action), err)
+		target.printFailure(cli.stderr, webActionName(action), err)
 		return 1
 	}
 	label := res.Label
-	if cli.stdoutIsTTY() && action == "pause" {
+	if cli.stdoutIsTTY() {
 		label = "Web Player: clicked “" + displayField(label) + "”."
 	}
 	if err := cli.writeLine(label); err != nil {
-		cli.errf("web %s: clicked the control, but writing the confirmation failed: %v. Check the Web Player before retrying.\n", action, err)
+		cli.errf("web %s: clicked the control, but writing the confirmation failed: %v. Check the Web Player before retrying.\n", webActionName(action), err)
 		return 1
 	}
 	return 0

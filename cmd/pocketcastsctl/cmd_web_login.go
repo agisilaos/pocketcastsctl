@@ -10,14 +10,14 @@ import (
 func (cli invocation) runWebLogin(args []string, cfg config.Config) int {
 	fs := cli.commandFlags("web login")
 	web := newWebControlFlags(cfg)
-	web.registerBrowser(fs)
+	web.register(fs)
 	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
 		return code
 	}
 	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 0); !ok {
 		return code
 	}
-	explicitBrowser, explicitBrowserApp := resolveBrowserFlags(fs, &web.browserApp)
+	explicitBrowser := resolveBrowserFlags(fs, &web.browserApp)
 	target := cli.newBrowserTarget(web.browser, web.browserApp, web.urlContains)
 	if err := target.Validate(); err != nil {
 		fmt.Fprintln(cli.stderr, "web login:", err)
@@ -40,13 +40,9 @@ func (cli invocation) runWebLogin(args []string, cfg config.Config) int {
 		target.printFailure(cli.stderr, "web login", err)
 		return 1
 	}
-	if explicitBrowser || explicitBrowserApp {
-		update := config.BrowserUpdate{BrowserApp: &web.browserApp}
-		if explicitBrowser {
-			// The app override may select a different scripting target.
-			name := browsercontrol.ResolveBrowser(web.browser, "").Name
-			update.Browser = &name
-		}
+	if explicitBrowser {
+		name := browsercontrol.ResolveBrowser(web.browser, "").Name
+		update := config.BrowserUpdate{Browser: &name, BrowserApp: &web.browserApp}
 		if _, err := config.UpdateBrowser(update); err != nil {
 			fmt.Fprintf(cli.stderr, "web login: browser opened, but failed to save browser preference: %v. Check config show --saved before retrying.\n", err)
 			return 1

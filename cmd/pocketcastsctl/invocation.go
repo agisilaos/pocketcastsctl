@@ -54,8 +54,6 @@ func newInvocation(command string) invocation {
 
 func (cli invocation) appRuntime() app.Runtime {
 	return app.Runtime{
-		Store:            cli.credentialStoreFactory(),
-		LookPath:         cli.lookPath,
-		NewWebController: cli.webControllerFactory,
+		Store: cli.credentialStoreFactory(),
 	}
 }

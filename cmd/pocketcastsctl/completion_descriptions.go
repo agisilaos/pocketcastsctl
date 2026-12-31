@@ -33,10 +33,6 @@ var completionTopics = map[string]string{
 	"help --flags":         "Compare flag effects by command.",
 }
 
-func completionTopic(path string) string {
-	return path
-}
-
 func browserNote(name string) string {
 	return "Default macOS app: " + browsercontrol.ResolveBrowser(name, "").AppName + "."
 }
@@ -175,7 +171,7 @@ func completionDescriptions(tree completionCommand, codes doctorCatalog) map[str
 				add(word, note)
 				return
 			}
-			topic = completionTopic(strings.TrimPrefix(topic, "help "))
+			topic = strings.TrimPrefix(topic, "help ")
 			if note := commandSummaries[topic]; note != "" {
 				add(word, note)
 			} else {
@@ -208,7 +204,7 @@ func completionDescriptions(tree completionCommand, codes doctorCatalog) map[str
 				describe(word)
 			}
 		}
-		command := completionTopic(path)
+		command := path
 		for _, field := range plainTables[command].fields {
 			add("--columns|"+field.name, field.note)
 		}

@@ -56,7 +56,6 @@ var fieldGuide = []fieldSection{
 		{".[].plan.before", "string", "Inputs or conditions to consider before running the command."},
 		{".[].plan.effect", "string", "What running the command can do, including mode-dependent behavior."},
 		{".[].plan.check", "string?", "Follow-up guidance where available. No check has been run."},
-		{".[].aliases", "array?", "Alternative invocation paths, including shortcuts with a mode flag. Deprecated spellings are excluded."},
 	}},
 	{commands: []string{"help"}, modifier: "--json-flags", fields: []jsonField{
 		{".[].flag", "string", "Long option name including both leading hyphens."},

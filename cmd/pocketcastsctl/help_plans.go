@@ -212,9 +212,6 @@ func parseDirectoryQuery(words []string) directoryQuery {
 func (entry helpEntry) matches(q directoryQuery) bool {
 	if len(q.flags) > 0 {
 		syntax, _, _ := strings.Cut(entry.Usage, "\n")
-		if len(entry.Aliases) > 0 {
-			syntax += " " + strings.Join(entry.Aliases, " ")
-		}
 		if !matchesHelp(q.flags, "", syntax) {
 			return false
 		}
@@ -222,7 +219,7 @@ func (entry helpEntry) matches(q directoryQuery) bool {
 	if len(q.text) == 0 {
 		return true
 	}
-	summary := entry.Command + " " + entry.Summary + " " + strings.Join(entry.Aliases, " ")
+	summary := entry.Command + " " + entry.Summary
 	if p := entry.Plan; p != nil {
 		summary += " " + p.Before + " " + p.Effect + " " + p.Check
 	}

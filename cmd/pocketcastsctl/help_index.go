@@ -51,12 +51,7 @@ type helpEntry struct {
 	Command string       `json:"command"`
 	Summary string       `json:"summary"`
 	Usage   string       `json:"usage"`
-	Aliases []string     `json:"aliases,omitempty"`
 	Plan    *commandPlan `json:"plan,omitempty"`
-}
-
-func helpAliases() map[string][]string {
-	return nil
 }
 
 var contractModes = []string{"--schema", "--jq-errors", "--python", "--typescript"}
@@ -141,7 +136,6 @@ func (cli commandHost) listHelp(mode string, args []string) int {
 }
 
 func (cli commandHost) printDirectory(mode string, q directoryQuery) int {
-	aliases := helpAliases()
 	entries := make([]helpEntry, 0)
 	if mode == "--json" && q.command == "" {
 		entries = make([]helpEntry, 0, len(commandSummaries))
@@ -152,7 +146,7 @@ func (cli commandHost) printDirectory(mode string, q directoryQuery) int {
 		if q.invalid || q.command != "" && commandSelector(name) != q.command {
 			continue
 		}
-		entry := helpEntry{Command: name, Summary: commandSummaries[name], Usage: usageText[name], Aliases: aliases[name]}
+		entry := helpEntry{Command: name, Summary: commandSummaries[name], Usage: usageText[name]}
 		if q.topic != "" {
 			entry.Plan = commandPlans[name]
 			if entry.Plan == nil || q.topic != "all" && entry.Plan.Topic != q.topic {

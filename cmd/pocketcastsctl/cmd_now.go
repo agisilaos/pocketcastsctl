@@ -69,7 +69,7 @@ func (cli invocation) nowWithSchedule(args []string, cfg config.Config, loadConf
 		unregister := context.AfterFunc(ctx, stop)
 		defer unregister()
 		// Dispatch loaded the first snapshot's profile. Subsequent probes must
-		// observe logout without changing the selected browser or API endpoint.
+		// observe logout without changing the API endpoint.
 		baseURL := config.NormalizeAPIBaseURL(cfg.APIBaseURL)
 		first := true
 		err := watchNow(ctx, interval, limit, func(ctx context.Context) (app.NowSnapshot, error) {
