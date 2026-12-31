@@ -138,13 +138,35 @@ means the key may be absent. `nullable` means an explicit JSON null
 is possible. Options describe the output format only. Commands can
 also require operands. The guide covers the reports above and never
 executes a command. Search words match substrings in descriptions too.
-For exact command selection, filter the `commands` array.
+Use `cmd.queue` to select fields for exactly that command or
+`cmd.queue.shows` for the grouped report. Shared fields still list every
+command using the same definition. `key.status` matches the final key of
+a path, including nested status keys. Add a path to narrow it further.
 
 ```bash
 pocketcastsctl help --json-fields now |
   jq -r '.[] | select(.optional and (.commands | index("now"))) | .path'
 pocketcastsctl help --json-fields now position
 ```
+
+### Interpret a reported value
+
+Use `value.all` to list fields with documented string values. Replace
+`all` with a specific value to see where it appears and what it means.
+For example, an unavailable queue does not establish that it is empty.
+
+```bash
+pocketcastsctl help --fields cmd.now .queue.status value.all
+pocketcastsctl help --fields value.unverified
+pocketcastsctl help --json-fields cmd.doctor key.id value.all |
+  jq -r '.[] | .values | to_entries[] | [.key, .value] | @tsv'
+```
+
+`--json-fields` adds a `values` object only for a value search. Its keys
+are literal report values and its strings explain those values. Selectors
+ignore case. Use one selector of each kind per search. Quote
+`'value.number|null'` to keep the pipe literal. The guide covers selected
+fields. Handle unfamiliar values in scripts as reports evolve.
 
 ## Trace configuration without printing values
 

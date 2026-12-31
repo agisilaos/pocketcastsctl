@@ -71,6 +71,7 @@ var fieldGuide = []fieldSection{
 		{".[].path", "string", "jq expression relative to the complete report, including any array iteration."},
 		{".[].type", "string", "JSON type when the value is present and non-null."},
 		{".[].optional", "boolean", "True if the key can be absent from its parent."},
+		{".[].values", "object?", "Known string values and meanings when a value selector is used. Other values may be added."},
 		{".[].nullable", "boolean", "True if an explicit JSON null is a documented value."},
 		{".[].description", "string", "Meaning of the value and any relevant units or interpretation limits."},
 	}},
@@ -242,26 +243,29 @@ func (section fieldSection) modes() string {
 	return "--json"
 }
 
-func (section fieldSection) matching(words []string) iter.Seq[jsonField] {
-	return func(yield func(jsonField) bool) {
+func (section fieldSection) matching(q fieldQuery) iter.Seq2[jsonField, map[string]string] {
+	return func(yield func(jsonField, map[string]string) bool) {
+		if q.invalid || q.command != "" && !slices.Contains(section.commands, q.command) {
+			return
+		}
 		// Every field in the section accepts the same flags.
 		modes := section.modes()
-		var terms []string
-		for _, word := range words {
-			if strings.HasPrefix(word, "--") {
-				if !matchesHelp([]string{word}, "", modes) {
-					return
-				}
-			} else {
-				terms = append(terms, word)
-			}
+		if len(q.flags) > 0 && !matchesHelp(q.flags, "", modes) {
+			return
 		}
 		names := strings.Join(section.commands, ", ")
 		for _, field := range section.fields {
-			if len(terms) > 0 && !matchesHelp(terms, names+" "+field.path+" "+field.kind+" "+field.note, modes) {
+			if q.key != "" && field.leaf() != q.key {
 				continue
 			}
-			if !yield(field) {
+			if len(q.terms) > 0 && !matchesHelp(q.terms, names+" "+field.path+" "+field.kind+" "+field.note, modes) {
+				continue
+			}
+			values := q.values(section, field)
+			if q.value != "" && len(values) == 0 {
+				continue
+			}
+			if !yield(field, values) {
 				return
 			}
 		}
@@ -269,25 +273,36 @@ func (section fieldSection) matching(words []string) iter.Seq[jsonField] {
 }
 
 type fieldDescription struct {
-	Commands    []string `json:"commands"`
-	Options     []string `json:"options"`
-	Path        string   `json:"path"`
-	Type        string   `json:"type"`
-	Optional    bool     `json:"optional"`
-	Nullable    bool     `json:"nullable"`
-	Description string   `json:"description"`
+	Commands    []string          `json:"commands"`
+	Options     []string          `json:"options"`
+	Path        string            `json:"path"`
+	Type        string            `json:"type"`
+	Optional    bool              `json:"optional"`
+	Nullable    bool              `json:"nullable"`
+	Description string            `json:"description"`
+	Values      map[string]string `json:"values,omitempty"`
 }
 
 func (cli commandHost) exportFieldGuide(words []string) int {
-	rows := make([]fieldDescription, 0)
+	q := parseFieldQuery(words)
+	capacity := 0
+	if len(words) == 0 {
+		for _, section := range fieldGuide {
+			capacity += len(section.fields)
+		}
+	}
+	rows := make([]fieldDescription, 0, capacity)
 	for _, section := range fieldGuide {
-		options := strings.Fields(section.modes())
-		for field := range section.matching(words) {
+		var options []string
+		for field, values := range section.matching(q) {
+			if options == nil {
+				options = strings.Fields(section.modes())
+			}
 			kind, optional := strings.CutSuffix(field.kind, "?")
 			kind, nullable := strings.CutSuffix(kind, "|null")
 			rows = append(rows, fieldDescription{
 				Commands: section.commands, Options: options, Path: field.path,
-				Type: kind, Optional: optional, Nullable: nullable, Description: field.note,
+				Type: kind, Optional: optional, Nullable: nullable, Description: field.note, Values: values,
 			})
 		}
 	}
@@ -296,10 +311,11 @@ func (cli commandHost) exportFieldGuide(words []string) int {
 
 func (cli commandHost) printFieldGuide(words []string) int {
 	out := cli.checkedStdout()
+	q := parseFieldQuery(words)
 	found := false
 	for _, section := range fieldGuide {
 		started := false
-		for field := range section.matching(words) {
+		for field, values := range section.matching(q) {
 			if !started {
 				if !found {
 					fmt.Fprintln(out, "JSON fields (jq paths, ? after a type means optional)")
@@ -309,6 +325,12 @@ func (cli commandHost) printFieldGuide(words []string) int {
 			}
 			if _, err := fmt.Fprintf(out, "  %-27s %-11s %s\n", field.path, field.kind, field.note); err != nil {
 				return cli.outputStatus("help", out.err)
+			}
+			if len(values) > 0 {
+				printFieldValues(out, values)
+				if out.err != nil {
+					return cli.outputStatus("help", out.err)
+				}
 			}
 		}
 	}
@@ -323,14 +345,20 @@ func (field jsonField) leaf() string {
 }
 
 func fieldTerms() []string {
-	var terms []string
+	terms := []string{"value.all"}
 	for _, section := range fieldGuide {
 		terms = append(terms, strings.Fields(section.modes())...)
 		for _, name := range section.commands {
+			terms = append(terms, commandSelector(name))
 			terms = append(terms, strings.Fields(name)...)
 		}
 		for _, field := range section.fields {
-			terms = append(terms, field.leaf())
+			terms = append(terms, field.leaf(), "key."+field.leaf())
+			for _, v := range fieldValues(section.reportName(), field.path) {
+				if !strings.Contains(v.value, "|") {
+					terms = append(terms, "value."+v.value)
+				}
+			}
 		}
 	}
 	slices.Sort(terms)

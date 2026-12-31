@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"reflect"
 	"slices"
 	"strings"
@@ -159,6 +160,55 @@ func TestLayoutJSONFilters(t *testing.T) {
 		}
 		if len(got) != 1 || got[0].JQ != want {
 			t.Errorf("%s: %+v", query, got)
+		}
+	}
+}
+
+func TestFieldValueLookup(t *testing.T) {
+	query := func(terms ...string) []fieldDescription {
+		t.Helper()
+		code, out, diag := runForTest(t, append([]string{"help", "--json-fields"}, terms...), "")
+		var rows []fieldDescription
+		if code != 0 || diag != "" || json.Unmarshal([]byte(out), &rows) != nil {
+			t.Fatalf("%v: %d %q %q", terms, code, out, diag)
+		}
+		return rows
+	}
+	for _, r := range query() {
+		if r.Values != nil {
+			t.Fatal(r)
+		}
+	}
+	for _, r := range query("value.all") {
+		if r.Type != "string" || len(r.Values) == 0 {
+			t.Fatal(r)
+		}
+		for value, note := range r.Values {
+			if value == "" || note == "" {
+				t.Error(r)
+			}
+		}
+	}
+	for _, tc := range []struct {
+		terms, path string
+		count       int
+	}{
+		{"CMD.now key.status .queue.status value.ALL", ".queue.status", 4},
+		{"cmd.web.status value.loading", ".state", 1},
+		{"cmd.local.status value.all", ".status", 3},
+		{"cmd.auth.verify value.unverified", ".status", 1},
+		{"--json-layout value.number|null", ".[].value_type", 1},
+		{"cmd.config.sources key.setting value.all", ".[].setting", 9},
+		{"cmd.doctor key.id value.all", ".checks[].id", 9},
+	} {
+		rows := query(strings.Fields(tc.terms)...)
+		if len(rows) != 1 || rows[0].Path != tc.path || len(rows[0].Values) != tc.count {
+			t.Errorf("%s: %+v", tc.terms, rows)
+		}
+	}
+	for _, term := range []string{"value.", "value.unknown_state", "cmd.now cmd.queue", "key.title key.id", "value.playing value.paused", "cmd.local.status value.error"} {
+		if rows := query(term); len(rows) != 0 {
+			t.Errorf("%s: %+v", term, rows)
 		}
 	}
 }
