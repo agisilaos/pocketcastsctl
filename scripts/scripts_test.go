@@ -18,7 +18,8 @@ func TestMain(m *testing.M) {
 	if err != nil {
 		panic("git rev-parse --local-env-vars: " + err.Error())
 	}
-	for _, key := range strings.Fields(string(keys)) {
+	// A nested release check must never write to the caller's build directory.
+	for _, key := range append(strings.Fields(string(keys)), "POCKETCASTSCTL_RELEASE_CHECK_OUT_DIR") {
 		if err := os.Unsetenv(key); err != nil {
 			panic(err)
 		}
@@ -32,6 +33,25 @@ func TestScriptFixturesIgnoreCallerIndex(t *testing.T) {
 	out, err := runCmd(".", os.Args[0], "-test.v", "-test.run=^TestDefaultMakeStillBuildsCLI$")
 	if err != nil || !strings.Contains(out, "--- PASS: TestDefaultMakeStillBuildsCLI ") {
 		t.Fatalf("build fixture with caller index: %v\n%s", err, out)
+	}
+}
+
+func TestReleaseFixturePreservesCallerBinary(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("release-check.sh requires Darwin")
+	}
+
+	dir := t.TempDir()
+	binary := filepath.Join(dir, "pocketcastsctl")
+	checked := mustReadFile(t, os.Args[0])
+	mustWriteFile(t, binary, checked)
+	t.Setenv("POCKETCASTSCTL_RELEASE_CHECK_OUT_DIR", dir)
+	out := mustRun(t, ".", os.Args[0], "-test.v", "-test.run=^TestReleaseCheckModes$")
+	if !strings.Contains(out, "--- PASS: TestReleaseCheckModes ") {
+		t.Fatalf("release check fixture did not run:\n%s", out)
+	}
+	if mustReadFile(t, binary) != checked {
+		t.Fatal("release fixture overwrote the caller's checked binary")
 	}
 }
 
