@@ -138,6 +138,27 @@ var helpExamples = []helpExample{
 	{"Rank podcasts by queued releases since a UTC cutoff.", "queue shows --since 2026-01-01 --top 5 --json"},
 	{"Find older podcast groups with incomplete audio metadata.", "queue shows --before 2025-01-01 --columns podcast,total,missing_audio_url --header"},
 
+	// Synthetic reports and expected diagnostics
+	{"Try a queue importer with one synthetic episode.", "help --fixture cmd.queue"},
+	{"Preview the dashboard structure with every optional branch.", "help --fixture cmd.now"},
+	{"Exercise nested setup steps without starting setup.", "help --fixture cmd.setup"},
+	{"Build a synthetic configuration without reading a profile.", "help --fixture cmd.config.show --saved"},
+	{"Preview one record from the setting sources array.", "help --fixture cmd.config.sources"},
+	{"Try a command plan consumer with a synthetic catalog entry.", "help --fixture cmd.help --json"},
+	{"Generate a grouped queue report without listing Up Next.", "help --fixture cmd.queue.shows"},
+	{"Generate one JSON Lines row with a title and saved position.", "help --fixture cmd.queue --jsonl key.title key.saved_seconds"},
+	{"Generate one row of podcast totals for an import check.", "help --fixture cmd.queue.shows --jsonl key.podcast key.total"},
+
+	{"Check error paths for mistyped fields within Doctor checks.", "help --invalid-fixtures cmd.doctor"},
+	{"Exercise each dashboard branch with a single type error.", "help --invalid-fixtures cmd.now"},
+	{"Check error handling for one diagnostic explanation.", "help --invalid-fixtures cmd.doctor.explain"},
+	{"Exercise indexed failures in the explanation catalog.", "help --invalid-fixtures cmd.doctor.explain --list"},
+	{"Test wrong types in flag definitions.", "help --invalid-fixtures cmd.help --json-flags"},
+	{"Test type errors in nested field examples.", "help --invalid-fixtures cmd.help --json-fields"},
+	{"Check rejection of null queue summary counts.", "help --invalid-fixtures cmd.queue.stats"},
+	{"Try a wrong type for the nullable saved position.", "help --invalid-fixtures cmd.queue --jsonl key.saved_seconds"},
+	{"Check first and last position errors separately.", "help --invalid-fixtures cmd.queue.shows --jsonl key.first_position key.last_position"},
+
 	// Runtime checks for parsed JSON
 	{"Check a queue array before importing episodes in Python.", "help --python-errors cmd.queue"},
 	{"Find mistyped fields in nested dashboard records with Python.", "help --python-errors cmd.now"},

@@ -106,17 +106,9 @@ func schemaFor(words []string) (*reportSchema, error) {
 		}
 		// Allocate the section's field nodes together. Each path still owns
 		// its type and description, including parents with nested fields.
-		nodes := make([]reportSchema, len(section.fields))
-		types := make([]string, len(nodes))
+		nodes := schemaNodes(len(section.fields))
 		for i, field := range section.fields {
-			kind := strings.TrimSuffix(field.kind, "?")
-			if strings.Contains(kind, "|") {
-				nodes[i].Type = strings.Split(kind, "|")
-			} else {
-				// Cap each slice so appending cannot overwrite a neighboring field.
-				types[i] = kind
-				nodes[i].Type = types[i : i+1 : i+1]
-			}
+			nodes[i].setType(strings.TrimSuffix(field.kind, "?"))
 			root.add(field, &nodes[i])
 		}
 	}
@@ -124,6 +116,25 @@ func schemaFor(words []string) (*reportSchema, error) {
 		return nil, fmt.Errorf("no matching report, check the command and options with help --fields")
 	}
 	return root, nil
+}
+
+// Allocate nodes and their common single-type slices in two blocks.
+func schemaNodes(n int) []reportSchema {
+	nodes := make([]reportSchema, n)
+	types := make([]string, n)
+	for i := range nodes {
+		// Cap each slice so appending cannot overwrite a neighboring field.
+		nodes[i].Type = types[i : i : i+1]
+	}
+	return nodes
+}
+
+func (s *reportSchema) setType(kind string) {
+	if strings.Contains(kind, "|") {
+		s.Type = strings.Split(kind, "|")
+	} else {
+		s.Type = append(s.Type[:0], kind)
+	}
 }
 
 func rowSchema(command string, keys []string) (*reportSchema, error) {
@@ -140,6 +151,7 @@ func rowSchema(command string, keys []string) (*reportSchema, error) {
 		return nil, invalid()
 	}
 	root := &reportSchema{Type: []string{"object"}, Required: make([]string, 0, n), Properties: make(map[string]*reportSchema, n)}
+	nodes := schemaNodes(n)
 	for i := range n {
 		field := layout.fields[i]
 		if len(keys) > 0 {
@@ -150,7 +162,9 @@ func rowSchema(command string, keys []string) (*reportSchema, error) {
 			field = layout.fields[idx]
 		}
 		root.Required = append(root.Required, field.name)
-		root.Properties[field.name] = &reportSchema{Type: strings.Split(columnType(command, field.name), "|"), Description: field.note}
+		nodes[i].setType(columnType(command, field.name))
+		nodes[i].Description = field.note
+		root.Properties[field.name] = &nodes[i]
 	}
 	return root, nil
 }
@@ -164,6 +178,14 @@ func (cli commandHost) printContract(words []string, mode string) int {
 	var payload any = schema
 	var program string
 	switch {
+	case mode == "--fixture":
+		input := schema.fixture("", nil, nil)
+		if slices.Contains(words, "--jsonl") {
+			return cli.outputStatus("help", json.NewEncoder(cli.checkedStdout()).Encode(input))
+		}
+		return cli.renderJSON("help", input)
+	case mode == "--invalid-fixtures":
+		return cli.renderJSON("help", schema.invalidFixtures())
 	case mode == "--schema":
 		return cli.renderJSON("help", schema)
 	case mode == "--sqlite" || mode == "--jq-rows":
