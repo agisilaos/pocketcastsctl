@@ -10,6 +10,8 @@ import (
 )
 
 var completionTopics = map[string]string{
+	"help --jq-rows":       "Generate a jq filter for flat records with dotted keys.",
+	"help --sqlite":        "Generate a read-only SQLite query for a bound JSON report.",
 	"help --jq-diff":       "Generate a jq filter listing changed report paths without values.",
 	"help --jq-profile":    "Generate a jq filter counting types and missing keys across reports.",
 	"help --swift":         "Generate Swift Decodable types for a JSON report or row.",

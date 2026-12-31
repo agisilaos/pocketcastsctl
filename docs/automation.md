@@ -215,6 +215,50 @@ Both formats check documented types and required keys, allow extra
 properties and skip absent optional branches. They do not validate
 undocumented array contents, status meanings or command success.
 
+### Turn reports into rows with jq or SQLite
+
+Generate a jq filter or a read-only SQLite query for the
+[report and options](#validate-a-whole-report) you saved. Both export
+actual field values. Keep results private, especially account details
+and signed audio URLs. Check the producer and validate the shape first.
+
+```sh
+pocketcastsctl help --jq-rows cmd.now > dashboard.jq
+printf '%s\n' '{"queue":{"total":0}}' |
+  jq -c -f dashboard.jq | jq '.["queue.total"]'
+```
+
+This fragment gives `0`. Each input object yields one row. An array
+report such as `cmd.queue` yields one row per record in input order.
+Use `jq -c -f` for one output line per row. For JSON Lines input, match
+the selected columns with `--jsonl` and one `key.` per column.
+
+```sh
+pocketcastsctl help --sqlite cmd.queue --jsonl key.position key.has_audio > episode.sql
+```
+
+Bind one JSON document or one JSON Lines row as text to `:report`
+using SQLite with JSON functions. Here is a Python example.
+
+```python
+import sqlite3
+from pathlib import Path
+
+sql = Path("episode.sql").read_text()
+db = sqlite3.connect(":memory:")
+row = '{"position":3,"has_audio":false}'
+print(db.execute(sql, {"report": row}).fetchone())  # (3, 0)
+```
+
+The queries use literal dotted column names. A missing field and
+explicit null both produce null. SQLite returns booleans as 0 or 1
+and lists as JSON text. Object columns such as `auth.count` count
+direct keys. Lists of records produce a count and parallel lists.
+For example, `checks[].hint` has one entry per check, with null for
+a missing hint. The jq filter rejects non-record rows. The SQL query
+selects only objects with the expected top-level container and can
+skip malformed rows. Neither checks the full input schema.
+
 ### Compare reports without printing values
 
 Generate a jq program offline, then give jq exactly two JSON values.

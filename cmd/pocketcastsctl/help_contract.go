@@ -16,7 +16,7 @@ type reportSchema struct {
 }
 
 // Paths use a leading dot, dotted members and [] for array elements.
-func (s *reportSchema) add(field jsonField) {
+func (s *reportSchema) add(field jsonField, leaf *reportSchema) {
 	for path := strings.TrimPrefix(field.path, "."); path != ""; {
 		part, rest, more := strings.Cut(path, ".")
 		path = rest
@@ -26,7 +26,11 @@ func (s *reportSchema) add(field jsonField) {
 				s.Properties = make(map[string]*reportSchema)
 			}
 			if s.Properties[key] == nil {
-				s.Properties[key] = &reportSchema{}
+				if more {
+					s.Properties[key] = &reportSchema{}
+				} else {
+					s.Properties[key] = leaf
+				}
 			}
 			if !more && !strings.HasSuffix(field.kind, "?") {
 				s.Required = append(s.Required, key)
@@ -100,8 +104,11 @@ func schemaFor(words []string) (*reportSchema, error) {
 		if !slices.Equal(options, modes) {
 			continue
 		}
-		for _, field := range section.fields {
-			root.add(field)
+		// Allocate the section's field nodes together. Each path still owns
+		// its type and description, including parents with nested fields.
+		nodes := make([]reportSchema, len(section.fields))
+		for i, field := range section.fields {
+			root.add(field, &nodes[i])
 		}
 	}
 	if root.Properties == nil && root.Items == nil {
@@ -150,6 +157,9 @@ func (cli commandHost) printContract(words []string, mode string) int {
 	switch {
 	case mode == "--schema":
 		return cli.renderJSON("help", schema)
+	case mode == "--sqlite" || mode == "--jq-rows":
+		_, err = cli.checkedStdout().WriteString(schema.tableQuery(mode, slices.Contains(words, "--jsonl")))
+		return cli.outputStatus("help", err)
 	case mode == "--jq-errors":
 		program = reportIssues + "[issues(%s; [])]\n"
 	case reportStreams[mode] != "":

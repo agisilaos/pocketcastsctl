@@ -36,6 +36,10 @@ field. Type `guard.` for [jq checks](automation.md#check-report-shapes-with-jq)
 in field or layout searches. Only field searches offer `guard.required`
 and `guard.optional`.
 
+Use `help --jq-rows ` or `help --sqlite ` for
+[flat records](automation.md#turn-reports-into-rows-with-jq-or-sqlite).
+Complete `cmd.` for a report or `key.` for a JSON Lines column.
+
 After `help --jq-diff ` or `help --jq-profile `, complete `cmd.` to
 [compare reports](automation.md#compare-reports-without-printing-values)
 or [count missing keys](automation.md#count-types-and-missing-keys-across-a-stream).

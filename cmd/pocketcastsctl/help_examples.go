@@ -138,6 +138,27 @@ var helpExamples = []helpExample{
 	{"Rank podcasts by queued releases since a UTC cutoff.", "queue shows --since 2026-01-01 --top 5 --json"},
 	{"Find older podcast groups with incomplete audio metadata.", "queue shows --before 2025-01-01 --columns podcast,total,missing_audio_url --header"},
 
+	// Flat records and bound SQLite queries
+	{"Generate a jq filter for one flat record per dashboard snapshot.", "help --jq-rows cmd.now"},
+	{"Convert a saved queue array to individual episode objects with jq.", "help --jq-rows cmd.queue"},
+	{"Keep diagnostic IDs, outcomes and hints aligned by check index.", "help --jq-rows cmd.doctor"},
+	{"Turn setup steps into parallel lists without duplicating the result.", "help --jq-rows cmd.setup"},
+	{"Flatten command plans into dotted keys beside each usage string.", "help --jq-rows cmd.help --json"},
+	{"Keep the full episode ID and saved position from each JSON Lines row.", "help --jq-rows cmd.queue --jsonl key.uuid key.saved_seconds"},
+	{"Project publication day and state without passing through other columns.", "help --jq-rows cmd.queue --jsonl key.published_day key.publication_state"},
+	{"Project each podcast ID with its in-progress and conflicting counts.", "help --jq-rows cmd.queue.shows --jsonl key.podcast key.in_progress key.conflicting_progress"},
+	{"Flatten worked examples beside their field definitions.", "help --jq-rows cmd.help --json-fields"},
+
+	{"Generate a SQLite query for setting sources in their original order.", "help --sqlite cmd.config.sources"},
+	{"Query saved browser settings alongside a count of API headers.", "help --sqlite cmd.config.show --saved"},
+	{"Query dashboard queue totals alongside local playback state.", "help --sqlite cmd.now"},
+	{"Query aggregate queue counts without expanding individual episodes.", "help --sqlite cmd.queue.stats"},
+	{"Query one row per podcast with first and last queue positions.", "help --sqlite cmd.queue.shows"},
+	{"Query diagnostic counts and ordered check outcomes in one row.", "help --sqlite cmd.doctor"},
+	{"Query the catalog of diagnostic codes and titles.", "help --sqlite cmd.doctor.explain --list"},
+	{"Query episode position and audio availability from one bound JSON Lines row.", "help --sqlite cmd.queue --jsonl key.position key.has_audio"},
+	{"Query flag descriptions alongside their lists of commands.", "help --sqlite cmd.help --json-flags"},
+
 	// Offline report comparisons
 	{"Generate a jq filter for changes in dashboard counts, player state and timestamps.", "help --jq-diff cmd.now"},
 	{"Compare settings sources by position and show changed field paths without their values.", "help --jq-diff cmd.config.sources"},
