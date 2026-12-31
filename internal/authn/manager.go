@@ -256,3 +256,26 @@ func withoutAuthorization(headers map[string]string) map[string]string {
 	}
 	return out
 }
+
+// PlaybackScope returns an opaque account and issuer binding for a successful
+// authenticated queue read. Call only on the manager used for that request.
+// Never initiate a credential lookup or use an email or profile label as proof.
+func (m *Manager) PlaybackScope(ctx context.Context) string {
+	if err := m.enter(ctx, metadataOnly); err != nil {
+		return ""
+	}
+	defer m.leave()
+	r := m.resolution
+	if r.state != resolved || r.source != SourceKeychain {
+		return ""
+	}
+	id := authutil.TokenMetadataFromToken(r.session.AccessToken).AccountID
+	if id == "" || id != m.cfg.Auth.AccountID || id != r.session.AccountID {
+		return ""
+	}
+	key := r.session.key(m.cfg.APIBaseURL)
+	if key != m.cfg.Auth.SessionKey {
+		return ""
+	}
+	return key
+}

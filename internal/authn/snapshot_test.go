@@ -216,3 +216,40 @@ func TestLegacyHeaderAliasesRespectSourcePrecedence(t *testing.T) {
 		})
 	}
 }
+
+func TestPlaybackScopeRequiresConsistentSavedSession(t *testing.T) {
+	token := "x." + base64.RawURLEncoding.EncodeToString([]byte(`{"sub":"listener"}`)) + ".y"
+	cfg := config.Default()
+	session := Session{AccessToken: token, AccountID: "listener", Scope: ScopeWebPlayer}
+	key := session.key(cfg.APIBaseURL)
+	cfg.Auth = savedMetadata(key, session)
+	for _, tc := range []struct {
+		name, env, credential string
+		want                  string
+	}{
+		{"matched", "", token, key}, {"override", token, token, ""}, {"opaque", "", "opaque", ""}, {"other", "", "x." + base64.RawURLEncoding.EncodeToString([]byte(`{"sub":"other"}`)) + ".y", ""}, {"issuer", "", token, ""}, {"saved label", "", token, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := cfg
+			if tc.name == "issuer" {
+				c.APIBaseURL = "https://other.invalid"
+			}
+			if tc.name == "saved label" {
+				c.Auth.AccountID = "other"
+			}
+			t.Setenv(config.EnvAccessToken, tc.env)
+			store := newMemoryStore()
+			store.credentials[key] = Credentials{AccessToken: tc.credential}
+			manager := NewManager(c, ManagerOptions{Store: store})
+			if manager.PlaybackScope(t.Context()) != "" {
+				t.Fatal("unresolved credentials were trusted")
+			}
+			if _, err := manager.AccessToken(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			if manager.PlaybackScope(t.Context()) != tc.want {
+				t.Fatal("wrong playback scope")
+			}
+		})
+	}
+}

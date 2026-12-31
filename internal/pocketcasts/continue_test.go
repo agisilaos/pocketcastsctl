@@ -78,3 +78,13 @@ func TestContinueProgressDiagnostics(t *testing.T) {
 		})
 	}
 }
+
+func TestResumePointsDistinguishAbsentAndReset(t *testing.T) {
+	const id = "abcd1111-1111-1111-1111-111111111111"
+	for fields, allow := range map[string]bool{`"duration":30`: true, `"playedUpTo":2.4`: true, `"playedUpTo":0`: false, `"playingStatus":1`: false, `"playingStatus":2`: false, `"playingStatus":3,"playedUpTo":3`: false, `"duration":7,"playedUpTo":7`: false} {
+		p, err := parseUpNextSnapshot([]byte(`{"episodes":[{"title":"Test","uuid":"` + id + `",` + fields + `}]}`)).ResumePoints()
+		if err != nil || p[id].AllowBookmark != allow {
+			t.Fatal(fields, p, err)
+		}
+	}
+}

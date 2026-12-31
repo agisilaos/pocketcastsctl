@@ -31,6 +31,28 @@ func (e *ProgressError) Error() string {
 // Unlike the general display parser, automatic playback must not infer queue
 // membership or progress from arbitrary nested metadata.
 func (s UpNextSnapshot) ContinueProgress() (map[string]SavedProgress, error) {
+	points, err := s.ResumePoints()
+	if err != nil {
+		return nil, err
+	}
+	progress := make(map[string]SavedProgress)
+	for id, p := range points {
+		if p.WholeSeconds() > 0 {
+			progress[id] = p.SavedProgress
+		}
+	}
+	return progress, nil
+}
+
+// ResumePoint distinguishes missing progress from an explicit reset or end.
+// Only an unfinished position or absent progress can use a device bookmark.
+type ResumePoint struct {
+	SavedProgress
+	AllowBookmark bool
+}
+
+// ResumePoints checks all queue and episodeSync evidence before offering a start.
+func (s UpNextSnapshot) ResumePoints() (map[string]ResumePoint, error) {
 	queue, err := s.checkedQueue()
 	if err != nil {
 		return nil, err
@@ -75,11 +97,16 @@ func (s UpNextSnapshot) ContinueProgress() (map[string]SavedProgress, error) {
 			byID[id] = st
 		}
 	}
-	progress := make(map[string]SavedProgress)
+	progress := make(map[string]ResumePoint, len(byID))
 	for id, st := range byID {
+		p := ResumePoint{SavedProgress: SavedProgress{Duration: st.Duration}}
 		if st.unfinished() {
-			progress[id] = st.SavedProgress
+			p.SavedProgress = st.SavedProgress
+			p.AllowBookmark = true
+		} else if !st.offsetKnown && st.status == statusOmitted {
+			p.AllowBookmark = true
 		}
+		progress[id] = p
 	}
 	return progress, nil
 }
