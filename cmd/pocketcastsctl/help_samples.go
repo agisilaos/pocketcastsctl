@@ -34,18 +34,14 @@ var fieldSamples = map[string]*fieldSample{
 	"queue stats .missing_published":       {`{"total":5,"missing_published":2,"missing_audio_url":1}`, `{"with_publication_text":3,"linked":4}`, "object", "Between two and three entries have both. The exact overlap is unknown."},
 	"queue stats .first_position":          {`{"total":3,"first_position":2,"last_position":5}`, `false`, "boolean", "The four-position span contains a gap among three matches."},
 	"queue stats .last_position":           {`{"total":0,"first_position":0,"last_position":0}`, `null`, "null", "Zero sentinels do not form a real queue range."},
-	"now .generated_at":                    {`{"generated_at":"2026-01-02T03:04:05Z","web":{"status":"paused"},"local":{"status":"playing"}}`, `{"generated_at":"2026-01-02T03:04:05Z","web":"paused","local":"playing"}`, "object", "The collection timestamp travels with both independent player states."},
-	"now .web":                             {`{"web":{"status":"playing"},"local":{"status":"playing"}}`, `true`, "boolean", "Both probes report playing. This does not establish synchronized audio."},
-	"now .web.status":                      {`{"web":{"status":"unknown","error":"Probe failed"}}`, ``, "none", "A failed probe suppresses the state entirely, including the unknown label."},
-	"now .web.episode_title":               {`{"web":{"status":"transition","podcast_title":"Science"}}`, `false`, "boolean", "A podcast label alone does not establish a visible episode title."},
-	"now .web.podcast_title":               {`{"web":{"episode_title":"Intro"}}`, `{"episode":true,"podcast":false}`, "object", "Only the availability flags survive, keeping the title private."},
-	"now .web.position_seconds":            {`{"web":{"position_seconds":119}}`, `1`, "number", "The incomplete second minute is discarded."},
-	"now .web.duration_seconds":            {`{"web":{"duration_seconds":60,"position_seconds":61}}`, `0`, "number", "A position past the duration produces zero remaining seconds."},
-	"now .web.progress_percent":            {`{"web":{"progress_percent":0}}`, `0`, "number", "An observed zero stays numeric instead of becoming null."},
-	"now .web.error":                       {`{"local":{"error":"No player"},"auth":{"error":"Offline"}}`, `["local","auth"]`, "array", "Only failing probe names appear, in the order specified by the filter."},
-	"now .local":                           {`{"local":{"status":"paused"},"web":{"status":"playing"}}`, `true`, "boolean", "An active Web Player does not imply local playback resumed."},
-	"now .local.status":                    {`{"local":{"status":"stopped"},"web":{"status":"playing"}}`, `["web"]`, "array", "Only the playing source is listed."},
-	"now .local.title":                     {`{"local":{},"web":{"episode_title":"Intro"}}`, `null`, "null", "One missing title makes the comparison inconclusive rather than unequal."},
+
+	"now .generated_at": {`{"generated_at":"t","local":{"status":"paused"}}`, `{"generated_at":"t","local":"paused"}`, "object", "Attach the snapshot time to the local player state."},
+
+	"now .local": {`{"generated_at":"t","local":{"status":"paused"}}`, `true`, "boolean", "Detect a paused local player."},
+
+	"now .local.status": {`{"generated_at":"t","local":{"status":"paused"}}`, `false`, "boolean", "Check for active local playback."},
+
+	"now .local.title":                     {`{"generated_at":"t","local":{"status":"paused"}}`, `false`, "boolean", "Check for a title without printing it."},
 	"now .local.error":                     {`{"local":{"status":"stopped"}}`, `false`, "boolean", "An ordinary stop without an error is not a probe failure."},
 	"now .queue":                           {`{"queue":{"status":"unavailable","total":0}}`, `{"status":"unavailable","total":null}`, "object", "An unavailable queue keeps its status but replaces the misleading zero with null."},
 	"now .queue.status":                    {`{"queue":{"status":"unauthorized","total":0}}`, `false`, "boolean", "A rejected session cannot confirm an empty queue."},

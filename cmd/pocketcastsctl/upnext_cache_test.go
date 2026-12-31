@@ -69,9 +69,6 @@ func TestUpNextDisplayCacheBoundaries(t *testing.T) {
 	check("now --plain", 0, "Alpha0")
 	revision.Add(1)
 	check(ls, 0, "Alpha0")
-	check("now --verify-auth --json", 1, "verified")
-	check("now --watch --max-updates 1", 1, "Alpha1")
-	check("now --interactive", 1, "Alpha1")
 	check("auth verify", 1, "")
 	check("local play 1 --dry-run", 1, "Alpha1")
 	check("play 1 --dry-run", 1, "Alpha1")
@@ -102,7 +99,7 @@ func TestUpNextDisplayCacheBoundaries(t *testing.T) {
 	}
 }
 
-func TestInteractiveListingStaysLive(t *testing.T) {
+func TestDashboardDoesNotReuseQueueListing(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CACHE_HOME", home)
@@ -123,8 +120,8 @@ func TestInteractiveListingStaysLive(t *testing.T) {
 	if code, out, _ := runForTest(t, []string{"queue"}, ""); code != 0 || !strings.Contains(out, "obsolete") {
 		t.Fatal("listing failed")
 	}
-	code, out, err := runForTest(t, []string{"now", "--interactive"}, "1\n")
-	if code != 0 || calls.Load() != 3 || strings.Contains(out, "obsolete") {
+	code, out, err := runForTest(t, []string{"now", "--json"}, "1\n")
+	if code != 0 || calls.Load() != 2 || strings.Contains(out, "obsolete") {
 		t.Fatalf("interactive used stale data: %s %s", out, err)
 	}
 }

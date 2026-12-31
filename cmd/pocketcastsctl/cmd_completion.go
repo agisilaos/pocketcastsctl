@@ -154,7 +154,7 @@ func canonicalCommands(codes doctorCatalog, help completionCommand) completionCo
 		help, {name: "version"},
 		{name: "completion", values: shells},
 		leaf("continue", slices.Concat(flags("local", "dry-run"), browser, []completionOption{value("web-base")})...),
-		leaf("now", append(flags("json", "plain", "watch", "interactive", "verify-auth"), value("interval"), value("max-updates"))...),
+		leaf("now", flags("json", "plain", "watch")...),
 		{name: "doctor", options: flags("json", "plain", "quick", "fix"), children: []completionCommand{
 			{name: "explain", options: flags("json", "plain", "list"), flagsAfterArguments: true, values: doctorCodes},
 		}},
@@ -298,13 +298,12 @@ func completionExclusions() []exclusion {
 		{"--web-base", []string{"--local", "--id-only", "--from-start"}},
 		{"--unplayed", []string{"--in-progress"}},
 		{"--in-progress", []string{"--unplayed"}},
-		{"--watch", []string{"--interactive", "--json", "--plain"}},
-		{"--interactive", []string{"--watch", "--json", "--plain"}},
+		{"--watch", []string{"--json", "--plain"}},
 		{"--header", []string{"--jsonl", "--json", "--count"}},
 		{"--jsonl", []string{"--header", "--json", "--plain", "--count"}},
 		{"--columns", []string{"--json", "--count"}},
-		{"--json", []string{"--jsonl", "--header", "--columns", "--plain", "--count", "--watch", "--interactive"}},
-		{"--plain", []string{"--jsonl", "--json", "--count", "--watch", "--interactive"}},
+		{"--json", []string{"--jsonl", "--header", "--columns", "--plain", "--count", "--watch"}},
+		{"--plain", []string{"--jsonl", "--json", "--count", "--watch"}},
 		{"--count", []string{"--jsonl", "--header", "--columns", "--json", "--plain"}},
 	}
 }

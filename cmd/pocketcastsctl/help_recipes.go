@@ -36,18 +36,13 @@ var fieldRecipes = map[string]*fieldRecipe{
 	"queue stats .first_position":       {"check", "Check whether matches form a contiguous block in Up Next.", `.total > 0 and (.last_position - .first_position + 1 == .total)`},
 	"queue stats .last_position":        {"convert", "Return the original position range or null for no matches.", `if .total > 0 then [.first_position,.last_position] else null end`},
 
-	"now .generated_at":               {"summary", "Attach the snapshot time to both player states.", `{generated_at,web:.web.status,local:.local.status}`},
-	"now .web":                        {"check", "Detect simultaneous reports of active playback.", `.web.status == "playing" and .local.status == "playing"`},
-	"now .web.status":                 {"select", "Return the web state only when no probe error was reported.", `select(.web.error == null) | .web.status`},
-	"now .web.episode_title":          {"check", "Detect a visible episode title during a player transition.", `.web.status == "transition" and .web.episode_title != null`},
-	"now .web.podcast_title":          {"summary", "Report title availability without exposing listening history.", `.web | {episode:has("episode_title"),podcast:has("podcast_title")}`},
-	"now .web.position_seconds":       {"convert", "Round elapsed playback down to whole minutes, preserving unknowns.", `.web.position_seconds | if . == null then null else (. / 60 | floor) end`},
-	"now .web.duration_seconds":       {"convert", "Estimate remaining seconds when both times are known.", `.web | if .duration_seconds != null and .position_seconds != null then [0,.duration_seconds - .position_seconds] | max else null end`},
-	"now .web.progress_percent":       {"convert", "Express reported progress as a fraction, preserving zero.", `.web.progress_percent | if . == null then null else . / 100 end`},
-	"now .web.error":                  {"select", "List failing probe names without printing error details.", `["web","local","queue","auth"] as $names | [ $names[] as $k | select(.[$k].error != null) | $k ]`},
-	"now .local":                      {"check", "Detect a local pause while the Web Player is playing.", `.local.status == "paused" and .web.status == "playing"`},
-	"now .local.status":               {"summary", "Identify players reporting active playback without exposing titles.", `["local","web"] as $players | [$players[] as $p | select(.[$p].status == "playing") | $p]`},
-	"now .local.title":                {"check", "Compare visible titles when both exist, without comparing episode IDs.", `if .local.title != null and .web.episode_title != null then .local.title == .web.episode_title else null end`},
+	"now .generated_at": {"summary", "Attach the snapshot time to the local player state.", `{generated_at,local:.local.status}`},
+
+	"now .local": {"check", "Detect a paused local player.", `.local.status == "paused"`},
+
+	"now .local.status": {"check", "Check for active local playback.", `.local.status == "playing"`},
+
+	"now .local.title":                {"check", "Check for a title without printing it.", `.local.title != null`},
 	"now .local.error":                {"check", "Distinguish an explicit local error from a stopped player.", `.local | .status == "error" or .error != null`},
 	"now .queue":                      {"summary", "Show queue state with a count only for successful reads.", `.queue | {status,total:(if .status == "ready" or .status == "empty" then .total else null end)}`},
 	"now .queue.status":               {"check", "Confirm an empty queue using the lookup outcome.", `.queue.status == "empty"`},

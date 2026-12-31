@@ -43,14 +43,15 @@ var usageText = map[string]string{
 	"doctor explain":      "pocketcastsctl doctor explain (<code> | --list [terms ...]) [--json|--plain]",
 	"setup":               setupUsage,
 	"continue":            "pocketcastsctl continue [--dry-run] [--local | [--browser <name>] [--browser-app <app>] [--url-contains needle] [--web-base url]]",
-	"now":                 "pocketcastsctl now [--watch [--interval duration] [--max-updates N] | --interactive | --json | --plain] [--verify-auth]",
-	"completion":          "pocketcastsctl completion <bash|zsh|fish>",
-	"doctor":              "pocketcastsctl doctor [--json|--plain] [--quick] [--fix]",
-	"auth":                "pocketcastsctl auth <login|import-browser|refresh|status|verify|logout>",
-	"config":              "pocketcastsctl config <path|show|sources|set>",
-	"web":                 "pocketcastsctl web <login|play|pause|toggle|status> [--browser <name>] [--browser-app <app>]",
-	"queue":               "pocketcastsctl queue" + queueListingUsage,
-	"local":               "pocketcastsctl local <play|pause|resume|stop|status>",
+
+	"now":        "pocketcastsctl now [--watch | --json | --plain]",
+	"completion": "pocketcastsctl completion <bash|zsh|fish>",
+	"doctor":     "pocketcastsctl doctor [--json|--plain] [--quick] [--fix]",
+	"auth":       "pocketcastsctl auth <login|import-browser|refresh|status|verify|logout>",
+	"config":     "pocketcastsctl config <path|show|sources|set>",
+	"web":        "pocketcastsctl web <login|play|pause|toggle|status> [--browser <name>] [--browser-app <app>]",
+	"queue":      "pocketcastsctl queue" + queueListingUsage,
+	"local":      "pocketcastsctl local <play|pause|resume|stop|status>",
 }
 
 func (cli commandHost) printUsage(topic string) {
@@ -90,6 +91,7 @@ var customHelp = map[string]func(commandHost){
 	"completion": commandHost.printCompletionHelp,
 	"doctor":     commandHost.printDoctorHelp,
 	"setup":      commandHost.printSetupHelp,
+
 	"now":        commandHost.printNowHelp,
 	"auth login": func(cli commandHost) { fmt.Fprint(cli.stdout, authLoginHelpText()) },
 }
@@ -247,14 +249,9 @@ Usage:
 Examples:
   pocketcastsctl now
   pocketcastsctl now --watch
-  pocketcastsctl now --watch --interval 3s
-  pocketcastsctl now --watch --max-updates 10
   pocketcastsctl now --json
 
-Watch and interactive mode each require human output. Use --json or --plain
-for one snapshot. With --interactive, press Enter to skip the suggested action.
---interval takes a positive duration such as 3s or 1m (default 5s).
---max-updates limits snapshots in watch mode (0 = unlimited).
+Watch refreshes every five seconds. Press Ctrl+C to stop. Use --json or --plain for one snapshot.
 `)+"\n")
 }
 

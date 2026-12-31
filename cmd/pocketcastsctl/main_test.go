@@ -244,57 +244,14 @@ func TestRunNowWatchWithJSONRejected(t *testing.T) {
 	}
 }
 
-func TestRunNowInteractiveSkip(t *testing.T) {
-	code, stdout, stderr := runForTest(t, []string{"now", "--interactive"}, "\n")
-	if code != 0 {
-		t.Fatalf("exit code = %d, want 0; stderr=%q", code, stderr)
-	}
-	if !strings.Contains(stdout, "Now playing · Web Player") {
-		t.Fatalf("stdout missing now dashboard: %q", stdout)
-	}
-	if !strings.Contains(stderr, "Run suggested action number") {
-		t.Fatalf("stderr missing interactive prompt: %q", stderr)
+func TestRemovedDashboardOptions(t *testing.T) {
+	for _, option := range []string{"--interactive", "--verify-auth", "--max-updates", "--interval"} {
+		code, out, _ := runForTest(t, []string{"now", option}, "")
+		if code != 2 || out != "" {
+			t.Fatalf("%s: %d %q", option, code, out)
+		}
 	}
 }
-
-func TestRunNowInteractiveRejectsJSON(t *testing.T) {
-	code, _, stderr := runForTest(t, []string{"now", "--interactive", "--json"}, "")
-	if code != 2 {
-		t.Fatalf("exit code = %d, want 2", code)
-	}
-	if !strings.Contains(stderr, "--interactive requires non-watch human output") {
-		t.Fatalf("stderr missing interactive validation: %q", stderr)
-	}
-}
-
-func TestRunNowWatchMaxUpdatesOne(t *testing.T) {
-	code, stdout, stderr := runForTest(t, []string{"now", "--watch", "--interval", "1ms", "--max-updates", "1"}, "")
-	if code != 0 {
-		t.Fatalf("exit code = %d, want 0; stderr=%q", code, stderr)
-	}
-	if !strings.Contains(stdout, "Now playing · Web Player") {
-		t.Fatalf("stdout missing now dashboard header: %q", stdout)
-	}
-}
-
-func TestRunNowVerifyAuthMissingIsGraceful(t *testing.T) {
-	code, stdout, stderr := runForTest(t, []string{"now", "--verify-auth", "--json"}, "")
-	if code != 0 {
-		t.Fatalf("exit code = %d, want 0; stderr=%q", code, stderr)
-	}
-	var payload map[string]any
-	if err := json.Unmarshal([]byte(stdout), &payload); err != nil {
-		t.Fatalf("invalid json: %v\n%s", err, stdout)
-	}
-	auth, ok := payload["auth"].(map[string]any)
-	if !ok {
-		t.Fatalf("missing auth object: %v", payload)
-	}
-	if auth["status"] != "missing" {
-		t.Fatalf("auth.status = %v, want missing", auth["status"])
-	}
-}
-
 func TestAuthPlainContracts(t *testing.T) {
 	tests := []struct {
 		name string
@@ -305,7 +262,7 @@ func TestAuthPlainContracts(t *testing.T) {
 		{
 			name: "now plain",
 			args: []string{"now", "--plain"},
-			keys: []string{"generated_at", "web_status", "local_status", "queue_status", "auth_status"},
+			keys: []string{"generated_at", "local_status", "queue_status", "auth_status"},
 			code: 0,
 		},
 		{

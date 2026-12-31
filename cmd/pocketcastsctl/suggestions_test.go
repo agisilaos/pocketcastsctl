@@ -47,12 +47,8 @@ func TestFlagValueGuidance(t *testing.T) {
 		"web login --url",
 		"play 1 --search",
 		"queue --limit",
-		"now --interval",
-		"now --max-updates",
 
-		"now --interval 0s", "now --max-updates -1", "now --interval 3",
 		"queue --limit=three",
-		"now --max-updates abc",
 		"queue --json=maybe",
 	} {
 		code, out, diag := cli.runForTest(t, strings.Fields(cmd), "")

@@ -20,10 +20,11 @@ func TestInvocationAdaptersReachDashboard(t *testing.T) {
 	defer server.Close()
 	configureAPIBaseURLForTest(t, server.URL)
 	cli.webControllerFactory = func(browsercontrol.Options) (*browsercontrol.Controller, error) {
+		t.Fatal("dashboard inspected the browser")
 		return nil, errors.New("fixture web failure")
 	}
 	code, out, stderr := cli.runForTest(t, []string{"now", "--json"}, "")
-	if code != 0 || !strings.Contains(out, "fixture web failure") || !strings.Contains(out, "pocketcastsctl auth verify") || strings.Contains(out, "auth login") || stderr != "" {
+	if code != 0 || strings.Contains(out, `"web"`) || !strings.Contains(out, "pocketcastsctl auth verify") || strings.Contains(out, "auth login") || stderr != "" {
 		t.Fatalf("dashboard did not use this invocation's adapters and rejected environment credential: %d %q %q", code, out, stderr)
 	}
 	code, out, stderr = cli.runForTest(t, []string{"now"}, "")

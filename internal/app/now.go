@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"os/exec"
 	"strings"
 	"sync"
 	"time"
@@ -28,7 +27,6 @@ type NowOptions struct {
 }
 
 type nowCollectorFuncs struct {
-	web   func(context.Context) NowWebPlaybackSnapshot
 	local func(context.Context) (NowLocalStatus, []string)
 	api   func(context.Context) (NowAuthStatus, NowQueueStatus, error)
 }
@@ -37,20 +35,13 @@ type nowCollectorFuncs struct {
 const NowActionPrefix = "pocketcastsctl "
 
 type NowSnapshot struct {
-	GeneratedAt time.Time              `json:"generated_at"`
-	Web         NowWebPlaybackSnapshot `json:"web"`
-	Local       NowLocalStatus         `json:"local"`
-	Queue       NowQueueStatus         `json:"queue"`
-	Auth        NowAuthStatus          `json:"auth"`
-	Actions     []string               `json:"actions"`
-	Warnings    []string               `json:"warnings,omitempty"`
-	Meta        map[string]string      `json:"meta,omitempty"`
-}
-
-type NowWebPlaybackSnapshot struct {
-	State browsercontrol.PlaybackState `json:"status"`
-	browsercontrol.PlaybackDetails
-	Error string `json:"error,omitempty"`
+	GeneratedAt time.Time         `json:"generated_at"`
+	Local       NowLocalStatus    `json:"local"`
+	Queue       NowQueueStatus    `json:"queue"`
+	Auth        NowAuthStatus     `json:"auth"`
+	Actions     []string          `json:"actions"`
+	Warnings    []string          `json:"warnings,omitempty"`
+	Meta        map[string]string `json:"meta,omitempty"`
 }
 
 type LocalState string
@@ -121,9 +112,6 @@ func (r Runtime) CollectLiveNowSnapshot(ctx context.Context, cfg config.Config, 
 
 func (r Runtime) collectNow(ctx context.Context, cfg config.Config, opts NowOptions) (NowSnapshot, error) {
 	return collectNowSnapshot(ctx, config.Path(), nowCollectorFuncs{
-		web: func(ctx context.Context) NowWebPlaybackSnapshot {
-			return r.collectWebPlaybackSnapshot(ctx, cfg)
-		},
 		local: collectLocalStatus,
 		api: func(ctx context.Context) (NowAuthStatus, NowQueueStatus, error) {
 			result := probeNowAPI(ctx, cfg, opts, authn.ManagerOptions{Store: r.Store})
@@ -135,23 +123,18 @@ func (r Runtime) collectNow(ctx context.Context, cfg config.Config, opts NowOpti
 
 func collectNowSnapshot(ctx context.Context, configPath string, collectors nowCollectorFuncs) (NowSnapshot, error) {
 	generatedAt := time.Now()
-	var web NowWebPlaybackSnapshot
 	var local NowLocalStatus
 	var localWarnings []string
 	var wg sync.WaitGroup
 	wg.Go(func() {
-		web = collectors.web(ctx)
-	})
-	wg.Go(func() {
 		local, localWarnings = collectors.local(ctx)
 	})
-	// Use the caller for one probe while the other two run concurrently.
+	// Use the caller for one probe while the local probe runs concurrently.
 	auth, queue, apiErr := collectors.api(ctx)
 	wg.Wait()
 
 	s := NowSnapshot{
 		GeneratedAt: generatedAt,
-		Web:         web,
 		Local:       local,
 		Queue:       queue,
 		Auth:        auth,
@@ -169,38 +152,6 @@ func collectNowSnapshot(ctx context.Context, configPath string, collectors nowCo
 		s.Actions[i] = NowActionPrefix + strings.Join(args, " ")
 	}
 	return s, apiErr
-}
-
-func (r Runtime) collectWebPlaybackSnapshot(ctx context.Context, cfg config.Config) NowWebPlaybackSnapshot {
-	lookPath := r.LookPath
-	if lookPath == nil {
-		lookPath = exec.LookPath
-	}
-	if _, err := lookPath("osascript"); err != nil {
-		return NowWebPlaybackSnapshot{State: browsercontrol.PlaybackStateUnknown, Error: "osascript not found"}
-	}
-	newWebController := r.NewWebController
-	if newWebController == nil {
-		newWebController = browsercontrol.New
-	}
-	controller, err := newWebController(browsercontrol.Options{
-		Browser:     cfg.Browser,
-		BrowserApp:  cfg.BrowserApp,
-		URLContains: cfg.URLContains,
-	})
-	if err != nil {
-		return NowWebPlaybackSnapshot{State: browsercontrol.PlaybackStateUnknown, Error: err.Error()}
-	}
-	ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
-	defer cancel()
-	st, err := controller.Status(ctx)
-	if err != nil {
-		return NowWebPlaybackSnapshot{State: browsercontrol.PlaybackStateUnknown, Error: err.Error()}
-	}
-	return NowWebPlaybackSnapshot{
-		State:           st.State,
-		PlaybackDetails: st.PlaybackDetails,
-	}
 }
 
 func collectLocalStatus(ctx context.Context) (NowLocalStatus, []string) {
@@ -249,7 +200,7 @@ func probeNowAPI(ctx context.Context, cfg config.Config, opts NowOptions, manage
 // SuggestedCommands returns arguments for the interactive picker. The strings
 // in the JSON report are for display only and never parsed for execution.
 func (s NowSnapshot) SuggestedCommands() [][]string {
-	// At most two authentication, one web, one local and one queue action.
+	// At most two authentication, one local and one queue action.
 	actions := make([][]string, 0, 5)
 	add := func(args ...string) { actions = append(actions, args) }
 
@@ -264,20 +215,16 @@ func (s NowSnapshot) SuggestedCommands() [][]string {
 			add("setup")
 		}
 	}
-	switch s.Web.State {
-	case browsercontrol.PlaybackStatePaused:
-		add("web", "toggle")
-	}
 	switch s.Local.Status {
 	case LocalPaused:
-		add("local", "resume")
+		add("resume")
 	case LocalStopped:
 		if s.Queue.Status == QueueReady && s.Queue.InProgressCount > 0 {
-			add("pick", "--local", "--in-progress", "--recent")
+			add("continue")
 		}
 	}
 	if s.Queue.Status == QueueReady {
-		add("pick", "--recent")
+		add("pick")
 	}
 	if s.Queue.Status == QueueEmpty || len(actions) == 0 {
 		add("queue")

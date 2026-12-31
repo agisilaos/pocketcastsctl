@@ -43,7 +43,7 @@ func TestCLISmokeCoreCommands(t *testing.T) {
 			name:        "now json",
 			args:        []string{"now", "--json"},
 			wantCode:    0,
-			stdoutParts: []string{"\"web\"", "\"auth\"", "\"actions\""},
+			stdoutParts: []string{"\"local\"", "\"auth\"", "\"actions\""},
 		},
 		{
 			name:        "doctor quick",

@@ -1,11 +1,9 @@
 package main
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"net/http/httptrace"
 	"os"
 	"os/signal"
@@ -25,15 +23,14 @@ const nowSnapshotTimeout = 12 * time.Second
 var errWatchConfig = errors.New("cannot reload watch configuration")
 
 func (cli invocation) runNow(args []string, cfg config.Config, loadConfig configLoader) int {
+	return cli.nowWithSchedule(args, cfg, loadConfig, 5*time.Second, 0)
+}
+func (cli invocation) nowWithSchedule(args []string, cfg config.Config, loadConfig configLoader, interval time.Duration, limit int) int {
 	cli.warnLegacyCredential(cfg)
 	fs := cli.commandFlags("now")
 	jsonOut := fs.Bool("json", false, "output JSON")
 	plain := fs.Bool("plain", false, "plain tab-separated output")
 	watch := fs.Bool("watch", false, "refresh continuously")
-	interactive := fs.Bool("interactive", false, "prompt to run a suggested next action")
-	interval := fs.Duration("interval", 5*time.Second, "refresh interval in watch mode")
-	verifyAuth := fs.Bool("verify-auth", false, "verify auth with API (slower)")
-	maxUpdates := fs.Int("max-updates", 0, "max snapshots in watch mode (0 = unlimited)")
 	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
 		return code
 	}
@@ -44,25 +41,10 @@ func (cli invocation) runNow(args []string, cfg config.Config, loadConfig config
 	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 0); !ok {
 		return code
 	}
-	if *interval <= 0 {
-		cli.errln("now: --interval must be > 0")
-		cli.errln("hint:", flagValueHint(fs.Name(), "interval"))
-		return 2
-	}
-	if *maxUpdates < 0 {
-		cli.errln("now: --max-updates must be >= 0")
-		cli.errln("hint:", flagValueHint(fs.Name(), "max-updates"))
-		return 2
-	}
 	if *watch && (*jsonOut || *plain) {
 		fmt.Fprintln(cli.stderr, "now: --watch supports human output only (omit --json/--plain)")
 		return 2
 	}
-	if *interactive && (*jsonOut || *plain || *watch) {
-		fmt.Fprintln(cli.stderr, "now: --interactive requires non-watch human output (omit --json/--plain/--watch)")
-		return 2
-	}
-
 	clearScreen := *watch && cli.stdoutIsTTY()
 	renderHuman := func(s app.NowSnapshot) error {
 		out := cli.checkedStdout()
@@ -71,9 +53,6 @@ func (cli invocation) runNow(args []string, cfg config.Config, loadConfig config
 		}
 		view := cli
 		view.stdout = out
-		if !*interactive {
-			s.Actions = nil
-		}
 		view.printNowHuman(s, cfg)
 		cli.printWarnings("now", s.Warnings)
 		if out.err != nil {
@@ -82,7 +61,7 @@ func (cli invocation) runNow(args []string, cfg config.Config, loadConfig config
 		return nil
 	}
 
-	opts := app.NowOptions{VerifyAuth: *verifyAuth}
+	opts := app.NowOptions{}
 	if *watch {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 		defer stop()
@@ -93,7 +72,7 @@ func (cli invocation) runNow(args []string, cfg config.Config, loadConfig config
 		// observe logout without changing the selected browser or API endpoint.
 		baseURL := config.NormalizeAPIBaseURL(cfg.APIBaseURL)
 		first := true
-		err := watchNow(ctx, *interval, *maxUpdates, func(ctx context.Context) (app.NowSnapshot, error) {
+		err := watchNow(ctx, interval, limit, func(ctx context.Context) (app.NowSnapshot, error) {
 			if !first {
 				current, err := loadConfig()
 				if err != nil {
@@ -118,9 +97,7 @@ func (cli invocation) runNow(args []string, cfg config.Config, loadConfig config
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), nowSnapshotTimeout)
-	if !*interactive && !*verifyAuth {
-		ctx = upnextcache.ReadOnly(ctx, cfg, upnextcache.Dashboard)
-	}
+	ctx = upnextcache.ReadOnly(ctx, cfg, upnextcache.Dashboard)
 	s := cli.appRuntime().CollectNowSnapshot(ctx, cfg, opts)
 	cancel()
 	if *jsonOut {
@@ -136,9 +113,6 @@ func (cli invocation) runNow(args []string, cfg config.Config, loadConfig config
 	if err := renderHuman(s); err != nil {
 		fmt.Fprintln(cli.stderr, "now:", err)
 		return 1
-	}
-	if *interactive {
-		return cli.runNowInteractive(s.SuggestedCommands())
 	}
 	return 0
 }
@@ -204,65 +178,8 @@ func watchNow(ctx context.Context, interval time.Duration, limit int, collect fu
 	}
 }
 
-func (cli invocation) runNowInteractive(actions [][]string) int {
-	out := cli.checkedStderr()
-	if _, err := fmt.Fprint(out, "Run suggested action number (or press Enter to skip): "); err != nil {
-		return 1
-	}
-	input := bufio.NewReader(cli.stdin)
-	line, err := input.ReadString('\n')
-	if err != nil && !errors.Is(err, io.EOF) {
-		fmt.Fprintf(cli.stderr, "now: read selection: %v\n", err)
-		return 1
-	}
-	sel := strings.TrimSpace(line)
-	if sel == "" {
-		fmt.Fprintln(cli.stderr, "now: skipped")
-		return 0
-	}
-	n, err := strconv.Atoi(sel)
-	if err != nil || n <= 0 || n > len(actions) {
-		fmt.Fprintln(cli.stderr, "now: invalid selection")
-		return 2
-	}
-	actionArgs := actions[n-1]
-	if _, err := fmt.Fprintf(out, "now: running `%s`\n", strings.Join(actionArgs, " ")); err != nil {
-		return 1
-	}
-	// A pipe can supply both answers in one read. Keep terminal files
-	// intact so interactive commands can still check their descriptors.
-	if !cli.stdinIsTTY() {
-		cli.stdin = input
-	}
-	// A suggested listing must stay live, just like the interactive probe.
-	cli.listing = upnextcache.LiveOnly
-	return cli.run(actionArgs)
-}
-
 func (cli invocation) printNowHuman(s app.NowSnapshot, cfg config.Config) {
-	fmt.Fprintf(cli.stdout, "Now playing · Web Player %s    Updated %s\n", displayField(string(s.Web.State)), s.GeneratedAt.Local().Format("15:04:05"))
-	webError := strings.TrimSpace(s.Web.Error)
-	webHint := ""
-	if webError != "" {
-		target := cli.newBrowserTarget(cfg.Browser, cfg.BrowserApp, cfg.URLContains)
-		webError, webHint = target.failure(errors.New(webError))
-	}
-	if webError != "" {
-		fmt.Fprintln(cli.stdout, displayField(webError))
-	}
-	if webHint != "" {
-		fmt.Fprintln(cli.stdout, displayField(webHint))
-	}
-	var titles []string
-	for _, v := range []*string{s.Web.EpisodeTitle, s.Web.PodcastTitle} {
-		if v != nil {
-			titles = append(titles, playbackText(v))
-		}
-	}
-	if len(titles) > 0 {
-		fmt.Fprintln(cli.stdout, strings.Join(titles, " · "))
-	}
-	cli.printProgress(s.Web.PlaybackDetails)
+	fmt.Fprintf(cli.stdout, "Now playing · Updated %s\n", s.GeneratedAt.Local().Format("15:04:05"))
 	local := string(s.Local.Status)
 	if title := strings.TrimSpace(s.Local.Title); title != "" {
 		local += " - " + displayField(title)
@@ -295,23 +212,11 @@ func (cli invocation) printNowHuman(s app.NowSnapshot, cfg config.Config) {
 		}
 		fmt.Fprintf(cli.stdout, "CLI: %s%s\n", authLine, formatInlineErr(s.Auth.Error))
 	}
-	if len(s.Actions) > 0 {
-		fmt.Fprintln(cli.stdout)
-	}
-	// Display the same recommendations as JSON. Interactive dispatch still
-	// takes structured arguments from SuggestedCommands.
-	for i, action := range s.Actions {
-		fmt.Fprintf(cli.stdout, "  %d. %s\n", i+1, cli.cliCommand(strings.TrimPrefix(action, app.NowActionPrefix)))
-	}
+
 }
 
 func (cli commandHost) printNowPlain(s app.NowSnapshot) {
 	fmt.Fprintf(cli.stdout, "generated_at\t%s\n", s.GeneratedAt.Format(time.RFC3339))
-	fmt.Fprintf(cli.stdout, "web_status\t%s\n", s.Web.State)
-	if strings.TrimSpace(s.Web.Error) != "" {
-		fmt.Fprintf(cli.stdout, "web_error\t%s\n", plainQueueField(s.Web.Error))
-	}
-	cli.printPlaybackDetailsPlain("web_", s.Web.PlaybackDetails)
 	fmt.Fprintf(cli.stdout, "local_status\t%s\n", s.Local.Status)
 	if strings.TrimSpace(s.Local.Title) != "" {
 		fmt.Fprintf(cli.stdout, "local_title\t%s\n", plainQueueField(s.Local.Title))

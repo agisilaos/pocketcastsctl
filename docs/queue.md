@@ -161,7 +161,6 @@ A token refresh and its replay count as part of one list attempt.
 | Queue listing, selection and `continue` | 15 s | 3 | 200 ms |
 | `local play` and `pick --local` | 20 s | 1 | — |
 | `now` | 6 s | 1 | — |
-| `now --verify-auth` | 6 s | 2 | 150 ms |
 | `auth verify`, setup verification and doctor verification | 8 s | 3 | 200 ms |
 
 Full Doctor allows up to five seconds for its local credential check before

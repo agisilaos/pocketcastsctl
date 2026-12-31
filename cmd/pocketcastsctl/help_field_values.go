@@ -13,7 +13,7 @@ type fieldValue struct{ value, note string }
 
 func fieldValues(report, path string) []fieldValue {
 	switch report + " " + path {
-	case "web status .state", "now .web.status":
+	case "web status .state":
 		return []fieldValue{
 			{"playing", "The Web Player reports active playback."},
 			{"paused", "The episode is loaded and paused."},

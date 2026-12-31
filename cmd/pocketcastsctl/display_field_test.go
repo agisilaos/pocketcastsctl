@@ -18,12 +18,11 @@ func TestHumanOutputKeepsRows(t *testing.T) {
 	now.Queue.Status = app.QueueReady
 	now.Queue.NextTitle = dirty
 	now.Auth.Error = dirty
-	now.Web.EpisodeTitle = new(dirty)
 	cli.printNowHuman(now, config.Default())
 	cli.printEffectiveConfig(config.Config{BrowserApp: dirty, APIHeaders: map[string]string{dirty: dirty}})
 	cli.printSetupHuman(setupReport{Error: dirty, Steps: []setupStep{{Hint: dirty}}}, 1)
 	cli.printWarnings("local", []string{dirty})
-	if strings.ContainsAny(out.String(), "\r\x1b\u2028") || strings.Count(out.String(), "a  b c d e") < 9 {
+	if strings.ContainsAny(out.String(), "\r\x1b\u2028") || strings.Count(out.String(), "a  b c d e") < 8 {
 		t.Fatalf("%q", out.String())
 	}
 }

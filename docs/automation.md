@@ -344,25 +344,16 @@ If a configured Keychain session is unavailable, setup exits 1. A fresh setup wi
 
 For `now --json`, read `queue.status` before using the counts. Only `ready` and
 `empty` establish a queue size. The numeric fields stay zero for `unauthorized`
-and `unavailable`. With `--verify-auth`, the same response can verify the API
-session and still contain an unreadable queue.
-
-To print a verified queue count from a dashboard snapshot, check both states.
-This Bash example with `jq` prints `0` for an empty queue and fails if either
-check is inconclusive. Use a single snapshot because `--watch` requires human
-output.
+and `unavailable`. Use `pc auth verify` for explicit authentication checks.
+Watch mode requires human output. For scripts, read a single snapshot.
 
 ```bash
-snapshot=$(pocketcastsctl now --verify-auth --json) || exit 1
+snapshot=$(pc now --json) || exit 1
 printf '%s\n' "$snapshot" | jq -e '
-  if .auth.status == "verified" and
-     (.queue.status == "ready" or .queue.status == "empty")
+  if .queue.status == "ready" or .queue.status == "empty"
   then .queue.total
   else error("Cannot confirm queue size") end'
 ```
-
-A loaded session has `auth.status` set to `configured` until verification
-reports `verified`, `unauthorized` or `unverified` (inconclusive).
 
 - On v0.3.0, `missing` can also mean a lookup failed. Check `auth.error` before asking someone to sign in again.
 - Since v0.4.0, `missing` means no credential is configured. A failed or interrupted lookup returns `unavailable`.
@@ -689,7 +680,6 @@ parsing when an argument begins with a dash. The shortcut selector `--local`
 must immediately follow `play`, `pause` or `status` to choose the playback source.
 
 If a flag is missing its value, check the example at the end of stderr.
-For example, `now --watch --interval 5` needs a unit such as `5s`.
 Use `--watch=false` to turn a switch off. A separate `false` is an operand.
 These hints do not retry the command. An invalid flag value still exits 2.
 

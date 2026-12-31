@@ -26,7 +26,7 @@ func TestPrintNowWarningsFormatsDiagnostics(t *testing.T) {
 	}
 }
 
-func TestNowVerifyAuthOutputUsesOneRequest(t *testing.T) {
+func TestNowOutputUsesOneRequest(t *testing.T) {
 	cli := newInvocation("pocketcastsctl")
 
 	t.Setenv(config.EnvAccessToken, "token")
@@ -41,7 +41,7 @@ func TestNowVerifyAuthOutputUsesOneRequest(t *testing.T) {
 			defer server.Close()
 			// Avoid interacting with the user's browser or local playback state.
 			cfg := config.Config{APIBaseURL: server.URL}
-			args := []string{"--verify-auth"}
+			var args []string
 			if mode != "human" {
 				args = append(args, "--"+mode)
 			}
@@ -54,18 +54,18 @@ func TestNowVerifyAuthOutputUsesOneRequest(t *testing.T) {
 				if err := json.Unmarshal([]byte(stdout), &snapshot); err != nil {
 					t.Fatal(err)
 				}
-				if snapshot.Auth.Status != "verified" || !snapshot.Auth.AuthorizationExists || snapshot.Queue.Status != "ready" || snapshot.Queue.Total != 1 || snapshot.Queue.NextTitle != "Next episode" || len(snapshot.Actions) == 0 {
+				if snapshot.Auth.Status != "configured" || !snapshot.Auth.AuthorizationExists || snapshot.Queue.Status != "ready" || snapshot.Queue.Total != 1 || snapshot.Queue.NextTitle != "Next episode" || len(snapshot.Actions) == 0 {
 					t.Fatalf("unexpected snapshot: %+v", snapshot)
 				}
-				for _, key := range []string{`"generated_at"`, `"web"`, `"local"`, `"queue"`, `"auth"`, `"actions"`, `"meta"`, `"authorization_present": true`, `"token_expiry_known": false`, `"in_progress_count": 0`} {
+				for _, key := range []string{`"generated_at"`, `"local"`, `"queue"`, `"auth"`, `"actions"`, `"meta"`, `"authorization_present": true`, `"token_expiry_known": false`, `"in_progress_count": 0`} {
 					if !strings.Contains(stdout, key) {
 						t.Fatalf("missing JSON contract %q in %s", key, stdout)
 					}
 				}
 			} else {
-				want := []string{"Now playing · Web Player", "Up Next: 1 item | next: Next episode", "CLI: VERIFIED | source environment"}
+				want := []string{"Now playing · Updated", "Up Next: 1 item | next: Next episode", "CLI: CONFIGURED | source environment"}
 				if mode == "plain" {
-					want = []string{"queue_status\tready\n", "queue_total\t1\n", "queue_next_title\tNext episode\n", "auth_status\tverified\n", "auth_present\ttrue\n", "auth_source\tenvironment\n"}
+					want = []string{"queue_status\tready\n", "queue_total\t1\n", "queue_next_title\tNext episode\n", "auth_status\tconfigured\n", "auth_present\ttrue\n", "auth_source\tenvironment\n"}
 				}
 				for _, text := range want {
 					if !strings.Contains(stdout, text) {
@@ -86,7 +86,7 @@ func TestNowRejectedEnvironmentTokenRecovery(t *testing.T) {
 	}))
 	defer server.Close()
 	t.Setenv(config.EnvAPIBaseURL, server.URL)
-	for _, command := range []string{"now --verify-auth --interactive", "now --json"} {
+	for _, command := range []string{"now --plain", "now --json"} {
 		t.Run(command, func(t *testing.T) {
 			code, stdout, stderr := runForTest(t, strings.Fields(command), "\n")
 			output := stdout + stderr
@@ -102,10 +102,7 @@ func TestNowRejectedEnvironmentTokenRecovery(t *testing.T) {
 func TestNowHumanOutputFailure(t *testing.T) {
 	for _, command := range []string{
 		"now",
-		"now --verify-auth",
-		"now --interactive",
-		"now --watch --max-updates 1",
-		"now --watch --interval 1ms --max-updates 2",
+		"now --watch",
 	} {
 		t.Run(command, func(t *testing.T) {
 			cli := newInvocation("pc")
@@ -118,7 +115,7 @@ func TestNowHumanOutputFailure(t *testing.T) {
 
 			// A choice already waiting on stdin must not run against a partial menu.
 			const choice = "1\n"
-			const prefix = "Now playing · Web"
+			const prefix = "Now playing · Upd"
 			input := strings.NewReader(choice)
 			out := &shortWriter{limit: len(prefix)}
 			var diag strings.Builder

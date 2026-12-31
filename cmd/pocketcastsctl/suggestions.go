@@ -163,10 +163,6 @@ func flagValueHint(command, name string) string {
 		return "Copy the full podcast field from pocketcastsctl queue --json, not the episode UUID."
 	case "limit":
 		return "Use a whole number such as --limit 10. Zero removes the limit."
-	case "interval":
-		return "Include a time unit and a positive duration, for example --interval 5s."
-	case "max-updates":
-		return "Choose a snapshot count such as --max-updates 3. Zero keeps watching."
 	case "columns":
 		return "Choose comma-separated names from " + strings.Join(plainTables[command].names(), ", ") + "."
 	case "since", "before":

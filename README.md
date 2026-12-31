@@ -155,7 +155,7 @@ Run `pocketcastsctl now` for one update. [Watch mode](docs/playback.md#watch-int
 pocketcastsctl now --watch
 ```
 
-For an interactive dashboard, use `pocketcastsctl now --interactive`.
+Watch refreshes every five seconds. Press Ctrl-C to stop.
 
 <a name="select-an-episode"></a>
 <a name="queue-api-best-effort"></a>

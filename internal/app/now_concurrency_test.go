@@ -23,10 +23,7 @@ func TestNowSnapshotStartsIndependentCollectorsConcurrently(t *testing.T) {
 		<-release
 	}
 	collectors := nowCollectorFuncs{
-		web: func(context.Context) NowWebPlaybackSnapshot {
-			wait("web")
-			return NowWebPlaybackSnapshot{State: "playing"}
-		},
+
 		local: func(context.Context) (NowLocalStatus, []string) {
 			wait("local")
 			return NowLocalStatus{Status: "stopped"}, []string{"local warning"}
@@ -45,7 +42,7 @@ func TestNowSnapshotStartsIndependentCollectorsConcurrently(t *testing.T) {
 	started := map[string]bool{}
 	startDeadline := time.NewTimer(collectorTestTimeout)
 	defer startDeadline.Stop()
-	for len(started) < 3 {
+	for len(started) < 2 {
 		select {
 		case name := <-entered:
 			started[name] = true
@@ -59,7 +56,7 @@ func TestNowSnapshotStartsIndependentCollectorsConcurrently(t *testing.T) {
 	defer finishDeadline.Stop()
 	select {
 	case snapshot := <-done:
-		if snapshot.Web.State != "playing" || snapshot.Queue.Total != 1 || len(snapshot.Warnings) != 1 {
+		if snapshot.Queue.Total != 1 || len(snapshot.Warnings) != 1 {
 			t.Fatalf("unexpected snapshot: %+v", snapshot)
 		}
 	case <-finishDeadline.C:
@@ -78,10 +75,7 @@ func TestNowSnapshotCancellationReachesAllCollectors(t *testing.T) {
 	finished := make(chan NowSnapshot, 1)
 	go func() {
 		s, err := collectNowSnapshot(ctx, "test-config.json", nowCollectorFuncs{
-			web: func(ctx context.Context) NowWebPlaybackSnapshot {
-				wait(ctx)
-				return NowWebPlaybackSnapshot{State: "unknown", Error: ctx.Err().Error()}
-			},
+
 			local: func(ctx context.Context) (NowLocalStatus, []string) {
 				wait(ctx)
 				return NowLocalStatus{Status: "error", Error: ctx.Err().Error()}, []string{"local warning"}
@@ -97,7 +91,7 @@ func TestNowSnapshotCancellationReachesAllCollectors(t *testing.T) {
 		}
 		finished <- s
 	}()
-	for range 3 {
+	for range 2 {
 		select {
 		case <-entered:
 		case <-time.After(collectorTestTimeout):
@@ -107,7 +101,7 @@ func TestNowSnapshotCancellationReachesAllCollectors(t *testing.T) {
 	cancel()
 	select {
 	case snapshot := <-finished:
-		if snapshot.Web.Error != context.Canceled.Error() || snapshot.Local.Error != context.Canceled.Error() || snapshot.Queue.Error != context.Canceled.Error() || len(snapshot.Warnings) != 1 {
+		if snapshot.Local.Error != context.Canceled.Error() || snapshot.Queue.Error != context.Canceled.Error() || len(snapshot.Warnings) != 1 {
 			t.Fatalf("unexpected cancelled snapshot: %+v", snapshot)
 		}
 	case <-time.After(collectorTestTimeout):

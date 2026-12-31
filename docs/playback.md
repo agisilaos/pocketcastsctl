@@ -127,42 +127,22 @@ Use `now` as the main dashboard command:
 
 ```bash
 pocketcastsctl now
-pocketcastsctl now --interactive
-pocketcastsctl now --watch --interval 3s
-pocketcastsctl now --watch --max-updates 10
-pocketcastsctl now --verify-auth
-pocketcastsctl now --json
+pc now --watch
+pc now --json
 ```
 
-`now` merges a Web Player playback snapshot, local status, queue health and auth state in one view. Use `now --interactive` for numbered next actions. Web Player and local playback collection run concurrently with the API check. With `--verify-auth`, queue health and auth verification share one Up Next request and credential manager; successful authentication does not require a readable queue response. Watch mode reports positions observed from the player at each interval; it does not estimate progress between observations.
-
-In v0.5.0, if stdout reports an error or a short write, `now` prints a
-diagnostic on stderr and exits 1. Watch mode stops before the next refresh.
-Interactive mode stops before prompting for a choice or running an action.
-In v0.4.0, `now` can exit 0 with incomplete output, and `--interactive` can
-still act on a choice supplied through stdin.
-
-Sample output:
-
-```text
-Now playing · Web Player paused    Updated 22:39:30
-Ep. 5 – A Deep Module · Software Design Notes
-18:42 / 52:10 (35.9%)
-
-This Mac: stopped
-Up Next: 4 items, 1 in progress | next: Ep. 6 – On Being God
-CLI: CONFIGURED | source environment
-```
+`now` shows local playback, queue health and session configuration. It never inspects browser tabs.
+Use `pc web status` for the Web Player and `pc auth verify` for explicit verification.
+If output fails, watch stops and exits 1.
 
 ### Watch intervals and retries
 
-Watch mode starts immediately and fetches fresh data on every update. The interval (default 5 seconds) includes collection and rendering time. Slow updates skip missed intervals without overlapping or catching up. Watch leaves at least half an interval idle and waits at least one interval from the latest request, including a retry or authenticated replay. A shorter interval increases API traffic. After a queue failure, watch waits a full interval after rendering and honors longer `Retry-After` delays. An invalid or ambiguous delay, or one over 20 seconds, stops watch with an error before another request. Press Ctrl-C to cancel.
+Watch mode starts immediately and fetches fresh data on every update. The interval (5 seconds) includes collection and rendering time. Slow updates skip missed intervals without overlapping or catching up. Watch leaves at least half an interval idle and waits at least one interval from the latest request, including a retry or authenticated replay. After a queue failure, watch waits a full interval after rendering and honors longer `Retry-After` delays. An invalid or ambiguous delay, or one over 20 seconds, stops watch with an error before another request. Press Ctrl-C to cancel.
 
 `now --watch` checks the saved API session before each update. After `auth logout`, the next update shows sign-in guidance and skips the queue request unless an environment token is still active. Watch stops if it cannot read the profile or the API base URL changes. Restart it to use the new endpoint.
 
-Use `--max-updates N` to stop watch mode after N snapshots; `0` (the default) is unlimited.
 
-`now` and `now --verify-auth` each have six seconds for the combined API check, including credential lookup and retries. See [Up Next read retries](queue.md#up-next-read-retries) for attempt limits. Verification retries HTTP 408, 429, and 5xx responses and recognized transient network errors, stopping when its deadline expires or the caller cancels. A 401 can trigger one token refresh and one authenticated replay. A failed refresh or replay ends the read, even for a transient error.
+`now` has six seconds for the combined API check, including credential lookup and retries. See [Up Next read retries](queue.md#up-next-read-retries) for attempt limits. The queue read retries HTTP 408, 429, and 5xx responses and recognized transient network errors, stopping when its deadline expires or the caller cancels. A 401 can trigger one token refresh and one authenticated replay. A failed refresh or replay ends the read, even for a transient error.
 
 ## Everyday shortcuts
 

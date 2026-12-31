@@ -163,67 +163,6 @@ func TestWebStatusPartialSnapshotPreservesState(t *testing.T) {
 	}
 }
 
-func TestNowJSONIncludesWebPlaybackSnapshot(t *testing.T) {
-	setupWebStatusFakeOsa(t, richWebPlaybackSnapshotJSON)
-
-	code, stdout, stderr := runForTest(t, []string{"now", "--json"}, "")
-	if code != 0 {
-		t.Fatalf("exit code = %d, want 0; stderr=%q", code, stderr)
-	}
-	var payload map[string]any
-	if err := json.Unmarshal([]byte(stdout), &payload); err != nil {
-		t.Fatalf("invalid JSON: %v\n%s", err, stdout)
-	}
-	web, ok := payload["web"].(map[string]any)
-	if !ok {
-		t.Fatalf("missing web snapshot: %#v", payload)
-	}
-	if web["status"] != "playing" || web["episode_title"] != "Episode 7" || web["podcast_title"] != "The Podcast" {
-		t.Fatalf("unexpected web identity: %#v", web)
-	}
-	if web["position_seconds"] != float64(754) || web["duration_seconds"] != float64(2700) || web["progress_percent"] != float64(27.9) {
-		t.Fatalf("unexpected web timing: %#v", web)
-	}
-}
-
-func TestNowHumanIncludesWebPlaybackSnapshot(t *testing.T) {
-	setupWebStatusFakeOsa(t, richWebPlaybackSnapshotJSON)
-
-	code, stdout, stderr := runForTest(t, []string{"now"}, "")
-	if code != 0 {
-		t.Fatalf("exit code = %d, want 0; stderr=%q", code, stderr)
-	}
-	for _, want := range []string{
-		"Web Player playing",
-		"Episode 7 · The Podcast\n",
-		"12:34 / 45:00 (27.9%)\n",
-	} {
-		if !strings.Contains(stdout, want) {
-			t.Fatalf("stdout missing %q:\n%s", want, stdout)
-		}
-	}
-}
-
-func TestNowPlainIncludesWebPlaybackSnapshot(t *testing.T) {
-	setupWebStatusFakeOsa(t, richWebPlaybackSnapshotJSON)
-
-	code, stdout, stderr := runForTest(t, []string{"now", "--plain"}, "")
-	if code != 0 {
-		t.Fatalf("exit code = %d, want 0; stderr=%q", code, stderr)
-	}
-	for _, want := range []string{
-		"web_episode_title\tEpisode 7\n",
-		"web_podcast_title\tThe Podcast\n",
-		"web_position_seconds\t754\n",
-		"web_duration_seconds\t2700\n",
-		"web_progress_percent\t27.9\n",
-	} {
-		if !strings.Contains(stdout, want) {
-			t.Fatalf("stdout missing %q:\n%s", want, stdout)
-		}
-	}
-}
-
 func TestWebTextOutputFailure(t *testing.T) {
 	for _, tc := range []struct{ command, reply, prefix string }{
 		{"web status", richWebPlaybackSnapshotJSON, "play"},

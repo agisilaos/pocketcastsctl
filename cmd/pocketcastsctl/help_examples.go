@@ -26,7 +26,7 @@ var helpExamples = []helpExample{
 	{"Find columns that can be exported as true or false.", "help --layout --jsonl boolean"},
 	{"Find the minimum entry count filter for shows.", "help --flags --min-count"},
 	{"List commands that support both column selection and JSON Lines.", "help --plain --columns --jsonl"},
-	{"Export dashboard paths related to playback.", "help --json-fields now .web."},
+	{"Export dashboard paths related to playback.", "help --json-fields now .local."},
 	{"Find commands that can preview a queue change.", "help --plain queue --dry-run"},
 	{"Export the first ten original positions and full IDs without titles.", "queue --limit 10 --columns position,uuid --jsonl"},
 	{"Compare saved seconds for unfinished episodes without printing names.", "queue --in-progress --columns uuid,saved_seconds --jsonl"},
@@ -53,7 +53,6 @@ var helpExamples = []helpExample{
 	{"List unfinished episodes and saved positions for local playback.", "continue --local --dry-run"},
 	{"Check which local player the CLI is managing.", "local status --json"},
 	{"Read the current Web Player episode details in Safari.", "web status --browser safari --details --plain"},
-	{"Watch three dashboard updates at a five-second interval.", "now --watch --interval 5s --max-updates 3"},
 
 	// Diagnostics
 	{"Check what to do when the validation service is down.", "doctor explain doctor.auth.api.unavailable"},
@@ -81,9 +80,7 @@ var helpExamples = []helpExample{
 	// Session and players
 	{"Test the active API session and inspect verification failures.", "auth verify --json"},
 	{"Read token lifetime and expiry details without a network request.", "auth status --json"},
-	{"Capture one dashboard snapshot with an active session check.", "now --verify-auth --json"},
 	{"Read the next title and unfinished count alongside player state for a script.", "now --plain"},
-	{"Review a suggested dashboard action and press Enter to skip it.", "now --interactive"},
 	{"Check Web Player state without episode details.", "web status --plain"},
 	{"Read the Web Player position and duration in seconds.", "web status --details --json"},
 	{"Check a tab whose URL contains the Pocket Casts player domain.", "web status --url-contains play.pocketcasts.com"},

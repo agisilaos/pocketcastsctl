@@ -87,7 +87,7 @@ func TestHelpDirectory(t *testing.T) {
 		t.Error(got)
 	}
 	var fields []fieldDescription
-	if err := json.Unmarshal([]byte(query("--json-fields", "now", "web.position_seconds")), &fields); err != nil || len(fields) != 1 || !fields[0].Optional || fields[0].Nullable || fields[0].Type != "number" || !slices.Equal(fields[0].Commands, []string{"now"}) {
+	if err := json.Unmarshal([]byte(query("--json-fields", "now", "local.title")), &fields); err != nil || len(fields) != 1 || !fields[0].Optional || fields[0].Nullable || fields[0].Type != "string" || !slices.Equal(fields[0].Commands, []string{"now"}) {
 		t.Fatalf("dashboard fields: %v %+v", err, fields)
 	}
 	if query("--json-fields", "--raw") != "[]\n" {

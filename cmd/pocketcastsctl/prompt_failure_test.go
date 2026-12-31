@@ -16,19 +16,6 @@ import (
 	"pocketcastsctl/internal/config"
 )
 
-func TestIncompleteDashboardPrompt(t *testing.T) {
-	for _, limit := range []int{1, len("Run suggested action number (or press Enter to skip): ") + 1} {
-		cli := newInvocation("pc")
-		in := strings.NewReader("1\n")
-		var output strings.Builder
-		cli.stdin, cli.stderr, cli.stdout = in, &shortWriter{limit: limit}, &output
-		code := cli.runNowInteractive([][]string{{"version"}})
-		if code != 1 || output.Len() != 0 || (limit == 1 && in.Len() == 0) {
-			t.Errorf("limit %d, exit %d, remaining %d, output %q", limit, code, in.Len(), output.String())
-		}
-	}
-}
-
 func TestIncompleteSignInPrompts(t *testing.T) {
 	for _, tc := range []struct {
 		input string

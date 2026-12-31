@@ -24,8 +24,6 @@ func plainLayouts() []plainSection {
 		}},
 		{[]string{"now"}, "", "keys", []plainField{
 			{"generated_at", "Snapshot time in RFC3339 format with a time zone."},
-			{"web_status", "Web Player state for this snapshot."},
-			{"web_error", "Web lookup error when available. May be absent even when details are unknown."},
 			{"local_status", "State of the managed local player."},
 			{"local_title", "Local episode title, omitted when unavailable."},
 			{"queue_status", "Check this before relying on queue counts."},
@@ -127,11 +125,7 @@ func plainLayouts() []plainSection {
 		{"duration_seconds", "Duration in whole seconds or unknown."},
 		{"progress_percent", "Percentage with one decimal place and no percent sign, or unknown."},
 	}
-	dashboard := slices.Clone(details)
-	for i := range dashboard {
-		dashboard[i].name = "web_" + dashboard[i].name
-	}
-	sections = append(sections, plainSection{[]string{"web status"}, "--details", "keys", details}, plainSection{[]string{"now"}, "", "keys", dashboard})
+	sections = append(sections, plainSection{[]string{"web status"}, "--details", "keys", details})
 	for _, name := range slices.Sorted(maps.Keys(plainTables)) {
 		sections = append(sections, plainSection{[]string{name}, "", "table", plainTables[name].fields})
 	}

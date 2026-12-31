@@ -231,7 +231,7 @@ func TestPlainOutputFailure(t *testing.T) {
 		command, browserOutput, field string
 	}{
 		{"doctor --quick --plain", "", "macos_automation\t"},
-		{"now --plain", richWebPlaybackSnapshotJSON, "web_episode_title\tEpisode 7\n"},
+		{"now --plain", richWebPlaybackSnapshotJSON, "local_status\t"},
 		{"local status --plain", "", "status\tstopped\n"},
 		{"web status --plain", richWebPlaybackSnapshotJSON, "playing\n"},
 		{"web status --details --plain", richWebPlaybackSnapshotJSON, "episode_title\tEpisode 7\n"},

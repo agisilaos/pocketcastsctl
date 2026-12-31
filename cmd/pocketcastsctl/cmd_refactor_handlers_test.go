@@ -10,7 +10,7 @@ func TestRunNowRejectsNonPositiveInterval(t *testing.T) {
 	if code != 2 {
 		t.Fatalf("exit code = %d, want 2", code)
 	}
-	if !strings.Contains(stderr, "--interval must be > 0") {
+	if !strings.Contains(stderr, "flag provided but not defined") {
 		t.Fatalf("stderr missing interval validation: %q", stderr)
 	}
 }

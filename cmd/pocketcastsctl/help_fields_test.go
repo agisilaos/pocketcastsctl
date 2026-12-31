@@ -266,7 +266,7 @@ func TestFieldSamples(t *testing.T) {
 		}
 	}
 	for _, tc := range []struct{ terms, path, want string }{
-		{"sample.none cmd.now key.status", ".web.status", ""},
+		{"sample.none cmd.now key.in_progress_count", ".queue.in_progress_count", ""},
 		{"sample.null cmd.queue.stats denominator", ".shows", "null"},
 		{"sample.number cmd.now jq.select key.total", ".queue.total", "0"},
 		{"sample.boolean cmd.now key.status rejected session", ".queue.status", "false"},
@@ -281,7 +281,7 @@ func TestFieldSamples(t *testing.T) {
 			t.Errorf("%s: %+v", tc.terms, rows)
 		}
 	}
-	code, out, diag := runForTest(t, []string{"help", "--fields", "sample.none", "key.status"}, "")
+	code, out, diag := runForTest(t, []string{"help", "--fields", "sample.none", "key.in_progress_count"}, "")
 	if code != 0 || diag != "" || !strings.Contains(out, "(no output)") || !strings.Contains(out, `printf '%s\n'`) {
 		t.Fatalf("%d %q %q", code, out, diag)
 	}

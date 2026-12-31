@@ -129,7 +129,7 @@ func TestNowWatchLiveUpdatesAndInvalidBackoff(t *testing.T) {
 	}))
 	defer srv.Close()
 	t.Setenv(config.EnvAPIBaseURL, srv.URL)
-	code, out, stderr := runForTest(t, strings.Fields("now --watch --interval 1ms --max-updates 4"), "")
+	code, out, stderr := boundedWatch(t, 4)
 	if code != 1 || calls.Load() != 3 || !strings.Contains(out, "Live1") || !strings.Contains(out, "Live2") || !strings.Contains(stderr, "Retry-After") {
 		t.Fatalf("code=%d requests=%d output=%q error=%q", code, calls.Load(), out, stderr)
 	}
@@ -213,11 +213,11 @@ func TestNowWatchStopsUsingLegacyCredentialAfterLogout(t *testing.T) {
 	t.Setenv(config.EnvAPIBaseURL, srv.URL)
 	writeSmokeConfig(t, srv.URL)
 
-	code, out, stderr := runForTest(t, strings.Fields("now --watch --verify-auth --interval 1ms --max-updates 2"), "")
+	code, out, stderr := boundedWatch(t, 2)
 	if n := calls.Load(); n != 1 {
 		t.Fatalf("got %d authenticated requests, want only the one before logout", n)
 	}
-	if code != 0 || !strings.Contains(out, "CLI: VERIFIED | source legacy_config") || !strings.Contains(out, "Up Next: sign in to the CLI") {
+	if code != 0 || !strings.Contains(out, "CLI: CONFIGURED | source legacy_config") || !strings.Contains(out, "Up Next: sign in to the CLI") {
 		t.Fatalf("code=%d output=%q error=%q", code, out, stderr)
 	}
 }
@@ -243,8 +243,8 @@ func TestNowWatchStopsBeforeProbingWithUnsafeConfig(t *testing.T) {
 			}))
 			defer srv.Close()
 			writeSmokeConfig(t, srv.URL)
-			code, out, stderr := runForTest(t, strings.Fields("now --watch --interval 1ms --max-updates 2"), "")
-			if code != 1 || calls.Load() != 1 || strings.Count(out, "Now playing · Web Player") != 1 || !strings.Contains(stderr, tc.want) {
+			code, out, stderr := boundedWatch(t, 2)
+			if code != 1 || calls.Load() != 1 || strings.Count(out, "Now playing · Updated") != 1 || !strings.Contains(stderr, tc.want) {
 				t.Fatalf("code=%d requests=%d output=%q error=%q", code, calls.Load(), out, stderr)
 			}
 		})
@@ -259,7 +259,18 @@ func TestNowWatchRejectsNegativeLimitBeforeFetching(t *testing.T) {
 		w.WriteHeader(http.StatusTooManyRequests)
 	})
 	code, out, stderr := cli.runForTest(t, strings.Fields("now --watch --max-updates=-1"), "")
-	if code != 2 || calls.Load() != 0 || out != "" || !strings.Contains(stderr, "--max-updates") {
+	if code != 2 || calls.Load() != 0 || out != "" || !strings.Contains(stderr, "max-updates") {
 		t.Fatalf("exit %d, requests %d, output %q, error %q", code, calls.Load(), out, stderr)
 	}
+}
+
+func boundedWatch(t *testing.T, limit int) (int, string, string) {
+	cli := newInvocation("pc")
+	return cli.runForTestWithRunner(t, []string{"--watch"}, "", func(cli invocation, args []string) int {
+		cfg, err := config.Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return cli.nowWithSchedule(args, cfg, config.Load, time.Millisecond, limit)
+	})
 }
