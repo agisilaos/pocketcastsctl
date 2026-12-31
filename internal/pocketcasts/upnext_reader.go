@@ -269,7 +269,7 @@ func (r *queueReader) row() (ep UpNextEpisode, seconds int, ok bool) {
 // progress, and alternate field names require the full precedence rules.
 func (r *queueReader) skipMetadata(key string) bool {
 	switch key {
-	case "episodeUuid", "episode_uuid", "episodeTitle", "episode_title",
+	case "private", "isPrivate", "episodeUuid", "episode_uuid", "episodeTitle", "episode_title",
 		"podcastUuid", "podcast_uuid", "publishedAt", "published_at", "audioUrl", "audio_url",
 		"played_up_to", "position", "playedTo":
 		return false

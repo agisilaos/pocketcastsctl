@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"net/http"
 
 	"pocketcastsctl/internal/app"
 	"pocketcastsctl/internal/authn"
@@ -22,6 +23,7 @@ type invocation struct {
 	queueOperationContext  func(context.Context) (context.Context, context.CancelFunc)
 	credentialStoreFactory func() authn.Store
 	browserReaderFactory   func() authn.BrowserReader
+	shareTransport         http.RoundTripper
 	webControllerFactory   func(browsercontrol.Options) (*browsercontrol.Controller, error)
 	openWebLoginBrowser    func(string, string, ...string) error
 }
@@ -48,6 +50,7 @@ func newInvocation(command string) invocation {
 		},
 		credentialStoreFactory: authn.NewKeyringStore,
 		browserReaderFactory:   func() authn.BrowserReader { return authn.NewSweetCookieReader() },
+		shareTransport:         http.DefaultTransport,
 		webControllerFactory:   browsercontrol.New,
 	}
 }

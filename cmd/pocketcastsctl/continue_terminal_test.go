@@ -222,6 +222,7 @@ func (cli *invocation) recordContinueBrowser(t *testing.T) func() string {
 	t.Helper()
 	dir := t.TempDir()
 	log := filepath.Join(dir, "calls")
+	cli.shareTransport = fakeShare{}
 	t.Setenv("PATH", dir)
 	t.Setenv("CALLS", log)
 	previous := cli.applicationAvailable
@@ -229,7 +230,7 @@ func (cli *invocation) recordContinueBrowser(t *testing.T) func() string {
 	t.Cleanup(func() { cli.applicationAvailable = previous })
 	const script = `#!/bin/sh
 case "$5" in
-  https://play.pocketcasts.com/episode/*) echo "$5" >> "$CALLS"; echo ok ;;
+  https://pocketcasts.com/podcast/show/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/test/*) echo "$5" >> "$CALLS"; echo ok ;;
   *clickedLabel*)
     if [ "$6" = click ]; then echo click >> "$CALLS"; echo '{"clicked":true,"clickedLabel":"Play episode","documentID":"page"}'
     else echo verify >> "$CALLS"; echo '{"playing":true,"documentID":"page"}'; fi ;;
@@ -281,7 +282,7 @@ func TestContinueTerminalRefreshPlaysReplacement(t *testing.T) {
 		{"Refreshing unfinished episodes…", ""},
 		{"Enter queue number (Enter to cancel) › ", "1\n"},
 	}, "web", "continue", "--browser", "chrome")
-	if got := browser(); got != "https://play.pocketcasts.com/episode/"+continueA+"\nclick\nverify\n" {
+	if got := browser(); got != "https://pocketcasts.com/podcast/show/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/test/"+continueA+"\nclick\nverify\n" {
 		t.Fatalf("unexpected browser actions %q, output=%q", got, out)
 	}
 	if code != 0 || calls.Load() != 3 || strings.Count(out, "Enter queue number") != 2 ||

@@ -167,7 +167,9 @@ func (q *queueSearch) recordEpisodeProgress(obj map[string]any) {
 }
 
 func episodeFromObject(obj map[string]any) UpNextEpisode {
+	podcast, _ := obj["podcast"].(map[string]any)
 	return UpNextEpisode{
+		private:   obj["isPrivate"] == true || obj["private"] == true || podcast["isPrivate"] == true || podcast["private"] == true,
 		UUID:      episodeID(obj),
 		Title:     episodeField(obj, "title", "episodeTitle", "episode_title"),
 		Podcast:   episodeField(obj, "podcast", "podcastUuid", "podcast_uuid"),

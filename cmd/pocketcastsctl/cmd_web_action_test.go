@@ -1,6 +1,7 @@
 package main
 
 import (
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -84,8 +85,19 @@ func TestWebActionOutputFailure(t *testing.T) {
 	}
 }
 
+type fakeShare struct{ calls *int }
+
+func (s fakeShare) RoundTrip(req *http.Request) (*http.Response, error) {
+	if s.calls != nil {
+		*s.calls++
+	}
+	page := "https://pocketcasts.com/podcast/show/" + showA + "/test/" + strings.TrimPrefix(req.URL.Path, "/episode/")
+	return &http.Response{StatusCode: 302, Header: http.Header{"Location": {page}}, Body: http.NoBody}, nil
+}
+
 func (cli *invocation) setupEpisodePlayer(t *testing.T) string {
 	t.Helper()
+	cli.shareTransport = fakeShare{}
 	log := cli.setupWebActionFakeOsa(t, `{"clicked":true,"clickedLabel":"Play episode","documentID":"page"}`)
 	t.Setenv("VERIFICATION", `{"playing":true,"documentID":"page"}`)
 	return log
@@ -161,5 +173,46 @@ func TestWebEpisodeCannotConfirm(t *testing.T) {
 	}
 	if got, err := os.ReadFile(log); err != nil || string(got) != "xxx" {
 		t.Fatalf("want navigation, click and one check, got %q %v", got, err)
+	}
+}
+
+func TestWebEpisodeLookupBoundary(t *testing.T) {
+	for _, tc := range []struct {
+		name, fields string
+		preview      bool
+		lookups      int
+		want         string
+	}{
+		{"private", `"isPrivate":true,`, false, 0, "private episodes"},
+		{"private podcast", `"podcast":{"private":true},`, false, 0, "private episodes"},
+		{"preview", "", true, 0, ""},
+		{"wrong podcast", `"podcast":"` + continueB + `",`, false, 1, "could not verify"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cli := newInvocation("pc")
+			cli.continueFixture(t, strings.Replace(continueOne, `"title":`, tc.fields+`"title":`, 1))
+			log := cli.setupEpisodePlayer(t)
+			args := []string{"web", "play", "1"}
+			if tc.preview {
+				args = append(args, "--dry-run")
+			}
+			var calls int
+			cli.shareTransport = fakeShare{calls: &calls}
+			code, out, diag := cli.runForTest(t, args, "")
+			if calls != tc.lookups {
+				t.Fatalf("got %d lookups, want %d", calls, tc.lookups)
+			}
+			t.Logf("exit %d stdout %q stderr %q", code, out, diag)
+			if tc.preview {
+				if code != 0 || !strings.Contains(out, "One") || diag != "" {
+					t.Fatal("preview failed")
+				}
+			} else if code != 1 || out != "" || !strings.Contains(diag, tc.want) {
+				t.Fatal("unexpected failure")
+			}
+			if data, err := os.ReadFile(log); len(data) != 0 || (err != nil && !os.IsNotExist(err)) {
+				t.Fatalf("browser calls %q err=%v", data, err)
+			}
+		})
 	}
 }

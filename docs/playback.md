@@ -135,7 +135,9 @@ On macOS, the CLI sends Apple Events directly to Google Chrome. Other browsers u
 
 When a Chrome read finds no matching tab, the CLI checks again briefly. Two identical, fully loaded tab lists confirm the miss. Loading tabs, `about:blank` documents, and changing tab lists keep the longer retry window. The CLI can miss a tab that opens or starts navigating after the second check.
 
-After navigating to an episode, `pc web play` and `pc web continue` allow up to ten seconds to start and confirm playback. The CLI follows a Pocket Casts redirect only when the page identifies the requested episode. It uses the episode page’s Play button and checks that the Web Player is playing that episode. Native Chrome also checks the tab ID.
+Before opening an episode, `pc web play` and `pc web continue` send its ID to `pca.st` in an anonymous HEAD request. The CLI checks the returned Pocket Casts page against the episode ID and any known podcast ID before navigating. If the link is missing or cannot be verified, the tab stays unchanged. Episodes marked private skip the lookup and cannot start this way. Use `--dry-run` to preview without looking up the link or controlling the browser.
+
+After navigation, the CLI allows up to ten seconds to start and confirm playback. It uses the episode page’s Play button and checks that the Web Player is playing that episode. Native Chrome also checks the tab ID.
 
 If the CLI cannot confirm playback, check `pc web status` before retrying. The click may have succeeded. To resume the episode already loaded in the player, use `pc web resume`.
 

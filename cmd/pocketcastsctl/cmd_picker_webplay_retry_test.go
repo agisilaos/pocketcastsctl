@@ -15,6 +15,7 @@ import (
 
 func TestWebPlayerStartupRetriesOnlyMissingControls(t *testing.T) {
 	cli := newInvocation("pocketcastsctl")
+	cli.shareTransport = fakeShare{}
 
 	for _, tc := range []struct {
 		name, reply string
@@ -34,7 +35,7 @@ func TestWebPlayerStartupRetriesOnlyMissingControls(t *testing.T) {
 			t.Setenv("PATH", dir)
 			const script = `#!/bin/sh
 case "$5" in
- https://play.pocketcasts.com/episode/*)
+ https://pocketcasts.com/podcast/*)
   printf N >> "$CALLS"
   echo ok;;
  *clickedLabel*)

@@ -39,7 +39,7 @@ func (cli invocation) startWebEpisode(ctx context.Context, web webControlFlags, 
 		return code
 	}
 
-	destination, err := controller.NavigateForEpisode(ctx, ep.UUID)
+	destination, err := controller.NavigateForEpisode(ctx, ep, cli.shareTransport)
 	if err != nil {
 		target.printFailure(cli.stderr, "web player navigation", err)
 		return 1

@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
+	"regexp"
 	"strings"
 	"time"
 
@@ -17,16 +19,52 @@ var episodeScript string
 
 var ErrEpisodeUnconfirmed = errors.New("could not confirm Web Player playback")
 
-// NavigateForEpisode binds both the click and its confirmation to the selected episode.
-func (c *Controller) NavigateForEpisode(ctx context.Context, id string) (PlayTarget, error) {
-	if !pocketcasts.ValidEpisodeUUID(id) {
-		return PlayTarget{}, errors.New("invalid episode ID")
+var episodePage = regexp.MustCompile(`^https://pocketcasts[.]com/podcast/[a-zA-Z0-9_-]+/([0-9a-fA-F-]+)/[a-zA-Z0-9_-]+/([0-9a-fA-F-]+)/?$`)
+
+func resolveEpisodePage(ctx context.Context, ep pocketcasts.UpNextEpisode, transport http.RoundTripper) (string, error) {
+	if !pocketcasts.ValidEpisodeUUID(ep.UUID) {
+		return "", errors.New("invalid episode ID")
 	}
-	target, err := c.NavigateForPlayback(ctx, "https://play.pocketcasts.com/episode/"+id)
+	if ep.IsPrivate() {
+		return "", errors.New("private episodes have no public Web Player link")
+	}
+	ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodHead, "https://pca.st/episode/"+ep.UUID, nil)
+	if err != nil {
+		return "", err
+	}
+	// A single anonymous exchange keeps API credentials out of the request
+	// and lets us check the redirect before the browser visits it.
+	resp, err := transport.RoundTrip(req)
+	if err != nil {
+		return "", errors.New("could not reach the Pocket Casts episode link")
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusFound || len(resp.Header.Values("Location")) != 1 {
+		return "", errors.New("no public Web Player link available for this episode")
+	}
+	page := resp.Header.Get("Location")
+	match := episodePage.FindStringSubmatch(page)
+	podcast := strings.TrimSpace(ep.Podcast)
+	if match == nil || !pocketcasts.ValidEpisodeUUID(match[1]) || !strings.EqualFold(match[2], ep.UUID) ||
+		(pocketcasts.ValidEpisodeUUID(podcast) && !strings.EqualFold(match[1], podcast)) {
+		return "", errors.New("could not verify the Web Player link for this episode")
+	}
+	return page, nil
+}
+
+// NavigateForEpisode binds both the click and its confirmation to the selected episode.
+func (c *Controller) NavigateForEpisode(ctx context.Context, ep pocketcasts.UpNextEpisode, transport http.RoundTripper) (PlayTarget, error) {
+	page, err := resolveEpisodePage(ctx, ep, transport)
 	if err != nil {
 		return PlayTarget{}, err
 	}
-	target.destination.episodeID = strings.ToLower(id)
+	target, err := c.NavigateForPlayback(ctx, page)
+	if err != nil {
+		return PlayTarget{}, err
+	}
+	target.destination.episodeID = strings.ToLower(ep.UUID)
 	return target, nil
 }
 

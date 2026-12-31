@@ -9,14 +9,17 @@ import (
 )
 
 // UpNextEpisode matches the shape observed in the Web Player HAR for /up_next/play_next.
-// Fields are kept as strings to avoid surprising parsing differences.
 type UpNextEpisode struct {
+	private   bool   // Read-only metadata, never sent in a mutation.
 	Podcast   string `json:"podcast"`
 	Published string `json:"published"`
 	Title     string `json:"title"`
 	URL       string `json:"url"`
 	UUID      string `json:"uuid"`
 }
+
+// IsPrivate reports an explicit privacy marker on the episode or podcast.
+func (e UpNextEpisode) IsPrivate() bool { return e.private }
 
 type upNextPlayNextRequest struct {
 	Episode        UpNextEpisode `json:"episode"`

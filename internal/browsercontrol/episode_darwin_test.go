@@ -3,10 +3,13 @@ package browsercontrol
 import (
 	"context"
 	"errors"
+	"net/http"
 	"os"
 	"strings"
 	"testing"
 	"time"
+
+	"pocketcastsctl/internal/pocketcasts"
 )
 
 // Run the actual browser payloads in JavaScriptCore against a fake page.
@@ -89,7 +92,7 @@ const document = {
 			t.Setenv("LOG", log)
 			t.Setenv("PAGE", page(tc.url, other, "first")+tc.setup)
 			t.Setenv("AFTER", page(tc.url, id, "first")+tc.after)
-			target, err := c.NavigateForEpisode(t.Context(), id)
+			target, err := c.NavigateForEpisode(t.Context(), pocketcasts.UpNextEpisode{UUID: id}, shareReply(func(*http.Request) (*http.Response, error) { return redirect(canonical), nil }))
 			if err != nil {
 				t.Fatal(err)
 			}
