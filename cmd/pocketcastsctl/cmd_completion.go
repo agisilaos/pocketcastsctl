@@ -97,8 +97,6 @@ func helpCompletion() completionCommand {
 	for _, mode := range helpListModes {
 		values := directory
 		switch mode {
-		case "--schema", "--jq-errors":
-			values = contracts
 		case "--flags", "--json-flags":
 			values = flagTerms
 		case "--layout", "--json-layout":
@@ -107,6 +105,10 @@ func helpCompletion() completionCommand {
 			values = examples
 		case "--fields", "--json-fields":
 			values = fields
+		default:
+			if slices.Contains(contractModes, mode) {
+				values = contracts
+			}
 		}
 		root.children = append(root.children, completionCommand{name: mode, values: values})
 	}

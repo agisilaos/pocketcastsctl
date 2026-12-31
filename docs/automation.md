@@ -216,6 +216,44 @@ Both formats check documented types and required keys, allow extra
 properties and skip absent optional branches. They do not validate
 undocumented array contents, status meanings or command success.
 
+### Generate Python and TypeScript types
+
+Export one module per report. The generated `Report` type describes the
+JSON value on stdout. For array reports, `ReportItem` describes one
+element. For JSON Lines, `Report` describes a single row. The same
+[report selectors](#validate-a-whole-report) work in both languages.
+
+```sh
+pocketcastsctl help --python cmd.queue > queue_report.py
+pocketcastsctl help --typescript cmd.queue --jsonl key.uuid key.saved_seconds > progress.ts
+```
+
+Python 3.11 or later uses `TypedDict` and `NotRequired`. After checking
+a saved queue, pass the decoded array to a typed function.
+
+```python
+from queue_report import Report
+
+def titles(queue: Report) -> list[str]:
+    return [entry["title"] for entry in queue]
+```
+
+In TypeScript, use strict null checks. The selected `saved_seconds`
+column is required but can be null. Preserve a measured zero.
+
+```ts
+import type { Report } from "./progress"
+
+export function progress(row: Report): string {
+  return row.saved_seconds === null ? "unknown" : String(row.saved_seconds)
+}
+```
+
+These declarations describe documented output, including successful
+sign-in responses. They do not parse input or check it at runtime.
+Check the exit status and validate untrusted input before using it.
+Regenerate the module when changing CLI versions, report modes or columns.
+
 ### Check report shapes with jq
 
 Get a check for one field before processing a saved report.

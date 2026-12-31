@@ -34,8 +34,8 @@ func (s *reportSchema) add(field jsonField) {
 			s = s.Properties[key]
 		}
 		if array {
-			s.Type = []string{"array"}
 			if s.Items == nil {
+				s.Type = []string{"array"}
 				s.Items = &reportSchema{Type: []string{"object"}}
 			}
 			s = s.Items
@@ -130,14 +130,18 @@ func rowSchema(command string, keys []string) (*reportSchema, error) {
 	return root, nil
 }
 
-func (cli commandHost) printContract(words []string, diagnostics bool) int {
+func (cli commandHost) printContract(words []string, mode string) int {
 	schema, err := schemaFor(words)
 	if err != nil {
 		cli.errf("help: %v\n", err)
 		return 2
 	}
-	if !diagnostics {
+	switch mode {
+	case "--schema":
 		return cli.renderJSON("help", schema)
+	case "--python", "--typescript":
+		_, err = cli.checkedStdout().WriteString(schema.declarations(mode))
+		return cli.outputStatus("help", err)
 	}
 	data, err := json.Marshal(schema)
 	if err != nil {

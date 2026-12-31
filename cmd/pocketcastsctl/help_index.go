@@ -66,7 +66,9 @@ func helpAliases() map[string][]string {
 	return aliases
 }
 
-var helpListModes = []string{"--list", "--plain", "--json", "--examples", "--flags", "--fields", "--json-fields", "--json-flags", "--json-examples", "--layout", "--json-layout", "--schema", "--jq-errors"}
+var contractModes = []string{"--schema", "--jq-errors", "--python", "--typescript"}
+
+var helpListModes = slices.Concat([]string{"--list", "--plain", "--json", "--examples", "--flags", "--fields", "--json-fields", "--json-flags", "--json-examples", "--layout", "--json-layout"}, contractModes)
 
 func synopsisTokens(usage string) []string {
 	synopsis, _, _ := strings.Cut(usage, "\n")
@@ -120,8 +122,8 @@ func searchWords(args []string) ([]string, bool) {
 
 func (cli commandHost) listHelp(mode string, args []string) int {
 	words, valid := searchWords(args)
-	if mode == "--schema" || mode == "--jq-errors" {
-		return cli.printContract(words, mode == "--jq-errors")
+	if slices.Contains(contractModes, mode) {
+		return cli.printContract(words, mode)
 	}
 	if !valid {
 		cli.errln("help: enter a search term or omit it to list all commands")

@@ -33,8 +33,10 @@ field. Type `guard.` for [jq checks](automation.md#check-report-shapes-with-jq)
 in field or layout searches. Only field searches offer `guard.required`
 and `guard.optional`.
 
-After `help --schema ` or `help --jq-errors `, complete `cmd.` to
-[validate a whole report](automation.md#validate-a-whole-report).
+After `help --schema `, `help --jq-errors `, `help --python ` or
+`help --typescript `, complete `cmd.` to
+[validate a whole report](automation.md#validate-a-whole-report) or
+[generate types](automation.md#generate-python-and-typescript-types).
 Suggestions cover all reports. Only queue listings and show groups
 accept `--jsonl` and `key.` column selections.
 

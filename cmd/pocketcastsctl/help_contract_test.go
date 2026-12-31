@@ -54,7 +54,7 @@ func TestReportSchema(t *testing.T) {
 }
 
 func TestReportContractOptions(t *testing.T) {
-	for _, mode := range []string{"--schema", "--jq-errors"} {
+	for _, mode := range contractModes {
 		code, out, diag := runForTest(t, []string{"help", mode, " "}, "")
 		if code != 2 || out != "" || !strings.Contains(diag, "cmd.") {
 			t.Errorf("%s blank selector: %d %q %q", mode, code, out, diag)
