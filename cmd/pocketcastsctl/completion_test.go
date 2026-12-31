@@ -261,6 +261,8 @@ func TestCompletionValuesAndScope(t *testing.T) {
 		{"field name", []string{"help", "--fields"}, "token_sec", []string{"token_seconds_remaining"}},
 		{"export nested field", []string{"help", "--json-fields"}, "in_progress_c", []string{"in_progress_count"}},
 		{"field command", []string{"help", "--fields"}, "que", []string{"queue"}},
+		{"exact flag command", []string{"help", "--flags"}, "cmd.queue.", []string{"cmd.queue.add", "cmd.queue.rm", "cmd.queue.shows", "cmd.queue.stats"}},
+		{"exact JSON flag command", []string{"help", "--json-flags"}, "cmd.local.", []string{"cmd.local.play", "cmd.local.status"}},
 		{"flag guide", []string{"help", "--flags"}, "--fo", []string{"--force"}},
 		{"export example option", []string{"help", "--json-examples"}, "--dry", []string{"--dry-run"}},
 		{"export flag name", []string{"help", "--json-flags"}, "--fo", []string{"--force"}},

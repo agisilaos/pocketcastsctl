@@ -90,6 +90,46 @@ func flagNote(command, flag string) string {
 	return flagNotes[flag]
 }
 
+// These conditions depend on values, operands or output precedence and
+// cannot be expressed as mutually exclusive pairs of switches.
+var flagConditions = map[string]string{
+	"auth import-browser --browser":  "Required. Select chrome, dia or safari.",
+	"auth import-browser --profile":  "Safari rejects a nonblank profile.",
+	"auth import-browser --no-input": "Select a profile with --profile if more than one signed-in profile matches.",
+	"auth login --no-input":          "Supply both --email and --password-stdin when prompts are disabled.",
+	"pick --from-start":              "Requires --local.",
+	"queue rm --force":               "Pass full episode UUIDs. Forced removal cannot open the picker.",
+	"queue add --episode-json":       "Omit the positional episode UUID when supplying an episode object.",
+	"queue --offset":                 "Use a nonnegative number of matches to skip.",
+	"queue shows --min-count":        "Use a nonnegative threshold. Filtering happens before --top.",
+	"queue shows --top":              "Use a nonnegative count. Zero leaves the number of groups unlimited.",
+	"now --interval":                 "Must be positive even outside watch mode. Only --watch uses the delay.",
+	"now --max-updates":              "Must be nonnegative. Only --watch uses the cap.",
+	"local status --plain":           "If --json is also set, JSON takes precedence.",
+	"doctor explain --list":          "Following words filter the catalog instead of selecting a single diagnostic.",
+	"queue --since":                  "If --before is set, the start date must be strictly earlier.",
+}
+
+func flagConflicts(command, flag string, options []string) []string {
+	if command == "local status" {
+		return nil
+	}
+	for _, rule := range completionExclusions() {
+		if rule.option != flag {
+			continue
+		}
+		var conflicts []string
+		for _, other := range rule.hides {
+			if slices.Contains(options, other) {
+				conflicts = append(conflicts, other)
+			}
+		}
+		slices.Sort(conflicts)
+		return conflicts
+	}
+	return nil
+}
+
 type flagTopic struct{ flag, note string }
 
 type flagDescription struct {
@@ -98,18 +138,32 @@ type flagDescription struct {
 	Commands    []string `json:"commands"`
 	TakesValue  bool     `json:"takes_value"`
 	ValueHint   string   `json:"value_hint,omitempty"`
+	Conflicts   []string `json:"conflicts,omitempty"`
+	Condition   string   `json:"condition,omitempty"`
 }
 
 func (cli commandHost) printFlagGuide(words []string, export bool) int {
+	terms, scopes := splitHelpSelectors(words, "")
+	var scopedOptions []string
 	// Match before grouping so a command term narrows the displayed scope.
 	topics := make(map[flagTopic][]string)
 	for _, command := range slices.Sorted(maps.Keys(commandSummaries)) {
-		for _, flag := range synopsisTokens(usageText[command]) {
+		if len(scopes) > 0 {
+			selector := commandSelector(command)
+			if slices.ContainsFunc(scopes, func(s string) bool { return s != selector }) {
+				continue
+			}
+		}
+		options := synopsisTokens(usageText[command])
+		if len(scopes) > 0 {
+			scopedOptions = options
+		}
+		for _, flag := range options {
 			if !strings.HasPrefix(flag, "--") {
 				continue
 			}
 			note := flagNote(command, flag)
-			if len(words) == 0 || matchesHelp(words, command+" "+flag+" "+note, flag) {
+			if len(terms) == 0 || matchesHelp(terms, command+" "+flag+" "+note, flag) {
 				topic := flagTopic{flag, note}
 				topics[topic] = append(topics[topic], command)
 			}
@@ -135,14 +189,26 @@ func (cli commandHost) printFlagGuide(words []string, export bool) int {
 	for _, topic := range slices.SortedFunc(maps.Keys(topics), func(a, b flagTopic) int {
 		return cmp.Or(cmp.Compare(a.flag, b.flag), cmp.Compare(a.note, b.note))
 	}) {
+		commands := topics[topic]
+		var conflicts []string
+		var condition string
+		if len(scopes) > 0 {
+			conflicts = flagConflicts(commands[0], topic.flag, scopedOptions)
+			condition = flagConditions[commands[0]+" "+topic.flag]
+		}
 		if export {
-			commands := topics[topic]
 			hint := flagValueHint(commands[0], strings.TrimPrefix(topic.flag, "--"))
-			rows = append(rows, flagDescription{Flag: topic.flag, Description: topic.note, Commands: commands, TakesValue: valueOptions[commands[0]+" "+topic.flag], ValueHint: hint})
+			rows = append(rows, flagDescription{Flag: topic.flag, Description: topic.note, Commands: commands, TakesValue: valueOptions[commands[0]+" "+topic.flag], ValueHint: hint, Conflicts: conflicts, Condition: condition})
 			continue
 		}
-		if _, err := fmt.Fprintf(out, "%s  %s\n  %s\n", topic.flag, topic.note, strings.Join(topics[topic], ", ")); err != nil {
+		if _, err := fmt.Fprintf(out, "%s  %s\n  %s\n", topic.flag, topic.note, strings.Join(commands, ", ")); err != nil {
 			break
+		}
+		if len(conflicts) > 0 {
+			fmt.Fprintln(out, "  Conflicts with", strings.Join(conflicts, ", "))
+		}
+		if condition != "" {
+			fmt.Fprintln(out, "  "+condition)
 		}
 	}
 	if export {

@@ -209,3 +209,45 @@ func TestHelpDirectory(t *testing.T) {
 		t.Error("wrong no-match output")
 	}
 }
+
+func TestScopedFlagGuide(t *testing.T) {
+	query := func(terms ...string) []flagDescription {
+		t.Helper()
+		code, out, diag := runForTest(t, append([]string{"help", "--json-flags"}, terms...), "")
+		var rows []flagDescription
+		if code != 0 || diag != "" || json.Unmarshal([]byte(out), &rows) != nil {
+			t.Fatalf("%v: %d %q %q", terms, code, out, diag)
+		}
+		return rows
+	}
+	for _, row := range query() {
+		if row.Conflicts != nil || row.Condition != "" {
+			t.Fatal(row)
+		}
+	}
+	for command := range commandSummaries {
+		byFlag := map[string]flagDescription{}
+		for _, row := range query(commandSelector(command)) {
+			if !slices.Equal(row.Commands, []string{command}) || !slices.IsSorted(row.Conflicts) {
+				t.Error(row)
+			}
+			byFlag[row.Flag] = row
+		}
+		for flag, row := range byFlag {
+			for _, other := range row.Conflicts {
+				if flag == other || !slices.Contains(byFlag[other].Conflicts, flag) {
+					t.Error(command, flag, other)
+				}
+			}
+		}
+	}
+	if rows := query("CMD.QUEUE", "--jsonl"); len(rows) != 1 || !slices.Equal(rows[0].Conflicts, []string{"--count", "--header", "--json", "--plain"}) {
+		t.Error(rows)
+	}
+	if rows := query("cmd.local.status", "--plain"); len(rows) != 1 || len(rows[0].Conflicts) > 0 || !strings.Contains(rows[0].Condition, "precedence") {
+		t.Error(rows)
+	}
+	if rows := query("cmd.queue", "cmd.queue.shows"); len(rows) != 0 {
+		t.Error(rows)
+	}
+}

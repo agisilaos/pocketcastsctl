@@ -112,7 +112,7 @@ func commandSelector(command string) string {
 
 func splitHelpSelectors(words []string, fieldPrefix string) (terms, selectors []string) {
 	for _, word := range words {
-		if strings.HasPrefix(word, "cmd.") || strings.HasPrefix(word, fieldPrefix) {
+		if strings.HasPrefix(word, "cmd.") || (fieldPrefix != "" && strings.HasPrefix(word, fieldPrefix)) {
 			selectors = append(selectors, word)
 		} else {
 			terms = append(terms, word)

@@ -32,8 +32,26 @@ Use `pocketcastsctl help play` for one command's syntax.
 Use `pocketcastsctl help --flags` to compare flag meanings across canonical
 commands. Search by description, command words or one exact flag name.
 For example, `pocketcastsctl help --flags --force` groups
-commands where the flag has the same effect. For combinations of flags
-on one command, use `help --list`.
+commands where the flag has the same effect. `help --list` finds commands
+that offer multiple flags, even when those flags cannot be combined.
+
+Use `cmd.` and the exact command path, with dots between words, to check
+one command. For example, `cmd.queue` excludes subcommands.
+
+```bash
+pocketcastsctl help --flags cmd.queue --jsonl
+pocketcastsctl help --flags cmd.pick --from-start
+pocketcastsctl help --json-flags cmd.queue.shows |
+  jq -r '.[] | [.flag, ((.conflicts // []) | join(" "))] | @tsv'
+```
+
+An exact lookup includes `conflicts` when another active flag is incompatible
+and `condition` for selected prerequisites, value rules and precedence.
+For example, `pick --from-start` requires `--local`, while `local status`
+accepts both `--json` and `--plain` and uses JSON. The list describes
+pairwise exclusions from shell completion. Missing conflicts do not guarantee
+a valid invocation. Check values and required arguments separately. Search
+one flag at a time. These lookups never run the target command.
 
 Run `pocketcastsctl help --examples` for annotated commands. Narrow the
 results with `pocketcastsctl help --examples queue --dry-run` or

@@ -73,20 +73,30 @@ func helpCompletion() completionCommand {
 	root := branch("", "help")
 	// A directory query treats options as literal search terms.
 	terms := slices.Clone(children[""])
+	var scopes []string
 	for name := range commandSummaries {
+		hasFlags := false
 		for _, token := range synopsisTokens(usageText[name]) {
 			if strings.HasPrefix(token, "--") {
 				terms = append(terms, token)
+				hasFlags = true
 			}
+		}
+		if hasFlags {
+			scopes = append(scopes, commandSelector(name))
 		}
 	}
 	slices.Sort(terms)
 	terms = slices.Compact(terms)
+	flagTerms := slices.Concat(terms, scopes)
+	slices.Sort(flagTerms)
 	// Both output modes search the same catalog. Share the read-only terms.
 	layouts, examples, fields := layoutTerms(), exampleTerms(), fieldTerms()
 	for _, mode := range helpListModes {
 		values := terms
 		switch mode {
+		case "--flags", "--json-flags":
+			values = flagTerms
 		case "--layout", "--json-layout":
 			values = layouts
 		case "--examples", "--json-examples":
@@ -298,11 +308,54 @@ func completionExclusions() []exclusion {
 	}
 }
 
+// Only group identical resolver data. Keep the actual command path for
+// parsing, exclusions and descriptions, including shortcut-specific hints.
+type completionCase struct {
+	paths, children, options, valueOptions, values []string
+	afterArguments                                 bool
+}
+
+func completionCases(tree completionCommand) (commands, choices []completionCase) {
+	walkCompletion(tree, "", func(node completionCommand, path string) {
+		children, options, valueOptions := node.completionTokens()
+		i := slices.IndexFunc(commands, func(c completionCase) bool {
+			return c.afterArguments == node.flagsAfterArguments &&
+				slices.Equal(c.children, children) && slices.Equal(c.options, options) &&
+				slices.Equal(c.valueOptions, valueOptions) && slices.Equal(c.values, node.values)
+		})
+		if i < 0 {
+			commands = append(commands, completionCase{children: children, options: options, valueOptions: valueOptions, values: node.values, afterArguments: node.flagsAfterArguments})
+			i = len(commands) - 1
+		}
+		commands[i].paths = append(commands[i].paths, path)
+		for _, opt := range node.options {
+			if len(opt.values) == 0 {
+				continue
+			}
+			j := slices.IndexFunc(choices, func(c completionCase) bool { return slices.Equal(c.values, opt.values) })
+			if j < 0 {
+				choices = append(choices, completionCase{values: opt.values})
+				j = len(choices) - 1
+			}
+			choices[j].paths = append(choices[j].paths, path+"|--"+opt.name)
+		}
+	})
+	return commands, choices
+}
+
+func arrayPatterns(paths []string) string {
+	quoted := make([]string, len(paths))
+	for i, path := range paths {
+		quoted[i] = completionQuote(path)
+	}
+	return strings.Join(quoted, "|")
+}
+
 // Both array-based shells use the same resolver. The small adapters below
 // handle their different word indexing and candidate-registration APIs.
 func renderArrayCompletion(tree completionCommand, header, emit, adapter string) string {
 	var b, choices strings.Builder
-	b.Grow(36<<10 + len(emit) + len(adapter))
+	b.Grow(26<<10 + len(emit) + len(adapter))
 	b.WriteString(header)
 	b.WriteString(`_pocketcastsctl_unquote() {
   local part="$1" prefix='' quote
@@ -335,15 +388,13 @@ _pocketcastsctl_candidates() {
   for word in "$@" ''; do
     case "$command_path" in
 `)
-	walkCompletion(tree, "", func(node completionCommand, path string) {
-		children, options, valueOptions := node.completionTokens()
-		fmt.Fprintf(&b, "      %s) children=(%s); option_names=(%s); value_options=(%s); values=(%s); after_arguments=%d ;;\n", completionQuote(path), completionWords(children, completionQuote), completionWords(options, completionQuote), completionWords(valueOptions, completionQuote), completionWords(node.values, completionQuote), completionBool(node.flagsAfterArguments))
-		for _, option := range node.options {
-			if len(option.values) > 0 {
-				fmt.Fprintf(&choices, "      %s) choices=(%s) ;;\n", completionQuote(path+"|--"+option.name), completionWords(option.values, completionQuote))
-			}
-		}
-	})
+	commands, values := completionCases(tree)
+	for _, group := range commands {
+		fmt.Fprintf(&b, "      %s) children=(%s); option_names=(%s); value_options=(%s); values=(%s); after_arguments=%d ;;\n", arrayPatterns(group.paths), completionWords(group.children, completionQuote), completionWords(group.options, completionQuote), completionWords(group.valueOptions, completionQuote), completionWords(group.values, completionQuote), completionBool(group.afterArguments))
+	}
+	for _, group := range values {
+		fmt.Fprintf(&choices, "      %s) choices=(%s) ;;\n", arrayPatterns(group.paths), completionWords(group.values, completionQuote))
+	}
 	b.WriteString(`      *) return ;;
     esac
     # Process one final iteration to load the current path's metadata.
@@ -461,7 +512,7 @@ _pocketcastsctl_candidates() {
 func renderFishCompletion(tree completionCommand, codes doctorCatalog) string {
 	var b, choices strings.Builder
 	descriptions := fishDescriptions(tree, codes)
-	b.Grow(44<<10 + len(descriptions))
+	b.Grow(31<<10 + len(descriptions))
 	b.WriteString(`function __pocketcastsctl_candidates
     set -l tokens (commandline -opc)
     set -e tokens[1]
@@ -490,15 +541,13 @@ func renderFishCompletion(tree completionCommand, codes doctorCatalog) string {
     for word in $tokens ''
         switch $command_path
 `)
-	walkCompletion(tree, "", func(node completionCommand, path string) {
-		children, options, valueOptions := node.completionTokens()
-		fmt.Fprintf(&b, "            case %s\n                set children %s\n                set option_names %s\n                set value_options %s\n                set values %s\n                set after_arguments %d\n", completionFishQuote(path), completionWords(children, completionFishQuote), completionWords(options, completionFishQuote), completionWords(valueOptions, completionFishQuote), completionWords(node.values, completionFishQuote), completionBool(node.flagsAfterArguments))
-		for _, option := range node.options {
-			if len(option.values) > 0 {
-				fmt.Fprintf(&choices, "            case %s\n                set choices %s\n", completionFishQuote(path+"|--"+option.name), completionWords(option.values, completionFishQuote))
-			}
-		}
-	})
+	commands, values := completionCases(tree)
+	for _, group := range commands {
+		fmt.Fprintf(&b, "            case %s\n                set children %s\n                set option_names %s\n                set value_options %s\n                set values %s\n                set after_arguments %d\n", completionWords(group.paths, completionFishQuote), completionWords(group.children, completionFishQuote), completionWords(group.options, completionFishQuote), completionWords(group.valueOptions, completionFishQuote), completionWords(group.values, completionFishQuote), completionBool(group.afterArguments))
+	}
+	for _, group := range values {
+		fmt.Fprintf(&choices, "            case %s\n                set choices %s\n", completionWords(group.paths, completionFishQuote), completionWords(group.values, completionFishQuote))
+	}
 	b.WriteString(`            case '*'
                 return
         end

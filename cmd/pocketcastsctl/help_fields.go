@@ -57,6 +57,8 @@ var fieldGuide = []fieldSection{
 		{".[].description", "string", "Effect of the option within this group of commands."},
 		{".[].commands", "array", "Sorted canonical commands matching this flag meaning and the current search."},
 		{".[].takes_value", "boolean", "True if the option expects an argument. Boolean switches can stand alone."},
+		{".[].conflicts", "array?", "With an exact cmd. selector, other active flags excluded by this command. Value-dependent rules can still apply."},
+		{".[].condition", "string?", "Additional usage guidance for an exact command search, including prerequisites and output precedence."},
 		{".[].value_hint", "string?", "Human guidance on supplying an argument, absent for switches."},
 	}},
 	{commands: []string{"help"}, modifier: "--json-examples", fields: []jsonField{
