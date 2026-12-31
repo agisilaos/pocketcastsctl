@@ -16,7 +16,8 @@
 
   const entry = typeof navigation !== "undefined" && navigation.currentEntry;
   const origin = typeof performance !== "undefined" && performance.timeOrigin;
-  const documentID = entry && entry.id || (!requireNavigation && origin ? String(origin) : "");
+  // A reload can preserve the history entry while replacing the document.
+  const documentID = entry && entry.id ? entry.id + ":" + origin : (!requireNavigation && origin ? String(origin) : "");
   const onTarget = episode(location.href) === id;
   if (verify) {
     const player = document.querySelector(".player-controls");

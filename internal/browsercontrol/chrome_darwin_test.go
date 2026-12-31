@@ -86,6 +86,23 @@ func TestChromeEvents(t *testing.T) {
 	}
 }
 
+func TestChromeReusesExactPlaybackURL(t *testing.T) {
+	a := *loadEvents()
+	const url = "https://pocketcasts.com/podcast/show/id/test/episode"
+	calls := 0
+	a.send = func(event, reply *descriptor, mode int32, ticks int64) int32 {
+		calls++
+		if calls > 1 {
+			t.Fatal("reloaded the selected episode")
+		}
+		return a.build(fourCC("aevt"), fourCC("ansr"), fourCC("bund"), "test", 4, -1, 0, reply, 0, `'----':[[{'URL ':TEXT("`+url+`"),'ID  ':TEXT("7")}]]`)
+	}
+	result := a.chrome(t.Context(), browserRequest{op: navigate, needle: "pocketcasts.com", payload: url})
+	if !result.handled || result.err != nil || result.value != "7" || calls != 1 {
+		t.Fatalf("unexpected result %+v", result)
+	}
+}
+
 func TestChromeCancellationBeforeSend(t *testing.T) {
 	a := *loadEvents()
 	a.send = func(*descriptor, *descriptor, int32, int64) int32 { t.Fatal("sent after cancellation"); return 0 }

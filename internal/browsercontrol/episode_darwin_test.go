@@ -41,6 +41,7 @@ exec /usr/bin/osascript -l JavaScript -e "$page" -e "$5"
 	}
 	page := func(url, active, doc string) string {
 		return `var location={href:"` + url + `"}, navigation={currentEntry:{id:"` + doc + `"}};
+const performance = {timeOrigin:1000};
 const media = {paused:false, readyState:4, currentTime:12, duration:90};
 const play = {
   getAttribute: name => name === "aria-label" ? "Play episode" : null,
@@ -112,6 +113,7 @@ play.getAttribute=name=>name==="data-kind"?"primary":null;
 		{"ambiguous buttons", canonical, "buttons.push(play);", "", "C"},
 		{"wrong player after click", canonical, "", "link.href='" + player + other + "';", "CVV"},
 		{"paused", canonical, "", "media.paused=true;", "CVV"},
+		{"reload with same history entry", canonical, current, "performance.timeOrigin=2000;", "CV"},
 		{"changed document", canonical, "", "navigation.currentEntry.id='second';", "CV"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

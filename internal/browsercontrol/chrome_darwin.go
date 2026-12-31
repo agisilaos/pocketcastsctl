@@ -175,6 +175,10 @@ func (a *eventAPI) chrome(ctx context.Context, r browserRequest) chromeResponse 
 	var reply descriptor
 	defer a.dispose(&reply)
 	if r.op == navigate {
+		// Setting the same URL reloads Chrome and can discard a click on the outgoing page.
+		if tab.url == r.payload {
+			return chromeResponse{strconv.Itoa(tab.id), nil, true}
+		}
 		property := `'obj '{want:type(prop),form:enum(prop),seld:type('URL '),from:` + target + "}"
 		err := a.exchange(ctx, "core", "setd", property, eventParam{"data", "utf8", []byte(r.payload)}, &reply)
 		return chromeResponse{strconv.Itoa(tab.id), err, true}

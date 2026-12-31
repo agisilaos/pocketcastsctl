@@ -137,7 +137,7 @@ When a Chrome read finds no matching tab, the CLI checks again briefly. Two iden
 
 Before opening an episode, `pc web play` and `pc web continue` send its ID to `pca.st` in an anonymous HEAD request. The CLI checks the returned Pocket Casts page against the episode ID and any known podcast ID before navigating. If the link is missing or cannot be verified, the tab stays unchanged. Episodes marked private skip the lookup and cannot start this way. Use `--dry-run` to preview without looking up the link or controlling the browser.
 
-After navigation, the CLI allows up to ten seconds to start and confirm playback. On the current Web Player page it matches the main heading to the selected title and checks the episode and podcast IDs in a direct link or transcript link. It uses the “Play episode” button beside the title and checks that the player is playing that episode. It never opens the transcript or uses the global Play button to start a selection. Native Chrome also checks the tab ID.
+After navigation, the CLI allows up to ten seconds to start and confirm playback. On the current Web Player page it matches the main heading to the selected title and checks the episode and podcast IDs in a direct link or transcript link. It uses the “Play episode” button beside the title and checks that the player is playing that episode. It never opens the transcript or uses the global Play button to start a selection. Native Chrome checks the tab ID and reuses the selected tab without reloading when its URL already matches the episode.
 
 If the CLI cannot confirm playback, check `pc web status` before retrying. The click may have succeeded. To resume the episode already loaded in the player, use `pc web resume`.
 
