@@ -20,7 +20,8 @@ preview commands, `cmd.queue.` for queue subcommands or `column.` for
 explicitly selected columns. Regenerate installed scripts to see new terms.
 
 After `help --layout ` or `help --json-layout `, Tab suggests command words,
-formats, field names and layout options. Type `queue --columns ` and press
+formats, field names and layout options. Complete `cmd.` for exact commands,
+`key.` for exact labels or `--json` to find jq filters. Type `queue --columns ` and press
 Tab for a first column name. Continue without spaces after each comma.
 For example, Tab expands `queue --plain --columns title,uu` to
 `queue --plain --columns title,uuid`. It also works with

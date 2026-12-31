@@ -106,6 +106,21 @@ func matchesHelp(words []string, summary, syntax string) bool {
 	return true
 }
 
+func commandSelector(command string) string {
+	return "cmd." + strings.ReplaceAll(command, " ", ".")
+}
+
+func splitHelpSelectors(words []string, fieldPrefix string) (terms, selectors []string) {
+	for _, word := range words {
+		if strings.HasPrefix(word, "cmd.") || strings.HasPrefix(word, fieldPrefix) {
+			selectors = append(selectors, word)
+		} else {
+			terms = append(terms, word)
+		}
+	}
+	return terms, selectors
+}
+
 func searchWords(args []string) ([]string, bool) {
 	words := strings.Fields(strings.ToLower(strings.Join(args, " ")))
 	return words, len(args) == 0 || len(words) > 0

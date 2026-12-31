@@ -138,11 +138,56 @@ func plainLayouts() []plainSection {
 	return sections
 }
 
+// jsonFilter projects the corresponding raw value, before plain formatting.
+// An empty filter means the display field has no direct JSON counterpart.
+func (section plainSection) jsonFilter(command, name string) string {
+	switch command {
+	case "queue":
+		switch name {
+		case "title", "uuid", "podcast", "published":
+			return ".[]." + name
+		}
+		return ""
+	case "queue shows", "config sources", "help":
+		return ".[]." + name
+	case "doctor":
+		return ".checks[]." + name
+	case "doctor explain":
+		if section.modifier == "--list" {
+			return ".[]." + name
+		}
+		if name == "hint" {
+			return ".fix"
+		}
+	case "setup":
+		if field, ok := strings.CutPrefix(name, "step_N_"); ok {
+			return ".steps[]." + field
+		}
+		if name == "next_N" {
+			return ".next[]?"
+		}
+	case "now":
+		switch name {
+		case "generated_at":
+			return ".generated_at"
+		case "queue_in_progress":
+			return ".queue.in_progress_count"
+		case "auth_present":
+			return ".auth.authorization_present"
+		case "action_N":
+			return ".actions[]?"
+		}
+		return "." + strings.Replace(name, "_", ".", 1)
+	}
+	return "." + name
+}
+
 type layoutEntry struct {
 	Command     string   `json:"command"`
 	Options     []string `json:"options"`
 	Format      string   `json:"format"`
 	Name        string   `json:"name"`
+	JQ          string   `json:"jq,omitempty"`
 	ValueType   string   `json:"value_type,omitempty"`
 	Position    int      `json:"position,omitempty"`
 	Description string   `json:"description"`
@@ -151,6 +196,11 @@ type layoutEntry struct {
 func layoutMatches(words []string) []layoutEntry {
 	rows := make([]layoutEntry, 0)
 	jsonl := slices.Contains(words, "--jsonl")
+	withJQ := slices.Contains(words, "--json")
+	if withJQ && jsonl {
+		return rows
+	}
+	terms, selectors := splitHelpSelectors(words, "key.")
 	for _, section := range plainLayouts() {
 		if jsonl && section.kind != "table" {
 			continue
@@ -164,17 +214,34 @@ func layoutMatches(words []string) []layoutEntry {
 			modes = "--jsonl --columns"
 			options = []string{"--jsonl"}
 		}
+		if withJQ {
+			modes += " --json"
+		}
 		for _, cmd := range section.commands {
+			commandTerm := commandSelector(cmd)
+		fields:
 			for i, field := range section.fields {
+				for _, selector := range selectors {
+					if selector != commandTerm && selector != "key."+strings.ToLower(field.name) {
+						continue fields
+					}
+				}
+				jq := ""
+				if withJQ {
+					jq = section.jsonFilter(cmd, field.name)
+					if jq == "" {
+						continue
+					}
+				}
 				kind, valueType := section.kind, ""
 				if jsonl {
 					kind = "jsonl"
 					valueType = columnType(cmd, field.name)
 				}
-				if len(words) > 0 && !matchesHelp(words, cmd+" "+kind+" "+field.name+" "+field.note+" "+valueType, modes) {
+				if len(terms) > 0 && !matchesHelp(terms, cmd+" "+kind+" "+field.name+" "+field.note+" "+valueType+" "+jq, modes) {
 					continue
 				}
-				entry := layoutEntry{Command: cmd, Options: options, Format: kind, ValueType: valueType, Name: field.name, Description: field.note}
+				entry := layoutEntry{JQ: jq, Command: cmd, Options: options, Format: kind, ValueType: valueType, Name: field.name, Description: field.note}
 				if section.kind == "row" || section.kind == "table" && i < plainTables[cmd].defaults {
 					entry.Position = i + 1
 				}
@@ -216,6 +283,9 @@ func (cli commandHost) printLayouts(words []string, export bool) int {
 		} else if row.Format == "table" || row.Format == "jsonl" {
 			name += " (opt-in)"
 		}
+		if row.JQ != "" {
+			name += " → " + row.JQ
+		}
 		if _, err := fmt.Fprintf(out, "  %-26s %s\n", name, row.Description); err != nil {
 			break
 		}
@@ -224,15 +294,16 @@ func (cli commandHost) printLayouts(words []string, export bool) int {
 }
 
 func layoutTerms() []string {
-	terms := []string{"--jsonl", "--plain", "--columns", "--header"}
+	terms := []string{"--json", "--jsonl", "--plain", "--columns", "--header"}
 	for _, section := range plainLayouts() {
 		terms = append(terms, section.kind)
 		terms = append(terms, strings.Fields(section.modifier)...)
 		for _, name := range section.commands {
+			terms = append(terms, commandSelector(name))
 			terms = append(terms, strings.Fields(name)...)
 		}
 		for _, field := range section.fields {
-			terms = append(terms, field.name)
+			terms = append(terms, field.name, "key."+field.name)
 		}
 	}
 	slices.Sort(terms)

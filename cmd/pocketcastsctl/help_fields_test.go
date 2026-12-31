@@ -114,3 +114,51 @@ func collectJSONFields(typ reflect.Type, prefix string, fields map[string]string
 		}
 	}
 }
+
+func TestLayoutJSONFilters(t *testing.T) {
+	for _, row := range layoutMatches([]string{"--json"}) {
+		path := strings.TrimSuffix(row.JQ, "[]?")
+		known := false
+		for _, section := range fieldGuide {
+			if !slices.Contains(section.commands, row.Command) {
+				continue
+			}
+			if row.Command == "help" && section.modifier != "--json" {
+				continue
+			}
+			if row.Command == "doctor explain" && slices.Contains(row.Options, "--list") != (section.modifier == "--list") {
+				continue
+			}
+			for _, f := range section.fields {
+				if f.path == path {
+					known = true
+				}
+			}
+		}
+		if !known && slices.Contains([]string{"auth login", "auth logout", "auth refresh", "auth import-browser"}, row.Command) {
+			fields := map[string]string{}
+			collectJSONFields(reflect.TypeFor[authErrorReport](), "", fields)
+			_, known = fields[path]
+		}
+		if !known {
+			t.Errorf("unknown JSON path %+v", row)
+		}
+	}
+	for query, want := range map[string]string{
+		"cmd.queue key.title":              ".[].title",
+		"cmd.queue key.id":                 "",
+		"cmd.now key.auth_present":         ".auth.authorization_present",
+		"cmd.now .queue.in_progress_count": ".queue.in_progress_count",
+		"cmd.doctor.explain key.hint":      ".fix",
+		"cmd.setup key.step_n_hint":        ".steps[].hint",
+		"--jsonl":                          "",
+	} {
+		got := layoutMatches(strings.Fields("--json " + query))
+		if want == "" && len(got) == 0 {
+			continue
+		}
+		if len(got) != 1 || got[0].JQ != want {
+			t.Errorf("%s: %+v", query, got)
+		}
+	}
+}

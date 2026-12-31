@@ -172,7 +172,7 @@ func (ex helpExample) selectors() []string {
 			command += " " + args[1]
 		}
 	}
-	terms := []string{"cmd." + strings.ReplaceAll(command, " ", ".")}
+	terms := []string{commandSelector(command)}
 	if _, ok := plainTables[command]; ok {
 		if i := slices.Index(args, "--columns"); i >= 0 && i+1 < len(args) {
 			for column := range strings.SplitSeq(args[i+1], ",") {
@@ -201,14 +201,7 @@ type exampleDescription struct {
 }
 
 func (cli commandHost) printExamples(words []string, export bool) int {
-	var selectors, terms []string
-	for _, term := range words {
-		if strings.HasPrefix(term, "cmd.") || strings.HasPrefix(term, "column.") {
-			selectors = append(selectors, term)
-		} else {
-			terms = append(terms, term)
-		}
-	}
+	terms, selectors := splitHelpSelectors(words, "column.")
 	rows := make([]exampleDescription, 0)
 	out := cli.checkedStdout()
 	found := false

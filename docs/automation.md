@@ -298,6 +298,33 @@ Check the exit code before parsing. For example, `web status --plain`
 prints just the state, while `--details` switches to keyed lines. A usage
 error may exit before any report is available.
 
+### Find the JSON equivalent of a plain field
+
+Add `--json` to a layout search to show the matching jq filters. Use
+`cmd.queue` to exclude subcommands or `cmd.queue.shows` to select one.
+`key.id` matches the exact layout label and excludes `uuid`. For numbered
+keys use the pattern, such as `key.step_N_hint`. Searches ignore case.
+
+```bash
+pocketcastsctl help --layout --json cmd.now key.queue_in_progress
+pocketcastsctl help --layout --json .checks
+pocketcastsctl help --json-layout --json cmd.queue.shows |
+  jq -r '.[] | [.name, .jq] | @tsv'
+```
+
+For example, `queue_in_progress` comes from `.queue.in_progress_count`.
+The exported `jq` field appears only in this lookup. `options` still
+describes the plain layout. Use the filter on the corresponding `--json`
+report in place of parsing plain text. Keep the same report variant,
+such as `doctor explain --list`. The lookup runs offline without jq.
+
+Raw values can differ from formatted text. Missing keys can yield `null`,
+and array filters can return multiple values or none. Check the command
+exit code and distinguish error reports from success reports. Fields
+without a direct equivalent, such as queue position and shortened ID,
+are omitted. Search with `--jsonl` separately for selectable JSON Lines
+columns. Combining both format searches returns no matches.
+
 ## Export JSON Lines
 
 Use `help --layout --jsonl` for the supported reports, including
