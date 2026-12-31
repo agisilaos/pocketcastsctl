@@ -18,7 +18,7 @@ func fieldValues(report, path string) []fieldValue {
 			{"playing", "The Web Player reports active playback."},
 			{"paused", "The episode is loaded and paused."},
 			{"loading", "Playback is requested but the player is seeking or waiting for media."},
-			{"transition", "The current media ended. Check again before acting on the title."},
+			{"transition", "Media ended or the player shows episode details without attached audio. Check again before acting on the title."},
 			{"no_episode", "No current episode was detected."},
 			{"unknown", "Playback could not be determined. Check for a lookup error."},
 		}
