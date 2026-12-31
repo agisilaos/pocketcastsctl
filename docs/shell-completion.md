@@ -25,6 +25,20 @@ flags and exact selectors from the examples. Try `help --examples --dr` for
 preview commands, `cmd.queue.` for queue subcommands or `column.` for
 explicitly selected columns. Regenerate installed scripts to see new terms.
 
+Zsh and Fish show command summaries beside `cmd.` and explain
+`column.` choices in example searches. In `help --fields ` and
+`help --json-fields `, `key.` hints name the reports containing each
+field. Type `guard.` for [jq checks](automation.md#check-report-shapes-with-jq)
+in field or layout searches. Only field searches offer `guard.required`
+and `guard.optional`.
+
+After `help --schema `, `help --jq-errors `, `help --python ` or
+`help --typescript `, complete `cmd.` to
+[validate a whole report](automation.md#validate-a-whole-report) or
+[generate types](automation.md#generate-python-and-typescript-types).
+Suggestions cover all reports. Only queue listings and show groups
+accept `--jsonl` and `key.` column selections.
+
 After `help --layout ` or `help --json-layout `, Tab suggests command words,
 formats, field names and layout options. Complete `cmd.` for exact commands,
 `key.` for exact labels or `--json` to find jq filters. In Zsh and Fish, each

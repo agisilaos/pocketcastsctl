@@ -14,6 +14,9 @@ var planSelectorNotes = map[string]string{
 }
 
 var fieldSelectorNotes = map[string]string{
+	"guard.all":                        "Generate jq type checks for complete reports.",
+	"guard.required":                   "Check keys required when their parent is present.",
+	"guard.optional":                   "Check optional keys when supplied.",
 	"--json":                           "Fields in ordinary JSON reports, including the command directory.",
 	"--json-examples":                  "Task descriptions and literal argument arrays.",
 	"--json-fields":                    "Metadata about jq paths, types, recipes and examples.",

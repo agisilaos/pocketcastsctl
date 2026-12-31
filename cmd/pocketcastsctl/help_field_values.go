@@ -173,9 +173,9 @@ func (section fieldSection) reportName() string {
 }
 
 type fieldQuery struct {
-	terms, flags                              []string
-	command, key, value, recipe, kind, sample string
-	invalid                                   bool
+	terms, flags                                     []string
+	command, key, value, recipe, kind, sample, guard string
+	invalid                                          bool
 }
 
 func parseFieldQuery(words []string) fieldQuery {
@@ -196,6 +196,8 @@ func parseFieldQuery(words []string) fieldQuery {
 			dest = &q.command
 		case "key":
 			dest = &q.key
+		case "guard":
+			dest = &q.guard
 		case "sample":
 			dest = &q.sample
 		case "jq":
@@ -213,6 +215,11 @@ func parseFieldQuery(words []string) fieldQuery {
 			break
 		}
 		*dest = value
+	}
+	switch q.guard {
+	case "", "all", "required", "optional":
+	default:
+		q.invalid = true
 	}
 	if q.sample != "" && q.recipe == "" {
 		q.recipe = "all"

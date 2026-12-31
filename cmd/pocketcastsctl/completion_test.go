@@ -248,7 +248,13 @@ func TestCompletionValuesAndScope(t *testing.T) {
 		{"unknown option assignment", []string{"play"}, "--wat=", nil},
 		{"free text assignment", []string{"queue"}, "--search=", nil},
 		{"explicit empty field still conflicts", []string{"queue", "add", "--url="}, "--ep", nil},
-		{"directory modes", []string{"help"}, "--", []string{"--list", "--plain", "--json", "--examples", "--flags", "--fields", "--json-fields", "--json-flags", "--json-examples", "--layout", "--json-layout"}},
+		{"directory modes", []string{"help"}, "--", []string{"--list", "--plain", "--json", "--examples", "--flags", "--fields", "--json-fields", "--json-flags", "--json-examples", "--layout", "--json-layout", "--schema", "--jq-errors", "--typescript", "--python"}},
+		{"schema command", []string{"help", "--schema"}, "cmd.queue.sh", []string{"cmd.queue.shows"}},
+		{"python report", []string{"help", "--python"}, "cmd.config.s", []string{"cmd.config.show", "cmd.config.sources"}},
+		{"typescript column", []string{"help", "--typescript"}, "key.saved_", []string{"key.saved_seconds"}},
+		{"diagnostic column", []string{"help", "--jq-errors"}, "key.saved_", []string{"key.saved_seconds"}},
+		{"field guards", []string{"help", "--fields"}, "guard.", []string{"guard.all", "guard.optional", "guard.required"}},
+		{"column guards", []string{"help", "--json-layout"}, "guard.", []string{"guard.all"}},
 		{"field option", []string{"help", "--fields"}, "--l", []string{"--list"}},
 		{"layout exact key", []string{"help", "--layout"}, "key.queue_in", []string{"key.queue_in_progress"}},
 		{"layout command", []string{"help", "--json-layout"}, "cmd.queue.sh", []string{"cmd.queue.shows"}},
@@ -519,7 +525,7 @@ func TestHelpSelectorDescriptions(t *testing.T) {
 			for _, word := range node.values {
 				prefix, _, _ := strings.Cut(word, ".")
 				switch prefix {
-				case "value", "type", "sample", "jq", "plan":
+				case "value", "type", "sample", "jq", "plan", "column", "guard":
 					if strings.Contains(word, ".") && table.notes[word] == "" {
 						t.Errorf("%s: missing %s", path, word)
 					}
@@ -536,6 +542,10 @@ func TestZshHelpSelectorDescriptions(t *testing.T) {
 	cli := newInvocation("pocketcastsctl")
 	zsh, script := cli.completionShell(t, "zsh")
 	for _, tc := range []struct{ mode, word, note string }{
+		{"--fields", "key.token_seconds_remaining", "In auth status."},
+		{"--json-examples", "column.position", "Original one-based"},
+		{"--json-flags", "cmd.queue.rm", "Choose an episode"},
+		{"--layout", "guard.all", "Check selected"},
 		{"--fields", "value.empty", "A confirmed empty queue"},
 		{"--json-fields", "sample.none", "Examples that emit no row"},
 		{"--plain", "plan.queue", "Review Up Next"},

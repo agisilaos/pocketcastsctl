@@ -93,6 +93,7 @@ func helpCompletion() completionCommand {
 	slices.Sort(flagTerms)
 	// Both output modes search the same catalog. Share the read-only terms.
 	layouts, examples, fields := layoutTerms(), exampleTerms(), fieldTerms()
+	contracts := contractTerms()
 	for _, mode := range helpListModes {
 		values := directory
 		switch mode {
@@ -104,6 +105,10 @@ func helpCompletion() completionCommand {
 			values = examples
 		case "--fields", "--json-fields":
 			values = fields
+		default:
+			if slices.Contains(contractModes, mode) {
+				values = contracts
+			}
 		}
 		root.children = append(root.children, completionCommand{name: mode, values: values})
 	}

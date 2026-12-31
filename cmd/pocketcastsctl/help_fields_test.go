@@ -43,7 +43,7 @@ func TestHelpFieldTypes(t *testing.T) {
 	}
 	for name, report := range reports {
 		want := map[string]string{}
-		collectJSONFields(reflect.TypeOf(report), "", want)
+		collectJSONFields(t, reflect.TypeOf(report), "", want)
 		got := map[string]string{}
 		for _, section := range fieldGuide {
 			for _, cmd := range section.commands {
@@ -73,7 +73,7 @@ func TestHelpFieldTypes(t *testing.T) {
 }
 
 // Follow embedded structs and the slice paths used by this guide.
-func collectJSONFields(typ reflect.Type, prefix string, fields map[string]string) {
+func collectJSONFields(t *testing.T, typ reflect.Type, prefix string, fields map[string]string) {
 	if typ.Kind() == reflect.Slice {
 		prefix = ".[]"
 		typ = typ.Elem()
@@ -84,7 +84,7 @@ func collectJSONFields(typ reflect.Type, prefix string, fields map[string]string
 			continue
 		}
 		if f.Anonymous {
-			collectJSONFields(f.Type, prefix, fields)
+			collectJSONFields(t, f.Type, prefix, fields)
 			continue
 		}
 		key, opts, _ := strings.Cut(f.Tag.Get("json"), ",")
@@ -93,11 +93,26 @@ func collectJSONFields(typ reflect.Type, prefix string, fields map[string]string
 		if value.Kind() == reflect.Pointer {
 			value = value.Elem()
 		}
+		// The type exporters refine the guide's number, array and object kinds.
+		switch value.Kind() {
+		case reflect.Float64, reflect.Int, reflect.Int64:
+			if (value.Kind() == reflect.Float64) != (key == "progress_percent") {
+				t.Errorf("update Python numeric mapping for %s (%s)", path, value)
+			}
+		case reflect.Map:
+			if value.Key().Kind() != reflect.String || value.Elem().Kind() != reflect.String {
+				t.Errorf("update report map types for %s (%s)", path, value)
+			}
+		case reflect.Slice:
+			if value.Elem().Kind() != reflect.Struct && value.Elem().Kind() != reflect.String {
+				t.Errorf("update report array types for %s (%s)", path, value)
+			}
+		}
 		kind := map[reflect.Kind]string{reflect.Int: "number", reflect.Int64: "number", reflect.Float64: "number", reflect.String: "string", reflect.Bool: "boolean", reflect.Slice: "array", reflect.Struct: "object", reflect.Map: "object"}[value.Kind()]
 		if value == reflect.TypeFor[time.Time]() {
 			kind = "string"
 		} else if value.Kind() == reflect.Struct {
-			collectJSONFields(value, path, fields)
+			collectJSONFields(t, value, path, fields)
 		}
 		if opts == "omitempty" {
 			kind += "?"
@@ -111,7 +126,7 @@ func collectJSONFields(typ reflect.Type, prefix string, fields map[string]string
 			if opts == "omitempty" {
 				nested += "?"
 			}
-			collectJSONFields(value.Elem(), nested, fields)
+			collectJSONFields(t, value.Elem(), nested, fields)
 		}
 	}
 }
@@ -138,7 +153,7 @@ func TestLayoutJSONFilters(t *testing.T) {
 		}
 		if !known && slices.Contains([]string{"auth login", "auth logout", "auth refresh", "auth import-browser"}, row.Command) {
 			fields := map[string]string{}
-			collectJSONFields(reflect.TypeFor[authErrorReport](), "", fields)
+			collectJSONFields(t, reflect.TypeFor[authErrorReport](), "", fields)
 			_, known = fields[path]
 		}
 		if !known {

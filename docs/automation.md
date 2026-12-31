@@ -175,6 +175,117 @@ pocketcastsctl help --json-fields now |
 pocketcastsctl help --json-fields now position
 ```
 
+### Validate a whole report
+
+Use `help --schema` to export a JSON Schema for a validator, or save
+`help --jq-errors` as a jq program. Both run offline. Try a broken
+queue entry without connecting to an account.
+
+```sh
+pocketcastsctl help --schema cmd.queue
+pocketcastsctl help --jq-errors cmd.queue > queue-check.jq
+printf '%s\n' '[{"title":42}]' | jq -f queue-check.jq
+```
+
+Look for `"path": [0, "title"]`. The first entry has a number where
+a string belongs. Each diagnostic lists a path, expected types and
+the actual type or `missing`. Paths start at `[]` and use zero-based
+array indexes. Values stay out of the diagnostics. A matching document
+produces `[]`. jq can exit successfully even if the array contains errors.
+
+Use one exact command. The default format is `--json`. Include `--saved`
+for `cmd.config.show`, `--list` for the Doctor explanation catalog or
+the specific help mode for another directory.
+
+```sh
+pocketcastsctl help --schema cmd.config.show --saved
+pocketcastsctl help --schema cmd.doctor.explain --list
+pocketcastsctl help --schema cmd.help --json-fields
+pocketcastsctl help --jq-errors cmd.queue --jsonl key.uuid key.saved_seconds > row-check.jq
+printf '%s\n' '{"uuid":"example","saved_seconds":null}' | jq -f row-check.jq
+```
+
+For JSON Lines, match `--columns` with one `key.` per column. Omit
+keys for the default columns. jq emits one result per input row.
+To fail on any reported issue, enable `pipefail` in Bash or Zsh and
+pipe the results to `jq -ne 'all(inputs; length == 0)'`. An empty
+stream passes. Check the producer separately if rows are required.
+
+Both formats check documented types and required keys, allow extra
+properties and skip absent optional branches. They do not validate
+undocumented array contents, status meanings or command success.
+
+### Generate Python and TypeScript types
+
+Export one module per report. The generated `Report` type describes the
+JSON value on stdout. For array reports, `ReportItem` describes one
+element. For JSON Lines, `Report` describes a single row. The same
+[report selectors](#validate-a-whole-report) work in both languages.
+
+```sh
+pocketcastsctl help --python cmd.queue > queue_report.py
+pocketcastsctl help --typescript cmd.queue --jsonl key.uuid key.saved_seconds > progress.ts
+```
+
+Python 3.11 or later uses `TypedDict` and `NotRequired`. After checking
+a saved queue, pass the decoded array to a typed function.
+
+```python
+from queue_report import Report
+
+def titles(queue: Report) -> list[str]:
+    return [entry["title"] for entry in queue]
+```
+
+In TypeScript, use strict null checks. The selected `saved_seconds`
+column is required. Its value is null when there is no undisputed
+positive saved position.
+
+```ts
+import type { Report } from "./progress"
+
+export function progress(row: Report): string {
+  return row.saved_seconds === null ? "unknown" : String(row.saved_seconds)
+}
+```
+
+These declarations describe documented output, including successful
+sign-in responses. They do not parse input or check it at runtime.
+Check the exit status and validate untrusted input before using it.
+Regenerate the module when changing CLI versions, report modes or columns.
+
+### Check report shapes with jq
+
+Get a check for one field before processing a saved report.
+
+```sh
+pocketcastsctl help --fields cmd.queue key.uuid guard.required
+pocketcastsctl help --fields cmd.now key.total guard.all
+pocketcastsctl help --json-fields cmd.doctor guard.optional
+```
+
+Run the printed `jq -e` command on a single JSON document. A true
+result exits successfully. `guard.all` includes every matching path.
+`guard.required` and `guard.optional` select by the leaf key’s presence
+rule. A missing optional parent passes. A present key must have the
+documented type, including explicit null only where allowed. Checks
+cover every array element, so an empty array passes. They do not check
+value ranges, report completeness or whether a diagnostic succeeded.
+
+For JSON Lines, choose a column included in your output.
+
+```sh
+pocketcastsctl help --layout cmd.queue key.saved_seconds guard.all
+pocketcastsctl help --json-layout cmd.queue.shows guard.all
+```
+
+Here `guard.all` implies `--jsonl` and cannot be combined with `--json`.
+The printed `jq -ne 'all(inputs; …)'` checks every row. An empty stream
+passes, so check the producer’s exit status separately. A missing column
+fails even when null is valid. With these selectors, `--json-fields`
+exports a `guard` predicate per document path and `--json-layout`
+exports one per row column. Both omit the surrounding shell command.
+
 ### Find a jq filter for a report
 
 Use `jq.all` to search task descriptions alongside field names and notes.
