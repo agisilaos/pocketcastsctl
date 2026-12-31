@@ -136,10 +136,10 @@ func (cli commandHost) printContract(words []string, mode string) int {
 		cli.errf("help: %v\n", err)
 		return 2
 	}
-	switch mode {
-	case "--schema":
+	if mode == "--schema" {
 		return cli.renderJSON("help", schema)
-	case "--python", "--typescript":
+	}
+	if mode != "--jq-errors" {
 		_, err = cli.checkedStdout().WriteString(schema.declarations(mode))
 		return cli.outputStatus("help", err)
 	}

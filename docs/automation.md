@@ -216,6 +216,51 @@ Both formats check documented types and required keys, allow extra
 properties and skip absent optional branches. They do not validate
 undocumented array contents, status meanings or command success.
 
+### Decode reports in Swift and Go
+
+Use the [same report selectors](#validate-a-whole-report) to generate
+Swift `Decodable` models or a Go package with JSON tags. Generation runs
+offline. Keep each report in its own module or package because all use
+the name `Report`.
+
+```sh
+pocketcastsctl help --swift cmd.queue > QueueReport.swift
+mkdir -p report
+pocketcastsctl help --go cmd.queue --jsonl key.uuid key.saved_seconds > report/row.go
+```
+
+Compile `QueueReport.swift` with your client. Keep the default decoding
+strategy because the generated coding keys already map the JSON names.
+
+```swift
+import Foundation
+
+func titles(in data: Data) throws -> [String] {
+    try JSONDecoder().decode(Report.self, from: data).map(\.title)
+}
+```
+
+The Go example describes a single JSON Lines row for
+`queue --jsonl --columns uuid,saved_seconds`. From the same `report`
+package, decode one row at a time into a fresh value.
+
+```go
+package report
+
+import "encoding/json"
+
+func readRow(dec *json.Decoder) (Report, error) {
+    var row Report
+    err := dec.Decode(&row)
+    return row, err
+}
+```
+
+Check the command exit status before decoding. A missing optional key
+and an explicit null can both become `nil`. Go can also leave missing
+required fields at their zero values. Check the schema first if presence
+matters. Regenerate the types when you change columns or report versions.
+
 ### Generate Python and TypeScript types
 
 Export one module per report. The generated `Report` type describes the

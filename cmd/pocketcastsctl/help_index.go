@@ -66,7 +66,7 @@ func helpAliases() map[string][]string {
 	return aliases
 }
 
-var contractModes = []string{"--schema", "--jq-errors", "--python", "--typescript"}
+var contractModes = slices.Concat([]string{"--schema", "--jq-errors"}, slices.Sorted(maps.Keys(reportLanguages)))
 
 var helpListModes = slices.Concat([]string{"--list", "--plain", "--json", "--examples", "--flags", "--fields", "--json-fields", "--json-flags", "--json-examples", "--layout", "--json-layout"}, contractModes)
 
