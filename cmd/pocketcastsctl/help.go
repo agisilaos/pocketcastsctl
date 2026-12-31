@@ -211,25 +211,11 @@ func (cli commandHost) printWebHelp() {
 func (cli commandHost) printCompletionHelp() {
 	cli.printUsage("completion")
 	fmt.Fprint(cli.stdout, `
-Complete commands, flags and values in your shell. Load completion before the optional pc alias.
+Print a shell script for Tab completion of commands, flags and values.
+Load completions before the optional pc shortcut.
 
-Install (zsh):
-  mkdir -p ~/.zsh/completions
-  pocketcastsctl completion zsh > ~/.zsh/completions/_pocketcastsctl
-  fpath=(~/.zsh/completions $fpath)
-  autoload -Uz compinit && compinit
-  Add the fpath line to ~/.zshrc before compinit.
-
-Install (bash):
-  mkdir -p ~/.local/share/pocketcastsctl
-  pocketcastsctl completion bash > ~/.local/share/pocketcastsctl/completion.bash
-  source ~/.local/share/pocketcastsctl/completion.bash
-  Add the source line to ~/.bash_profile for login shells or ~/.bashrc for non-login interactive shells.
-
-Install (fish):
-  mkdir -p ~/.config/fish/completions
-  pocketcastsctl completion fish > ~/.config/fish/completions/pocketcastsctl.fish
-  Start a new Fish shell to load the generated completions.
+Setup and updates
+  https://github.com/agisilaos/pocketcastsctl/blob/main/docs/shell-completion.md
 `)
 }
 

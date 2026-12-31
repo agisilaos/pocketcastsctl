@@ -24,3 +24,15 @@ func TestRunCompletionBashWritesScript(t *testing.T) {
 		t.Fatalf("stdout missing bash completion function: %q", stdout)
 	}
 }
+
+func TestCompletionHelpPointsToSetupGuide(t *testing.T) {
+	code, out, stderr := runForTest(t, []string{"help", "completion"}, "")
+	if code != 0 || stderr != "" || strings.Count(out, "\n") > 8 {
+		t.Fatalf("exit %d, help %q, stderr %q", code, out, stderr)
+	}
+	for _, want := range []string{"<bash|zsh|fish>", "before the optional pc", "https://github.com/agisilaos/pocketcastsctl/blob/main/docs/shell-completion.md"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in %q", want, out)
+		}
+	}
+}
