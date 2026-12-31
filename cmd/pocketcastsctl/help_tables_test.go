@@ -50,6 +50,9 @@ func TestReportSQLite(t *testing.T) {
 	}
 	for _, tc := range []struct{ args, input, selectFields, want string }{
 		{"cmd.queue --jsonl key.has_audio key.position", `{"position":1,"has_audio":false}`, "*", "0|1"},
+		{"cmd.doctor", `{}`, `"checks.count" IS NULL, "checks[].hint" IS NULL`, "1|1"},
+		{"cmd.doctor", `{"checks":null}`, `"checks.count" IS NULL, "checks[].hint" IS NULL`, "1|1"},
+		{"cmd.doctor", `{"checks":[]}`, `"checks.count", "checks[].hint"`, "0|[]"},
 		{"cmd.doctor", `{"checks":[{},{"hint":"second"}]}`, `"checks.count","checks[].hint"`, `2|[null,"second"]`},
 		{"cmd.queue", `[{"title":"B"},{"title":"A"}]`, "title", "B\nA"},
 		{"cmd.now", `{"queue":{"total":0},"meta":{}}`, `"queue.total","meta.count"`, "0|0"},

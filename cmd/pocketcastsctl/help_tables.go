@@ -76,7 +76,7 @@ func (s *reportSchema) sqliteCell(path string) string {
   ) END`, parent, child)
 	}
 	if s.Items != nil {
-		return fmt.Sprintf("json_array_length(r.value, '$.%s')", path)
+		return fmt.Sprintf("CASE WHEN json_type(r.value, '$.%[1]s') = 'array' THEN json_array_length(r.value, '$.%[1]s') END", path)
 	}
 	if s.Type[0] == "object" {
 		return fmt.Sprintf("CASE WHEN json_type(r.value, '$.%[1]s') = 'object' THEN (SELECT count(*) FROM json_each(r.value, '$.%[1]s')) END", path)
