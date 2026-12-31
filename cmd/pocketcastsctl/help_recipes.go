@@ -9,11 +9,11 @@ type fieldRecipe struct {
 }
 
 var fieldRecipes = map[string]*fieldRecipe{
-	"queue .[].uuid":      {"count", "Count extra copies of nonblank episode IDs.", `[.[] | .uuid | select(test("\\S"))] | length - (unique | length)`},
-	"queue .[].podcast":   {"summary", "Rank nonblank podcast IDs by frequency in this page.", `map(.podcast | select(test("\\S"))) | group_by(.) | map({id:.[0], episodes:length}) | sort_by(-.episodes)`},
+	"queue .[].uuid":      {"count", "Count extra copies of nonblank episode IDs.", `[.[] | .uuid | gsub("^\\s+|\\s+$"; "") | ascii_downcase | select(length > 0)] | length - (unique | length)`},
+	"queue .[].podcast":   {"summary", "Rank normalized nonblank podcast IDs by frequency in this page.", `map(.podcast | gsub("^\\s+|\\s+$"; "") | ascii_downcase | select(length > 0)) | group_by(.) | map({id:.[0], episodes:length}) | sort_by(-.episodes)`},
 	"queue .[].published": {"select", "Find page row numbers with no publication text.", `to_entries | map(select(.value.published | test("^\\s*$")) | .key + 1)`},
 	"queue .[].title":     {"count", "Count titles repeated verbatim, ignoring blank titles.", `map(.title | select(test("\\S"))) | group_by(.) | map(select(length > 1)) | length`},
-	"queue .[].url":       {"summary", "Summarize audio link schemes without printing URLs.", `map(if (.url | startswith("https://")) then "https" elif (.url | startswith("http://")) then "http" else "other or missing" end) | group_by(.) | map({scheme:.[0], count:length})`},
+	"queue .[].url":       {"summary", "Summarize audio link schemes without printing URLs.", `map(.url | gsub("^\\s+|\\s+$"; "") | ascii_downcase | if startswith("https://") then "https" elif startswith("http://") then "http" else "other or missing" end) | group_by(.) | map({scheme:.[0], count:length})`},
 
 	"queue shows .[].podcast":              {"count", "Count entries grouped under an unknown podcast.", `[.[] | select(.podcast == "") | .total] | add // 0`},
 	"queue shows .[].total":                {"select", "Show the five largest returned groups with counts.", `sort_by(-.total)[:5] | map({podcast,total})`},
@@ -32,20 +32,20 @@ var fieldRecipes = map[string]*fieldRecipe{
 	"queue stats .in_progress":          {"check", "Check whether entries with progress outnumber unplayed ones.", `.in_progress > .unplayed`},
 	"queue stats .conflicting_progress": {"count", "Count entries eligible for either progress filter.", `.total - .conflicting_progress`},
 	"queue stats .missing_audio_url":    {"check", "Check that matches exist and all have audio links.", `.total > 0 and .missing_audio_url == 0`},
-	"queue stats .missing_published":    {"summary", "Compare publication coverage with audio link coverage.", `{dated:(.total - .missing_published), linked:(.total - .missing_audio_url)}`},
+	"queue stats .missing_published":    {"summary", "Compare publication coverage with audio link coverage.", `{with_publication_text:(.total - .missing_published), linked:(.total - .missing_audio_url)}`},
 	"queue stats .first_position":       {"check", "Check whether matches form a contiguous block in Up Next.", `.total > 0 and (.last_position - .first_position + 1 == .total)`},
 	"queue stats .last_position":        {"convert", "Return the original position range or null for no matches.", `if .total > 0 then [.first_position,.last_position] else null end`},
 
 	"now .generated_at":               {"summary", "Attach the snapshot time to both player states.", `{generated_at,web:.web.status,local:.local.status}`},
 	"now .web":                        {"check", "Detect simultaneous reports of active playback.", `.web.status == "playing" and .local.status == "playing"`},
 	"now .web.status":                 {"select", "Return the web state only when no probe error was reported.", `select(.web.error == null) | .web.status`},
-	"now .web.episode_title":          {"check", "Detect a visible title during a player transition.", `.web.status == "transition" and .web.episode_title != null`},
+	"now .web.episode_title":          {"check", "Detect a visible episode title during a player transition.", `.web.status == "transition" and .web.episode_title != null`},
 	"now .web.podcast_title":          {"summary", "Report title availability without exposing listening history.", `.web | {episode:has("episode_title"),podcast:has("podcast_title")}`},
 	"now .web.position_seconds":       {"convert", "Round elapsed playback down to whole minutes, preserving unknowns.", `.web.position_seconds | if . == null then null else (. / 60 | floor) end`},
 	"now .web.duration_seconds":       {"convert", "Estimate remaining seconds when both times are known.", `.web | if .duration_seconds != null and .position_seconds != null then [0,.duration_seconds - .position_seconds] | max else null end`},
 	"now .web.progress_percent":       {"convert", "Express reported progress as a fraction, preserving zero.", `.web.progress_percent | if . == null then null else . / 100 end`},
 	"now .web.error":                  {"select", "List failing probe names without printing error details.", `["web","local","queue","auth"] as $names | [ $names[] as $k | select(.[$k].error != null) | $k ]`},
-	"now .local":                      {"check", "Detect a local pause while the web player is playing.", `.local.status == "paused" and .web.status == "playing"`},
+	"now .local":                      {"check", "Detect a local pause while the Web Player is playing.", `.local.status == "paused" and .web.status == "playing"`},
 	"now .local.status":               {"summary", "Identify players reporting active playback without exposing titles.", `["local","web"] as $players | [$players[] as $p | select(.[$p].status == "playing") | $p]`},
 	"now .local.title":                {"check", "Compare visible titles when both exist, without comparing episode IDs.", `if .local.title != null and .web.episode_title != null then .local.title == .web.episode_title else null end`},
 	"now .local.error":                {"check", "Distinguish an explicit local error from a stopped player.", `.local | .status == "error" or .error != null`},
