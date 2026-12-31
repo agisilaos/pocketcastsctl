@@ -326,7 +326,9 @@ as `cmd.now --offline` for local status.
 
 Both filters keep array order and omit absent optional fields. They
 [check the shape](#validate-a-whole-report) before emitting each document.
-A missing required key or wrong type stops the filter with exit code 5.
+Use [jq 1.7 or later](https://github.com/jqlang/jq/releases/tag/jq-1.7)
+for streams. A missing required key or wrong type stops the filter with
+exit code 5. Older jq versions can continue with the next input.
 Earlier rows may already have been written. Check jq’s exit code and use
 `help --jq-errors` to locate the problem. Keep parser diagnostics private.
 

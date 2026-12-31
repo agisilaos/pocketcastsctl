@@ -46,6 +46,10 @@ func TestReportProjection(t *testing.T) {
 	if err != nil {
 		t.Skip(err)
 	}
+	version, err := exec.Command(jq, "--version").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, tc := range []struct{ args, input, pick, mask string }{
 		{"cmd.queue --jsonl key.title key.saved_seconds key.has_audio", `{"title":"private","saved_seconds":null,"has_audio":true,"other":"private"}`, `{"has_audio":true,"saved_seconds":null,"title":"private"}`, `{"has_audio":false,"saved_seconds":null,"title":""}`},
 		{"cmd.help --json-examples", `[{"task":"private","args":["private",{"private":1}],"other":true}]`, `[{"args":["private",{"private":1}],"task":"private"}]`, `[{"args":["",""],"task":""}]`},
@@ -56,11 +60,18 @@ func TestReportProjection(t *testing.T) {
 		{"cmd.queue --jsonl key.title", `{"title":3}
 {"title":"later"}`, "", ""},
 	} {
+		// jq 1.6 can resume at the next input after halt_error.
+		if strings.Contains(tc.input, "\n") && strings.HasPrefix(string(version), "jq-1.6") {
+			continue
+		}
 		for mode, want := range map[string]string{"--jq-pick": tc.pick, "--jq-mask": tc.mask} {
 			filter := reportProgram(t, mode+" "+tc.args)
 			cmd := exec.Command(jq, "-cS", filter)
 			cmd.Stdin = strings.NewReader(tc.input)
 			out, err := cmd.Output()
+			if want == "" && (cmd.ProcessState == nil || cmd.ProcessState.ExitCode() != 5) {
+				t.Errorf("%s %s: expected exit 5, got %v", mode, tc.args, err)
+			}
 			if (err != nil) != (want == "") || strings.TrimSpace(string(out)) != want {
 				t.Errorf("%s %s: %v got %s want %s", mode, tc.args, err, out, want)
 			}
