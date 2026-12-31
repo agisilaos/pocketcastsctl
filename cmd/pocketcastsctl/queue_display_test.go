@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 	"unicode"
 
 	"pocketcastsctl/internal/pocketcasts"
@@ -23,27 +24,27 @@ func TestPickerFiltersKeepOriginalPositions(t *testing.T) {
 	}
 }
 
-func TestQueueColumnCells(t *testing.T) {
+func TestQueueFitCells(t *testing.T) {
 	for _, tc := range []struct {
 		title string
 		width int
 		want  string
 	}{
 		{"no space", 0, ""}, {"ab", 1, "…"}, {"界界", 4, "界界"}, {"界界", 3, "界…"},
-		{"界界", 2, "… "}, {"e\u0301cho", 2, "e\u0301…"}, {"👩‍💻abc", 3, "👩‍💻…"}, {"🇬🇷", 3, "🇬🇷 "},
+		{"界界", 2, "…"}, {"e\u0301cho", 2, "e\u0301…"}, {"👩‍💻abc", 3, "👩‍💻…"}, {"🇬🇷", 3, "🇬🇷"},
 	} {
-		if got := queueColumn(tc.title, tc.width); got != tc.want {
+		if got := queueFit(tc.title, tc.width); got != tc.want {
 			t.Errorf("%q at %d cells: got %q want %q", tc.title, tc.width, got, tc.want)
 		}
 	}
 }
 
-func BenchmarkQueueColumn(b *testing.B) {
+func BenchmarkQueueFit(b *testing.B) {
 	for _, s := range []string{"Short title", strings.Repeat("Long show 👩‍💻 ", 50)} {
 		b.Run(s[:5], func(b *testing.B) {
 			b.ReportAllocs()
 			for b.Loop() {
-				queueColumn(s, 24)
+				queueFit(s, 24)
 			}
 		})
 	}
@@ -67,15 +68,12 @@ func TestHiddenQueuePrefixCollision(t *testing.T) {
 		{UUID: " ABCDEFGH-a "}, {UUID: "abcdefgh-A"}, {UUID: "unrelated"},
 	})
 	eps := []pocketcasts.UpNextEpisode{rows[0].Episode, rows[1].Episode, rows[2].Episode}
-	if ids := displayedPrefixes(eps, []int{1}, true); len(ids) != 1 || ids["abcdefgh"].ambiguous {
-		t.Fatalf("unexpected terminal collision: %v", ids)
-	}
-	if ids := displayedPrefixes(eps, []int{1}, false); len(ids) != 1 || !ids["abcdefgh"].ambiguous {
+	if ids := displayedPrefixes(eps, []int{1}); len(ids) != 1 || !ids["abcdefgh"].ambiguous {
 		t.Fatalf("missing wire collision: %v", ids)
 	}
-	eps[0].UUID = "abcdefgh-B"
-	if ids := displayedPrefixes(eps, []int{1}, true); !ids["abcdefgh"].ambiguous {
-		t.Fatalf("missed hidden collision: %v", ids)
+	eps[0].UUID = "abcdefgh-A"
+	if ids := displayedPrefixes(eps, []int{1}); ids["abcdefgh"].ambiguous {
+		t.Fatalf("unexpected collision: %v", ids)
 	}
 }
 
@@ -117,6 +115,19 @@ func TestTitleMatchRuns(t *testing.T) {
 		want := []queueOccurrence{original[1], original[2], original[4], original[5]}
 		if !slices.Equal(got, want[:limitedCount(len(want), limit)]) || !slices.Equal(rows, original) {
 			t.Fatalf("limit %d: %v", limit, got)
+		}
+	}
+}
+
+func TestTerminalPublicationDate(t *testing.T) {
+	now := time.Date(2026, 1, 2, 0, 30, 0, 0, time.FixedZone("UTC+2", 2*3600))
+	for raw, want := range map[string]string{
+		"2026-01-02": "Today", "2026-01-01": "Yesterday", "2026-01-01T22:30:00Z": "Today",
+		"2025-12-31": "2 days ago", "2025-12-27": "6 days ago", "2025-12-26": "Dec 26, 2025",
+		"2026-02-01": "Feb 1", "": "", "invalid": "",
+	} {
+		if got := terminalPublicationDate(raw, now); got != want {
+			t.Errorf("%s: got %q want %q", raw, got, want)
 		}
 	}
 }

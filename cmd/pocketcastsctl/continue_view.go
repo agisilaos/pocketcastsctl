@@ -19,10 +19,10 @@ const localRoute = "Local"
 
 type continueView struct {
 	commandHost
-	width  int
-	styled bool
-	route  string
-	names  map[string]string
+	width int
+	terminalStyle
+	route string
+	names map[string]string
 }
 
 func (cli commandHost) newContinueView(client *pocketcasts.Client, rows []continueCandidate, local, fetchNames bool) continueView {
@@ -31,8 +31,7 @@ func (cli commandHost) newContinueView(client *pocketcasts.Client, rows []contin
 	if v.width <= 0 {
 		v.width = 80
 	}
-	termName := cli.getenv("TERM")
-	v.styled = cli.getenv("NO_COLOR") == "" && termName != "" && termName != "dumb"
+	v.terminalStyle = cli.terminalStyle()
 	if local {
 		v.route = localRoute
 	}
@@ -75,20 +74,6 @@ func (v continueView) list(w io.Writer, rows []continueCandidate, dry bool) {
 			fmt.Fprintf(w, "%sSaved at %s\n", indent, formatHMS(int64(p.WholeSeconds())))
 		}
 	}
-}
-
-func (v continueView) bold(s string) string {
-	if v.styled {
-		return "\x1b[1m" + s + "\x1b[0m"
-	}
-	return s
-}
-
-func (v continueView) dim(s string) string {
-	if v.styled {
-		return "\x1b[2m" + s + "\x1b[0m"
-	}
-	return s
 }
 
 func (v continueView) separator() string { return v.dim(" · ") }

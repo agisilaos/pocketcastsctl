@@ -190,21 +190,24 @@ an ID-like or numeric title. Queue edits do not accept titles.
 
 ## Podcast names in the terminal
 
-`queue` shows the podcast beside the episode at 90 columns or more.
-The podcast column grows with the longest visible show name, up to 40% of
-the space shared with episode titles. In narrower windows the podcast,
-short ID and date move to a second line, where show names can use the
-space left by the ID and date.
-Very narrow windows drop the date first, then the ID. Long names and titles
-end in an ellipsis. Filtered listings retain original queue positions. When a short ID
-could match another episode or a queue position, the listing uses the full ID
-if space permits.
+In a terminal, `pc queue` shows the original Up Next position and episode
+title, followed by the podcast and publication date on a second line.
+Long titles and names end in an ellipsis. Very narrow windows omit the date.
+Set `NO_COLOR=1` to disable bold titles and dimmed details.
+
+Dates use Today, Yesterday and 2–6 days ago, then month and day.
+Dates outside the current year include the year. Timestamps use your local
+time zone. A date without a time keeps its original calendar day.
+Missing or unreadable dates are omitted.
+
+Use `pc queue --json` for full episode IDs. Redirected output and
+`--plain` keep their IDs and numeric dates.
 
 After search and limit, the terminal listing makes at most one extra request to
 `/user/episodes` for missing names. The lookup reuses the queue read’s credential
 and never triggers a token refresh. It has a three-second timeout.
-Unresolved shows display as `Unknown podcast`. For `queue`, redirected output, `--plain`,
-`--json` skips this lookup.
+Unresolved shows display as `Unknown podcast`. Redirected output, `--plain` and
+`--json` skip this lookup.
 
 On macOS and Linux, the CLI caches podcast IDs and names for up to 24 hours
 per entry in an encrypted `podcast-names` file under `pocketcastsctl-upnext-v1`

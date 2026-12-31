@@ -78,7 +78,7 @@ pocketcastsctl queue
 
 <a name="podcast-names-in-the-terminal"></a>
 
-You'll see a numbered list of episodes. In a terminal, [podcast names](docs/queue.md#podcast-names-in-the-terminal) move below the title in narrow windows. If the queue is empty, add an episode in Pocket Casts and try again. If sign-in fails, run `pocketcastsctl doctor` to check the API and browser separately.
+You'll see a numbered list of episodes. In a terminal, [podcast names](docs/queue.md#podcast-names-in-the-terminal) and publication dates appear below each title. Use `pc queue --json` for full episode IDs. If the queue is empty, add an episode in Pocket Casts and try again. If sign-in fails, run `pocketcastsctl doctor` to check the API and browser separately.
 
 ### Start listening
 

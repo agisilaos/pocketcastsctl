@@ -115,8 +115,6 @@ func (cli invocation) runQueueList(args []string, cfg config.Config, ctx context
 			width = 80
 		}
 	}
-	var names map[string]string
-	var rows []terminalQueueRow
 	if width > 0 {
 		visible := episodes[:len(positions)]
 		// Matches are strictly increasing. A leading run can borrow the snapshot.
@@ -126,26 +124,16 @@ func (cli invocation) runQueueList(args []string, cfg config.Config, ctx context
 				visible[i] = episodes[pos]
 			}
 		}
-		names = client.PodcastNames(ctx, visible)
-		rows = make([]terminalQueueRow, 0, len(positions))
+		names := client.PodcastNames(ctx, visible)
+		cli.stdout = out
+		cli.printTerminalQueue(episodes, positions, names, width)
+		return cli.outputStatus(fs.Name(), out.err)
 	}
 
-	showIDs := width == 0 || width-queueIndent(positions[len(positions)-1]+1) >= minMetaRoom
-	var ids map[string]prefixMatch
-	if showIDs {
-		ids = displayedPrefixes(episodes, positions, width > 0)
-	}
+	ids := displayedPrefixes(episodes, positions)
 	for _, pos := range positions {
 		ep := &episodes[pos]
-		var short string
-		if showIDs {
-			short = listingID(ep.UUID, len(episodes), ids)
-		}
-		if width > 0 {
-			rows = append(rows, terminalQueueRow{episode: ep, number: pos + 1, id: strings.TrimSpace(short)})
-			continue
-		}
-
+		short := listingID(ep.UUID, len(episodes), ids)
 		title := safeEpisodeTitle(*ep)
 		published := queueDate(strings.TrimSpace(ep.Published))
 		title = displayField(title)
@@ -158,10 +146,6 @@ func (cli invocation) runQueueList(args []string, cfg config.Config, ctx context
 		if out.err != nil {
 			break
 		}
-	}
-	if width > 0 {
-		cli.stdout = out
-		cli.printTerminalQueue(rows, names, width)
 	}
 	return cli.outputStatus(fs.Name(), out.err)
 }
@@ -201,7 +185,7 @@ type prefixMatch struct {
 	ambiguous bool
 }
 
-func displayedPrefixes(episodes []pocketcasts.UpNextEpisode, visible []int, terminal bool) map[string]prefixMatch {
+func displayedPrefixes(episodes []pocketcasts.UpNextEpisode, visible []int) map[string]prefixMatch {
 	if len(episodes) < 2 {
 		return nil
 	}
@@ -210,9 +194,6 @@ func displayedPrefixes(episodes []pocketcasts.UpNextEpisode, visible []int, term
 	if filtered {
 		for _, pos := range visible {
 			id := episodes[pos].UUID
-			if terminal {
-				id = strings.TrimSpace(id)
-			}
 			ids[strings.ToLower(shortUUID(id))] = prefixMatch{uuid: id}
 		}
 	}
@@ -225,9 +206,6 @@ func displayedPrefixes(episodes []pocketcasts.UpNextEpisode, visible []int, term
 			continue
 		}
 		id := ep.UUID
-		if terminal {
-			id = strings.TrimSpace(id)
-		}
 		if !seen {
 			ids[prefix] = prefixMatch{uuid: id}
 			continue

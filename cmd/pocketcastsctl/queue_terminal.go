@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/rivo/uniseg"
@@ -12,89 +13,60 @@ import (
 	"pocketcastsctl/internal/pocketcasts"
 )
 
-type terminalQueueRow struct {
-	episode  *pocketcasts.UpNextEpisode
-	number   int
-	id, show string
-}
-
-const minMetaRoom = 10
-
-func queueIndent(lastNumber int) int { return max(2, len(strconv.Itoa(lastNumber))) + 2 }
-
-func (cli commandHost) printTerminalQueue(rows []terminalQueueRow, names map[string]string, width int) {
-	// Size columns from the visible list so filtered-out shows cannot take space.
-	indexWidth := queueIndent(rows[len(rows)-1].number) - 2
-	room := width - indexWidth - 2
-	showWidth, metaWidth := 16, 0
-	wide := width >= 90
-	for i := range rows {
-		row := &rows[i]
-		ep := row.episode
-		if len(names) > 0 {
-			row.show = names[ep.PodcastKey()]
-		}
-		row.show = cmp.Or(row.show, "Unknown podcast")
-		if room >= minMetaRoom && (i == 0 || row.show != rows[i-1].show) {
-			showWidth = max(showWidth, queueWidth(row.show))
-		}
-		if !wide {
-			continue
-		}
-		size := queueWidth(row.id)
-		if strings.TrimSpace(ep.Published) != "" {
-			size += 12
-		}
-		metaWidth = max(metaWidth, size)
-	}
-	if wide {
-		// Leave at least 60% of the shared text area for episode titles.
-		showWidth = min(showWidth, (room-metaWidth-4)*2/5)
-	}
+func (cli commandHost) printTerminalQueue(episodes []pocketcasts.UpNextEpisode, positions []int, names map[string]string, width int) {
+	style := cli.terminalStyle()
+	now := time.Now()
+	indexWidth := max(2, len(strconv.Itoa(positions[len(positions)-1]+1)))
 	indent := strings.Repeat(" ", indexWidth+2)
-	for _, row := range rows {
-		ep := row.episode
-		number := strconv.Itoa(row.number)
-		prefix := indent[:max(0, indexWidth-len(number))] + number + ". "
-		title := queueText(ep.Title, "(untitled)")
-		show := row.show
-		short := row.id
-		if !wide {
-			if _, err := fmt.Fprintln(cli.stdout, prefix+queueFit(title, room)); err != nil {
-				return
-			}
-			if room < minMetaRoom {
-				if _, err := fmt.Fprintln(cli.stdout, indent+queueFit(show, room)); err != nil {
-					return
-				}
-				continue
-			}
-		}
-		meta := short
-		if date := queueText(ep.Published, ""); date != "" {
-			meta += "  " + queueFit(queueDate(date), 10)
-		}
-		if wide {
-			if _, err := fmt.Fprintln(cli.stdout, prefix+queueColumn(show, showWidth)+"  "+queueColumn(title, room-showWidth-4-metaWidth)+"  "+meta); err != nil {
-				return
-			}
-			continue
-		}
-		metaCells := queueWidth(meta)
-		if meta != short && room < metaCells+minMetaRoom {
-			meta = short
-			metaCells = queueWidth(short)
-		}
-		var line string
-		if meta == "" || room < metaCells+minMetaRoom {
-			line = queueFit(show, room)
+	room := width - len(indent)
+	for i, pos := range positions {
+		ep := &episodes[pos]
+		title := queueFit(queueText(ep.Title, "(untitled)"), room)
+		show := cmp.Or(names[ep.PodcastKey()], "Unknown podcast")
+		date := terminalPublicationDate(ep.Published, now)
+		var meta string
+		if available := room - len(date) - 3; date != "" && available >= 8 {
+			meta = queueFit(show, available) + " · " + date
 		} else {
-			line = queueColumn(show, min(showWidth, room-2-metaCells)) + "  " + meta
+			meta = queueFit(show, room)
 		}
-		if _, err := fmt.Fprintln(cli.stdout, indent+line); err != nil {
+		if i > 0 {
+			if _, err := fmt.Fprintln(cli.stdout); err != nil {
+				return
+			}
+		}
+		line := fmt.Sprintf("%*d. %s", indexWidth, pos+1, title)
+		if _, err := fmt.Fprintf(cli.stdout, "%s\n%s%s\n", style.bold(line), indent, style.dim(meta)); err != nil {
 			return
 		}
 	}
+}
+
+// Compare calendar days, including across daylight saving and year boundaries.
+func terminalPublicationDate(raw string, now time.Time) string {
+	date, state, dateOnly := publicationDate(raw)
+	if state != "dated" {
+		return ""
+	}
+	if !dateOnly {
+		date = date.In(now.Location())
+	}
+	year, month, day := now.Date()
+	today := time.Date(year, month, day, 0, 0, 0, 0, time.UTC)
+	y, m, d := date.Date()
+	days := int(today.Sub(time.Date(y, m, d, 0, 0, 0, 0, time.UTC)) / (24 * time.Hour))
+	switch days {
+	case 0:
+		return "Today"
+	case 1:
+		return "Yesterday"
+	case 2, 3, 4, 5, 6:
+		return strconv.Itoa(days) + " days ago"
+	}
+	if y == year {
+		return date.Format("Jan 2")
+	}
+	return date.Format("Jan 2, 2006")
 }
 
 func queueText(s, fallback string) string {
@@ -114,50 +86,33 @@ func printableASCII(s string) bool {
 	return true
 }
 
-func queueWidth(s string) int {
-	if printableASCII(s) {
-		return len(s)
-	}
-	return uniseg.StringWidth(s)
-}
-
-func queueColumn(s string, width int) string {
-	text, cells := fitQueueCells(s, width)
-	return text + strings.Repeat(" ", max(0, width-cells))
-}
-
-func queueFit(s string, width int) string {
-	text, _ := fitQueueCells(s, width)
-	return text
-}
-
 // Track the last complete cluster that leaves room for an ellipsis.
 // An exact fit needs no ellipsis, even with trailing zero-width clusters.
-func fitQueueCells(s string, width int) (string, int) {
+func queueFit(s string, width int) string {
 	if width <= 0 {
-		return "", 0
+		return ""
 	}
 	// Inspect at most one extra byte. If the next character is not
 	// ordinary ASCII it might extend the preceding grapheme.
 	if len(s) <= width {
 		if printableASCII(s) {
-			return s, len(s)
+			return s
 		}
 	} else if printableASCII(s[:width+1]) {
-		return s[:width-1] + "…", width
+		return s[:width-1] + "…"
 	}
-	end, kept, cells := 0, 0, 0
+	end, cells := 0, 0
 	rest, state := s, -1
 	for len(rest) > 0 {
 		var size int
 		_, rest, size, state = uniseg.FirstGraphemeClusterInString(rest, state)
 		cells += size
 		if cells > width {
-			return s[:end] + "…", kept + 1
+			return s[:end] + "…"
 		}
 		if cells < width {
-			end, kept = len(s)-len(rest), cells
+			end = len(s) - len(rest)
 		}
 	}
-	return s, cells
+	return s
 }

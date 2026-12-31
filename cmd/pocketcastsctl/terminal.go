@@ -42,3 +42,24 @@ func (cli commandHost) stdoutIsTTY() bool { return term.IsTerminal(terminalFD(cl
 func (cli commandHost) playbackTerminal() bool {
 	return cli.isTerminal != nil && cli.isTerminal(terminalFD(cli.stdin)) && cli.isTerminal(terminalFD(cli.stdout)) && cli.isTerminal(terminalFD(cli.stderr))
 }
+
+type terminalStyle struct{ styled bool }
+
+func (cli commandHost) terminalStyle() terminalStyle {
+	termName := cli.getenv("TERM")
+	return terminalStyle{styled: cli.getenv("NO_COLOR") == "" && termName != "" && termName != "dumb"}
+}
+
+func (v terminalStyle) bold(s string) string {
+	if v.styled {
+		return "\x1b[1m" + s + "\x1b[0m"
+	}
+	return s
+}
+
+func (v terminalStyle) dim(s string) string {
+	if v.styled {
+		return "\x1b[2m" + s + "\x1b[0m"
+	}
+	return s
+}

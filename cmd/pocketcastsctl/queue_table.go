@@ -13,7 +13,7 @@ func (cli commandHost) writeQueueTable(out *checkedWriter, t *tableOptions, snap
 	episodes := snapshot.Episodes
 	var ids map[string]prefixMatch
 	if slices.Contains(t.names, "id") {
-		ids = displayedPrefixes(episodes, positions, false)
+		ids = displayedPrefixes(episodes, positions)
 	}
 	var shows map[string]int
 	if slices.Contains(t.names, "show_entries") {
