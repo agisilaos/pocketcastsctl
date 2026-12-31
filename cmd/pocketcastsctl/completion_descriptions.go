@@ -10,6 +10,8 @@ import (
 )
 
 var completionTopics = map[string]string{
+	"help --swift":         "Generate Swift Decodable types for a JSON report or row.",
+	"help --go":            "Generate Go structs for a JSON report or row.",
 	"help --python":        "Generate Python 3.11+ types for a JSON report or row.",
 	"help --typescript":    "Generate TypeScript types for a JSON report or row.",
 	"help --schema":        "Export a JSON Schema for one report or JSON Lines row.",
