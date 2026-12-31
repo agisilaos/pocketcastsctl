@@ -140,7 +140,7 @@ var helpExamples = []helpExample{
 
 	// Offline report comparisons
 	{"Generate a jq filter for changes in dashboard counts, player state and timestamps.", "help --jq-diff cmd.now"},
-	{"Compare two settings-source lists by position without showing paths or values.", "help --jq-diff cmd.config.sources"},
+	{"Compare settings sources by position and show changed field paths without their values.", "help --jq-diff cmd.config.sources"},
 	{"Find changes in authorization and expiry without printing the account ID.", "help --jq-diff cmd.auth.status"},
 	{"Compare diagnostic counts and individual checks by index.", "help --jq-diff cmd.doctor"},
 	{"See which setup steps changed between two runs in the same mode.", "help --jq-diff cmd.setup"},
@@ -153,7 +153,7 @@ var helpExamples = []helpExample{
 	{"Count queue errors and absent next titles separately across dashboards.", "help --jq-profile cmd.now"},
 	{"Count local titles and player names separately without listing either.", "help --jq-profile cmd.status"},
 	{"Count missing Web Player positions and durations separately.", "help --jq-profile cmd.web.status"},
-	{"Count authorization errors and persistence warnings separately.", "help --jq-profile cmd.auth.verify"},
+	{"Count verification errors and partial persistence outcomes separately.", "help --jq-profile cmd.auth.verify"},
 	{"Count diagnostic checks with a recovery hint across saved runs.", "help --jq-profile cmd.doctor"},
 	{"Count setup steps with hints and runs with next actions.", "help --jq-profile cmd.setup"},
 	{"Count numeric, null and missing saved positions in a queue export.", "help --jq-profile cmd.queue --jsonl key.saved_seconds"},
