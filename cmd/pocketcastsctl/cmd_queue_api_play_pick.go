@@ -78,22 +78,32 @@ func (cli invocation) runPick(args []string, cfg config.Config, ctx context.Cont
 		return code
 	}
 	var snapshot pocketcasts.UpNextSnapshot
+	var scope string
 	var ok bool
 	if local {
-		snapshot, ok = cli.loadLocalPlaybackQueue(cfg, fs.Name())
+		snapshot, scope, ok = cli.loadLocalPlaybackQueue(cfg, fs.Name())
 	} else {
 		snapshot, ok = cli.loadWebPlaybackQueue(ctx, cfg, fs.Name())
 	}
 	if !ok {
 		return 1
 	}
-	chosen, err := cli.pickQueueEpisode(snapshot, search, pickerMenu{local: local, fromStart: fromStart, snapshot: snapshot})
+	var plans map[string]resumePlan
+	if local {
+		var err error
+		plans, err = localPlans(snapshot, planOptions{scope: scope, fromStart: fromStart})
+		if err != nil {
+			cli.errf("pick: %v\n", err)
+			return 1
+		}
+	}
+	chosen, err := cli.pickQueueEpisode(snapshot, search, pickerMenu{local: local, fromStart: fromStart, plans: plans})
 	if err != nil {
 		cli.errf("pick: %v\n", err)
 		return 1
 	}
 	if local {
-		return cli.playLocalEpisode(chosen.Episode, localStartOffset(snapshot, chosen.Episode, fromStart))
+		return cli.playLocalEpisode(chosen.Episode, plans[chosen.Episode.EpisodeKey()])
 	}
 	playCtx, playCancel := cli.queueOperationContext(ctx)
 	defer playCancel()

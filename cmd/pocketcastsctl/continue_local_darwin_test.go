@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -51,4 +52,68 @@ exec /bin/sleep 8
 	if code != 0 || calls.Load() != 2 || !strings.HasSuffix(out, "\nContinuing One · Local\n30% played · 7m left\n") || strings.Contains(out, "playing (local)") {
 		t.Fatalf("%d %q", code, out)
 	}
+}
+
+// Exercise the complete command and player lifecycle against generated silence.
+// Replace the synthetic queue URL before mpv can see any network address.
+func TestMacBookmarkRoundTrip(t *testing.T) {
+	if os.Getenv("POCKETCASTS_TEST_MPV") != "1" {
+		t.Skip("set POCKETCASTS_TEST_MPV=1 to run the silent mpv fixture")
+	}
+	player, err := exec.LookPath("mpv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cli, path := savedPositionFixture(t, "")
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	audio := filepath.Join(dir, "silent.pcm")
+	if err := os.WriteFile(audio, make([]byte, 20*16000), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PLAYER", player)
+	t.Setenv("AUDIO", audio)
+	t.Setenv("PATH", dir)
+	if err := os.WriteFile(filepath.Join(dir, "mpv"), []byte(`#!/bin/bash
+set -eu
+[[ "${!#}" = https://example.invalid/synthetic ]] || exit 1
+exec "$PLAYER" --no-config --load-scripts=no --ao=null --demuxer=rawaudio --demuxer-rawaudio-rate=8000 --demuxer-rawaudio-channels=mono --demuxer-rawaudio-format=s16le "${@:1:$#-1}" "$AUDIO"
+`), 0700); err != nil {
+		t.Fatal(err)
+	}
+	run := func(command string) string {
+		t.Helper()
+		code, out, diag := cli.runForTest(t, strings.Fields(command), "")
+		if code != 0 {
+			t.Fatal(command, code, out, diag)
+		}
+		return out
+	}
+	defer cli.runForTest(t, []string{"stop"}, "")
+	run("play 1")
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		if _, err := os.Stat(path); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("no bookmark")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	run("pause")
+	if got := run("status --json"); !strings.Contains(got, "paused") {
+		t.Fatal(got)
+	}
+	run("resume")
+	run("stop")
+	if got := run("play 1 --dry-run"); !strings.Contains(got, "[from") {
+		t.Fatal(got)
+	}
+	if got := run("continue"); !strings.Contains(got, "mpv start requested") {
+		t.Fatal(got)
+	}
+	run("stop")
 }

@@ -17,6 +17,7 @@ import (
 type continueCandidate struct {
 	queueOccurrence
 	progress pocketcasts.SavedProgress
+	plan     resumePlan
 }
 
 var errNoUnfinished = errors.New("no unfinished episodes")
@@ -38,8 +39,8 @@ func (cli invocation) runContinue(args []string, cfg config.Config, local bool) 
 	if ok, code := cli.requireExactPositionalArgsOrExit(fs, 0); !ok {
 		return code
 	}
-	client := cli.newAuthenticatedClient(cfg)
-	rows, err := loadContinueCandidates(client)
+	reader := cli.playbackReader(cfg, local)
+	rows, err := loadContinueCandidates(reader)
 	if err != nil {
 		return cli.reportContinueError(err)
 	}
@@ -50,7 +51,7 @@ func (cli invocation) runContinue(args []string, cfg config.Config, local bool) 
 	picked := len(rows) > 1
 	var view continueView
 	if interactive {
-		view = cli.newContinueView(client, rows, local, *dry || picked)
+		view = cli.newContinueView(reader.client, rows, local, *dry || picked)
 	}
 	if *dry {
 		out := cli.checkedStdout()
@@ -75,7 +76,7 @@ func (cli invocation) runContinue(args []string, cfg config.Config, local bool) 
 			return 2
 		}
 
-		chosen, err = view.pick(client, rows)
+		chosen, err = view.pick(reader, rows)
 		if errors.Is(err, errPickerCanceled) {
 			return 0
 		}
@@ -91,14 +92,15 @@ func (cli invocation) runContinue(args []string, cfg config.Config, local bool) 
 			fmt.Fprintln(cli.stderr, "continue: missing audio URL. Use the Web Player with pc web continue.")
 			return 1
 		}
-		startAt := chosen.progress.WholeSeconds()
-		if startAt <= 0 {
-			return cli.emptyContinue()
-		}
 		if !interactive {
-			return cli.playLocalEpisode(chosen.Episode, startAt)
+			return cli.playLocalEpisode(chosen.Episode, chosen.plan)
 		}
-		if _, code := cli.launchLocalEpisode(chosen.Episode, startAt); code != 0 {
+		plan, code := cli.resolveStart(chosen.Episode, chosen.plan)
+		if code != 0 || plan.conflict() && !plan.chosen {
+			return code
+		}
+		chosen.progress.Offset = float64(plan.start)
+		if _, code := cli.launchLocalEpisode(chosen.Episode, plan); code != 0 {
 			return code
 		}
 		return view.success(chosen, picked)
@@ -116,7 +118,7 @@ func (cli invocation) runContinue(args []string, cfg config.Config, local bool) 
 	return view.success(chosen, picked)
 }
 
-func (view continueView) pick(client *pocketcasts.Client, rows []continueCandidate) (continueCandidate, error) {
+func (view continueView) pick(reader playbackReader, rows []continueCandidate) (continueCandidate, error) {
 	out := view.checkedStderr()
 	for refreshed := false; ; refreshed = true {
 		view.list(out, rows, false)
@@ -136,7 +138,7 @@ func (view continueView) pick(client *pocketcasts.Client, rows []continueCandida
 		}
 		// Revalidate after an unbounded wait. Never substitute a different episode,
 		// even if the refreshed list now has only one entry.
-		rows, err = loadContinueCandidates(client)
+		rows, err = loadContinueCandidates(reader)
 		if err != nil {
 			return continueCandidate{}, err
 		}
@@ -181,42 +183,41 @@ func continueByID(rows []continueCandidate, id string) (continueCandidate, bool)
 	return continueCandidate{}, false
 }
 
-func loadContinueCandidates(client *pocketcasts.Client) ([]continueCandidate, error) {
-	snapshot, err := fetchUpNextWithRetry(context.Background(), client, "0")
+func loadContinueCandidates(reader playbackReader) ([]continueCandidate, error) {
+	snapshot, err := fetchUpNextWithRetry(context.Background(), reader.client, "0")
 	if err != nil {
 		return nil, fmt.Errorf("failed to fetch queue: %w", err)
 	}
-	return continueCandidates(snapshot)
-}
-
-// Queue order is useful for selection but says nothing about listening recency.
-func continueCandidates(snapshot pocketcasts.UpNextSnapshot) ([]continueCandidate, error) {
-	progress, err := snapshot.ContinueProgress()
+	plans, err := localPlans(snapshot, planOptions{scope: reader.scope(), continuing: true})
 	if err != nil {
 		return nil, err
 	}
-	if len(progress) == 0 {
-		return nil, nil
-	}
-	rows := make([]continueCandidate, 0, len(progress))
+	rows := make([]continueCandidate, 0)
 	for i, ep := range snapshot.Episodes {
 		ep.UUID = ep.EpisodeKey()
-		p, ok := progress[ep.UUID]
+		plan, ok := plans[ep.UUID]
 		if !ok {
 			continue
 		}
-		rows = append(rows, continueCandidate{queueOccurrence: queueOccurrence{Episode: ep, QueueIndex: i}, progress: p})
-		// Repeated occurrences share one saved position.
-		delete(progress, ep.UUID)
-		if len(progress) == 0 {
-			break
+		delete(plans, ep.UUID)
+		if plan.start <= 0 {
+			continue
 		}
+		progress := plan.point.SavedProgress
+		if plan.bookmark.Seconds() > 0 {
+			progress.Offset = float64(plan.start)
+		}
+		rows = append(rows, continueCandidate{queueOccurrence: queueOccurrence{Episode: ep, QueueIndex: i}, progress: progress, plan: plan})
 	}
 	return rows, nil
 }
 
 func printContinueRows(out io.Writer, rows []continueCandidate) {
 	for _, row := range rows {
+		if row.plan.conflict() {
+			fmt.Fprintf(out, "%2d. %q  [%s]\n", row.queueNumber(), row.Episode.Title, row.plan.positions())
+			continue
+		}
 		fmt.Fprintf(out, "%2d. %q  [saved %s]\n", row.queueNumber(), row.Episode.Title, formatHMS(int64(row.progress.WholeSeconds())))
 	}
 }

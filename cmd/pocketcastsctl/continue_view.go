@@ -65,7 +65,9 @@ func (v continueView) list(w io.Writer, rows []continueCandidate, dry bool) {
 		room := v.width - len(prefix)
 		title := queueFit(queueText(ep.Title, "(untitled)"), room)
 		fmt.Fprintf(w, "\n%s\n%s\n", v.bold(prefix+title), v.details(ep, p, indent))
-		if dry {
+		if r.plan.conflict() {
+			fmt.Fprintln(w, indent+r.plan.positions())
+		} else if dry {
 			fmt.Fprintf(w, "%sSaved at %s\n", indent, formatHMS(int64(p.WholeSeconds())))
 		}
 	}
@@ -154,6 +156,9 @@ func (v continueView) success(chosen continueCandidate, picked bool) int {
 	}
 	fmt.Fprintln(out, v.details(ep, p, ""))
 	if v.route == localRoute {
+		if chosen.plan.bookmark.Enabled() {
+			fmt.Fprintln(out, "Progress saves on this Mac only.")
+		}
 		return v.localConfirmation("continue", out.err)
 	}
 	return v.webPlaybackConfirmation("continue", out.err)

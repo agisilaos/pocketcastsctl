@@ -84,7 +84,7 @@ func TestLocalMissingMediaAdvice(t *testing.T) {
 	cli := newInvocation("pc")
 	var diag strings.Builder
 	cli.stderr = &diag
-	_, code := cli.launchLocalEpisode(pocketcasts.UpNextEpisode{}, 0)
+	_, code := cli.launchLocalEpisode(pocketcasts.UpNextEpisode{}, resumePlan{})
 	if code != 1 || strings.Contains(diag.String(), "--raw") || !strings.Contains(diag.String(), "Web Player") {
 		t.Errorf("exit %d, recovery %q", code, diag.String())
 	}

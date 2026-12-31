@@ -201,6 +201,8 @@ Choose an episode with `pc pick` or play the third item with `pc play 3`. Use `p
 
 You can listen with built-in macOS audio tools. To start episodes at their saved Pocket Casts position, install `mpv` with `brew install mpv`. [More about local playback](docs/playback.md#local-playback)
 
+With a matching saved session, mpv can [remember your position on this Mac](docs/playback.md#mac-bookmarks). If Pocket Casts has a different position, choose one in the terminal. Local progress stays on this Mac.
+
 <a name="api-authentication"></a>
 
 ## Authentication

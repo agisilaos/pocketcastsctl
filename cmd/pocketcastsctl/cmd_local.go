@@ -35,28 +35,21 @@ func (cli invocation) runLocalLifecycle(action string, args []string) int {
 	}
 }
 
-func (cli invocation) loadLocalPlaybackQueue(cfg config.Config, command string) (pocketcasts.UpNextSnapshot, bool) {
-	client := cli.newAuthenticatedClient(cfg)
-	snapshot, _, err := upnextretry.LocalPlayback().Fetch(context.Background(), client, "0")
+func (cli invocation) loadLocalPlaybackQueue(cfg config.Config, command string) (pocketcasts.UpNextSnapshot, string, bool) {
+	reader := cli.playbackReader(cfg, true)
+	snapshot, _, err := upnextretry.LocalPlayback().Fetch(context.Background(), reader.client, "0")
 	if err != nil {
 		cli.printQueueError(command+": failed to fetch queue", err)
-		return pocketcasts.UpNextSnapshot{}, false
+		return pocketcasts.UpNextSnapshot{}, "", false
 	}
 	if err := snapshot.RequireCompleteQueue(); err != nil {
 		fmt.Fprintf(cli.stderr, "%s: failed to parse queue: %v\n", command, err)
-		return pocketcasts.UpNextSnapshot{}, false
+		return pocketcasts.UpNextSnapshot{}, "", false
 	}
-	return snapshot, true
+	return snapshot, reader.scope(), true
 }
 
 const fromStartHelp = "start from the beginning even with saved progress (continuing requires mpv)"
-
-func localStartOffset(snapshot pocketcasts.UpNextSnapshot, ep pocketcasts.UpNextEpisode, fromStart bool) int {
-	if fromStart || len(snapshot.Progress) == 0 {
-		return 0
-	}
-	return snapshot.Progress[ep.EpisodeKey()].ResumeSeconds()
-}
 
 func (cli invocation) runLocalPlay(args []string, cfg config.Config) int {
 	fs := cli.commandFlags("play")
@@ -69,7 +62,7 @@ func (cli invocation) runLocalPlay(args []string, cfg config.Config) int {
 		return code
 	}
 
-	snapshot, ok := cli.loadLocalPlaybackQueue(cfg, fs.Name())
+	snapshot, scope, ok := cli.loadLocalPlaybackQueue(cfg, fs.Name())
 	if !ok {
 		return 1
 	}
@@ -83,13 +76,22 @@ func (cli invocation) runLocalPlay(args []string, cfg config.Config) int {
 		fmt.Fprintf(cli.stderr, "play: %v\n", err)
 		return 2
 	}
-	startAt := localStartOffset(snapshot, target.Episode, *fromStart)
+	plans, err := localPlans(snapshot, planOptions{scope: scope, fromStart: *fromStart, onlyID: target.Episode.EpisodeKey()})
+	if err != nil {
+		cli.errf("play: %v\n", err)
+		return 1
+	}
+	plan := plans[target.Episode.EpisodeKey()]
+	startAt := plan.start
 	if *dryRun {
 		ep := target.Episode
 		title := displayField(safeEpisodeTitle(ep))
 		if strings.TrimSpace(ep.URL) == "" {
-			cli.errf("Cannot play %s on this Mac. No audio URL is available. Try the Web Player with pocketcastsctl play %d.\n", title, target.QueueIndex+1)
+			cli.errf("Cannot play %s on this Mac. No audio URL is available. Try the Web Player with pc web play %d.\n", title, target.QueueIndex+1)
 			return 1
+		}
+		if plan.conflict() {
+			return cli.plainStatus("play", cli.writeLine(title+"\n"+plan.positions()+"\nChoose a position in a terminal to start playback."))
 		}
 		if cli.stdoutIsTTY() {
 			return cli.plainStatus("play", cli.writeLine(fmt.Sprintf("%s\nPlayer: This Mac\n%s\nEpisode ID: %s", title, startDescription(startAt), displayField(ep.UUID))))
@@ -101,17 +103,25 @@ func (cli invocation) runLocalPlay(args []string, cfg config.Config) int {
 		}
 		return cli.plainStatus("play", cli.writeLine(line))
 	}
-	return cli.playLocalEpisode(target.Episode, startAt)
+	return cli.playLocalEpisode(target.Episode, plan)
 }
 
-func (cli invocation) playLocalEpisode(ep pocketcasts.UpNextEpisode, startAt int) int {
-	snapshot, code := cli.launchLocalEpisode(ep, startAt)
+func (cli invocation) playLocalEpisode(ep pocketcasts.UpNextEpisode, plan resumePlan) int {
+	plan, code := cli.resolveStart(ep, plan)
+	if code != 0 || plan.conflict() && !plan.chosen {
+		return code
+	}
+	startAt := plan.start
+	snapshot, code := cli.launchLocalEpisode(ep, plan)
 	if code != 0 {
 		return code
 	}
 	line := "playing (local): " + displayField(safeEpisodeTitle(ep))
 	if snapshot.StartOffsetApplied {
 		line += " [mpv start requested at " + formatHMS(int64(startAt)) + "]"
+	}
+	if cli.stdoutIsTTY() && plan.bookmark.Enabled() && snapshot.Player == "mpv" {
+		line += "\nProgress saves on this Mac only."
 	}
 	return cli.localConfirmation("play", cli.writeLine(line))
 }
@@ -124,7 +134,8 @@ func (cli commandHost) localConfirmation(command string, err error) int {
 	return 1
 }
 
-func (cli invocation) launchLocalEpisode(ep pocketcasts.UpNextEpisode, startAt int) (localplayback.Snapshot, int) {
+func (cli invocation) launchLocalEpisode(ep pocketcasts.UpNextEpisode, plan resumePlan) (localplayback.Snapshot, int) {
+	startAt := plan.start
 	audioURL := strings.TrimSpace(ep.URL)
 	if audioURL == "" {
 		fmt.Fprintln(cli.stderr, "local playback needs an audio URL but none was found in the Up Next response")
@@ -149,7 +160,7 @@ func (cli invocation) launchLocalEpisode(ep pocketcasts.UpNextEpisode, startAt i
 		URL:         audioURL,
 		EpisodeUUID: ep.UUID,
 		Title:       ep.Title,
-		StartAt:     startAt,
+		StartAt:     startAt, Bookmark: plan.bookmark, FromStart: plan.fromStart, RequireIdle: plan.chosen,
 	})
 	cli.printWarnings("play", snapshot.Warnings)
 	if errors.Is(err, localplayback.ErrResumeRequiresMPV) {

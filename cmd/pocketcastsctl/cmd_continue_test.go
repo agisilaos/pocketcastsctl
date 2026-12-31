@@ -205,11 +205,11 @@ func TestContinueRefreshChangedQueue(t *testing.T) {
 			cli := newInvocation("pocketcastsctl")
 			calls := cli.continueFixture(t, continueMany, tc.body)
 			client := pocketcasts.New(pocketcasts.Options{BaseURL: os.Getenv(config.EnvAPIBaseURL)})
-			rows, err := loadContinueCandidates(client)
+			rows, err := loadContinueCandidates(playbackReader{client: client})
 			if err != nil || len(rows) != 2 || rows[0].QueueIndex != 1 {
 				t.Fatal(rows, err)
 			}
-			fresh, err := loadContinueCandidates(client)
+			fresh, err := loadContinueCandidates(playbackReader{client: client})
 			row, found := continueByID(fresh, rows[0].Episode.UUID)
 			if tc.want == 0 {
 				if found || row.Episode.UUID != "" || (tc.name == "conflicting") != (err != nil) {

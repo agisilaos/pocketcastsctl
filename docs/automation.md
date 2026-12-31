@@ -658,11 +658,9 @@ In v0.5.0, `config path`, `version` and `--version` also report a failed or
 short write on stderr and exit 1. Check the exit status before using the
 value. In v0.4.0, these commands can exit 0 with missing or partial output.
 
-`queue rm --dry-run` stops
-at the first failed or short UUID write, report it on stderr and exit 1.
-Discard the entire result on failure. The picker starts no playback and
-the preview sends no removal request, even with `--force`. In v0.4.0,
-either command can exit 0 with incomplete UUID output.
+`queue rm --dry-run` stops at the first failed or short UUID write, reports it on stderr and exits 1. Discard partial output. The preview sends no removal request, even with `--force`.
+
+When [saved positions differ](playback.md#mac-bookmarks), noninteractive local playback prints both times on stderr and exits 2 without launching a player. Preview with `pc play 1 --dry-run` or `pc continue --dry-run`. Use `--from-start` with `play` or `pick` only when a restart is intended.
 
 On v0.3.0, some commands can exit 0 even when output is missing or incomplete.
 Check the exit status and validate the JSON before using it. A change can

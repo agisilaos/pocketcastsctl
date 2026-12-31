@@ -34,6 +34,33 @@ pocketcastsctl stop
 pocketcastsctl status --json
 ```
 
+### Mac bookmarks
+
+With `mpv`, `pc play`, `pc pick` and `pc continue` can use a position saved on this Mac. The CLI still reads Up Next to select an episode. **Local listening never updates Pocket Casts progress or changes Up Next.** The Web Player handles its own sync.
+
+The CLI checks the account ID in the credential accepted for the queue request against the saved Keychain session and API endpoint. Without a match, or without full podcast and episode IDs, it skips Mac bookmarks. This includes environment tokens, opaque tokens and legacy headers. Local playback can still use a valid Pocket Casts position.
+
+| Saved positions | Local playback |
+| --- | --- |
+| Neither source | Start at zero with `play` or `pick`. Omit from `continue`. |
+| One valid source | Use its position. |
+| Same whole second | Resume without prompting. |
+| Different whole seconds | Choose in a terminal. Enter cancels. Scripts exit 2 with both positions on stderr. |
+| Explicit zero, unplayed or completed | Ignore the Mac bookmark. |
+| `--from-start` | Ignore saved positions for this start. |
+
+```text
+Playback positions differ.
+[1] This Mac      16:15
+[2] Pocket Casts  5:25
+
+Progress saves on this Mac only. Choose [1/2] or Enter to cancel:
+```
+
+A choice is checked again before launch. If the positions changed or a player is active, playback stays unchanged. Use `pc stop` before choosing a different position. Preview with `pc play 3 --dry-run` or `pc continue --dry-run`. Previews never start a player or write a bookmark.
+
+The CLI loads a Lua script in mpv. It samples the observed position about once a second when duration is known. A sudden stop may lose the last interval. Reaching the end removes the bookmark. The native player and `afplay` cannot save progress. The bookmark holds only position and duration in milliseconds, inside a private `progress-*` directory beside the profile’s playback record. It persists across logout. Stop playback before deleting a bookmark.
+
 ### Players and streaming
 
 Without `mpv`, the CLI can play from the beginning using the native player or `afplay`. When the system `afplay` is available, the native player can stream MP3, compatible M4A with AAC audio, and AAC-LC in ADTS frames through macOS Audio Queue Services. Fast-start files put playback metadata near the beginning. [`status`](automation.md#output-modes) identifies the native player as `audioqueue` while playing or paused.
@@ -138,7 +165,7 @@ See the [command comparison](../README.md#everyday-commands). Use `pc status` fo
 Preview unfinished episodes with `pc continue --dry-run` or `pc web continue --dry-run`.
 
 With the optional alias, use `pc continue`. The command checks live Up Next
-for unfinished episodes with saved progress. One match starts immediately.
+for unfinished episodes with saved progress. A single match starts immediately unless a position choice is needed.
 With several matches, enter the original queue number or press Enter to
 cancel silently (exit 0). Invalid input lets you try again.
 
@@ -187,8 +214,7 @@ is separate and limited on the web.
 
 The Web Player handles its own synced position. For local listening,
 `continue` requires `mpv` (`brew install mpv`) to start at the saved
-offset. This uses Pocket Casts progress, which can differ from your last
-local position. To unpause the existing local player, use `resume`.
+offset. See [Mac bookmarks](#mac-bookmarks). To unpause the existing local player, use `resume`.
 Use `web resume` to resume the current Web Player episode.
 
 [All guides](../README.md#docs) · [Quick start](../README.md#quick-start)

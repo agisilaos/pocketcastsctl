@@ -1,0 +1,115 @@
+//go:build darwin || linux
+
+package main
+
+import (
+	"crypto/sha256"
+	"encoding/base64"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"pocketcastsctl/internal/authn"
+	"pocketcastsctl/internal/config"
+)
+
+// A loopback-only queue, fake credential store, isolated HOME and empty PATH.
+// No real credential lookup, browser or audio device is allowed.
+func savedPositionFixture(t *testing.T, positions ...string) (invocation, string) {
+	t.Helper()
+	cli := newInvocation("pc")
+	var bodies []string
+	for _, fields := range positions {
+		bodies = append(bodies, `{"episodes":[{"uuid":"`+continueA+`","podcast":"`+continueB+`","url":"https://example.invalid/synthetic","title":"Test","duration":1800`+fields+`}]}`)
+	}
+	cli.continueFixture(t, bodies...)
+	t.Setenv(config.EnvAccessToken, "")
+	base := os.Getenv(config.EnvAPIBaseURL)
+	key := fmt.Sprintf("%x", sha256.Sum256([]byte(base+"\x00listener\x00webplayer")))
+	store := cli.useCommandMemoryStore(t)
+	store.credentials[key] = authn.Credentials{AccessToken: "x." + base64.RawURLEncoding.EncodeToString([]byte(`{"sub":"listener"}`)) + ".y"}
+	writeSavedConfigForTest(t, map[string]any{"api_base_url": base, "auth": config.AuthConfig{SessionKey: key, AccountID: "listener", Scope: authn.ScopeWebPlayer}})
+	state := config.StatePath()
+	hash := sha256.Sum256([]byte(strings.Join([]string{state, key, continueB, continueA}, "\x00")))
+	dir := filepath.Join(filepath.Dir(state), fmt.Sprintf("progress-%x", hash))
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "position")
+	if err := os.WriteFile(path, []byte("975750 1800000\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	return cli, path
+}
+
+func TestPlaybackPositionResolution(t *testing.T) {
+	for _, tc := range []struct{ name, fields, want string }{
+		{"only Mac", "", "16:15"}, {"same second", `,"playedUpTo":975.1`, "16:15"}, {"different", `,"playedUpTo":325`, "Pocket Casts 5:25"},
+		{"reset", `,"playedUpTo":0`, ""}, {"completed", `,"playingStatus":3,"playedUpTo":325`, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cli, path := savedPositionFixture(t, tc.fields)
+			code, out, diag := cli.runForTest(t, strings.Fields("play 1 --dry-run"), "")
+			if code != 0 || diag != "" || !strings.Contains(out, tc.want) || tc.want == "" && strings.Contains(out, "[from") || tc.name == "same second" && strings.Contains(out, "Choose") {
+				t.Fatal(code, out, diag)
+			}
+			code, out, diag = cli.runForTest(t, strings.Fields("play 1 --from-start --dry-run"), "")
+			if code != 0 || strings.Contains(out, "16:15") || strings.Contains(out, "5:25") {
+				t.Fatal(code, out, diag)
+			}
+			if tc.name == "only Mac" {
+				code, out, diag = cli.runForTest(t, strings.Fields("continue --dry-run"), "")
+				if code != 0 || !strings.Contains(out, "16:15") {
+					t.Fatal(code, out, diag)
+				}
+				code, out, diag = cli.runForTest(t, strings.Fields("web continue --dry-run"), "")
+				if code != 1 || strings.Contains(out+diag, "16:15") {
+					t.Fatal(code, out, diag)
+				}
+			}
+			if err := os.Remove(path); err != nil {
+				t.Fatal(err)
+			}
+			code, out, diag = cli.runForTest(t, strings.Fields("play 1 --dry-run"), "")
+			if code != 0 || tc.name == "different" && !strings.Contains(out, "5:25") {
+				t.Fatal(code, out, diag)
+			}
+		})
+	}
+}
+
+func TestPlaybackConflictPreservesPlayer(t *testing.T) {
+	cli, path := savedPositionFixture(t, `,"playedUpTo":325`)
+	for _, args := range []string{"play 1", "pick", "continue"} {
+		code, out, diag := cli.runForTest(t, strings.Fields(args), "1\n")
+		if code != 2 || out != "" || !strings.Contains(diag, "16:15") || !strings.Contains(diag, "5:25") || !strings.Contains(diag, "Playback unchanged") {
+			t.Fatal(args, code, out, diag)
+		}
+	}
+	for _, tc := range []struct {
+		input string
+		code  int
+		want  string
+	}{{"\n", 0, "Enter to cancel"}, {"3\n", 2, "unchanged"}, {"1\n", 1, "continuing from 16:15"}, {"2\n", 1, "continuing from 5:25"}} {
+		code, out := cli.terminalCommand(t, 90, tc.input, "play", "1")
+		if code != tc.code || !strings.Contains(out, tc.want) || !strings.Contains(out, "[1] This Mac") || !strings.Contains(out, "[2] Pocket Casts") {
+			t.Fatal(tc.input, code, out)
+		}
+	}
+	if data, err := os.ReadFile(path); err != nil || string(data) != "975750 1800000\n" {
+		t.Fatal("bookmark changed")
+	}
+	if _, err := os.Stat(config.StatePath()); !os.IsNotExist(err) {
+		t.Fatal("player state changed")
+	}
+}
+
+func TestPlaybackChoiceRechecksFullPrecision(t *testing.T) {
+	cli, _ := savedPositionFixture(t, `,"playedUpTo":325.1`, `,"playedUpTo":325.2`)
+	code, out := cli.terminalCommand(t, 90, "2\n", "continue")
+	if code != 2 || !strings.Contains(out, "positions changed") {
+		t.Fatal(code, out)
+	}
+}

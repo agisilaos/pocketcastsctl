@@ -95,7 +95,7 @@ func retryPlaybackStart(ctx context.Context, play func(context.Context) error) e
 
 type pickerMenu struct {
 	local, fromStart, removal bool
-	snapshot                  pocketcasts.UpNextSnapshot
+	plans                     map[string]resumePlan
 }
 
 func (m pickerMenu) action() string {
@@ -189,7 +189,12 @@ func (m pickerMenu) writePickerRows(w io.Writer, candidates []queueOccurrence, s
 		ep := &candidates[i].Episode
 		title := queueText(ep.Title, "(untitled)")
 		if m.local {
-			title += " · " + startDescription(localStartOffset(m.snapshot, *ep, m.fromStart))
+			plan := m.plans[ep.EpisodeKey()]
+			if plan.conflict() {
+				title += " · " + plan.positions()
+			} else {
+				title += " · " + startDescription(plan.start)
+			}
 		}
 		if _, err := fmt.Fprintf(w, "%2d%s%s  (%s)\n", i+1, separator, title, shortUUID(ep.UUID)); err != nil {
 			return

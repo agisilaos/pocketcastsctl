@@ -93,7 +93,7 @@ func TestQueuePickKeepsMultilineTitleOnOneRow(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			snap, ok := cli.loadLocalPlaybackQueue(cfg, "pick")
+			snap, _, ok := cli.loadLocalPlaybackQueue(cfg, "pick")
 			if !ok {
 				return 1
 			}

@@ -123,7 +123,7 @@ func TestContinueSelectionRequiresCompleteOutput(t *testing.T) {
 				t.Fatal(err)
 			}
 			client := cli.newAuthenticatedClient(cfg)
-			rows, err := loadContinueCandidates(client)
+			rows, err := loadContinueCandidates(playbackReader{client: client})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -132,7 +132,7 @@ func TestContinueSelectionRequiresCompleteOutput(t *testing.T) {
 			cli.stdin = io.MultiReader(strings.NewReader(tc.firstInput), next)
 			cli.stderr = selectionWriteFailure{tc.at, tc.err}
 			view := continueView{commandHost: cli.commandHost, width: 80, route: "Web Player"}
-			_, err = view.pick(client, rows)
+			_, err = view.pick(playbackReader{client: client}, rows)
 			if !errors.Is(err, tc.want) || next.Len() != 2 || calls.Load() != tc.calls {
 				t.Errorf("error %v, unread %d, requests %d", err, next.Len(), calls.Load())
 			}

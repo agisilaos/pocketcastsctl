@@ -1,0 +1,173 @@
+package main
+
+import (
+	"bufio"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"strings"
+
+	"pocketcastsctl/internal/authn"
+	"pocketcastsctl/internal/config"
+	"pocketcastsctl/internal/localplayback"
+	"pocketcastsctl/internal/pocketcasts"
+)
+
+// Consult the manager that made the successful queue request, never a
+// separate credential lookup that could describe a different listener.
+type playbackReader struct {
+	client  *pocketcasts.Client
+	manager *authn.Manager
+}
+
+func (cli invocation) playbackReader(cfg config.Config, local bool) playbackReader {
+	cli.warnLegacyCredential(cfg)
+	client, manager := authn.NewPocketCastsClient(cfg, authn.ManagerOptions{Store: cli.credentialStoreFactory()})
+	if !local {
+		manager = nil
+	}
+	return playbackReader{client, manager}
+}
+
+func (r playbackReader) scope() string {
+	if r.manager == nil {
+		return ""
+	}
+	return r.manager.PlaybackScope(context.Background())
+}
+
+type resumePlan struct {
+	point             pocketcasts.ResumePoint
+	bookmark          localplayback.Bookmark
+	start             int
+	fromStart, chosen bool
+}
+
+func (p resumePlan) conflict() bool {
+	return p.bookmark.Seconds() > 0 && p.point.WholeSeconds() > 0 && p.bookmark.Seconds() != p.point.WholeSeconds()
+}
+
+func (p resumePlan) positions() string {
+	return fmt.Sprintf("This Mac %s · Pocket Casts %s", formatHMS(int64(p.bookmark.Seconds())), formatHMS(int64(p.point.WholeSeconds())))
+}
+
+func makePlan(ep pocketcasts.UpNextEpisode, point pocketcasts.ResumePoint, scope string, fromStart bool) (resumePlan, error) {
+	plan := resumePlan{point: point, fromStart: fromStart}
+	if !fromStart {
+		plan.start = point.WholeSeconds()
+	}
+	show := strings.ToLower(strings.TrimSpace(ep.Podcast))
+	if scope == "" || !pocketcasts.ValidEpisodeUUID(show) || !pocketcasts.ValidEpisodeUUID(ep.EpisodeKey()) {
+		return plan, nil
+	}
+	plan.bookmark = localplayback.BookmarkFor(config.StatePath(), scope, show, ep.EpisodeKey())
+	if fromStart {
+		return plan, nil
+	}
+	if !point.AllowBookmark {
+		return resumePlan{}, nil
+	}
+	b, err := plan.bookmark.Read()
+	if err != nil {
+		return resumePlan{}, fmt.Errorf("cannot read progress on this Mac: %w", err)
+	}
+	if point.HasDuration() && float64(b.Seconds()) >= point.Duration {
+		return resumePlan{}, errors.New("Mac position exceeds the reported duration; check the episode or use --from-start")
+	}
+	plan.bookmark = b
+	if b.Seconds() > 0 {
+		plan.start = b.Seconds()
+	}
+	return plan, nil
+}
+
+// Single-episode playback reads only the selected bookmark. Continue and
+// the picker need a plan per episode, preserving original queue order.
+type planOptions struct {
+	scope      string
+	onlyID     string
+	fromStart  bool
+	continuing bool
+}
+
+func localPlans(snapshot pocketcasts.UpNextSnapshot, opts planOptions) (map[string]resumePlan, error) {
+	points, err := snapshot.ResumePoints()
+	if err != nil && !opts.fromStart && (opts.continuing || opts.scope != "") {
+		return nil, err
+	}
+	plans := make(map[string]resumePlan, len(snapshot.Episodes))
+	for _, ep := range snapshot.Episodes {
+		id := ep.EpisodeKey()
+		if opts.onlyID != "" && id != opts.onlyID {
+			continue
+		}
+		point, ok := points[id]
+		if !ok {
+			point.Offset = float64(snapshot.Progress[id].ResumeSeconds())
+		}
+		plan, err := makePlan(ep, point, opts.scope, opts.fromStart)
+		if err != nil {
+			return nil, err
+		}
+		if previous, exists := plans[id]; exists && previous.bookmark != plan.bookmark {
+			return nil, errors.New("inconsistent episode identity in Up Next")
+		}
+		plans[id] = plan
+	}
+	return plans, nil
+}
+
+func (cli invocation) resolveStart(ep pocketcasts.UpNextEpisode, p resumePlan) (resumePlan, int) {
+	if !p.conflict() {
+		return p, 0
+	}
+	if !cli.playbackTerminal() {
+		cli.errf("Playback positions differ.\nThis Mac       %s\nPocket Casts   %s\n\nPlayback unchanged.\n", formatHMS(int64(p.bookmark.Seconds())), formatHMS(int64(p.point.WholeSeconds())))
+		return p, 2
+	}
+	answer, err := askPosition(cli.stdin, cli.checkedStderr(), p)
+	if err != nil {
+		cli.errf("Cannot choose playback position: %v\n", err)
+		return p, 1
+	}
+	if answer == "" {
+		return p, 0
+	}
+	if answer != "1" && answer != "2" {
+		cli.errln("Expected 1 or 2. Playback unchanged.")
+		return p, 2
+	}
+	// Revalidate after an unbounded wait, then check the exact bookmark again
+	// under the lifecycle lock immediately before replacing playback.
+	cfg, err := config.Load()
+	if err != nil {
+		return p, cli.configLoadFailure(err)
+	}
+	fresh, scope, ok := cli.loadLocalPlaybackQueue(cfg, "play")
+	if !ok {
+		return p, 1
+	}
+	plans, err := localPlans(fresh, planOptions{scope: scope, onlyID: ep.EpisodeKey()})
+	if err != nil || plans[ep.EpisodeKey()] != p {
+		cli.errln("Playback positions changed. Run the command again.")
+		return p, 2
+	}
+	if answer == "2" {
+		p.start = p.point.WholeSeconds()
+	}
+	p.chosen = true
+	return p, 0
+}
+
+func askPosition(in io.Reader, out io.Writer, p resumePlan) (string, error) {
+	_, err := fmt.Fprintf(out, "Playback positions differ.\n[1] This Mac      %s\n[2] Pocket Casts  %s\n\nProgress saves on this Mac only. Choose [1/2] or Enter to cancel: ", formatHMS(int64(p.bookmark.Seconds())), formatHMS(int64(p.point.WholeSeconds())))
+	if err != nil {
+		return "", err
+	}
+	line, err := bufio.NewReader(in).ReadString('\n')
+	if errors.Is(err, io.EOF) {
+		return "", nil
+	}
+	return strings.TrimSpace(line), err
+}

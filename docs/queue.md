@@ -70,12 +70,12 @@ The CLI exits 1 in these cases before printing positions or starting playback.
 
 ### Saved playback positions
 
-Local playback and queue filters match episode IDs regardless of case and
+Queue filters reflect Pocket Casts progress only. [Mac bookmarks](playback.md#mac-bookmarks) can also appear in `pc continue`. Local playback and queue filters match episode IDs regardless of case and
 ignore records with conflicting IDs. They distinguish three cases.
 
 - With no positive saved position, the episode matches `--unplayed`.
 - With one consistent positive position, it matches `--in-progress` and local playback can resume there.
-- When positive positions disagree, neither filter includes the episode. Local playback starts from the beginning.
+- When positive positions disagree, neither filter includes the episode. A bound local session rejects inconsistent progress. Use `--from-start` to restart deliberately.
 
 The CLI checks for conflicting positive positions both within a single
 record and across records for the same episode. It compares fractional
