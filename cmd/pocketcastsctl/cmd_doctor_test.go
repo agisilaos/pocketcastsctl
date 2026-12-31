@@ -286,7 +286,7 @@ func TestDoctorQuickOutputContractAndDryGuidance(t *testing.T) {
 		{ID: "picker_optional", Status: "warn", Code: "doctor.picker.fzf_missing", Message: "fzf not found (interactive picker will use basic prompt)", Hint: "install fzf for a faster picker UX"},
 	}
 	for _, mode := range []string{"quick", "full"} {
-		args := []string{"--fix", "--json"}
+		args := []string{"--json"}
 		if mode == "quick" {
 			args = append(args, "--quick")
 		}
@@ -331,6 +331,15 @@ func TestDoctorQuickOutputContractAndDryGuidance(t *testing.T) {
 	if exit != 1 || stdout != wantPlain.String() || stderr != "" {
 		t.Fatalf("plain contract changed: exit=%d stdout=%q stderr=%q", exit, stdout, stderr)
 	}
+	exit, stdout, _ = cli.runForTestWithRunner(t, []string{"--quick"}, "", func(cli invocation, args []string) int { return cli.runDoctor(args, cfg) })
+	if exit != 1 || strings.Contains(stdout, "suggested fixes") {
+		t.Fatalf("unexpected human report: exit=%d stdout=%q", exit, stdout)
+	}
+	for _, cmd := range []string{"pocketcastsctl auth login", "pocketcastsctl auth import-browser --browser dia", "next: brew install mpv", "next: brew install fzf"} {
+		if strings.Count(stdout, cmd) != 1 {
+			t.Errorf("expected %q once in %q", cmd, stdout)
+		}
+	}
 	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("dry guidance created config: %v", err)
 	}
@@ -349,7 +358,7 @@ func TestDoctorUsesOneBrowserFallbackObservation(t *testing.T) {
 	}
 	t.Setenv(config.EnvAccessToken, "")
 	t.Setenv(config.EnvConfigPath, filepath.Join(t.TempDir(), "config.json"))
-	exit, stdout, stderr := cli.runForTestWithRunner(t, []string{"--quick", "--fix", "--json"}, "", func(cli invocation, args []string) int {
+	exit, stdout, stderr := cli.runForTestWithRunner(t, []string{"--quick", "--json"}, "", func(cli invocation, args []string) int {
 		return cli.runDoctor(args, config.Default())
 	})
 	if exit != 1 || stderr != "" || fallbackProbes != 1 {
@@ -457,8 +466,8 @@ func TestDoctorDirectory(t *testing.T) {
 func TestMissingConfigUsesDefaultsWithoutRepair(t *testing.T) {
 	cli := newInvocation("pc")
 	cli.setupEnvironmentForTest(t, false, false)
-	code, out, diag := cli.runForTest(t, []string{"doctor", "--quick", "--fix"}, "")
-	if code != 0 || !strings.Contains(out, "[OK] config_file: Using default settings.") || strings.Contains(out+diag, "config init") || !strings.Contains(out, "suggested fixes: none") {
+	code, out, diag := cli.runForTest(t, []string{"doctor", "--quick"}, "")
+	if code != 0 || !strings.Contains(out, "[OK] config_file: Using default settings.") || strings.Contains(out+diag, "config init") || strings.Contains(out, "suggested fixes") {
 		t.Fatalf("exit %d, output %q, diagnostic %q", code, out, diag)
 	}
 	if _, err := os.Stat(config.Path()); !errors.Is(err, os.ErrNotExist) {

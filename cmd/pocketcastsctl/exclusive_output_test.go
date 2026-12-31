@@ -9,7 +9,7 @@ import (
 )
 
 func TestRejectMixedOutputBeforeChecksOrRepairs(t *testing.T) {
-	for _, cmd := range []string{"now --json --plain", "doctor --quick --plain --json --fix --apply"} {
+	for _, cmd := range []string{"now --json --plain", "doctor --quick --plain --json"} {
 		t.Run(cmd, func(t *testing.T) {
 			cli := newInvocation("pocketcastsctl")
 			calls := cli.continueFixture(t, `{"episodes":[]}`)

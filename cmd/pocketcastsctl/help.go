@@ -48,7 +48,7 @@ var usageText = map[string]string{
 
 	"now":        "pocketcastsctl now [--watch | --json | --plain]",
 	"completion": "pocketcastsctl completion <bash|zsh|fish>",
-	"doctor":     "pocketcastsctl doctor [--json|--plain] [--quick] [--fix]",
+	"doctor":     "pocketcastsctl doctor [--json|--plain] [--quick]",
 	"auth":       "pocketcastsctl auth <login|import-browser|refresh|status|verify|logout>",
 	"config":     "pocketcastsctl config <path|show|sources|set>",
 	"queue":      "pocketcastsctl queue" + queueListingUsage,

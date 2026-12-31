@@ -23,7 +23,7 @@ var commandSummaries = map[string]string{
 	"config sources":      "Trace settings to defaults, environment or saved configuration without printing values.",
 	"config show":         "Inspect saved or effective settings with sensitive values hidden.",
 	"continue":            "Resume an unfinished episode from saved progress on this Mac.",
-	"doctor":              "Diagnose setup problems and preview available repairs with --fix.",
+	"doctor":              "Diagnose setup problems and suggest repairs.",
 	"doctor explain":      "Look up a diagnostic code, suggested fix and follow-up check.",
 	"pause":               "Pause local playback started by pocketcastsctl.",
 	"play":                "Start local playback by queue position, UUID or title.",

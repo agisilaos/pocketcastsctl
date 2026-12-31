@@ -20,7 +20,7 @@ var helpExamples = []helpExample{
 	{"Run guided setup to sign in and verify API access.", "setup"},
 	{"Check setup requirements without offering sign-in prompts.", "doctor --quick --json"},
 	{"List diagnostic codes related to browser setup.", "doctor explain --list browser --json"},
-	{"Preview suggested repairs without API verification or applying changes.", "doctor --quick --fix"},
+	{"See repair suggestions without API verification.", "doctor --quick"},
 	{"Find network diagnostics by code or description.", "doctor explain --list network --plain"},
 	{"Look up recovery advice for a missing API session.", "doctor explain doctor.auth.session_missing --json"},
 	{"Find columns that can be exported as true or false.", "help --layout --jsonl boolean"},
@@ -75,7 +75,7 @@ var helpExamples = []helpExample{
 	{"Check the AppleScript requirement for browser control.", "doctor explain doctor.macos.automation.missing"},
 	{"Find installation advice for the missing fuzzy picker.", "doctor explain doctor.picker.fzf_missing"},
 	{"Export the diagnostic catalog for a support tool.", "doctor explain --list --json"},
-	{"Run full checks and collect proposed fixes without applying them.", "doctor --json --fix"},
+	{"Run full checks and collect proposed fixes without applying them.", "doctor --json"},
 	{"Read check outcomes in a shell without validating the API session.", "doctor --quick --plain"},
 
 	// Session and players

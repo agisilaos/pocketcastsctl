@@ -75,7 +75,7 @@ var commandPlans = map[string]*commandPlan{
 	},
 	"doctor": {Topic: "diagnostics",
 		Before: "Choose --quick for local checks. Full validation can need network access and a configured session.",
-		Effect: "The full check can refresh credentials. The --fix option previews suggestions instead of applying them.",
+		Effect: "The full check can refresh credentials. Repair suggestions are shown automatically and never applied.",
 		Check:  "Look up a reported code with doctor explain before acting on its suggested repair.",
 	},
 	"doctor explain": {Topic: "diagnostics",

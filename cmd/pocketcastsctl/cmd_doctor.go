@@ -40,7 +40,6 @@ func (cli invocation) runDoctor(args []string, cfg config.Config) int {
 	jsonOut := fs.Bool("json", false, "output JSON")
 	plain := fs.Bool("plain", false, "plain tab-separated output")
 	quick := fs.Bool("quick", false, "skip API validation checks (default checks can refresh saved credentials)")
-	fix := fs.Bool("fix", false, "suggest repairs without applying them")
 	if ok, code := cli.parseFlagsOrExit(fs, args); !ok {
 		return code
 	}
@@ -72,17 +71,12 @@ func (cli invocation) runDoctor(args []string, cfg config.Config) int {
 	} else if warnCount > 0 {
 		overall = "warn"
 	}
-	var fixes []string
-	if *jsonOut || (*fix && !*plain) {
-		fixes = doctorSuggestedFixes(checks, catalog)
-	}
-
 	var writeErr error
 	if *jsonOut {
 		out := doctorReport{
 			Checks: checks,
 			Counts: doctorCounts{Fail: failCount, OK: okCount, Warn: warnCount},
-			Mode:   mode, Status: overall, SuggestedFixes: fixes,
+			Mode:   mode, Status: overall, SuggestedFixes: doctorSuggestedFixes(checks, catalog),
 		}
 		writeErr = cli.printJSON(out)
 	} else if *plain {
@@ -101,21 +95,18 @@ func (cli invocation) runDoctor(args []string, cfg config.Config) int {
 			if c.Status != "ok" && c.Code != "" {
 				fmt.Fprintf(out, "      pocketcastsctl doctor explain %s\n", c.Code)
 			}
-			if strings.TrimSpace(c.Hint) != "" {
-				fmt.Fprintf(out, "      next: %s\n", c.Hint)
+			hint := c.Hint
+			commands := catalog[c.Code].Commands
+			if c.Code == "doctor.local_player.missing" || c.Code == "doctor.picker.fzf_missing" {
+				hint = ""
 			}
-		}
-		if *fix {
-			fixes = slices.DeleteFunc(fixes, func(cmd string) bool {
-				return slices.ContainsFunc(checks, func(c doctorCheck) bool { return strings.Contains(c.Hint, cmd) })
-			})
-			if len(fixes) > 0 {
-				fmt.Fprintln(out, "suggested fixes (dry guidance):")
-				for _, cmd := range fixes {
-					fmt.Fprintln(out, "  ", cmd)
+			if strings.TrimSpace(hint) != "" {
+				fmt.Fprintf(out, "      next: %s\n", hint)
+			}
+			for _, cmd := range commands {
+				if !strings.Contains(hint, cmd) {
+					fmt.Fprintf(out, "      next: %s\n", cmd)
 				}
-			} else if overall == "ok" {
-				fmt.Fprintln(out, "suggested fixes: none")
 			}
 		}
 		writeErr = out.err

@@ -160,7 +160,7 @@ func canonicalCommands(codes doctorCatalog, help completionCommand) completionCo
 
 		leaf("continue", flags("dry-run")...),
 		leaf("now", flags("json", "plain", "watch")...),
-		{name: "doctor", options: flags("json", "plain", "quick", "fix"), children: []completionCommand{
+		{name: "doctor", options: flags("json", "plain", "quick"), children: []completionCommand{
 			{name: "explain", options: flags("json", "plain", "list"), flagsAfterArguments: true, values: doctorCodes},
 		}},
 		leaf("setup", onboarding...),

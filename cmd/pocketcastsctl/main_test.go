@@ -579,13 +579,10 @@ func TestRunDoctorFullModeMessage(t *testing.T) {
 	}
 }
 
-func TestRunDoctorFixPrintsSuggestions(t *testing.T) {
-	code, stdout, _ := runForTest(t, []string{"doctor", "--quick", "--fix"}, "")
-	if code != 0 && code != 1 {
-		t.Fatalf("exit code = %d, want 0 or 1", code)
-	}
-	if !strings.Contains(stdout, "suggested fixes") && !strings.Contains(stdout, "next:") {
-		t.Fatalf("stdout missing suggested fixes section: %q", stdout)
+func TestDoctorRejectsRemovedFix(t *testing.T) {
+	code, stdout, stderr := runForTest(t, []string{"doctor", "--quick", "--fix"}, "")
+	if code != 2 || stdout != "" || !strings.Contains(stderr, "fix") {
+		t.Fatalf("exit %d, stdout %q, stderr %q", code, stdout, stderr)
 	}
 }
 

@@ -245,7 +245,7 @@ Extract episode titles with `jq` in a subshell so the pipeline setting stays loc
 
 [Diagnose a problem](docs/troubleshooting.md#doctor) or [check Web Player permissions](docs/playback.md#permissions-and-browser-behavior).
 
-Run `doctor` to check your API session and browser separately. Use `doctor explain` with a code from the report.
+Run `pc doctor` to check your local player, API session and browser. Repair suggestions appear beside each problem. Remove `--fix` from existing scripts. Use `doctor explain` with a code from the report.
 
 ```bash
 pocketcastsctl doctor

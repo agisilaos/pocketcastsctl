@@ -23,7 +23,6 @@ var flagNotes = map[string]string{
 	"--dry-run":        "Resolve the episode without starting playback.",
 	"--email":          "Set the sign-in address without prompting for it.",
 	"--episode-json":   "Pass one quoted episode object instead of a positional ID.",
-	"--fix":            "Suggest repairs without applying them.",
 	"--force":          "Skip account replacement confirmation. Unset POCKETCASTS_ACCESS_TOKEN first.",
 	"--from-start":     "Play from the beginning even when a saved position exists.",
 	"--in-progress":    "Show episodes with a saved position, excluding conflicting progress.",

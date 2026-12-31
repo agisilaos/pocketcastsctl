@@ -20,7 +20,6 @@ to list the choices. Flag suggestions use the current command's options.
 ```bash
 pocketcastsctl doctor --quick
 pocketcastsctl doctor
-pocketcastsctl doctor --fix      # suggest repairs
 pocketcastsctl doctor --json
 ```
 
@@ -48,7 +47,7 @@ Run those checks yourself. The explanation runs no repairs and the JSON fields s
 
 For transient API or network warnings, check connectivity and retry verification. If the API rejects an environment token, replace or unset `POCKETCASTS_ACCESS_TOKEN` before verifying again. For a rejected saved session, [sign in or import a fresh session](authentication.md#sign-in).
 
-`doctor --fix` suggests repairs. A full API check can refresh saved credentials. A missing config file is normal. For invalid JSON, [repair the saved configuration](configuration.md#recover-a-damaged-configuration). For a warning or failure, run the printed `doctor explain` command.
+Both modes show repair suggestions beside the affected checks. For example, a missing local player can suggest `brew install mpv`. Run only the commands you need. JSON includes `suggested_fixes`, while `--plain` keeps four columns. A full API check can refresh saved credentials. A missing config file is normal. For invalid JSON, [repair the saved configuration](configuration.md#recover-a-damaged-configuration). For a warning or failure, run the printed `doctor explain` command.
 
 ## Unreadable browser replies
 

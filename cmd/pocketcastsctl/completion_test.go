@@ -294,7 +294,7 @@ func TestCompletionValuesAndScope(t *testing.T) {
 		{"help setup", []string{"help", "setup"}, "", nil},
 		{"local status formats", []string{"status", "--json"}, "--p", nil},
 		{"web status formats", []string{"status", "--json"}, "--p", nil},
-		{"quick doctor", []string{"doctor", "--quick"}, "--f", []string{"--fix"}},
+		{"quick doctor", []string{"doctor", "--quick"}, "--f", nil},
 		{"watch json", []string{"now", "--watch"}, "--j", nil},
 		{"watch plain", []string{"now", "--watch"}, "--p", nil},
 		{"watch interactive", []string{"now", "--watch"}, "--inter", nil},

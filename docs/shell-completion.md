@@ -170,7 +170,7 @@ Try pressing Tab after `pocketcastsctl queue rm <episode-uuid> --d` (replace
 `<episode-uuid>` with a UUID), `pocketcastsctl config show --sa`, or
 `pocketcastsctl web login --browser c`.
 
-After `pocketcastsctl doctor --quick --f`, Tab should offer `--fix`.
+After `pocketcastsctl doctor --quick --j`, Tab should offer `--json`.
 Completion also hides incompatible `now` modes and picker filters.
 
 Type `pocketcastsctl queue add --ep` and press Tab to complete `--episode-json`. Press Ctrl-C to discard the line.

@@ -246,7 +246,7 @@ func TestDiaRecoveryKeepsSelectedApp(t *testing.T) {
 	writeSavedConfigForTest(t, map[string]any{"browser": "dia", "browser_app": "Dia Beta"})
 	for _, active := range []bool{true, false} {
 		running = active
-		_, out, _ := cli.runForTest(t, []string{"doctor", "--quick", "--fix"}, "")
+		_, out, _ := cli.runForTest(t, []string{"doctor", "--quick"}, "")
 		if strings.Count(out, login) != 1 || strings.Contains(out, "web login --browser dia`") {
 			t.Errorf("doctor running=%v: %s", running, out)
 		}
@@ -260,7 +260,7 @@ func TestDiaRecoveryKeepsSelectedApp(t *testing.T) {
 		t.Errorf("unsafe login suggestion: %d %q", code, stderr)
 	}
 	writeSavedConfigForTest(t, map[string]any{"browser": "dia", "browser_app": unsafe})
-	_, out, _ := cli.runForTest(t, []string{"doctor", "--quick", "--fix"}, "")
+	_, out, _ := cli.runForTest(t, []string{"doctor", "--quick"}, "")
 	if strings.Contains(out, "web login --browser") || !strings.Contains(out, "web login with the same browser and application") {
 		t.Errorf("unsafe doctor suggestion: %s", out)
 	}

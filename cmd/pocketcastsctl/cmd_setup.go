@@ -182,7 +182,7 @@ func (cli invocation) setupStepCheck(cfg config.Config) setupOutcome {
 			if check.Status == "fail" {
 				return setupOutcome{step: setupStep{
 					ID: "check", Status: "fail", Message: check.Message,
-					Hint: "run `pocketcastsctl doctor --fix`",
+					Hint: "run `pocketcastsctl doctor`",
 				}, exitCode: 1}
 			}
 			notices = append(notices, check.Message+".")
