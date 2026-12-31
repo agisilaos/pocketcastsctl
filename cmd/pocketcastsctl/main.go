@@ -52,12 +52,7 @@ func (cli invocation) runWithConfigLoader(args []string, loadConfig configLoader
 			return cli.dispatch(args, config.Default(), loadConfig)
 		}
 		if help, ok := cli.probeDirectFlagHelp(args, topic, argumentStart); ok {
-			out := cli.checkedStderr()
-			out.WriteString(help)
-			if out.err != nil {
-				return 1
-			}
-			return 0
+			return cli.writeFlagHelp(help)
 		}
 	}
 

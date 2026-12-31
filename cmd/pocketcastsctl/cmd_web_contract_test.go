@@ -149,14 +149,14 @@ func TestWebLeafHelpAvoidsRuntimeSetup(t *testing.T) {
 		t.Run(tt.leaf, func(t *testing.T) {
 			probe := cli.installWebRuntimeProbe(t)
 			code, stdout, stderr := cli.runForTest(t, []string{"web", tt.leaf, "--help"}, "")
-			if code != 0 {
+			if code != 0 || stderr != "" {
 				t.Fatalf("exit code = %d, want 0; stdout=%q stderr=%q", code, stdout, stderr)
 			}
-			if !strings.Contains(stderr, tt.wantFlag) {
-				t.Fatalf("help = %q, want flag %q", stderr, tt.wantFlag)
+			if !strings.Contains(stdout, tt.wantFlag) {
+				t.Fatalf("help = %q, want flag %q", stdout, tt.wantFlag)
 			}
-			if tt.avoidFlag != "" && strings.Contains(stderr, tt.avoidFlag) {
-				t.Fatalf("help = %q, must not contain %q", stderr, tt.avoidFlag)
+			if tt.avoidFlag != "" && strings.Contains(stdout, tt.avoidFlag) {
+				t.Fatalf("help = %q, must not contain %q", stdout, tt.avoidFlag)
 			}
 			if len(probe.controllerOptions) != 0 || len(probe.applicationNames) != 0 {
 				t.Fatalf("help reached runtime setup: controller=%#v applications=%#v", probe.controllerOptions, probe.applicationNames)

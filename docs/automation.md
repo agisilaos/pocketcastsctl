@@ -1063,6 +1063,9 @@ Check the exit status and validate the JSON before using it. A change can
 succeed even if its output fails. Before retrying, check `pocketcastsctl queue`,
 `pocketcastsctl auth status` or `pocketcastsctl config show --saved` as appropriate.
 
+Successful `help`, `-h` and `--help` requests write to stdout. Invalid flags
+write their diagnostics and usage to stderr and exit 2.
+
 `help` topics must match a complete command topic, such as `help auth login`
 or `help queue rm`. Unknown topics and extra trailing words return exit
 status 2, with a diagnostic on stderr and root help on stdout.

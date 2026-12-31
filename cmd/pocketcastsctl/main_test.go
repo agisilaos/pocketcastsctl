@@ -56,7 +56,7 @@ func TestQueueRemoveHelp(t *testing.T) {
 		}
 	}
 	code, stdout, stderr := runForTest(t, strings.Fields("queue rm --help"), "")
-	if code != 0 || stdout != "" || !strings.Contains(stderr, "required for non-interactive removal") {
+	if code != 0 || stderr != "" || !strings.Contains(stdout, "required for non-interactive removal") {
 		t.Errorf("queue rm --help: exit %d, stdout %q, stderr %q", code, stdout, stderr)
 	}
 }

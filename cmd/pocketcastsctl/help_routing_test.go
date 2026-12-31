@@ -82,15 +82,11 @@ func TestFirstRunHelp(t *testing.T) {
 		for _, command := range []string{"help " + tt.topic, tt.topic + " --help"} {
 			t.Run(command, func(t *testing.T) {
 				code, stdout, stderr := runForTest(t, strings.Fields(command), "")
-				text, other := stdout, stderr
-				if strings.HasSuffix(command, "--help") {
-					text, other = stderr, stdout
-				}
-				if code != 0 || other != "" || !strings.Contains(text, usageText[tt.topic]) {
+				if code != 0 || stderr != "" || !strings.Contains(stdout, usageText[tt.topic]) {
 					t.Fatalf("exit=%d stdout=%q stderr=%q", code, stdout, stderr)
 				}
 				for _, want := range tt.want {
-					if !strings.Contains(text, want) {
+					if !strings.Contains(stdout, want) {
 						t.Errorf("missing %q in %s", want, command)
 					}
 				}

@@ -50,8 +50,8 @@ func TestFlagHelpShortWrites(t *testing.T) {
 	for _, command := range []string{"auth status", "play", "config show", "pause", "setup", "doctor explain"} {
 		t.Run(command, func(t *testing.T) {
 			cli := newInvocation("pc")
-			cli.stderr = &shortWriter{limit: 2}
-			cli.stdout = io.Discard
+			cli.stdout = &shortWriter{limit: 2}
+			cli.stderr = io.Discard
 			if exit := cli.run(append(strings.Fields(command), "--help")); exit != 1 {
 				t.Errorf("truncated help returned %d", exit)
 			}
@@ -62,12 +62,24 @@ func TestFlagHelpShortWrites(t *testing.T) {
 func TestFlagHelpIncludesOperands(t *testing.T) {
 	for _, topic := range []string{"play", "web play", "queue rm", "doctor explain"} {
 		code, out, diag := runForTest(t, append(strings.Fields(topic), "--help"), "")
-		if code != 0 || out != "" || !strings.Contains(diag, usageText[topic]) {
+		if code != 0 || diag != "" || !strings.Contains(out, usageText[topic]) {
 			t.Errorf("missing synopsis for %s", topic)
 		}
 	}
-	code, _, diag := runForTest(t, []string{"queue", "add", "--unexpected"}, "")
-	if code != 2 || strings.Count(diag, "flag provided but not defined") != 1 {
+	code, out, diag := runForTest(t, []string{"queue", "add", "--unexpected"}, "")
+	if code != 2 || out != "" || strings.Count(diag, "flag provided but not defined") != 1 {
 		t.Errorf("flag error reported incorrectly: %q", diag)
+	}
+}
+
+func TestHelpStreams(t *testing.T) {
+	for topic := range usageText {
+		for _, option := range []string{"-h", "--help"} {
+			args := append(strings.Fields(topic), option)
+			code, out, diag := runForTest(t, args, "")
+			if code != 0 || out == "" || diag != "" {
+				t.Errorf("%v: exit %d, stdout %d bytes, stderr %d bytes", args, code, len(out), len(diag))
+			}
+		}
 	}
 }

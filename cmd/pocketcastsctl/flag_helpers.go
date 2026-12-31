@@ -100,19 +100,25 @@ func (cli invocation) parseFlagsOrExit(fs *flag.FlagSet, args []string) (bool, i
 		probe.requested = errors.Is(fs.Parse(args), flag.ErrHelp)
 		return false, 0
 	}
-	out := cli.checkedStderr()
-	fs.SetOutput(out)
-	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			if out.err != nil {
-				return false, 1
-			}
-			return false, 0
-		}
+	// Go writes usage before Parse tells us whether it was requested or an error.
+	var output strings.Builder
+	fs.SetOutput(&output)
+	defer fs.SetOutput(cli.stderr)
+	err := fs.Parse(args)
+	if errors.Is(err, flag.ErrHelp) {
+		return false, cli.writeFlagHelp(output.String())
+	}
+	if err != nil {
 		suggestFlag(fs, err)
+		cli.checkedStderr().WriteString(output.String())
 		return false, 2
 	}
 	return true, 0
+}
+
+func (cli commandHost) writeFlagHelp(help string) int {
+	_, err := cli.checkedStdout().WriteString(help)
+	return cli.outputStatus("help", err)
 }
 
 func (cli commandHost) requireExactPositionalArgsOrExit(fs *flag.FlagSet, n int) (bool, int) {
