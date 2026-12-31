@@ -44,7 +44,7 @@ After `help --jq-diff ` or `help --jq-profile `, complete `cmd.` to
 [compare reports](automation.md#compare-reports-without-printing-values)
 or [count missing keys](automation.md#count-types-and-missing-keys-across-a-stream).
 
-After `help --schema `, `help --jq-errors `, `help --python `,
+After `help --python-errors `, `help --js-errors `, `help --schema `, `help --jq-errors `, `help --python `,
 `help --typescript `, `help --swift ` or `help --go `, complete `cmd.` to
 [validate a whole report](automation.md#validate-a-whole-report),
 [decode Swift and Go reports](automation.md#decode-reports-in-swift-and-go)

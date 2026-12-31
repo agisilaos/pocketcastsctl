@@ -73,26 +73,45 @@ func TestReportContractOptions(t *testing.T) {
 	}
 }
 
-func TestReportJQErrors(t *testing.T) {
-	jq, err := exec.LookPath("jq")
-	if err != nil {
-		t.Skip("jq unavailable")
-	}
-	for _, tc := range []struct{ args, input, want string }{
-		{"cmd.help --json-examples", `[{"task":"private","args":[]},{"task":false}]`, `[{"path":[1,"args"],"expected":["array"],"actual":"missing"},{"path":[1,"task"],"expected":["string"],"actual":"boolean"}]`},
-		{"cmd.queue --jsonl key.saved_seconds", `{"saved_seconds":null,"extra":false}`, "[]"},
-		{"cmd.queue --jsonl key.saved_seconds", `{"saved_seconds":"private"}`, `[{"path":["saved_seconds"],"expected":["number","null"],"actual":"string"}]`},
-		{"cmd.queue", `{}`, `[{"path":[],"expected":["array"],"actual":"object"}]`},
+func TestReportValidators(t *testing.T) {
+	for _, runtime := range []struct {
+		mode, executable string
+		command          func(string) *exec.Cmd
+	}{
+		{"--jq-errors", "jq", func(src string) *exec.Cmd { return exec.Command("jq", "-c", src) }},
+		{"--python-errors", "python3", func(src string) *exec.Cmd {
+			return exec.Command("python3", "-I", "-c", src+`
+import sys
+print(json.dumps(issues(json.load(sys.stdin)), separators=(",", ":")))`)
+		}},
+		{"--js-errors", "node", func(src string) *exec.Cmd {
+			return exec.Command("node", "--input-type=module", "-e", src+`
+import {readFileSync} from "node:fs"
+console.log(JSON.stringify(issues(JSON.parse(readFileSync(0, "utf8")))))`)
+		}},
 	} {
-		code, filter, diag := runForTest(t, append([]string{"help", "--jq-errors"}, strings.Fields(tc.args)...), "")
-		if code != 0 || diag != "" {
-			t.Fatal(code, diag)
-		}
-		cmd := exec.Command(jq, "-c", filter)
-		cmd.Stdin = strings.NewReader(tc.input)
-		out, err := cmd.CombinedOutput()
-		if err != nil || strings.TrimSpace(string(out)) != tc.want {
-			t.Errorf("%s: %s %v", tc.args, out, err)
-		}
+		t.Run(runtime.mode, func(t *testing.T) {
+			if _, err := exec.LookPath(runtime.executable); err != nil {
+				t.Skip(err)
+			}
+			for _, tc := range []struct{ args, input, want string }{
+				{"cmd.help --json-examples", `[{"task":"private","args":[]},{"task":false}]`, `[{"path":[1,"args"],"expected":["array"],"actual":"missing"},{"path":[1,"task"],"expected":["string"],"actual":"boolean"}]`},
+				{"cmd.queue --jsonl key.saved_seconds", `{"saved_seconds":null,"extra":false}`, "[]"},
+				{"cmd.queue --jsonl key.saved_seconds", `{"saved_seconds":"private"}`, `[{"path":["saved_seconds"],"expected":["number","null"],"actual":"string"}]`},
+				{"cmd.queue", `{}`, `[{"path":[],"expected":["array"],"actual":"object"}]`},
+				{"cmd.queue --jsonl key.saved_seconds", `{"saved_seconds":false}`, `[{"path":["saved_seconds"],"expected":["number","null"],"actual":"boolean"}]`},
+			} {
+				code, filter, diag := runForTest(t, append([]string{"help", runtime.mode}, strings.Fields(tc.args)...), "")
+				if code != 0 || diag != "" {
+					t.Fatal(code, diag)
+				}
+				cmd := runtime.command(filter)
+				cmd.Stdin = strings.NewReader(tc.input)
+				out, err := cmd.CombinedOutput()
+				if err != nil || strings.TrimSpace(string(out)) != tc.want {
+					t.Errorf("%s: %s %v", tc.args, out, err)
+				}
+			}
+		})
 	}
 }

@@ -138,6 +138,27 @@ var helpExamples = []helpExample{
 	{"Rank podcasts by queued releases since a UTC cutoff.", "queue shows --since 2026-01-01 --top 5 --json"},
 	{"Find older podcast groups with incomplete audio metadata.", "queue shows --before 2025-01-01 --columns podcast,total,missing_audio_url --header"},
 
+	// Runtime checks for parsed JSON
+	{"Check a queue array before importing episodes in Python.", "help --python-errors cmd.queue"},
+	{"Find mistyped fields in nested dashboard records with Python.", "help --python-errors cmd.now"},
+	{"Locate malformed checks in a Doctor report with Python.", "help --python-errors cmd.doctor"},
+	{"Validate the saved configuration shape in Python.", "help --python-errors cmd.config.show --saved"},
+	{"Check the layers listed for each configuration option in Python.", "help --python-errors cmd.config.sources"},
+	{"Validate setup step records by index in Python.", "help --python-errors cmd.setup"},
+	{"Check one episode ID and nullable position per Python input row.", "help --python-errors cmd.queue --jsonl key.uuid key.saved_seconds"},
+	{"Validate podcast totals from JSON Lines in Python.", "help --python-errors cmd.queue.shows --jsonl key.podcast key.total"},
+	{"Check the field directory before processing it in Python.", "help --python-errors cmd.help --json-fields"},
+
+	{"Validate a queue summary before rendering it in JavaScript.", "help --js-errors cmd.queue.stats"},
+	{"Check grouped podcast records in JavaScript.", "help --js-errors cmd.queue.shows"},
+	{"Check Web Player status fields in JavaScript.", "help --js-errors cmd.web.status"},
+	{"Validate an array of diagnostic explanations in JavaScript.", "help --js-errors cmd.doctor.explain --list"},
+	{"Check one diagnostic explanation object in JavaScript.", "help --js-errors cmd.doctor.explain"},
+	{"Find missing command plan fields in JavaScript.", "help --js-errors cmd.help --json"},
+	{"Validate flag definitions before displaying them in JavaScript.", "help --js-errors cmd.help --json-flags"},
+	{"Check title and audio availability types per JavaScript input row.", "help --js-errors cmd.queue --jsonl key.title key.has_audio"},
+	{"Check first and last queue positions per podcast in JavaScript.", "help --js-errors cmd.queue.shows --jsonl key.first_position key.last_position"},
+
 	// Flat records and bound SQLite queries
 	{"Generate a jq filter for one flat record per dashboard snapshot.", "help --jq-rows cmd.now"},
 	{"Convert a saved queue array to individual episode objects with jq.", "help --jq-rows cmd.queue"},

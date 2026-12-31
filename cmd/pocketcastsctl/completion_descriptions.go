@@ -10,6 +10,8 @@ import (
 )
 
 var completionTopics = map[string]string{
+	"help --python-errors": "Generate a Python function to check parsed JSON reports.",
+	"help --js-errors":     "Generate a JavaScript module to check parsed JSON reports.",
 	"help --jq-rows":       "Generate a jq filter for flat records with dotted keys.",
 	"help --sqlite":        "Generate a read-only SQLite query for a bound JSON report.",
 	"help --jq-diff":       "Generate a jq filter listing changed report paths without values.",

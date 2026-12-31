@@ -171,6 +171,8 @@ func (cli commandHost) printContract(words []string, mode string) int {
 		return cli.outputStatus("help", err)
 	case mode == "--jq-errors":
 		program = reportIssues + "[issues(%s; [])]\n"
+	case reportValidators[mode] != "":
+		program = reportValidators[mode]
 	case reportStreams[mode] != "":
 		payload = schema.shape()
 		program = reportStreams[mode]

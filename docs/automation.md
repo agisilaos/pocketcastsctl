@@ -215,6 +215,47 @@ Both formats check documented types and required keys, allow extra
 properties and skip absent optional branches. They do not validate
 undocumented array contents, status meanings or command success.
 
+### Check parsed JSON in Python or JavaScript
+
+Generate a module once for the exact report and options you consume.
+The module needs no packages or network access. The
+[generated types](#generate-python-and-typescript-types) help an editor
+check your code. Call `issues(value)` at runtime to check the data itself.
+
+Try a JSON Lines row with a missing ID and a boolean in a numeric field.
+Use a fresh directory so the examples do not replace your files.
+
+```sh
+pocketcastsctl help --python-errors cmd.queue --jsonl key.uuid key.saved_seconds > episode_check.py
+python3 - <<'PY'
+import json
+from episode_check import issues
+
+print(issues(json.loads('{"saved_seconds":false}')))
+PY
+```
+
+In Node.js 18 or later, save the ES module with the `.mjs` extension.
+
+```sh
+pocketcastsctl help --js-errors cmd.queue --jsonl key.uuid key.saved_seconds > episode_check.mjs
+node --input-type=module <<'JS'
+import { issues } from "./episode_check.mjs"
+console.log(issues(JSON.parse('{"saved_seconds":false}')))
+JS
+```
+
+Both results identify `saved_seconds` as `boolean` and `uuid` as
+`missing`. With `{"uuid":"example","saved_seconds":null}` the result
+is `[]`. Check the result length explicitly in JavaScript.
+
+Pass the default decoded value from `json.loads` or `JSON.parse`.
+Handle parse errors separately. Call once per line for JSON Lines
+or once for the entire array for `cmd.queue --json`. Diagnostics follow
+[the jq rules](#validate-a-whole-report), including paths and type names.
+Extra keys are ignored and may still hold private data. A successful
+check does not make the original report safe to share.
+
 ### Turn reports into rows with jq or SQLite
 
 Generate a jq filter or a read-only SQLite query for the
