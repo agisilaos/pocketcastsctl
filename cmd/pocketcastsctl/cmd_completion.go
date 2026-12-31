@@ -667,22 +667,23 @@ func renderFishCompletion(tree completionCommand, codes doctorCatalog) string {
             set cur "$pair[2]"
         end
     end
-    set -l pattern (string escape --style=regex -- "$cur")
+    # Filter static words in one call. Without arguments string match
+    # can read stdin, so skip it when the choice list is empty.
+    if test -n "$cur"; and set -q choices[1]
+        set -l pattern (string escape --style=regex -- "$cur")
+        set choices (string match -r -- "^$pattern.*" $choices)
+    end
     set -l context "$command_path"
     test -n "$pending"; and set context "$command_path|$pending"
     for candidate in $choices
-        if string match -qr -- "^$pattern" "$candidate"
-            contains -- "$candidate" $excluded; and continue
-            set -l description ''
-            switch "$context|$candidate"
+        contains -- "$candidate" $excluded; and continue
+        set -l description ''
 `)
 	b.WriteString(descriptions)
-	b.WriteString(`            end
-            if test -n "$description"
-                printf '%s\t%s\n' "$prefix$candidate" "$description"
-            else
-                printf '%s\n' "$prefix$candidate"
-            end
+	b.WriteString(`        if test -n "$description"
+            printf '%s\t%s\n' "$prefix$candidate" "$description"
+        else
+            printf '%s\n' "$prefix$candidate"
         end
     end
 end

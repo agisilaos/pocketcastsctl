@@ -52,6 +52,15 @@ A trailing `?` means the key may be absent. For example, completing
 can have several paths or types. Add a command name to the search to
 see which report each path belongs to. The shell inserts only the name.
 
+In Zsh and Fish, type `pocketcastsctl help --fields sample.n` and press
+Tab to compare filters that emit no row (`sample.none`), an explicit
+null (`sample.null`) or a number (`sample.number`). The menu also
+explains `type.` input fields, `jq.` operations, `value.` meanings and
+report flags. Shared values such as `value.empty` depend on the report.
+Use `pocketcastsctl help --fields value.empty` to read each definition.
+After `help --list`, `help --plain` or `help --json`, complete `plan.`
+to compare task groups. Bash offers the same words without descriptions.
+
 Zsh and Fish show descriptions beside commands, help topics, diagnostic codes,
 flags and column names. Press Tab twice in Zsh if
 the first press only completes the common prefix. A single match can be

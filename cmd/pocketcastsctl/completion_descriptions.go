@@ -92,12 +92,31 @@ func fieldPathNotes() map[string]string {
 	return notes
 }
 
+// The paired text and JSON modes offer the same selectors. Dispatch by
+// help mode first so each lookup scans only its own candidate names.
+type helpDescriptionTable struct {
+	paths []string
+	notes map[string]string
+}
+
+func helpDescriptionTables() []helpDescriptionTable {
+	fields := fieldPathNotes()
+	maps.Copy(fields, fieldSelectorNotes)
+	layout := map[string]string{}
+	for key, note := range layoutKeyNotes() {
+		layout["key."+key] = note
+	}
+	return []helpDescriptionTable{
+		{[]string{"help --fields", "help --json-fields"}, fields},
+		{[]string{"help --layout", "help --json-layout"}, layout},
+		{[]string{"help --list", "help --plain", "help --json"}, planSelectorNotes},
+	}
+}
+
 // Embed static descriptions so pressing Tab never invokes pocketcastsctl.
 // Group identical text across commands and their help topics.
 func completionDescriptions(tree completionCommand, codes doctorCatalog) map[string][]string {
 	groups := map[string][]string{}
-	keyNotes := layoutKeyNotes()
-	fieldNotes := fieldPathNotes()
 	walkCompletion(tree, "", func(node completionCommand, path string) {
 		add := func(word, note string) {
 			if note != "" {
@@ -121,16 +140,6 @@ func completionDescriptions(tree completionCommand, codes doctorCatalog) map[str
 			describe(child.name)
 		}
 		switch path {
-		case "help --fields", "help --json-fields":
-			for _, word := range node.values {
-				add(word, fieldNotes[word])
-			}
-		case "help --layout", "help --json-layout":
-			for _, word := range node.values {
-				if name, ok := strings.CutPrefix(word, "key."); ok {
-					add(word, keyNotes[name])
-				}
-			}
 		case "config set browser":
 			for _, name := range node.values {
 				add(name, browserNote(name))
@@ -184,32 +193,60 @@ func descriptionSize(groups map[string][]string, overhead int) int {
 
 func zshDescriptions(tree completionCommand, codes doctorCatalog) string {
 	groups := completionDescriptions(tree, codes)
+	tables := helpDescriptionTables()
 	var b strings.Builder
-	b.Grow(descriptionSize(groups, 32))
+	b.Grow(descriptionSize(groups, 32) + helpDescriptionSize(tables))
 	b.WriteString(`    description=''
-    case "$command_path|${pending:+$pending|}$candidate" in
+    case "$command_path" in
+`)
+	for _, table := range tables {
+		fmt.Fprintf(&b, "      %s) case \"$candidate\" in\n", arrayPatterns(table.paths))
+		for _, word := range slices.Sorted(maps.Keys(table.notes)) {
+			fmt.Fprintf(&b, "        %s) description=%s ;;\n", completionQuote(word), completionQuote(table.notes[word]))
+		}
+		b.WriteString("      esac ;;\n")
+	}
+	b.WriteString(`      *) case "$command_path|${pending:+$pending|}$candidate" in
 `)
 	for _, note := range slices.Sorted(maps.Keys(groups)) {
-		patterns := groups[note]
-		for i, key := range patterns {
-			patterns[i] = completionQuote(key)
-		}
-		fmt.Fprintf(&b, "      %s) description=%s ;;\n", strings.Join(patterns, "|"), completionQuote(note))
+		fmt.Fprintf(&b, "        %s) description=%s ;;\n", arrayPatterns(groups[note]), completionQuote(note))
 	}
 	// The adapter owns both arrays. Keep display text out of inserted words.
-	b.WriteString(`    esac
+	b.WriteString(`      esac ;;
+    esac
     candidates+=("$prefix$candidate")
     displays+=("$prefix$candidate${description:+  --  $description}")
 `)
 	return b.String()
 }
 
+func helpDescriptionSize(tables []helpDescriptionTable) int {
+	size := 512
+	for _, table := range tables {
+		for word, note := range table.notes {
+			size += len(word) + len(note) + 44
+		}
+	}
+	return size
+}
+
 func fishDescriptions(tree completionCommand, codes doctorCatalog) string {
 	groups := completionDescriptions(tree, codes)
+	tables := helpDescriptionTables()
 	var b strings.Builder
-	b.Grow(descriptionSize(groups, 64))
-	for _, note := range slices.Sorted(maps.Keys(groups)) {
-		fmt.Fprintf(&b, "                case %s\n                    set description %s\n", completionWords(groups[note], completionFishQuote), completionFishQuote(note))
+	b.Grow(descriptionSize(groups, 48) + helpDescriptionSize(tables))
+	b.WriteString("        switch \"$command_path\"\n")
+	for _, table := range tables {
+		fmt.Fprintf(&b, "          case %s\n            switch \"$candidate\"\n", completionWords(table.paths, completionFishQuote))
+		for _, word := range slices.Sorted(maps.Keys(table.notes)) {
+			fmt.Fprintf(&b, "            case %s; set description %s\n", completionFishQuote(word), completionFishQuote(table.notes[word]))
+		}
+		b.WriteString("            end\n")
 	}
+	b.WriteString("          case '*'\n            switch \"$context|$candidate\"\n")
+	for _, note := range slices.Sorted(maps.Keys(groups)) {
+		fmt.Fprintf(&b, "            case %s; set description %s\n", completionWords(groups[note], completionFishQuote), completionFishQuote(note))
+	}
+	b.WriteString("            end\n        end\n")
 	return b.String()
 }

@@ -522,16 +522,67 @@ source "$1"`, "_", script)
 
 func TestLayoutKeyDescriptions(t *testing.T) {
 	notes := layoutKeyNotes()
-	groups := completionDescriptions(completionTreeFor(nil), nil)
+	tables := helpDescriptionTables()
 	for _, term := range layoutTerms() {
 		key, ok := strings.CutPrefix(term, "key.")
 		if !ok {
 			continue
 		}
 		for _, mode := range []string{"--layout", "--json-layout"} {
-			if !slices.Contains(groups[notes[key]], "help "+mode+"|"+term) {
+			if !slices.ContainsFunc(tables, func(table helpDescriptionTable) bool {
+				return slices.Contains(table.paths, "help "+mode) && table.notes[term] != "" && table.notes[term] == notes[key]
+			}) {
 				t.Errorf("missing %s %s description", mode, term)
 			}
+		}
+	}
+}
+
+func TestHelpSelectorDescriptions(t *testing.T) {
+	tables := helpDescriptionTables()
+	walkCompletion(completionTreeFor(nil), "", func(node completionCommand, path string) {
+		for _, table := range tables {
+			if !slices.Contains(table.paths, path) {
+				continue
+			}
+			for word, note := range table.notes {
+				if note == "" || strings.ContainsAny(note, "\n\t") || !slices.Contains(node.values, word) {
+					t.Errorf("%s: invalid note for %s", path, word)
+				}
+			}
+			for _, word := range node.values {
+				prefix, _, _ := strings.Cut(word, ".")
+				switch prefix {
+				case "value", "type", "sample", "jq", "plan":
+					if strings.Contains(word, ".") && table.notes[word] == "" {
+						t.Errorf("%s: missing %s", path, word)
+					}
+				}
+				if strings.HasSuffix(path, "fields") && strings.HasPrefix(word, "--") && table.notes[word] == "" {
+					t.Errorf("%s missing %s", path, word)
+				}
+			}
+		}
+	})
+}
+
+func TestZshHelpSelectorDescriptions(t *testing.T) {
+	cli := newInvocation("pocketcastsctl")
+	zsh, script := cli.completionShell(t, "zsh")
+	for _, tc := range []struct{ mode, word, note string }{
+		{"--fields", "value.empty", "A confirmed empty queue"},
+		{"--json-fields", "sample.none", "Examples that emit no row"},
+		{"--plain", "plan.queue", "Review Up Next"},
+		{"--json-layout", "key.id", "Doctor check ID"},
+	} {
+		cmd := exec.Command(zsh, "-f", "-c", `
+compadd() { print -rl -- "${(@P)2}"; }
+words=(pocketcastsctl help "$2" "$3")
+CURRENT=4
+source "$1"`, "_", script, tc.mode, tc.word)
+		got, err := cmd.CombinedOutput()
+		if err != nil || !strings.Contains(string(got), tc.word+"  --  "+tc.note) {
+			t.Errorf("%s: %v %q", tc.word, err, got)
 		}
 	}
 }
