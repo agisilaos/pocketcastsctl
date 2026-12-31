@@ -1,6 +1,6 @@
 # Troubleshooting
 
-> [v0.6.0 guide](https://github.com/agisilaos/pocketcastsctl/blob/v0.6.0/docs/troubleshooting.md) · Upgrading from [v0.5.0](../README.md#upgrading-from-v050), [v0.4.0](../README.md#upgrading-from-v040), [v0.3.0](../README.md#upgrading-from-v030) or [v0.2.0](../README.md#upgrading-from-v020)
+> [v0.7.0 guide](https://github.com/agisilaos/pocketcastsctl/blob/v0.7.0/docs/troubleshooting.md) · Upgrading from [v0.6.0](../README.md#upgrading-from-v060), [v0.5.0](../README.md#upgrading-from-v050), [v0.4.0](../README.md#upgrading-from-v040), [v0.3.0](../README.md#upgrading-from-v030) or [v0.2.0](../README.md#upgrading-from-v020)
 
 Start with `pocketcastsctl doctor --quick`. If the API works but playback fails, check the [Web Player permissions](playback.md#permissions-and-browser-behavior). If Up Next fails, [verify your session](authentication.md#check-or-refresh-a-session).
 

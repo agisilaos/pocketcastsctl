@@ -4,6 +4,24 @@ All notable changes to this project will be documented in this file.
 
 The format is based on *Keep a Changelog*, and this project adheres to *Semantic Versioning*.
 
+## [v0.7.0] - 2027-01-01
+
+### Breaking changes
+
+- `pc play`, `pause`, `resume` and `continue` now target this Mac. Use `pc web play 3` for browser playback. Omit the episode to pick interactively, and replace `pc status` with `pc now --offline`. See the [upgrade guide](https://github.com/agisilaos/pocketcastsctl/tree/v0.7.0#upgrading-from-v060) before updating scripts ([bbe8ff1](https://github.com/agisilaos/pocketcastsctl/commit/bbe8ff17fd7d618a7b32b746a3a1f70ffdcafe48), [2b48966](https://github.com/agisilaos/pocketcastsctl/commit/2b48966b617655b46e2a53d02ec056cd8ddcac7f), [48c5737](https://github.com/agisilaos/pocketcastsctl/commit/48c57370dd651b2e3456bc89b7db823a36f14edd)).
+- Replace `queue api ls` with `pc queue` and `queue api remove` with `pc queue rm`. HAR tools, queue comparisons, browser tab listings and skip commands have been removed. Regenerate shell completions after upgrading ([c7e718c](https://github.com/agisilaos/pocketcastsctl/commit/c7e718cde1a360947f1e3700b3f0cbff87d17b53), [3d86551](https://github.com/agisilaos/pocketcastsctl/commit/3d8655166519832c1b283d12a2f6dd6d1b3ea9d4), [271f07f](https://github.com/agisilaos/pocketcastsctl/commit/271f07f85f63053d38838c263cc9224b2ef7c92a)).
+- Use `pc setup` for guided sign-in and `pc auth verify` for verification. Configuration files are optional, sensitive values stay redacted and `doctor` shows repair suggestions directly ([1726024](https://github.com/agisilaos/pocketcastsctl/commit/1726024f3ef6d5922d4f3e7668286c8a36b5f349), [e11e687](https://github.com/agisilaos/pocketcastsctl/commit/e11e6876a2347cc9a2c419452af656554a21da4c), [727392a](https://github.com/agisilaos/pocketcastsctl/commit/727392ac4a757739452f5917e58e8c1e30a176ef), [bea9807](https://github.com/agisilaos/pocketcastsctl/commit/bea9807449f05e742d08819310be278d81449a14)).
+
+### Added
+
+- With mpv, resume from a position saved on this Mac or choose the Pocket Casts position when they differ. Local listening leaves synced progress unchanged ([f534521](https://github.com/agisilaos/pocketcastsctl/commit/f534521e842e2d4e24b67152151a882c2f538c8f), [e9a6473](https://github.com/agisilaos/pocketcastsctl/commit/e9a6473212a38ef7b898caa81c111490d49bfd32)).
+- See podcast names and a summary of visible episodes in the terminal. Choose an episode interactively with `pc queue rm` and preview changes with `--dry-run` ([f8d58d2](https://github.com/agisilaos/pocketcastsctl/commit/f8d58d2694763a99384345249c750f0880916488), [4b2a937](https://github.com/agisilaos/pocketcastsctl/commit/4b2a9378fb00ea1752d7fd417a6fc9be9c1c44e5), [e0f6950](https://github.com/agisilaos/pocketcastsctl/commit/e0f695094c9b5d8715a0e5e5fa54bf4dff3123e9)).
+- Search help examples by command or output column and generate schemas, typed models and validators for JSON reports ([559c058](https://github.com/agisilaos/pocketcastsctl/commit/559c05891b0faadd8a88bbd7c72cd78e0e39c6a9), [8873908](https://github.com/agisilaos/pocketcastsctl/commit/887390892da351d6d510c04b2ed39020168f3e20), [f69bba7](https://github.com/agisilaos/pocketcastsctl/commit/f69bba711c3ac0ce685766a71d5d8f0af31e7d22), [292064a](https://github.com/agisilaos/pocketcastsctl/commit/292064a4c838205d736438ec3e88e2b64c86f98c)).
+
+### Fixed
+
+- Web playback checks the public episode link and the selected episode before confirming playback. Chrome reuses the current episode page to avoid losing a click during reload. If confirmation fails, check `pc web status` before retrying ([599e967](https://github.com/agisilaos/pocketcastsctl/commit/599e967859d5905baed3821e81dd3ccd39bfe8de), [6163f5b](https://github.com/agisilaos/pocketcastsctl/commit/6163f5b1b1dafec7cccc2caae460acb1866aa464), [0c07aec](https://github.com/agisilaos/pocketcastsctl/commit/0c07aec856287ef7301de5cc2cb315f4e612ea4e)).
+
 ## [v0.6.0] - 2026-12-29
 
 ### Breaking changes

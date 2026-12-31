@@ -4,11 +4,13 @@ Browse your Pocket Casts queue, continue listening where you left off, and contr
 
 Sign in to the CLI to read Up Next. To play episodes in the Web Player, sign in there separately.
 
-[Install](#install) · [Quick start](#quick-start) · [Continue listening](#continue-listening) · [Commands](#everyday-commands) · [Upgrading](#upcoming-command-changes) · [Docs](#docs)
+[Install](#install) · [Quick start](#quick-start) · [Continue listening](#continue-listening) · [Commands](#everyday-commands) · [Upgrading](#upgrading-from-v060) · [Docs](#docs)
 
-These examples use the development build. For the published release, see [v0.6.0](https://github.com/agisilaos/pocketcastsctl/tree/v0.6.0#readme). Earlier guides are available for [v0.5.0](https://github.com/agisilaos/pocketcastsctl/tree/v0.5.0#readme), [v0.4.0](https://github.com/agisilaos/pocketcastsctl/tree/v0.4.0#readme), [v0.3.0](https://github.com/agisilaos/pocketcastsctl/tree/v0.3.0#readme) and [v0.2.0](https://github.com/agisilaos/pocketcastsctl/tree/v0.2.0#readme).
+These examples use [v0.7.0](https://github.com/agisilaos/pocketcastsctl/tree/v0.7.0#readme). Earlier guides are available for [v0.6.0](https://github.com/agisilaos/pocketcastsctl/tree/v0.6.0#readme), [v0.5.0](https://github.com/agisilaos/pocketcastsctl/tree/v0.5.0#readme), [v0.4.0](https://github.com/agisilaos/pocketcastsctl/tree/v0.4.0#readme), [v0.3.0](https://github.com/agisilaos/pocketcastsctl/tree/v0.3.0#readme) and [v0.2.0](https://github.com/agisilaos/pocketcastsctl/tree/v0.2.0#readme).
 
 > [!WARNING]
+> Upgrading from v0.6.0? `pc play` now plays on this Mac. [Update browser and queue scripts before upgrading](#upgrading-from-v060).
+>
 > Automating v0.5.0? [Check exit codes and queue removal arguments](#upgrading-from-v050).
 >
 > Automating v0.4.0? [Check the new exit codes before upgrading](#upgrading-from-v040).
@@ -20,7 +22,7 @@ These examples use the development build. For the published release, see [v0.6.0
 
 ### Homebrew
 
-Homebrew installs the published release. Follow the [v0.6.0 quick start](https://github.com/agisilaos/pocketcastsctl/tree/v0.6.0#quick-start) for that version. The examples below use the development build.
+Homebrew installs the published release. Follow the [v0.7.0 quick start](https://github.com/agisilaos/pocketcastsctl/tree/v0.7.0#quick-start) for that version.
 
 ```sh
 brew install \
@@ -35,7 +37,7 @@ You can also download a macOS binary from [GitHub Releases](https://github.com/a
 <details>
 <summary>Build from source with Go 1.27.5</summary>
 
-The commands below install the current `main` branch. To build v0.6.0 instead, add `--branch v0.6.0` after `git clone`.
+The commands below install the current `main` branch. To build v0.7.0 instead, add `--branch v0.7.0` after `git clone`.
 
 ```bash
 git clone https://github.com/agisilaos/pocketcastsctl.git &&
@@ -268,9 +270,9 @@ for script output and flag matching.
 
 <a name="har-diagnostics"></a>
 
-## Upcoming command changes
+## Upgrading from v0.6.0
 
-**Upgrading from v0.6.0 to v0.7.0** · Before upgrading, check any scripts that start playback. In v0.6.0, `pc play 3` uses the Web Player. In the upcoming version it plays on this Mac. To keep browser playback, use `pc web play 3` after upgrading. Preview the destination with `--dry-run` before starting audio.
+**Upgrading from v0.6.0 to v0.7.0** · Before upgrading, check any scripts that start playback. In v0.6.0, `pc play 3` uses the Web Player. In v0.7.0 it plays on this Mac. To keep browser playback, use `pc web play 3` after upgrading. Preview the destination with `--dry-run` before starting audio.
 
 Use `pc now` for the dashboard. Replace `pc status` with `pc now --offline` to check only this Mac without reading credentials or Up Next. The local JSON and plain formats stay the same. Choose just one output mode per invocation. Use `pc web status` for browser playback.
 
