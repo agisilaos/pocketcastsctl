@@ -176,6 +176,38 @@ pocketcastsctl help --json-fields now |
 pocketcastsctl help --json-fields now position
 ```
 
+### Check report shapes with jq
+
+Get a check for one field before processing a saved report.
+
+```sh
+pocketcastsctl help --fields cmd.queue key.uuid guard.required
+pocketcastsctl help --fields cmd.now key.total guard.all
+pocketcastsctl help --json-fields cmd.doctor guard.optional
+```
+
+Run the printed `jq -e` command on a single JSON document. A true
+result exits successfully. `guard.all` includes every matching path.
+`guard.required` and `guard.optional` select by the leaf key’s presence
+rule. A missing optional parent passes. A present key must have the
+documented type, including explicit null only where allowed. Checks
+cover every array element, so an empty array passes. They do not check
+value ranges, report completeness or whether a diagnostic succeeded.
+
+For JSON Lines, choose a column included in your output.
+
+```sh
+pocketcastsctl help --layout cmd.queue key.saved_seconds guard.all
+pocketcastsctl help --json-layout cmd.queue.shows guard.all
+```
+
+Here `guard.all` implies `--jsonl` and cannot be combined with `--json`.
+The printed `jq -ne 'all(inputs; …)'` checks every row. An empty stream
+passes, so check the producer’s exit status separately. A missing column
+fails even when null is valid. With these selectors, `--json-fields`
+exports a `guard` predicate per document path and `--json-layout`
+exports one per row column. Both omit the surrounding shell command.
+
 ### Find a jq filter for a report
 
 Use `jq.all` to search task descriptions alongside field names and notes.

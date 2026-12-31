@@ -99,14 +99,63 @@ type helpDescriptionTable struct {
 	notes map[string]string
 }
 
+// Exact key searches can match several paths. List the reports that
+// supply the key, leaving the full jq paths on the bare-name suggestions.
+func fieldKeyReports() map[string]string {
+	reports := map[string][]string{}
+	for _, section := range fieldGuide {
+		for _, name := range section.commands {
+			if section.modifier != "" {
+				name += " " + section.modifier
+			}
+			for _, field := range section.fields {
+				key := "key." + field.leaf()
+				if !slices.Contains(reports[key], name) {
+					reports[key] = append(reports[key], name)
+				}
+			}
+		}
+	}
+	notes := make(map[string]string, len(reports))
+	for key, names := range reports {
+		slices.Sort(names)
+		notes[key] = "In " + strings.Join(names, ", ") + "."
+	}
+	return notes
+}
+
+func columnSelectorNotes() map[string]string {
+	notes := map[string]string{"column.podcast": "Podcast ID for a queue entry or show group."}
+	for _, layout := range plainTables {
+		for _, field := range layout.fields {
+			key := "column." + field.name
+			if notes[key] == "" {
+				notes[key] = field.note
+			}
+		}
+	}
+	return notes
+}
+
+func commandSelectorNotes() map[string]string {
+	notes := map[string]string{"cmd.help": completionTopics["help"]}
+	for name, summary := range commandSummaries {
+		notes[commandSelector(name)] = summary
+	}
+	return notes
+}
+
 func helpDescriptionTables() []helpDescriptionTable {
 	fields := fieldPathNotes()
 	maps.Copy(fields, fieldSelectorNotes)
-	layout := map[string]string{}
+	layout := map[string]string{"guard.all": "Check selected JSON Lines columns one row at a time."}
 	for key, note := range layoutKeyNotes() {
 		layout["key."+key] = note
 	}
 	return []helpDescriptionTable{
+		{[]string{"command selector"}, commandSelectorNotes()},
+		{[]string{"field key"}, fieldKeyReports()},
+		{[]string{"help --examples", "help --json-examples"}, columnSelectorNotes()},
 		{[]string{"help --fields", "help --json-fields"}, fields},
 		{[]string{"help --layout", "help --json-layout"}, layout},
 		{[]string{"help --list", "help --plain", "help --json"}, planSelectorNotes},
@@ -197,7 +246,12 @@ func zshDescriptions(tree completionCommand, codes doctorCatalog) string {
 	var b strings.Builder
 	b.Grow(descriptionSize(groups, 32) + helpDescriptionSize(tables))
 	b.WriteString(`    description=''
-    case "$command_path" in
+    local description_path="$command_path"
+    case "$command_path|$candidate" in
+      'help --'*'|cmd.'*) description_path='command selector' ;;
+      'help --fields|key.'*|'help --json-fields|key.'*) description_path='field key' ;;
+    esac
+    case "$description_path" in
 `)
 	for _, table := range tables {
 		fmt.Fprintf(&b, "      %s) case \"$candidate\" in\n", arrayPatterns(table.paths))
@@ -235,7 +289,15 @@ func fishDescriptions(tree completionCommand, codes doctorCatalog) string {
 	tables := helpDescriptionTables()
 	var b strings.Builder
 	b.Grow(descriptionSize(groups, 48) + helpDescriptionSize(tables))
-	b.WriteString("        switch \"$command_path\"\n")
+	b.WriteString(`        set -l description_path "$command_path"
+        switch "$command_path|$candidate"
+          case 'help --*|cmd.*'
+            set description_path 'command selector'
+          case 'help --fields|key.*' 'help --json-fields|key.*'
+            set description_path 'field key'
+        end
+        switch "$description_path"
+`)
 	for _, table := range tables {
 		fmt.Fprintf(&b, "          case %s\n            switch \"$candidate\"\n", completionWords(table.paths, completionFishQuote))
 		for _, word := range slices.Sorted(maps.Keys(table.notes)) {

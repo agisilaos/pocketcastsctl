@@ -42,6 +42,7 @@ var fieldGuide = []fieldSection{
 		{".[].format", "string", "Table for selectable columns, jsonl for JSON Lines, row for fixed columns, keys for key/value pairs or line for a single value."},
 		{".[].name", "string", "Column name, key pattern or label for an unkeyed value."},
 		{".[].jq", "string?", "With --json in a layout search, the jq filter for the corresponding raw JSON value. Plain formatting can differ."},
+		{".[].guard", "string?", "With guard.all, a jq test for one selected JSON Lines column on a single row."},
 		{".[].value_type", "string?", "JSON Lines cell type when searching layouts with --jsonl. Nullable numbers include unavailable positions, missing show counts and unnamed operation counts."},
 		{".[].position", "number?", "One-based default column number. Absent for opt-in columns, keys and single values."},
 		{".[].description", "string", "How to read the cell or recognize an absent value."},
@@ -77,6 +78,7 @@ var fieldGuide = []fieldSection{
 		{".[].type", "string", "JSON type when the value is present and non-null."},
 		{".[].optional", "boolean", "True if the key can be absent from its parent."},
 		{".[].values", "object?", "Known string values and meanings when a value selector is used. Other values may be added."},
+		{".[].guard", "string?", "With a guard selector, a jq test for the field on the complete report."},
 		{".[].recipe", "object?", "Example for the complete report on jq searches."},
 		{".[].recipe.category", "string", "Group of related jq tasks."},
 		{".[].recipe.task", "string", "What the filter computes."},
@@ -308,6 +310,11 @@ func (section fieldSection) matching(q fieldQuery) iter.Seq[fieldMatch] {
 			if q.kind != "" && strings.TrimSuffix(strings.TrimSuffix(field.kind, "?"), "|null") != q.kind {
 				continue
 			}
+			if q.guard == "optional" || q.guard == "required" {
+				if strings.HasSuffix(field.kind, "?") != (q.guard == "optional") {
+					continue
+				}
+			}
 			match := fieldMatch{jsonField: field}
 			if q.recipe != "" {
 				key := report + " " + field.path
@@ -347,6 +354,7 @@ type fieldDescription struct {
 	Values      map[string]string `json:"values,omitempty"`
 	Recipe      *fieldRecipe      `json:"recipe,omitempty"`
 	Sample      *fieldSample      `json:"sample,omitempty"`
+	Guard       string            `json:"guard,omitempty"`
 }
 
 func (cli commandHost) exportFieldGuide(words []string) int {
@@ -360,7 +368,7 @@ func (cli commandHost) exportFieldGuide(words []string) int {
 				capacity++
 			}
 		}
-	} else if len(words) == 0 || len(words) == 1 && q.command != "" {
+	} else if len(words) == 0 || len(words) == 1 && (q.command != "" || q.guard == "all") {
 		for _, section := range fieldGuide {
 			if q.command != "" && !slices.Contains(section.commands, q.command) {
 				continue
@@ -377,10 +385,14 @@ func (cli commandHost) exportFieldGuide(words []string) int {
 			}
 			kind, optional := strings.CutSuffix(field.kind, "?")
 			kind, nullable := strings.CutSuffix(kind, "|null")
+			var guard string
+			if q.guard != "" {
+				guard = section.guard(field.jsonField)
+			}
 			rows = append(rows, fieldDescription{
 				Commands: section.commands, Options: options, Path: field.path,
 				Type: kind, Optional: optional, Nullable: nullable, Description: field.note,
-				Values: field.values, Recipe: field.recipe, Sample: field.sample,
+				Values: field.values, Recipe: field.recipe, Sample: field.sample, Guard: guard,
 			})
 		}
 	}
@@ -403,6 +415,11 @@ func (cli commandHost) printFieldGuide(words []string) int {
 			}
 			if _, err := fmt.Fprintf(out, "  %-27s %-11s %s\n", field.path, field.kind, field.note); err != nil {
 				return cli.outputStatus("help", out.err)
+			}
+			if q.guard != "" {
+				if _, err := fmt.Fprintf(out, "    jq -e '%s'\n", section.guard(field.jsonField)); err != nil {
+					return cli.outputStatus("help", out.err)
+				}
 			}
 			if s := field.sample; s != nil {
 				result := s.Output
@@ -436,7 +453,7 @@ func (field jsonField) leaf() string {
 }
 
 func fieldTerms() []string {
-	terms := []string{"sample.all", "sample.none", "sample.null", "sample.object", "sample.string", "sample.array", "sample.boolean", "sample.number", "value.all", "jq.all", "jq.summary", "jq.check", "jq.count", "jq.select", "jq.convert", "type.object", "type.string", "type.boolean", "type.number", "type.array"}
+	terms := []string{"guard.all", "guard.optional", "guard.required", "sample.all", "sample.none", "sample.null", "sample.object", "sample.string", "sample.array", "sample.boolean", "sample.number", "value.all", "jq.all", "jq.summary", "jq.check", "jq.count", "jq.select", "jq.convert", "type.object", "type.string", "type.boolean", "type.number", "type.array"}
 	for _, section := range fieldGuide {
 		terms = append(terms, strings.Fields(section.modes())...)
 		for _, name := range section.commands {

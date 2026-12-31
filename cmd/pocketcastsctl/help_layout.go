@@ -132,6 +132,10 @@ func plainLayouts() []plainSection {
 		dashboard[i].name = "web_" + dashboard[i].name
 	}
 	sections = append(sections, plainSection{[]string{"web status"}, "--details", "keys", details}, plainSection{[]string{"now"}, "", "keys", dashboard})
+	return appendTables(sections)
+}
+
+func appendTables(sections []plainSection) []plainSection {
 	for _, name := range slices.Sorted(maps.Keys(plainTables)) {
 		sections = append(sections, plainSection{[]string{name}, "", "table", plainTables[name].fields})
 	}
@@ -188,6 +192,7 @@ type layoutEntry struct {
 	Format      string   `json:"format"`
 	Name        string   `json:"name"`
 	JQ          string   `json:"jq,omitempty"`
+	Guard       string   `json:"guard,omitempty"`
 	ValueType   string   `json:"value_type,omitempty"`
 	Position    int      `json:"position,omitempty"`
 	Description string   `json:"description"`
@@ -195,27 +200,45 @@ type layoutEntry struct {
 
 func layoutMatches(words []string) []layoutEntry {
 	rows := make([]layoutEntry, 0)
-	jsonl := slices.Contains(words, "--jsonl")
+	guard := slices.Contains(words, "guard.all")
+	jsonl := guard || slices.Contains(words, "--jsonl")
 	withJQ := slices.Contains(words, "--json")
 	if withJQ && jsonl {
 		return rows
 	}
 	terms, selectors := splitHelpSelectors(words, "key.")
-	for _, section := range plainLayouts() {
-		if jsonl && section.kind != "table" {
-			continue
+	if jsonl {
+		// JSON Lines table layouts all support these same two flags.
+		terms = slices.DeleteFunc(terms, func(term string) bool { return term == "guard.all" || term == "--jsonl" || term == "--columns" })
+	}
+	var sections []plainSection
+	if jsonl {
+		sections = appendTables(nil)
+	} else {
+		sections = plainLayouts()
+	}
+	if len(selectors) == 0 && len(terms) == 0 {
+		n := 0
+		for _, section := range sections {
+			n += len(section.commands) * len(section.fields)
 		}
-		modes := strings.TrimSpace("--plain " + section.modifier)
-		options := strings.Fields(modes)
-		if section.kind == "table" {
-			modes += " --header --columns"
-		}
+		rows = make([]layoutEntry, 0, n)
+	}
+	for _, section := range sections {
+		var modes string
+		var options []string
 		if jsonl {
 			modes = "--jsonl --columns"
 			options = []string{"--jsonl"}
-		}
-		if withJQ {
-			modes += " --json"
+		} else {
+			modes = strings.TrimSpace("--plain " + section.modifier)
+			options = strings.Fields(modes)
+			if section.kind == "table" {
+				modes += " --header --columns"
+			}
+			if withJQ {
+				modes += " --json"
+			}
 		}
 		for _, cmd := range section.commands {
 			commandTerm := commandSelector(cmd)
@@ -242,6 +265,9 @@ func layoutMatches(words []string) []layoutEntry {
 					continue
 				}
 				entry := layoutEntry{JQ: jq, Command: cmd, Options: options, Format: kind, ValueType: valueType, Name: field.name, Description: field.note}
+				if guard {
+					entry.Guard = guardMember(field.name, valueType, guardType(valueType))
+				}
 				if section.kind == "row" || section.kind == "table" && i < plainTables[cmd].defaults {
 					entry.Position = i + 1
 				}
@@ -289,12 +315,17 @@ func (cli commandHost) printLayouts(words []string, export bool) int {
 		if _, err := fmt.Fprintf(out, "  %-26s %s\n", name, row.Description); err != nil {
 			break
 		}
+		if row.Guard != "" {
+			if _, err := fmt.Fprintf(out, "    jq -ne 'all(inputs; %s)'\n", row.Guard); err != nil {
+				break
+			}
+		}
 	}
 	return cli.outputStatus("help", out.err)
 }
 
 func layoutTerms() []string {
-	terms := []string{"--json", "--jsonl", "--plain", "--columns", "--header"}
+	terms := []string{"guard.all", "--json", "--jsonl", "--plain", "--columns", "--header"}
 	for _, section := range plainLayouts() {
 		terms = append(terms, section.kind)
 		terms = append(terms, strings.Fields(section.modifier)...)
