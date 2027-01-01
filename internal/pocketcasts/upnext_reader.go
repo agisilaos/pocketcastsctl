@@ -247,6 +247,17 @@ func (r *queueReader) row() (ep UpNextEpisode, seconds int, ok bool) {
 					return ep, 0, false
 				}
 			}
+		case "private", "isPrivate":
+			// Duplicate keys need the decoder's last-value semantics.
+			if r.needsValidation {
+				return ep, 0, false
+			}
+			if rest, found := strings.CutPrefix(r.rest, "true"); found {
+				ep.private = true
+				r.rest = rest
+			} else {
+				r.rest, valid = strings.CutPrefix(r.rest, "false")
+			}
 		case "playedUpTo":
 			seconds, valid = r.seconds()
 		default:
@@ -269,7 +280,7 @@ func (r *queueReader) row() (ep UpNextEpisode, seconds int, ok bool) {
 // progress, and alternate field names require the full precedence rules.
 func (r *queueReader) skipMetadata(key string) bool {
 	switch key {
-	case "private", "isPrivate", "episodeUuid", "episode_uuid", "episodeTitle", "episode_title",
+	case "episodeUuid", "episode_uuid", "episodeTitle", "episode_title",
 		"podcastUuid", "podcast_uuid", "publishedAt", "published_at", "audioUrl", "audio_url",
 		"played_up_to", "position", "playedTo":
 		return false

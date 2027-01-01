@@ -3,6 +3,7 @@ package pocketcasts
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -200,5 +201,67 @@ func checkQueueReader(t *testing.T, raw []byte) {
 		if !reflect.DeepEqual(got, want) {
 			t.Fatalf("direct=%#v decoded=%#v", got, want)
 		}
+	}
+}
+
+func TestUpNextPrivacyFlags(t *testing.T) {
+	const prefix = `[{"uuid":"aaaaaaaa-aaaa-4aaa-8aaa-000000000001","title":"Test",`
+	for _, tc := range []struct {
+		fields string
+		direct bool
+	}{
+		{`"isPrivate":false`, true},
+		{`"private":true`, true},
+		{`"isPrivate":true, "private": false`, true},
+		{`"private":true,"isPrivate":false`, true},
+		{`"private":false,"isPrivate":true`, true},
+		{`"private":null`, false},
+		{`"isPrivate":"true"`, false},
+		{`"isPriv\u0061te":true`, false},
+		{`"podcast":{"uuid":"show","private":true},"isPrivate":false`, false},
+		{`"private":true,"private":false`, false},
+		{`"isPrivate":false,"isPrivate":true`, false},
+		{`"private":trueX`, false},
+	} {
+		t.Run(tc.fields, func(t *testing.T) {
+			raw := []byte(prefix + tc.fields + `}]`)
+			got, want := parseUpNextSnapshot(raw), decodeQueue(raw)
+			if (got.validated != nil) != tc.direct {
+				t.Errorf("retained membership = %t, want %t", got.validated != nil, tc.direct)
+			}
+			if (got.RequireCompleteQueue() == nil) != (want.RequireCompleteQueue() == nil) || !reflect.DeepEqual(got.Episodes, want.Episodes) {
+				t.Fatalf("got %+v, want %+v", got, want)
+			}
+		})
+	}
+}
+
+func BenchmarkUpNextPrivacy(b *testing.B) {
+	for _, name := range []string{"control", "firstFalse", "allFalse", "lastTrue"} {
+		b.Run(name, func(b *testing.B) {
+			var buf strings.Builder
+			buf.WriteString(`{"episodes":[`)
+			for i := range 4000 {
+				if i > 0 {
+					buf.WriteByte(',')
+				}
+				fmt.Fprintf(&buf, `{"uuid":"aaaaaaaa-aaaa-4aaa-8aaa-%012d","title":"Test"`, i)
+				switch {
+				case name == "allFalse" || name == "firstFalse" && i == 0:
+					buf.WriteString(`,"isPrivate":false`)
+				case name == "lastTrue" && i == 3999:
+					buf.WriteString(`,"private":true`)
+				}
+				buf.WriteByte('}')
+			}
+			buf.WriteString(`]}`)
+			raw := []byte(buf.String())
+			for b.Loop() {
+				s := parseUpNextSnapshot(raw)
+				if err := s.RequireCompleteQueue(); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
 	}
 }
