@@ -216,3 +216,63 @@ func TestWebEpisodeLookupBoundary(t *testing.T) {
 		})
 	}
 }
+
+type missingShare []string
+
+func (s *missingShare) RoundTrip(req *http.Request) (*http.Response, error) {
+	*s = append(*s, req.Method)
+	return &http.Response{StatusCode: http.StatusNotFound, Body: http.NoBody}, nil
+}
+
+func TestWebEpisodeRepeatedPrivacy(t *testing.T) {
+	const one = `{"uuid":"` + continueA + `","title":"One","playedUpTo":95}`
+	const marked = `{"uuid":"` + continueA + `","title":"One","private":true}`
+	nested := `{"uuid":" ` + strings.ToUpper(continueA) + ` ","title":"One","podcast":{"isPrivate":true}}`
+	for _, tc := range []struct{ command, rows string }{
+		{"web play 1", one + "," + marked},
+		{"web continue", one + "," + marked},
+		{"web play 2", marked + "," + one},
+		{"web continue", one + "," + nested},
+		{"web play 2", nested + "," + one},
+		{"web play 2", marked + `,{"uuid":"` + continueA + `","title":"One","isPrivate":false}`},
+		{"web play 1 --dry-run", one + "," + marked},
+		{"web continue --dry-run", one + "," + marked},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			cli := newInvocation("pc")
+			reads := cli.continueFixture(t, `{"episodes":[`+tc.rows+`]}`)
+			log := cli.setupEpisodePlayer(t)
+			var requests missingShare
+			cli.shareTransport = &requests
+			code, out, diag := cli.runForTest(t, strings.Fields(tc.command), "")
+			browser, err := os.ReadFile(log)
+			t.Logf("reads=%d share=%v browser=%q exit=%d stdout=%q stderr=%q", reads.Load(), requests, browser, code, out, diag)
+			if err != nil && !os.IsNotExist(err) {
+				t.Fatal(err)
+			}
+			if reads.Load() != 1 || len(requests) != 0 || len(browser) != 0 {
+				t.Fatal("expected only one queue read and no share or browser calls")
+			}
+			if strings.HasSuffix(tc.command, "--dry-run") {
+				if code != 0 || !strings.Contains(out, "One") || diag != "" {
+					t.Fatal("expected a successful preview")
+				}
+			} else if code != 1 || out != "" || !strings.Contains(diag, "private episodes have no public Web Player link") {
+				t.Fatal("expected private episode failure")
+			}
+		})
+	}
+}
+
+func TestWebEpisodeUnrelatedPrivacy(t *testing.T) {
+	cli := newInvocation("pc")
+	reads := cli.continueFixture(t, `{"episodes":[{"uuid":"`+continueB+`","title":"Two","private":true},{"uuid":"`+continueA+`","title":"One"}]}`)
+	log := cli.setupEpisodePlayer(t)
+	var calls int
+	cli.shareTransport = fakeShare{calls: &calls}
+	code, out, diag := cli.runForTest(t, []string{"web", "play", "2"}, "")
+	browser, err := os.ReadFile(log)
+	if reads.Load() != 1 || calls != 1 || err != nil || string(browser) != "xxx" || code != 0 || out != "playing: One\n" || diag != "" {
+		t.Fatalf("reads=%d share=%d browser=%q err=%v exit=%d stdout=%q stderr=%q", reads.Load(), calls, browser, err, code, out, diag)
+	}
+}

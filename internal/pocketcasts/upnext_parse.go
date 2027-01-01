@@ -11,10 +11,28 @@ import (
 var ErrUnknownUpNextShape = errors.New("unknown Up Next response shape")
 
 func parseUpNextSnapshot(raw []byte) UpNextSnapshot {
-	if s, ok := readQueue(raw); ok {
-		return s
+	s, ok := readQueue(raw)
+	if !ok {
+		s = decodeQueue(raw)
 	}
-	return decodeQueue(raw)
+	reconcileEpisodePrivacy(s.Episodes)
+	return s
+}
+
+// The public link identifies an episode, regardless of which row was selected.
+func reconcileEpisodePrivacy(episodes []UpNextEpisode) {
+	private := make(map[string]bool)
+	for _, ep := range episodes {
+		if ep.private {
+			private[ep.EpisodeKey()] = true
+		}
+	}
+	if len(private) == 0 {
+		return
+	}
+	for i := range episodes {
+		episodes[i].private = private[episodes[i].EpisodeKey()]
+	}
 }
 
 // decodeQueue handles alternate schemas, malformed input, and JSON features
