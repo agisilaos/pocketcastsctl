@@ -11,7 +11,8 @@ import (
 
 func TestUpNextListingReusesReaderValidation(t *testing.T) {
 	const row = `{"uuid":"94c87775-4f63-42db-9684-e3b1b5fbac08","title":"One","playedUpTo":45,"duration":600}`
-	raw := []byte(`{"up_next":{"episodes":[` + strings.Repeat(row+",", 99) + row + `]}}`)
+	const wide = `{"uuid":"aaaaaaaa-aaaa-4aaa-8aaa-000000000001","title":"Two","playedUpTo":45,"duration":600,"starred":false,"podcast":"show","published":"2026-01-01","url":"https://example.invalid/a","extra":null}`
+	raw := []byte(`{"up_next":{"episodes":[` + strings.Repeat(row+",", 99) + wide + `]}}`)
 	s := parseUpNextSnapshot(raw)
 	if len(s.Episodes) != 100 {
 		t.Fatal("lost queue occurrences")
@@ -34,6 +35,8 @@ func TestUpNextListingRejectsDuplicateRowKeys(t *testing.T) {
 		`[{` + fields + `,"ti\u0074le":"Two"}]`,
 		`[{` + fields + `,"extra":null,"extra":false}]`,
 		`[{` + fields + `,"a":1,"b":2,"c":3,"d":4,"e":5,"f":6,"g":7,"a":8}]`,
+		`[{` + fields + `,"a":1,"b":2,"c":3,"d":4,"e":5,"f":6,"g":7,"g":8}]`,
+		`[{` + fields + `,"a":1,"b":2,"c":3,"d":4,"e":5,"f":6,"g":7,"\u0067":8}]`,
 		`[{` + fields + `,"podcast":{"uuid":"show","uuid":"show"}}]`,
 		`{"episodeSync":[{` + fields + `,"playedUpTo":0,"playedUpTo":5}],"episodes":[]}`,
 	} {
@@ -103,6 +106,7 @@ func TestUpNextAliasesAndDuplicateKeys(t *testing.T) {
 func FuzzUpNextRows(f *testing.F) {
 	const id = "94c87775-4f63-42db-9684-e3b1b5fbac08"
 	const row = `{"uuid":"` + id + `","title":"A","playedUpTo":3}`
+	f.Add(`{"uuid":"` + id + `","title":"A","a":1,"b":2,"c":3,"d":4,"e":5,"f":6,"g":7,"h":8}`)
 	for _, seed := range []string{row, row + "," + row, "", row + ",", strings.Replace(row, "A", `a\n\"\b\f中文`, 1), strings.Replace(row, "A", "\xff", 1), `{"uuid":"` + id + `","podcast":{"uuid":"show"},"title":"B","other":null}`} {
 		f.Add(seed)
 	}
@@ -211,6 +215,8 @@ func TestUpNextPrivacyFlags(t *testing.T) {
 		direct bool
 	}{
 		{`"isPrivate":false`, true},
+		{`"a":1,"b":2,"c":3,"d":4,"e":5,"f":6,"private":true`, true},
+		{`"a":1,"b":2,"c":3,"d":4,"e":5,"f":6,"private":true,"private":false`, false},
 		{`"private":true`, true},
 		{`"isPrivate":true, "private": false`, true},
 		{`"private":true,"isPrivate":false`, true},
@@ -237,7 +243,7 @@ func TestUpNextPrivacyFlags(t *testing.T) {
 }
 
 func BenchmarkUpNextPrivacy(b *testing.B) {
-	for _, name := range []string{"control", "firstFalse", "allFalse", "lastTrue"} {
+	for _, name := range []string{"control", "firstFalse", "allFalse", "lastTrue", "widePrivate"} {
 		b.Run(name, func(b *testing.B) {
 			var buf strings.Builder
 			buf.WriteString(`{"episodes":[`)
@@ -249,6 +255,8 @@ func BenchmarkUpNextPrivacy(b *testing.B) {
 				switch {
 				case name == "allFalse" || name == "firstFalse" && i == 0:
 					buf.WriteString(`,"isPrivate":false`)
+				case name == "widePrivate":
+					buf.WriteString(`,"playedUpTo":45,"duration":600,"starred":false,"podcast":"show","published":"2026-01-01","url":"https://example.invalid/a","extra":null,"private":true`)
 				case name == "lastTrue" && i == 3999:
 					buf.WriteString(`,"private":true`)
 				}
@@ -256,6 +264,7 @@ func BenchmarkUpNextPrivacy(b *testing.B) {
 			}
 			buf.WriteString(`]}`)
 			raw := []byte(buf.String())
+			b.ReportAllocs()
 			for b.Loop() {
 				s := parseUpNextSnapshot(raw)
 				if err := s.RequireCompleteQueue(); err != nil {

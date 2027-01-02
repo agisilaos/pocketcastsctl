@@ -198,21 +198,26 @@ func (r *queueReader) rows(queue bool) bool {
 }
 
 func (r *queueReader) row() (ep UpNextEpisode, seconds int, ok bool) {
-	// Bound duplicate checks, including skipped metadata and sync rows.
-	// Wider or ambiguous rows still parse for diagnostics, but leave
-	// completeness to checkedQueue for the entire response.
+	// Keep common rows on the stack. Track additional names in a set so
+	// wide rows still prove uniqueness, including skipped metadata.
 	var keys [8]string
 	seen := keys[:0]
+	overflow := make(map[string]bool)
 	for {
 		key, valid := r.key()
 		if !valid {
 			return ep, 0, false
 		}
 		if !r.needsValidation {
-			if len(seen) == cap(seen) || slices.Contains(seen, key) {
+			switch {
+			case slices.Contains(seen, key):
 				r.needsValidation = true
-			} else {
+			case len(seen) < cap(seen):
 				seen = append(seen, key)
+			case overflow[key]:
+				r.needsValidation = true
+			default:
+				overflow[key] = true
 			}
 		}
 		switch key {
