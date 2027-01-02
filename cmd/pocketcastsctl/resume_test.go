@@ -21,11 +21,16 @@ import (
 // No real credential lookup, browser or audio device is allowed.
 func savedPositionFixture(t *testing.T, positions ...string) (invocation, string) {
 	t.Helper()
-	cli := newInvocation("pc")
 	var bodies []string
 	for _, fields := range positions {
 		bodies = append(bodies, `{"episodes":[{"uuid":"`+continueA+`","podcast":"`+continueB+`","url":"https://example.invalid/synthetic","title":"Test","duration":1800`+fields+`}]}`)
 	}
+	return savedQueueFixture(t, bodies...)
+}
+
+func savedQueueFixture(t *testing.T, bodies ...string) (invocation, string) {
+	t.Helper()
+	cli := newInvocation("pc")
 	cli.continueFixture(t, bodies...)
 	t.Setenv(config.EnvAccessToken, "")
 	base := os.Getenv(config.EnvAPIBaseURL)
@@ -197,5 +202,61 @@ func TestRestartChecksDuplicateIdentity(t *testing.T) {
 	_, err := buildPlans(snapshot, nil, planOptions{scope: "listener", onlyID: continueA, fromStart: true})
 	if err == nil || !strings.Contains(err.Error(), "inconsistent episode identity") {
 		t.Fatalf("expected conflicting bookmark destinations, got %v", err)
+	}
+}
+
+func TestLocalPickerPlansOnlyMatchingIDs(t *testing.T) {
+	const body = `{"episodes":[
+		{"uuid":"` + continueA + `","podcast":"` + continueB + `","title":"First"},
+		{"uuid":"` + continueB + `","podcast":"` + continueA + `","title":"Other κόσμος","playedUpTo":62}
+	]}`
+	cli, _ := savedQueueFixture(t, body)
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	queue, scope, ok := cli.loadLocalPlaybackQueue(cfg, "play")
+	if !ok || scope == "" {
+		t.Fatal("expected a bound queue")
+	}
+	for _, tc := range []struct {
+		search string
+		want   int
+	}{{"missing", 0}, {"other", 1}, {"οσ", 1}, {"", 2}, {"  ", 2}} {
+		t.Run(tc.search, func(t *testing.T) {
+			rows, plans, err := localPickerPlans(queue, tc.search, planOptions{scope: scope})
+			if err != nil || len(rows) != tc.want || len(plans) != tc.want {
+				t.Fatalf("rows=%d plans=%d want %d each, err=%v", len(rows), len(plans), tc.want, err)
+			}
+			if tc.want == 1 && (rows[0].QueueIndex != 1 || plans[continueB].start != 62) {
+				t.Fatal("lost original position or offset")
+			}
+		})
+	}
+}
+
+func TestLocalPickerChecksHiddenOccurrences(t *testing.T) {
+	body := `{"episodes":[
+		{"uuid":"` + continueA + `","podcast":"` + continueB + `","title":"Hidden"},
+		{"uuid":"` + strings.ToUpper(continueA) + `","podcast":"` + continueA + `","title":"Visible"}
+	]}`
+	cli, _ := savedQueueFixture(t, body)
+	for _, tc := range []struct{ command, want, hidden string }{
+		{"play --search Visible", "2. Visible · Progress unavailable", "Hidden"},
+		{"play --search Hidden", "1. Hidden · Progress unavailable", "Visible"},
+		{"play --search Visible --from-start", "2. Visible · Progress unavailable", "Hidden"},
+	} {
+		code, out, diag := cli.withPickerTerminal().runForTest(t, strings.Fields(tc.command), "\n")
+		if code != 0 || out != "" || !strings.Contains(diag, tc.want) || strings.Contains(diag, tc.hidden) {
+			t.Errorf("%s: %d %q %q", tc.command, code, out, diag)
+		}
+	}
+}
+
+func TestLocalPickerMissStillRejectsInvalidSync(t *testing.T) {
+	cli, _ := savedQueueFixture(t, `{"episodes":[{"uuid":"`+continueA+`","title":"First"}],"episodeSync":{}}`)
+	code, out, diag := cli.withPickerTerminal().runForTest(t, []string{"play", "--search", "missing"}, "\n")
+	if code != 1 || out != "" || diag != "play: unknown Up Next response shape\n" {
+		t.Fatal(code, out, diag)
 	}
 }

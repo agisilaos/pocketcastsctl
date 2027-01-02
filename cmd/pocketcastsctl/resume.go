@@ -83,12 +83,36 @@ func makePlan(ep pocketcasts.UpNextEpisode, point pocketcasts.ResumePoint, scope
 	return plan, nil
 }
 
-// Single-episode playback reads only the selected bookmark. Continue and
-// the picker need a plan per episode, preserving original queue order.
+// onlyID reports a selected episode's error immediately. Picker errors
+// stay on the matching row, even when just one episode matches.
 type planOptions struct {
 	scope     string
 	onlyID    string
+	pickerIDs map[string]bool // nil for all episodes, empty for no matches
 	fromStart bool
+}
+
+func localPickerPlans(queue pocketcasts.PlaybackQueue, search string, opts planOptions) ([]queueOccurrence, map[string]resumePlan, error) {
+	snapshot := queue.Snapshot()
+	if strings.TrimSpace(search) == "" {
+		// Avoid keeping a full copy of the menu live during validation.
+		plans, err := localPlans(queue, opts)
+		if err != nil {
+			return nil, nil, err
+		}
+		return playbackOccurrences(snapshot.Episodes), plans, nil
+	}
+	rows := pickerCandidates(snapshot, search)
+	if len(rows) < len(snapshot.Episodes) {
+		// Hidden occurrences of a matching ID can carry a conflicting
+		// podcast identity. Plan those too, in original queue order.
+		opts.pickerIDs = make(map[string]bool, len(rows))
+		for _, row := range rows {
+			opts.pickerIDs[row.Episode.EpisodeKey()] = true
+		}
+	}
+	plans, err := localPlans(queue, opts)
+	return rows, plans, err
 }
 
 func localPlans(queue pocketcasts.PlaybackQueue, opts planOptions) (map[string]resumePlan, error) {
@@ -107,11 +131,19 @@ func buildPlans(snapshot pocketcasts.UpNextSnapshot, points map[string]pocketcas
 	size := len(snapshot.Episodes)
 	if opts.onlyID != "" {
 		size = 1
+	} else if opts.pickerIDs != nil {
+		size = len(opts.pickerIDs)
+		if size == 0 {
+			return nil, nil
+		}
 	}
 	plans := make(map[string]resumePlan, size)
 	for _, ep := range snapshot.Episodes {
 		id := ep.EpisodeKey()
 		if opts.onlyID != "" && id != opts.onlyID {
+			continue
+		}
+		if opts.pickerIDs != nil && !opts.pickerIDs[id] {
 			continue
 		}
 		point, ok := points[id]

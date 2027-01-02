@@ -122,14 +122,13 @@ func startDescription(offset int) string {
 }
 
 func (cli commandHost) pickQueueEpisode(snapshot pocketcasts.UpNextSnapshot, search string, menu pickerMenu) (queueOccurrence, error) {
-	candidates := pickerCandidates(snapshot, search)
-	if len(candidates) == 0 {
-		return queueOccurrence{}, errors.New("no episodes matched")
-	}
-	return cli.pickEpisodeInteractive(candidates, menu)
+	return cli.pickEpisodeInteractive(pickerCandidates(snapshot, search), menu)
 }
 
 func (cli commandHost) pickEpisodeInteractive(candidates []queueOccurrence, menu pickerMenu) (queueOccurrence, error) {
+	if len(candidates) == 0 {
+		return queueOccurrence{}, errors.New("no episodes matched")
+	}
 	fzfPath, err := cli.lookPath("fzf")
 	if err != nil {
 		return cli.pickWithPrompt(candidates, menu)

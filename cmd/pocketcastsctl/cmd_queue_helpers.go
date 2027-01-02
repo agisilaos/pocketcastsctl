@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"strings"
 	"unicode"
 
@@ -116,7 +117,16 @@ func titleMatches(rows []queueOccurrence, search string, limit int) []queueOccur
 }
 
 func pickerCandidates(snapshot pocketcasts.UpNextSnapshot, search string) []queueOccurrence {
-	return titleMatches(playbackOccurrences(snapshot.Episodes), search, 0)
+	page := (listingFilters{search: search}).page(snapshot)
+	if page.match == nil {
+		return playbackOccurrences(snapshot.Episodes)
+	}
+	indices := slices.Collect(page.indices())
+	rows := make([]queueOccurrence, len(indices))
+	for i, index := range indices {
+		rows[i] = playbackOccurrence(snapshot.Episodes[index], index)
+	}
+	return rows
 }
 
 func safeEpisodeTitle(ep pocketcasts.UpNextEpisode) string {

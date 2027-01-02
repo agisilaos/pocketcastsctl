@@ -70,12 +70,12 @@ func (cli invocation) runLocalPlay(args []string, cfg config.Config) int {
 	}
 	snapshot := queue.Snapshot()
 	if fs.NArg() == 0 {
-		plans, err := localPlans(queue, planOptions{scope: scope, fromStart: *fromStart})
+		candidates, plans, err := localPickerPlans(queue, *search, planOptions{scope: scope, fromStart: *fromStart})
 		if err != nil {
 			cli.errf("play: %v\n", err)
 			return 1
 		}
-		chosen, err := cli.pickQueueEpisode(snapshot, *search, pickerMenu{local: true, fromStart: *fromStart, plans: plans})
+		chosen, err := cli.pickEpisodeInteractive(candidates, pickerMenu{local: true, fromStart: *fromStart, plans: plans})
 		if err != nil {
 			return cli.pickerError(fs.Name(), err)
 		}
