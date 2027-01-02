@@ -24,22 +24,27 @@ func validatedMembership(episodes []UpNextEpisode) *queueMembership {
 // RequireCompleteQueue checks the response before presenting positions or
 // selecting an episode. Only continue requires strict progress validation.
 func (s UpNextSnapshot) RequireCompleteQueue() error {
-	if s.ParseError != nil {
-		return s.ParseError
-	}
-	if membership := s.validated; membership != nil {
-		if len(membership.ids) != len(s.Episodes) {
-			return ErrIncompleteQueue
-		}
-		for i, id := range membership.ids {
-			if s.Episodes[i].UUID != id {
-				return ErrIncompleteQueue
-			}
-		}
-		return nil
-	}
-	_, err := s.checkedQueue()
+	_, err := s.validateMembership()
 	return err
+}
+
+func (s UpNextSnapshot) validateMembership() (checkedQueue, error) {
+	if s.validated == nil {
+		return s.checkedQueue()
+	}
+	if s.ParseError != nil {
+		return checkedQueue{}, s.ParseError
+	}
+	ids := s.validated.ids
+	if len(ids) != len(s.Episodes) {
+		return checkedQueue{}, ErrIncompleteQueue
+	}
+	for i, id := range ids {
+		if s.Episodes[i].UUID != id {
+			return checkedQueue{}, ErrIncompleteQueue
+		}
+	}
+	return checkedQueue{}, nil
 }
 
 // ListingDiagnostic preserves the legacy inspection fallback for malformed
@@ -80,7 +85,7 @@ func (s UpNextSnapshot) checkedQueue() (checkedQueue, error) {
 	}
 	entries, explicit := queueEntries(root)
 	rows, ok := entries.([]any)
-	if !explicit || !ok || len(rows) != len(s.Episodes) {
+	if !explicit || !ok {
 		return checkedQueue{}, ErrUnknownUpNextShape
 	}
 	envelope, _ := root.(map[string]any)
@@ -88,14 +93,25 @@ func (s UpNextSnapshot) checkedQueue() (checkedQueue, error) {
 	if _, both := envelope["episodes"]; both && nested != nil {
 		return checkedQueue{}, ErrUnknownUpNextShape
 	}
-	for i, item := range rows {
+	q := checkedQueue{rows: rows, envelope: envelope, nested: nested}
+	if err := q.checkEpisodes(s.Episodes); err != nil {
+		return checkedQueue{}, err
+	}
+	return q, nil
+}
+
+func (q checkedQueue) checkEpisodes(episodes []UpNextEpisode) error {
+	if len(q.rows) != len(episodes) {
+		return ErrUnknownUpNextShape
+	}
+	for i, item := range q.rows {
 		obj, _ := item.(map[string]any)
 		id := checkedEpisodeID(obj)
-		if id == "" || !strings.EqualFold(id, strings.TrimSpace(s.Episodes[i].UUID)) {
-			return checkedQueue{}, ErrUnknownUpNextShape
+		if id == "" || !strings.EqualFold(id, strings.TrimSpace(episodes[i].UUID)) {
+			return ErrUnknownUpNextShape
 		}
 	}
-	return checkedQueue{rows, envelope, nested}, nil
+	return nil
 }
 
 func checkedEpisodeID(obj map[string]any) string {

@@ -86,25 +86,24 @@ func makePlan(ep pocketcasts.UpNextEpisode, point pocketcasts.ResumePoint, scope
 // Single-episode playback reads only the selected bookmark. Continue and
 // the picker need a plan per episode, preserving original queue order.
 type planOptions struct {
-	scope      string
-	onlyID     string
-	fromStart  bool
-	continuing bool
+	scope     string
+	onlyID    string
+	fromStart bool
 }
 
-func localPlans(snapshot pocketcasts.UpNextSnapshot, opts planOptions) (map[string]resumePlan, error) {
+func localPlans(queue pocketcasts.PlaybackQueue, opts planOptions) (map[string]resumePlan, error) {
 	var points map[string]pocketcasts.ResumePoint
 	if !opts.fromStart {
-		read := snapshot.SelectionPoints
-		if opts.continuing {
-			read = snapshot.ResumePoints
-		}
 		var err error
-		points, err = read()
-		if err != nil && (opts.continuing || opts.scope != "") {
+		points, err = queue.SelectionPoints()
+		if err != nil && opts.scope != "" {
 			return nil, err
 		}
 	}
+	return buildPlans(queue.Snapshot(), points, opts)
+}
+
+func buildPlans(snapshot pocketcasts.UpNextSnapshot, points map[string]pocketcasts.ResumePoint, opts planOptions) (map[string]resumePlan, error) {
 	size := len(snapshot.Episodes)
 	if opts.onlyID != "" {
 		size = 1

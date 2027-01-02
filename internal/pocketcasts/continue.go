@@ -57,17 +57,51 @@ func (s UpNextSnapshot) ResumePoints() (map[string]ResumePoint, error) {
 	return s.resumePoints(true)
 }
 
-// SelectionPoints keeps an episode-specific error with its queue row. A
-// malformed envelope still prevents selection across the entire queue.
-func (s UpNextSnapshot) SelectionPoints() (map[string]ResumePoint, error) {
-	return s.resumePoints(false)
-}
-
 func (s UpNextSnapshot) resumePoints(strict bool) (map[string]ResumePoint, error) {
 	queue, err := s.checkedQueue()
 	if err != nil {
 		return nil, err
 	}
+	return queue.resumePoints(s.Episodes, strict)
+}
+
+// PlaybackQueue carries the evidence used to validate one playback selection.
+// The direct reader already proved membership. For other shapes, pass the
+// checked rows on to progress resolution instead of decoding them again.
+type PlaybackQueue struct {
+	snapshot UpNextSnapshot
+	checked  checkedQueue
+}
+
+// ValidatePlayback checks membership before the user selects an episode.
+// Progress remains optional for playback from the beginning.
+func (s UpNextSnapshot) ValidatePlayback() (PlaybackQueue, error) {
+	q, err := s.validateMembership()
+	if err != nil {
+		return PlaybackQueue{}, err
+	}
+	return PlaybackQueue{snapshot: s, checked: q}, nil
+}
+
+// Snapshot returns the read-only queue used for selection.
+func (q PlaybackQueue) Snapshot() UpNextSnapshot { return q.snapshot }
+
+// SelectionPoints keeps an episode-specific error with its queue row. A
+// malformed envelope still prevents selection across the entire queue.
+func (q PlaybackQueue) SelectionPoints() (map[string]ResumePoint, error) {
+	s := q.snapshot
+	// A decoded empty array has non-nil rows. Only the membership-only
+	// path still needs to read strict progress from the response.
+	if q.checked.rows == nil {
+		return s.resumePoints(false)
+	}
+	if err := q.checked.checkEpisodes(s.Episodes); err != nil {
+		return nil, err
+	}
+	return q.checked.resumePoints(s.Episodes, false)
+}
+
+func (queue checkedQueue) resumePoints(episodes []UpNextEpisode, strict bool) (map[string]ResumePoint, error) {
 	rows := queue.rows
 	groups := make([][]any, 1, 3)
 	groups[0] = rows
@@ -88,7 +122,7 @@ func (s UpNextSnapshot) resumePoints(strict bool) (map[string]ResumePoint, error
 			var id string
 			if groupIndex == 0 {
 				// checkedQueue already verified each row against this episode.
-				id = s.Episodes[i].EpisodeKey()
+				id = episodes[i].EpisodeKey()
 			} else {
 				id = checkedEpisodeID(obj)
 				if id == "" {

@@ -97,7 +97,7 @@ func TestQueuePickKeepsMultilineTitleOnOneRow(t *testing.T) {
 			if !ok {
 				return 1
 			}
-			row, err := cli.pickQueueEpisode(snap, "", pickerMenu{})
+			row, err := cli.pickQueueEpisode(snap.Snapshot(), "", pickerMenu{})
 			if err != nil {
 				t.Fatal(err)
 			}

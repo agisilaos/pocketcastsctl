@@ -35,18 +35,19 @@ func (cli invocation) runLocalLifecycle(action string, args []string) int {
 	}
 }
 
-func (cli invocation) loadLocalPlaybackQueue(cfg config.Config, command string) (pocketcasts.UpNextSnapshot, string, bool) {
+func (cli invocation) loadLocalPlaybackQueue(cfg config.Config, command string) (pocketcasts.PlaybackQueue, string, bool) {
 	reader := cli.playbackReader(cfg, true)
 	snapshot, _, err := upnextretry.LocalPlayback().Fetch(context.Background(), reader.client, "0")
 	if err != nil {
 		cli.printQueueError(command+": failed to fetch queue", err)
-		return pocketcasts.UpNextSnapshot{}, "", false
+		return pocketcasts.PlaybackQueue{}, "", false
 	}
-	if err := snapshot.RequireCompleteQueue(); err != nil {
+	queue, err := snapshot.ValidatePlayback()
+	if err != nil {
 		fmt.Fprintf(cli.stderr, "%s: failed to parse queue: %v\n", command, err)
-		return pocketcasts.UpNextSnapshot{}, "", false
+		return pocketcasts.PlaybackQueue{}, "", false
 	}
-	return snapshot, reader.scope(), true
+	return queue, reader.scope(), true
 }
 
 const fromStartHelp = "start from the beginning even with saved progress (continuing requires mpv)"
@@ -63,12 +64,13 @@ func (cli invocation) runLocalPlay(args []string, cfg config.Config) int {
 		return 2
 	}
 
-	snapshot, scope, ok := cli.loadLocalPlaybackQueue(cfg, fs.Name())
+	queue, scope, ok := cli.loadLocalPlaybackQueue(cfg, fs.Name())
 	if !ok {
 		return 1
 	}
+	snapshot := queue.Snapshot()
 	if fs.NArg() == 0 {
-		plans, err := localPlans(snapshot, planOptions{scope: scope, fromStart: *fromStart})
+		plans, err := localPlans(queue, planOptions{scope: scope, fromStart: *fromStart})
 		if err != nil {
 			cli.errf("play: %v\n", err)
 			return 1
@@ -89,7 +91,7 @@ func (cli invocation) runLocalPlay(args []string, cfg config.Config) int {
 		fmt.Fprintf(cli.stderr, "play: %v\n", err)
 		return 2
 	}
-	plans, err := localPlans(snapshot, planOptions{scope: scope, fromStart: *fromStart, onlyID: target.Episode.EpisodeKey()})
+	plans, err := localPlans(queue, planOptions{scope: scope, fromStart: *fromStart, onlyID: target.Episode.EpisodeKey()})
 	if err != nil {
 		cli.errf("play: %v\n", err)
 		return 1

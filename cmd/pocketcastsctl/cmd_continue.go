@@ -188,7 +188,11 @@ func loadContinueCandidates(reader playbackReader) ([]continueCandidate, error) 
 	if err != nil {
 		return nil, fmt.Errorf("failed to fetch queue: %w", err)
 	}
-	plans, err := localPlans(snapshot, planOptions{scope: reader.scope(), continuing: true})
+	points, err := snapshot.ResumePoints()
+	if err != nil {
+		return nil, err
+	}
+	plans, err := buildPlans(snapshot, points, planOptions{scope: reader.scope()})
 	if err != nil {
 		return nil, err
 	}

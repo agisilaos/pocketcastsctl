@@ -194,7 +194,7 @@ func TestRestartChecksDuplicateIdentity(t *testing.T) {
 		{UUID: continueA, Podcast: continueB},
 		{UUID: continueA, Podcast: continueA},
 	}}
-	_, err := localPlans(snapshot, planOptions{scope: "listener", onlyID: continueA, fromStart: true})
+	_, err := buildPlans(snapshot, nil, planOptions{scope: "listener", onlyID: continueA, fromStart: true})
 	if err == nil || !strings.Contains(err.Error(), "inconsistent episode identity") {
 		t.Fatalf("expected conflicting bookmark destinations, got %v", err)
 	}

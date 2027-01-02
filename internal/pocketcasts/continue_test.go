@@ -88,3 +88,88 @@ func TestResumePointsDistinguishAbsentAndReset(t *testing.T) {
 		}
 	}
 }
+
+// A fractional offset uses the general JSON decoder. Checking the queue
+// before choosing a start should not require decoding every row twice.
+func TestPlaybackSelectionValidatesOnce(t *testing.T) {
+	const id = "abcd1111-1111-1111-1111-111111111111"
+	const row = `{"uuid":"` + id + `","title":"Fixture","playedUpTo":45.5}`
+	s := parseUpNextSnapshot([]byte("[" + strings.Repeat(row+",", 99) + row + "]"))
+	measure := func(checkFirst bool) float64 {
+		return testing.AllocsPerRun(5, func() {
+			var points map[string]ResumePoint
+			var err error
+			if checkFirst {
+				queue, validationErr := s.ValidatePlayback()
+				if validationErr != nil {
+					t.Fatal(validationErr)
+				}
+				points, err = queue.SelectionPoints()
+			} else {
+				points, err = s.ResumePoints()
+			}
+			if err != nil || points[id].Offset != 45.5 {
+				t.Fatal(points, err)
+			}
+		})
+	}
+	once, selection := measure(false), measure(true)
+	t.Logf("one validation: %.0f allocations, playback: %.0f", once, selection)
+	if selection > once+1 {
+		t.Fatal("playback rebuilt the queue to select a position")
+	}
+}
+
+func TestPlaybackSelectionKeepsProgressErrorsLocal(t *testing.T) {
+	const id = "abcd1111-1111-1111-1111-111111111111"
+	const other = "abcd2222-2222-2222-2222-222222222222"
+	const rows = `"episodes":[{"uuid":"` + id + `","title":"One","playedUpTo":45.5},{"uuid":"` + other + `","title":"Two","playedUpTo":0}]`
+	raw := `{` + rows + `,"episodeSync":[{"uuid":"` + id + `","playedUpTo":45.6}]}`
+	s := parseUpNextSnapshot([]byte(raw))
+	queue, err := s.ValidatePlayback()
+	if err != nil {
+		t.Fatal(err)
+	}
+	points, err := queue.SelectionPoints()
+	if err != nil || points[id].Issue == nil || points[other].Issue != nil || points[other].AllowBookmark || len(points) != 2 {
+		t.Fatal(points, err)
+	}
+	if _, err := s.ResumePoints(); err == nil {
+		t.Fatal("continue accepted conflicting positions")
+	}
+	queue.Snapshot().Episodes[0].UUID = other
+	if _, err := queue.SelectionPoints(); err == nil {
+		t.Fatal("selection inherited validation for a changed episode")
+	}
+}
+
+func TestPlaybackSelectionSeparatesQueueAndSyncValidation(t *testing.T) {
+	const row = `{"uuid":"abcd1111-1111-1111-1111-111111111111","title":"One","playedUpTo":45.5}`
+	if _, err := parseUpNextSnapshot([]byte(`{"episodes":[` + row + `],"episo\u0064es":[]}`)).ValidatePlayback(); err == nil {
+		t.Fatal("duplicate queue accepted")
+	}
+	q, err := parseUpNextSnapshot([]byte(`{"episodes":[` + row + `],"episodeSync":{}}`)).ValidatePlayback()
+	if err != nil {
+		t.Fatal("invalid progress blocked playback from the start:", err)
+	}
+	if _, err := q.SelectionPoints(); err == nil {
+		t.Fatal("malformed sync data accepted")
+	}
+}
+
+func TestPlaybackSelectionDirectReader(t *testing.T) {
+	const id = "abcd1111-1111-1111-1111-111111111111"
+	s := parseUpNextSnapshot([]byte(`[{"uuid":"` + id + `","title":"One","playedUpTo":45}]`))
+	q, err := s.ValidatePlayback()
+	if err != nil {
+		t.Fatal(err)
+	}
+	points, err := q.SelectionPoints()
+	if err != nil || points[id].Offset != 45 {
+		t.Fatal(points, err)
+	}
+	s.Episodes[0].UUID = "abcd2222-2222-2222-2222-222222222222"
+	if _, err := q.SelectionPoints(); err == nil {
+		t.Fatal("accepted a changed episode")
+	}
+}
