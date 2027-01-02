@@ -189,6 +189,71 @@ func TestContinueRejectsPartialResponses(t *testing.T) {
 	}
 }
 
+func TestContinueRefreshSelection(t *testing.T) {
+	for _, tc := range []struct {
+		name, body, want string
+	}{
+		{"still active", strings.Replace(continueMany, "95", "180", 1), continueA},
+		{"reset redraws alternatives", strings.Replace(continueMany, "95", "0", 1), continueB},
+		{"invalid unrelated progress", strings.Replace(continueMany, "4250", `"bad"`, 1), ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cli := newInvocation("pc")
+			calls := cli.continueFixture(t, tc.body)
+			reader := playbackReader{client: pocketcasts.New(pocketcasts.Options{BaseURL: os.Getenv(config.EnvAPIBaseURL)})}
+			rows, err := refreshContinueCandidates(reader, continueA)
+			if calls.Load() != 1 {
+				t.Fatalf("refresh made %d requests", calls.Load())
+			}
+			if tc.want == "" {
+				if err == nil {
+					t.Fatal("invalid progress accepted")
+				}
+				return
+			}
+			if err != nil || len(rows) != 1 || rows[0].Episode.UUID != tc.want {
+				t.Fatalf("got %d rows, err %v, want only %s", len(rows), err, tc.want)
+			}
+			if tc.want == continueA && (rows[0].QueueIndex != 1 || rows[0].plan.start != 180) {
+				t.Fatal(rows[0])
+			}
+		})
+	}
+}
+
+func TestContinueRefreshLocalProgress(t *testing.T) {
+	const first = `{"uuid":"` + continueA + `","podcast":"` + continueB + `","title":"First"}`
+	const other = `{"uuid":"` + continueB + `","playedUpTo":62,"title":"Other"}`
+	const body = `{"episodes":[` + first + `,` + other + `]}`
+	duplicate := `{"uuid":"` + strings.ToUpper(continueA) + `","podcast":"` + continueA + `","title":"Duplicate"}`
+	cli, path := savedQueueFixture(t, body, body, strings.Replace(body, other, duplicate, 1), body)
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	reader := cli.playbackReader(cfg, true)
+	rows, err := loadContinueCandidates(reader)
+	if err != nil || len(rows) != 2 || rows[0].plan.start != 975 {
+		t.Fatal(rows, err)
+	}
+	for _, tc := range []struct {
+		position, blocked string
+		start             int
+	}{
+		{"120000 1800000\n", "", 120},
+		{"120000 1800000\n", "inconsistent episode identity", 0},
+		{"broken", "cannot read progress", 0},
+	} {
+		if err := os.WriteFile(path, []byte(tc.position), 0600); err != nil {
+			t.Fatal(err)
+		}
+		fresh, err := refreshContinueCandidates(reader, continueA)
+		if err != nil || len(fresh) != 1 || fresh[0].Episode.UUID != continueA || fresh[0].plan.start != tc.start || !strings.Contains(fresh[0].plan.blocked, tc.blocked) {
+			t.Fatal(fresh, err)
+		}
+	}
+}
+
 func TestContinueRefreshChangedQueue(t *testing.T) {
 	for _, tc := range []struct {
 		name, body string
@@ -209,7 +274,7 @@ func TestContinueRefreshChangedQueue(t *testing.T) {
 			if err != nil || len(rows) != 2 || rows[0].QueueIndex != 1 {
 				t.Fatal(rows, err)
 			}
-			fresh, err := loadContinueCandidates(playbackReader{client: client})
+			fresh, err := refreshContinueCandidates(playbackReader{client: client}, rows[0].Episode.UUID)
 			row, found := continueByID(fresh, rows[0].Episode.UUID)
 			if tc.want == 0 {
 				if found || row.Episode.UUID != "" || (tc.name == "conflicting") != (err != nil) {

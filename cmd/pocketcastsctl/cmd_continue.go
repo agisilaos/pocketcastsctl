@@ -138,7 +138,7 @@ func (view continueView) pick(reader playbackReader, rows []continueCandidate) (
 		}
 		// Revalidate after an unbounded wait. Never substitute a different episode,
 		// even if the refreshed list now has only one entry.
-		rows, err = loadContinueCandidates(reader)
+		rows, err = refreshContinueCandidates(reader, selected.Episode.UUID)
 		if err != nil {
 			return continueCandidate{}, err
 		}
@@ -184,6 +184,10 @@ func continueByID(rows []continueCandidate, id string) (continueCandidate, bool)
 }
 
 func loadContinueCandidates(reader playbackReader) ([]continueCandidate, error) {
+	return refreshContinueCandidates(reader, "")
+}
+
+func refreshContinueCandidates(reader playbackReader, selectedID string) ([]continueCandidate, error) {
 	snapshot, err := fetchUpNextWithRetry(context.Background(), reader.client, "0")
 	if err != nil {
 		return nil, fmt.Errorf("failed to fetch queue: %w", err)
@@ -192,26 +196,52 @@ func loadContinueCandidates(reader playbackReader) ([]continueCandidate, error) 
 	if err != nil {
 		return nil, err
 	}
-	plans, err := buildPlans(snapshot, points, planOptions{scope: reader.scope()})
+	opts := planOptions{scope: reader.scope()}
+	if _, present := points[selectedID]; present {
+		// Check every occurrence of the choice, keeping blocked rows visible.
+		opts.pickerIDs = map[string]bool{selectedID: true}
+		rows, err := continueCandidates(snapshot, points, opts)
+		if err != nil || len(rows) != 0 {
+			return rows, err
+		}
+		// The choice is no longer active. Redraw from the same response
+		// without reading its local progress a second time.
+		opts.pickerIDs = make(map[string]bool, len(points)-1)
+		for id := range points {
+			if id != selectedID {
+				opts.pickerIDs[id] = true
+			}
+		}
+	}
+	return continueCandidates(snapshot, points, opts)
+}
+
+func continueCandidates(snapshot pocketcasts.UpNextSnapshot, points map[string]pocketcasts.ResumePoint, opts planOptions) ([]continueCandidate, error) {
+	plans, err := buildPlans(snapshot, points, opts)
 	if err != nil {
 		return nil, err
 	}
 	rows := make([]continueCandidate, 0)
-	for i, ep := range snapshot.Episodes {
-		ep.UUID = ep.EpisodeKey()
-		plan, ok := plans[ep.UUID]
+	for i := range snapshot.Episodes {
+		id := snapshot.Episodes[i].EpisodeKey()
+		plan, ok := plans[id]
 		if !ok {
 			continue
 		}
-		delete(plans, ep.UUID)
+		delete(plans, id)
 		if plan.start <= 0 && plan.blocked == "" {
 			continue
 		}
+		ep := snapshot.Episodes[i]
+		ep.UUID = id
 		progress := plan.point.SavedProgress
 		if plan.bookmark.Seconds() > 0 {
 			progress.Offset = float64(plan.start)
 		}
 		rows = append(rows, continueCandidate{queueOccurrence: queueOccurrence{Episode: ep, QueueIndex: i}, progress: progress, plan: plan})
+		if len(plans) == 0 {
+			break
+		}
 	}
 	return rows, nil
 }
